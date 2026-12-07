@@ -229,6 +229,7 @@ async function exportBlueprint(serverId, options = {}, { actor = 'system' } = {}
     const output = fs.createWriteStream(absPath);
     const archive = archiver('zip', { zlib: { level: 6 } });
     output.on('close', resolve);
+    output.on('error', reject);
     archive.on('error', reject);
     archive.pipe(output);
     archive.append(JSON.stringify(manifest, null, 2), { name: 'manifest.json' });
@@ -805,6 +806,7 @@ async function writeManifestOnlyBlueprint(manifest, { builtin = false } = {}) {
     const output = fs.createWriteStream(absPath);
     const archive = archiver('zip', { zlib: { level: 6 } });
     output.on('close', resolve);
+    output.on('error', reject);
     archive.on('error', reject);
     archive.pipe(output);
     archive.append(JSON.stringify(manifest, null, 2), { name: 'manifest.json' });
