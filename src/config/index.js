@@ -8,6 +8,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 const crypto = require('node:crypto');
+const net = require('node:net');
 
 const { normalizeLogLevel } = require('./logLevel');
 
@@ -258,6 +259,24 @@ function resolveMapProxyHost() {
   return resolveDataDirHost() === dataDir ? '127.0.0.1' : 'host.docker.internal';
 }
 
+/**
+ * Host IP Docker publishes each server's PLAYER-facing ports on (Java game port TCP+UDP, Bedrock
+ * UDP). Blank = no HostIp in the binding, so the daemon's own default applies: 0.0.0.0 on a stock
+ * Docker, but 127.0.0.1 on a host whose /etc/docker/daemon.json sets "ip" (a common hardening step
+ * that would otherwise leave players unable to connect). RCON and feature ports (BlueMap) never use
+ * it, so they keep the daemon default. Must be an IP literal: Docker rejects host names here.
+ */
+function resolveGameBindHost() {
+  const raw = (process.env.GAME_BIND_HOST || '').trim();
+  if (!raw) return '';
+  if (!net.isIP(raw)) {
+    throw new Error(
+      `GAME_BIND_HOST must be an IP address (e.g. 0.0.0.0) - got "${raw}". Fix it in your .env (or leave it blank to use Docker's default).`
+    );
+  }
+  return raw;
+}
+
 const host = process.env.PANEL_HOST || '127.0.0.1';
 
 /**
@@ -299,6 +318,8 @@ const config = {
     gameStart: numFromEnv('PORT_GAME_START', 25565, { min: 1, max: 65535 }),
     rconOffset: numFromEnv('PORT_RCON_OFFSET', 1000, { min: 1, max: 64000 }),
     bedrockStart: numFromEnv('PORT_BEDROCK_START', 19132, { min: 1, max: 65535 }),
+    // '' = Docker's default address; see resolveGameBindHost.
+    gameBindHost: resolveGameBindHost(),
   },
 
   // Default per-instance resources (host-aware unless overridden via env).

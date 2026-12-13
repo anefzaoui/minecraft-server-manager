@@ -189,6 +189,10 @@ function mergeExtraPorts(server) {
   const userPorts = (server.extraPorts || []).map((p) => ({
     container: `${p.containerPort}/${p.protocol}`,
     host: p.hostPort,
+    // An admin adds an extra port for players to reach (voice chat, a web map they host themselves),
+    // so it is published like the game port (GAME_BIND_HOST). BlueMap's port stays private: the
+    // panel serves the map through its own authenticated proxy.
+    public: true,
   }));
   return [...bluemapPorts, ...userPorts];
 }
