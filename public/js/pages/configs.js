@@ -166,7 +166,7 @@ function showEditor(filePath, original, descriptions) {
             });
             toast(
               saved.protectedFromPackOverrides
-                ? 'Config saved. The panel will protect it from Modrinth pack overrides on restart.'
+                ? 'Config saved. The panel will preserve it across Modrinth restarts and pack updates.'
                 : 'Config saved.'
             );
           } catch (error) {
