@@ -8,8 +8,11 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const app = require('./helpers/app');
 const config = require('../src/config');
+const db = require('../src/db');
 const mods = require('../src/services/mods');
 const modConfigs = require('../src/services/modConfigs');
+const packs = require('../src/services/packs');
+const servers = require('../src/services/servers');
 const { jarBuffer } = require('./helpers/zipfix');
 
 const SID = 'srv_mod_configs';
@@ -161,6 +164,56 @@ test('config API reads and writes only discovered text configs', async () => {
   } finally {
     mods.listContent = fixtureListContent;
   }
+});
+
+test('saving a config on a Modrinth pack excludes overrides and stale-file cleanup', async () => {
+  db.run(
+    'UPDATE servers SET type = ?, env_json = ? WHERE id = ?',
+    'MODRINTH',
+    JSON.stringify({ MODRINTH_MODPACK: 'example-pack', MODRINTH_VERSION: 'v1' }),
+    SID
+  );
+  await modConfigs.list(SID);
+  const manifestPath = path.join(config.dataDir, 'servers', SID, '.modrinth-manifest.json');
+  fs.writeFileSync(
+    manifestPath,
+    JSON.stringify({
+      projectSlug: 'example-pack',
+      files: [configFile, 'mods/example.jar'],
+    })
+  );
+
+  const first = await modConfigs.write(SID, configFile, '[general]\nenabled = false\n', { actor: 'admin' });
+  assert.equal(first.protectedFromPackOverrides, true);
+  assert.equal(first.rebuildNeeded, true);
+  assert.equal(fs.readFileSync(absoluteFile, 'utf8'), '[general]\nenabled = false\n');
+
+  const server = servers.getServer(SID);
+  assert.deepEqual(server.env.MODRINTH_OVERRIDES_EXCLUSIONS.split('\n'), [configFile]);
+  assert.equal(server.pending_recreate, 1);
+  assert.deepEqual(JSON.parse(fs.readFileSync(manifestPath, 'utf8')).files, ['mods/example.jar']);
+
+  await modConfigs.write(SID, configFile, '[general]\nenabled = true\n', { actor: 'admin' });
+  assert.deepEqual(servers.getServer(SID).env.MODRINTH_OVERRIDES_EXCLUSIONS.split('\n'), [configFile]);
+  assert.deepEqual(JSON.parse(fs.readFileSync(manifestPath, 'utf8')).files, ['mods/example.jar']);
+
+  await packs.applyPack(
+    SID,
+    {
+      platform: 'modrinth',
+      projectRef: 'example-pack',
+      projectName: 'Example Pack',
+      versionId: 'v2',
+      versionName: 'v2',
+      mcVersion: '1.21.1',
+      loaders: ['fabric'],
+    },
+    { actor: 'admin', force: true }
+  );
+  assert.equal(servers.getServer(SID).env.MODRINTH_VERSION, 'v2');
+  assert.equal(servers.getServer(SID).env.MODRINTH_OVERRIDES_EXCLUSIONS, configFile);
+  assert.ok(fs.existsSync(absoluteFile), 'the edited config remains on disk for the new pack version');
+  assert.deepEqual(JSON.parse(fs.readFileSync(manifestPath, 'utf8')).files, ['mods/example.jar']);
 });
 
 test('a symlinked config root is refused', async () => {

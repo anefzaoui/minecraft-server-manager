@@ -2,6 +2,7 @@
 
 const fsp = require('node:fs/promises');
 const path = require('node:path');
+const { randomUUID } = require('node:crypto');
 const yauzl = require('yauzl');
 const { dataPath, safeJoin } = require('../storage/pathGuard');
 const httpError = require('../utils/httpError');
@@ -266,11 +267,82 @@ async function read(serverId, relPath) {
   };
 }
 
+async function untrackModrinthConfig(serverId, relPath) {
+  const manifestPath = dataPath('servers', serverId, '.modrinth-manifest.json');
+  let stat;
+  try {
+    stat = await fsp.lstat(manifestPath);
+  } catch (err) {
+    if (err.code === 'ENOENT') return false;
+    throw err;
+  }
+  if (!stat) return false;
+  if (!stat.isFile() || stat.isSymbolicLink())
+    throw httpError(409, 'The Modrinth install manifest is not a regular file.');
+
+  let manifest;
+  try {
+    manifest = JSON.parse(await fsp.readFile(manifestPath, 'utf8'));
+  } catch (err) {
+    // The image helper treats an invalid manifest as absent, so it will not use
+    // it to remove previously installed files during the next pack update.
+    if (err instanceof SyntaxError) return false;
+    throw err;
+  }
+  if (!Array.isArray(manifest.files)) return false;
+
+  const keptFiles = manifest.files.filter((file) => String(file).replace(/\\/g, '/') !== relPath);
+  if (keptFiles.length === manifest.files.length) return false;
+
+  const tempPath = dataPath('servers', serverId, `.modrinth-manifest.${randomUUID()}.tmp`);
+  try {
+    await fsp.writeFile(tempPath, `${JSON.stringify({ ...manifest, files: keptFiles }, null, 2)}\n`, {
+      mode: stat.mode & 0o777,
+      flag: 'wx',
+    });
+    await fsp.rename(tempPath, manifestPath);
+  } finally {
+    await fsp.rm(tempPath, { force: true }).catch(() => {});
+  }
+  return true;
+}
+
+async function protectModrinthConfig(serverId, relPath, actor) {
+  const servers = require('./servers');
+  const server = servers.getServer(serverId);
+  if (server?.type !== 'MODRINTH' || !server.env?.MODRINTH_MODPACK) {
+    return { protectedFromPackOverrides: false, rebuildNeeded: false };
+  }
+
+  const exclusions = String(server.env.MODRINTH_OVERRIDES_EXCLUSIONS || '')
+    .split(/[\r\n,]+/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+  let rebuildNeeded = Boolean(server.pending_recreate);
+  if (!exclusions.includes(relPath)) {
+    const result = servers.updateServer(
+      serverId,
+      { env: { ...server.env, MODRINTH_OVERRIDES_EXCLUSIONS: [...exclusions, relPath].join('\n') } },
+      { actor }
+    );
+    rebuildNeeded = result.needsRecreate || rebuildNeeded;
+  }
+
+  // The image helper removes files listed in the previous pack manifest when
+  // they are absent from the newly installed manifest. Excluding an override
+  // prevents the new manifest from listing the path, so remove our edited file
+  // from the old manifest too; otherwise a pack version update deletes it.
+  await untrackModrinthConfig(serverId, relPath);
+  return { protectedFromPackOverrides: true, rebuildNeeded };
+}
+
 /** @param {string} serverId @param {string} relPath @param {string} content @param {{actor?: string}} [options] */
 async function write(serverId, relPath, content, { actor } = {}) {
   await existingConfig(serverId, relPath);
   const files = require('./files');
-  return files.writeText(serverId, String(relPath).replace(/\\/g, '/'), content, { actor });
+  const normalized = String(relPath).replace(/\\/g, '/');
+  const result = await files.writeText(serverId, normalized, content, { actor });
+  return { ...result, ...(await protectModrinthConfig(serverId, normalized, actor)) };
 }
 
 module.exports = { list, read, write, CONFIG_EXTENSIONS };
