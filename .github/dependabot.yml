@@ -7,7 +7,7 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
-    # TypeScript 7 has no programmatic API yet, and `astro check` (the website) needs one.
+    # The website's `astro check` needs a programmatic API that TypeScript 7 does not have yet.
     ignore:
       - dependency-name: typescript
         update-types: [version-update:semver-major]
