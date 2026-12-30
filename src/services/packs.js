@@ -425,7 +425,7 @@ function worldMcVersion(server) {
     const worlds = require('./worlds');
     const { dataPath } = require('../storage/pathGuard');
     const level = worlds.activeLevelName(server);
-    return worlds.readLevelVersion(path.join(dataPath('servers', server.id), level, 'level.dat')) || null;
+    return worlds.readLevelVersion(dataPath('servers', server.id, level, 'level.dat')) || null;
   } catch {
     return null; // unreadable level.dat → unknown
   }

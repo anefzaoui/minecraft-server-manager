@@ -954,9 +954,14 @@ async function deleteLibraryWorld(id, { actor = 'system' } = {}) {
 // ---------------------------------------------------------------------------
 // server.properties + level helpers
 
-/** Active level name: LEVEL env wins, then server.properties, then 'world'. */
+/**
+ * Active level name: LEVEL env wins, then server.properties, then 'world'.
+ * A name that isn't a folder inside the server's own counts as not set.
+ */
 function activeLevelName(server) {
-  return (server.env && server.env.LEVEL) || readProps(server.id).get('level-name') || 'world';
+  const name = (server.env && server.env.LEVEL) || readProps(server.id).get('level-name') || 'world';
+  const inside = path.posix.normalize(String(name).replaceAll('\\', '/'));
+  return inside === '.' || inside === '..' || inside.startsWith('../') || path.isAbsolute(name) ? 'world' : name;
 }
 
 /** Parse server.properties into a Map (empty when missing). */

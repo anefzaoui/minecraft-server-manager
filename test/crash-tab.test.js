@@ -134,6 +134,8 @@ test('the newest report is opened up, the others are rows, and History has neith
     [...html.matchAll(/<tr data-crash-row data-crash-id="(\w+)"/g)].map((m) => m[1]),
     ['cr_mid', 'cr_old']
   );
+  // A tick restored by position could sit on another report after a new crash.
+  for (const box of html.match(/<input[^>]*data-crash-pick[^>]*>/g)) assert.match(box, /autocomplete="off"/);
   assert.doesNotMatch(await page(`/servers/${A}/history`), /data-crash-row|crash-cr_new\.txt/);
 });
 
