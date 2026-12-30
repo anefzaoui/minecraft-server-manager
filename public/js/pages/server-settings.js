@@ -618,6 +618,62 @@ function init(serverId) {
     return data;
   }
 
+  // One labelled before → after row per change, then confirm/cancel. Built with
+  // DOM nodes (never innerHTML) so a field value can't smuggle markup in.
+  function confirmSummary(preview) {
+    return new Promise((resolve) => {
+      const list = document.createElement('div');
+      list.className = 'divide-y divide-line';
+      for (const c of preview.changes) {
+        const row = document.createElement('div');
+        row.className = 'py-2.5 text-sm';
+        const label = document.createElement('div');
+        label.className = 'font-medium';
+        label.textContent = c.label;
+        row.append(label);
+        const value = document.createElement('div');
+        value.className = 'break-words font-mono text-xs text-ink-faint';
+        if (Array.isArray(c.before) || Array.isArray(c.after)) {
+          const added = (c.after || []).filter((x) => !(c.before || []).includes(x));
+          const removed = (c.before || []).filter((x) => !(c.after || []).includes(x));
+          const parts = [];
+          if (added.length) parts.push(`Added: ${added.join(', ')}`);
+          if (removed.length) parts.push(`Removed: ${removed.join(', ')}`);
+          value.textContent = parts.join('   ');
+        } else {
+          const human = (v) => {
+            if (typeof v === 'boolean') return v ? 'On' : 'Off';
+            return v === null || v === undefined || v === '' ? 'not set' : String(v);
+          };
+          value.textContent = `${human(c.before)} → ${human(c.after)}`;
+        }
+        row.append(value);
+        list.append(row);
+      }
+      const content = document.createElement('div');
+      const intro = document.createElement('p');
+      intro.className = 'mb-3 text-sm text-ink-soft';
+      intro.textContent = 'Review the changes before they are saved.';
+      content.append(intro);
+      content.append(list);
+      if (preview.needsRecreate) {
+        const notice = document.createElement('div');
+        notice.className = 'notice notice-warn mt-3';
+        notice.textContent = 'These changes take effect after you click Apply Changes, which rebuilds the server.';
+        content.append(notice);
+      }
+      openModal({
+        title: 'Save Changes',
+        content,
+        actions: [
+          { label: 'Cancel', kind: 'ghost' },
+          { label: 'Save Changes', kind: 'primary', busyLabel: 'Saving…', onClick: () => resolve(true) },
+        ],
+        onClose: () => resolve(false),
+      });
+    });
+  }
+
   document.getElementById('st-save')?.addEventListener('click', async (e) => {
     const saveBtn = e.currentTarget; // capture before await - currentTarget is null afterwards
     // Only what changed since the page loaded is sent: an untouched control
@@ -671,6 +727,26 @@ function init(serverId) {
       const { env, changed: envChanged } = mergeEnvChanges(parseSettingsEnv(), initialEnvFields, readEnvFields());
       if (envChanged.length) body.env = env;
     }
+    // ---- Save confirmation ----------------------------------------------
+    // Ask the server which fields will actually change (same diff the PATCH
+    // applies, expanded per-key server-side) and show it before sending.
+    const busyCheck = setBusy(saveBtn, 'Checking…');
+    let preview;
+    try {
+      preview = await postJson(`/api/servers/${serverId}/changes-preview`, body);
+    } catch (err) {
+      toast(err.message, { kind: 'error', timeout: 8000 });
+      return;
+    } finally {
+      busyCheck();
+    }
+    if (preview.changes.length === 0) {
+      toast('No changes to save.');
+      return;
+    }
+    // A rename or a note is saved right away. Only a change that rebuilds the
+    // server is worth a second look; cancelling keeps the form as edited.
+    if (preview.needsRecreate && !(await confirmSummary(preview))) return;
     const restore = setBusy(saveBtn, 'Saving…');
     try {
       const res = await fetch(`/api/servers/${serverId}`, {

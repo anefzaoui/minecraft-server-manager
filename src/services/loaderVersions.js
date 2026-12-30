@@ -15,6 +15,7 @@ const path = require('node:path');
 const db = require('../db');
 const logger = require('../logger')(path.basename(__filename));
 const { serializeError } = require('../utils/logSanitize');
+const mojang = require('./mojang');
 
 const TTL_MS = 6 * 60 * 60 * 1000;
 const MAX_BUILDS = 40; // keep the dropdown sane; the picker also takes a typed build
@@ -69,7 +70,7 @@ async function cachedJson(cacheKey, url, { headers, parse = (res) => res.json(),
       headers: { Accept: 'application/json', ...headers },
       signal: AbortSignal.timeout(10000),
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { status: res.status });
     const data = await parse(res);
     if (nonEmpty && !nonEmpty(data)) throw new Error('The registry answered with an empty list');
     db.run(
@@ -228,7 +229,7 @@ const PAPER_CHANNEL_MAP = {
 async function paperBuilds(mc, { channel = 'default' } = {}) {
   const data = await cachedJson(
     `loader:paper3:${mc}`,
-    `https://fill.papermc.io/v3/projects/paper/versions/${mc}/builds`,
+    `https://fill.papermc.io/v3/projects/paper/versions/${encodeURIComponent(mc)}/builds`,
     { headers: { 'User-Agent': 'MinecraftServerManager (self-hosted panel; github.com/anefzaoui)' } }
   );
   const wanted = PAPER_CHANNEL_MAP[channel] || PAPER_CHANNEL_MAP.default;
@@ -313,12 +314,81 @@ async function checkBuild(loader, mc, version) {
   return { known: false, closestNewer: newer[0] || null };
 }
 
+// Whether a server type has a build for one Minecraft version. Only types with
+// a registry to ask are answered: Paper, Purpur, and the forks built on top of
+// Paper, which can't ship a version Paper hasn't. Spigot and CraftBukkit come
+// before Paper, and Canyon only exists for beta 1.7.3, so they are never held.
+const PAPER_FORKS = new Set(['PUFFERFISH', 'LEAF', 'FOLIA']);
+
+/**
+ * @returns {Promise<{supported: boolean, heard: boolean}>} `heard` is false when
+ *   no registry answered (it is down, or this type has none). Callers then treat
+ *   the version as supported, so an outage never holds a version back.
+ */
+async function mcAvailableOnServerType(type, mc, { channel = 'default' } = {}) {
+  try {
+    if (type === 'PAPER' || PAPER_FORKS.has(type)) {
+      const stable = await paperBuilds(mc, { channel: 'default' });
+      if (stable.length || channel !== 'experimental') return { supported: stable.length > 0, heard: true };
+      return { supported: (await paperBuilds(mc, { channel })).length > 0, heard: true };
+    }
+    if (type === 'PURPUR') {
+      const data = await cachedJson(
+        `loader:purpur:${mc}`,
+        `https://api.purpurmc.org/v2/purpur/${encodeURIComponent(mc)}`
+      );
+      return { supported: isNonEmptyArray(data?.builds?.all), heard: true };
+    }
+  } catch (err) {
+    // Both registries answer 404 for a version they haven't built yet.
+    if (err.status === 404) return { supported: false, heard: true };
+  }
+  return { supported: true, heard: false };
+}
+
+// The newest Minecraft release each server type and channel has a build for.
+// Pages ask on every render, so the answer is kept, one entry per type and
+// channel, and callers asking at the same time share one lookup.
+const newestMc = new Map(); // key -> { mc, until }
+const newestMcInFlight = new Map(); // key -> Promise
+const UNHEARD_TTL_MS = 5 * 60 * 1000; // a registry that is down is asked again soon
+
+/** Null when nothing is known: no registry answered, or none of the newest releases is built. */
+async function newestMcSupportedByServerType(type, { channel = 'default', maxProbes = 8 } = {}) {
+  const key = `${type}:${channel}`;
+  const kept = newestMc.get(key);
+  if (kept && Date.now() < kept.until) return kept.mc;
+  if (!newestMcInFlight.has(key)) {
+    newestMcInFlight.set(
+      key,
+      findNewestMc().finally(() => newestMcInFlight.delete(key))
+    );
+  }
+  return newestMcInFlight.get(key);
+
+  async function findNewestMc() {
+    const manifest = await mojang.getVersionManifest();
+    let mc = null;
+    let heard = true;
+    for (const v of manifest.versions.filter((r) => r.type === 'release').slice(0, maxProbes)) {
+      const answer = await mcAvailableOnServerType(type, v.id, { channel });
+      heard = answer.heard;
+      if (heard && answer.supported) mc = v.id;
+      if (!heard || mc) break;
+    }
+    newestMc.set(key, { mc, until: Date.now() + (heard ? TTL_MS : UNHEARD_TTL_MS) });
+    return mc;
+  }
+}
+
 module.exports = {
   getBuilds,
   isKnownBuild,
   checkBuild,
   compareBuilds,
   envKeyFor,
+  mcAvailableOnServerType,
+  newestMcSupportedByServerType,
   neoforgePrefix,
   parseForgeMaven,
 };

@@ -804,12 +804,13 @@ function assertInitHeapFits(env, heapMb) {
 }
 
 /**
- * Update config fields; computes a diff event and flags recreate needs.
- * Changing `mcVersion` also drops the build pins made for the old version
- * (services/versionPins.js) and returns them as `clearedPins`. `keepPins`
- * names the pin variables the caller chose for the new version.
+ * Build the config-column diff, SET clause, params, and recreate flag for a
+ * config change. PURE: reads, never writes - the settings save-confirmation
+ * preview reuses exactly the decisions the PATCH makes (same env-merge
+ * semantics, quota/pin checks, blank-clears-a-key). updateServer runs the
+ * UPDATE + event on top of this.
  */
-function updateServer(id, changes, { actor = 'system', keepPins = [] } = {}) {
+function computeServerDiff(id, changes, { keepPins = [] } = {}) {
   const before = mustGet(id);
   const columns = {
     name: 'display_name',
@@ -839,7 +840,10 @@ function updateServer(id, changes, { actor = 'system', keepPins = [] } = {}) {
     params.push(changes[key]);
     if (RECREATE_FIELDS.has(key)) needsRecreate = true;
   }
-  if (changes.tags) {
+  // Tags and the quota come with every settings save, so only a real
+  // difference counts (otherwise the summary and the history list them as changed).
+  const sameTags = (a, b) => JSON.stringify([...(a || [])].sort()) === JSON.stringify([...(b || [])].sort());
+  if (changes.tags && !sameTags(before.tags, changes.tags)) {
     diff.tags = [before.tags, changes.tags];
     sets.push('tags_json = ?');
     params.push(JSON.stringify(changes.tags));
@@ -883,19 +887,20 @@ function updateServer(id, changes, { actor = 'system', keepPins = [] } = {}) {
       needsRecreate = true;
     }
   }
-  if (changes.extraPorts !== undefined) {
+  const sameJson = (a, b) => JSON.stringify(a || []) === JSON.stringify(b || []);
+  if (changes.extraPorts !== undefined && !sameJson(before.extraPorts, changes.extraPorts)) {
     diff.extraPorts = ['(changed)', '(changed)'];
     sets.push('extra_ports_json = ?');
     params.push(JSON.stringify(changes.extraPorts));
     needsRecreate = true;
   }
-  if (changes.extraBinds !== undefined) {
+  if (changes.extraBinds !== undefined && !sameJson(before.extraBinds, changes.extraBinds)) {
     diff.extraBinds = ['(changed)', '(changed)'];
     sets.push('extra_binds_json = ?');
     params.push(JSON.stringify(changes.extraBinds));
     needsRecreate = true;
   }
-  if (changes.diskQuotaGb !== undefined) {
+  if (changes.diskQuotaGb !== undefined && Number(changes.diskQuotaGb) * 1024 ** 3 !== (before.disk_quota_bytes || 0)) {
     diff.diskQuotaGb = [Math.round(before.disk_quota_bytes / 1024 ** 3), changes.diskQuotaGb];
     sets.push('disk_quota_bytes = ?');
     params.push(changes.diskQuotaGb * 1024 ** 3);
@@ -909,6 +914,94 @@ function updateServer(id, changes, { actor = 'system', keepPins = [] } = {}) {
     params.push(changes[flag] ? 1 : 0);
   }
 
+  return { before, diff, sets, params, needsRecreate, nextEnv, clearedPins };
+}
+
+/**
+ * What the settings save-confirmation modal is going to show: one labelled row
+ * per field that WILL change (friendly label + before → after), expanded
+ * per-key for env so the user sees exactly which variables change. Read-only.
+ */
+function summarizeServerChanges(id, changes) {
+  const { before, diff, needsRecreate, nextEnv } = computeServerDiff(id, changes);
+  const { getField } = require('../config/field-catalog');
+  const rows = [];
+
+  const DIRECT_LABELS = {
+    name: 'Display name',
+    description: 'Description',
+    icon: 'Icon',
+    accent: 'Accent color',
+    notes: 'Private notes',
+    mcVersion: 'Minecraft version',
+    javaTag: 'Java version',
+    heapMb: 'Java heap',
+    containerMemoryMb: 'Container memory limit',
+    cpus: 'CPU limit',
+    updatePolicy: 'Update policy',
+    containerName: 'Container name',
+    networkName: 'Docker network',
+    diskQuotaGb: 'Disk quota',
+    autoStart: 'Start on panel boot',
+    autoRestart: 'Auto-restart on crash',
+    quotaStrict: 'Strict quota enforcement',
+    tags: 'Tags',
+    extraPorts: 'Extra port mappings',
+    extraBinds: 'Extra volume binds',
+  };
+  // Mirrors computeServerDiff's RECREATE_FIELDS plus every block that pushes
+  // pending_recreate: which keys need a container rebuild to take effect.
+  const RECREATE_KEYS = new Set([
+    'mcVersion',
+    'javaTag',
+    'heapMb',
+    'containerMemoryMb',
+    'cpus',
+    'env',
+    'containerName',
+    'networkName',
+    'extraPorts',
+    'extraBinds',
+  ]);
+
+  const push = (label, beforeVal, afterVal, requiresRebuild) => {
+    rows.push({ label, before: beforeVal ?? null, after: afterVal ?? null, requiresRebuild: Boolean(requiresRebuild) });
+  };
+
+  for (const [key, [beforeVal, afterVal]] of Object.entries(diff)) {
+    if (key === 'env') {
+      for (const envKey of new Set([...Object.keys(before.env || {}), ...Object.keys(nextEnv || {})])) {
+        const b = (before.env || {})[envKey];
+        const a = (nextEnv || {})[envKey];
+        if (String(b ?? null) === String(a ?? null)) continue;
+        const field = getField('env', envKey);
+        // Enough to say a password changes, without showing it.
+        const shown = (v) => (v && field?.type === 'password' ? '••••••' : v);
+        push(field?.label ?? envKey, shown(b), shown(a), true);
+      }
+    } else if (key === 'extraPorts' || key === 'extraBinds') {
+      const describe =
+        key === 'extraPorts'
+          ? (m) => `${m.hostPort} → ${m.containerPort}/${m.protocol}`
+          : (m) => `${m.hostPath} → ${m.containerPath} (${m.mode === 'ro' ? 'read-only' : 'read and write'})`;
+      push(DIRECT_LABELS[key], (before[key] || []).map(describe), changes[key].map(describe), true);
+    } else {
+      push(DIRECT_LABELS[key] ?? key, beforeVal, afterVal, RECREATE_KEYS.has(key));
+    }
+  }
+  rows.sort((a, b) => Number(b.requiresRebuild) - Number(a.requiresRebuild));
+  return { changes: rows, needsRecreate };
+}
+
+/**
+ * Update config fields; computes a diff event and flags recreate needs.
+ * Changing `mcVersion` also drops the build pins made for the old version
+ * (services/versionPins.js) and returns them as `clearedPins`. `keepPins`
+ * names the pin variables the caller chose for the new version.
+ */
+function updateServer(id, changes, { actor = 'system', keepPins = [] } = {}) {
+  const { before, diff, sets, params, needsRecreate, clearedPins } = computeServerDiff(id, changes, { keepPins });
+  const pinsCleared = Object.keys(clearedPins).length > 0;
   if (!sets.length) return { server: before, needsRecreate: false, clearedPins };
   if (needsRecreate) sets.push('pending_recreate = 1');
   db.run(`UPDATE servers SET ${sets.join(', ')} WHERE id = ?`, ...params, id);
@@ -1599,6 +1692,7 @@ module.exports = {
   createServer,
   updateServer,
   changeGamePort,
+  summarizeServerChanges,
   deleteServer,
   startServer,
   stopServer,
