@@ -268,7 +268,7 @@ async function read(serverId, relPath) {
 }
 
 async function untrackModrinthConfig(serverId, relPath) {
-  const manifestPath = dataPath('servers', serverId, '.modrinth-manifest.json');
+  const manifestPath = dataPath('servers', serverId, '.modrinth-modpack-manifest.json');
   let stat;
   try {
     stat = await fsp.lstat(manifestPath);
@@ -294,7 +294,7 @@ async function untrackModrinthConfig(serverId, relPath) {
   const keptFiles = manifest.files.filter((file) => String(file).replace(/\\/g, '/') !== relPath);
   if (keptFiles.length === manifest.files.length) return false;
 
-  const tempPath = dataPath('servers', serverId, `.modrinth-manifest.${randomUUID()}.tmp`);
+  const tempPath = dataPath('servers', serverId, `.modrinth-modpack-manifest.${randomUUID()}.tmp`);
   try {
     await fsp.writeFile(tempPath, `${JSON.stringify({ ...manifest, files: keptFiles }, null, 2)}\n`, {
       mode: stat.mode & 0o777,

@@ -174,7 +174,7 @@ test('saving a config on a Modrinth pack excludes overrides and stale-file clean
     SID
   );
   await modConfigs.list(SID);
-  const manifestPath = path.join(config.dataDir, 'servers', SID, '.modrinth-manifest.json');
+  const manifestPath = path.join(config.dataDir, 'servers', SID, '.modrinth-modpack-manifest.json');
   fs.writeFileSync(
     manifestPath,
     JSON.stringify({
