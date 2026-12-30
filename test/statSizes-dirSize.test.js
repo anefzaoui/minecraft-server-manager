@@ -28,8 +28,12 @@ test('dirSize sums a deep, wide tree, skips symlinks, and reads a missing root a
     }
   };
   build(root, 5);
-  fs.symlinkSync(root, path.join(root, 'loop'));
-  fs.symlinkSync(path.join(root, 'f0.bin'), path.join(root, 'dupe.bin'));
+  fs.symlinkSync(root, path.join(root, 'loop'), 'junction'); // a kind Windows allows without admin rights
+  try {
+    fs.symlinkSync(path.join(root, 'f0.bin'), path.join(root, 'dupe.bin'));
+  } catch (err) {
+    if (err.code !== 'EPERM') throw err; // Windows without the right to link files: the folder link still counts
+  }
 
   assert.equal(await dirSize(root), expected);
   assert.equal(await dirSize(path.join(root, 'nope')), 0);
