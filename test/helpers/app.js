@@ -19,6 +19,10 @@ async function start() {
   await new Promise((resolve) => {
     server = app.listen(0, '127.0.0.1', resolve);
   });
+  // On a busy machine this process can stall for longer than the five seconds a server
+  // keeps an idle connection. The next request then went out on a connection that was just
+  // being closed, and failed with ECONNRESET (#102). Here the client decides when to close.
+  server.keepAliveTimeout = 0;
   base = `http://127.0.0.1:${server.address().port}`;
   return base;
 }
