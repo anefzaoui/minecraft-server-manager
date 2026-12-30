@@ -24,8 +24,8 @@ function init() {
     }
     const readAll = e.target.closest('[data-crash-read-all]');
     if (readAll) withBusy(readAll, markAllRead);
-    const picked = e.target.closest('[data-crash-delete-picked]');
-    if (picked) withBusy(picked, () => deletePicked());
+    const deletePick = e.target.closest('[data-crash-delete-picked]');
+    if (deletePick) withBusy(deletePick, () => deletePicked());
   });
 
   // The menu's items are copied out of the page's root when it opens.
@@ -34,13 +34,21 @@ function init() {
     if (item) deleteMany(item.dataset.crashDeleteDays, Number(item.dataset.count));
   });
 
-  root.addEventListener('change', (e) => {
+  // "click" also covers the keyboard and the label; a tick the browser puts back has none.
+  root.addEventListener('click', (e) => {
     if (e.target.matches('[data-crash-pick-all]')) {
-      for (const box of picks()) box.checked = e.target.checked;
-    }
-    if (e.target.matches('[data-crash-pick], [data-crash-pick-all]')) syncPicked();
+      for (const box of boxes()) pick(box, e.target.checked);
+    } else if (e.target.matches('[data-crash-pick]')) {
+      pick(e.target, e.target.checked);
+    } else return;
+    syncPicked();
   });
-  syncPicked(); // a browser restores ticked boxes when you come back to the page
+  syncPicked();
+  // Runs after a browser has put its remembered ticks back, and on Back and Forward.
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted) picked.clear();
+    syncPicked();
+  });
 }
 
 function act(btn, row) {
@@ -119,7 +127,12 @@ async function markAllRead() {
   try {
     const data = await api('POST', '/viewed', 'mark the crash reports as read', { through });
     showRead(root.querySelectorAll('[data-crash-new]'), data);
-    toast('All crash reports are marked as read.');
+    const { unread } = data; // came in after this page was opened
+    toast(
+      unread
+        ? `The reports shown here are marked as read. ${unread} newer ${unread === 1 ? 'report is' : 'reports are'} unread. Refresh the page to see ${unread === 1 ? 'it' : 'them'}.`
+        : 'All crash reports are marked as read.'
+    );
   } catch (err) {
     toast(err.message, { kind: 'error' });
   }
@@ -146,24 +159,36 @@ async function readText(crash) {
 
 // ---- Deleting ---------------------------------------------------------------
 
-const picks = () => [...root.querySelectorAll('[data-crash-pick]')];
+// The picked reports (id -> file name), filled only by the person's own clicks. A
+// browser puts ticks back by position after a reload, so with a new crash on top a
+// tick can land on another report: the boxes only show this list, never decide it.
+const picked = new Map();
+const boxes = () => [...root.querySelectorAll('[data-crash-pick]')];
+const rowOf = (box) => box.closest('[data-crash-row]').dataset;
+
+function pick(box, on) {
+  const { crashId, crashFile } = rowOf(box);
+  if (on) picked.set(crashId, crashFile);
+  else picked.delete(crashId);
+}
+
 const reports = (n) => `${n} crash ${n === 1 ? 'report' : 'reports'}`;
 
 function syncPicked() {
-  const boxes = picks();
-  const n = boxes.filter((b) => b.checked).length;
+  const n = picked.size;
   const button = root.querySelector('[data-crash-delete-picked]');
   if (!button) return;
   button.classList.toggle('hidden', !n);
   button.querySelector('[data-picked-count]').textContent = n;
+  for (const box of boxes()) box.checked = picked.has(rowOf(box).crashId);
   const all = root.querySelector('[data-crash-pick-all]');
-  all.checked = n > 0 && n === boxes.length;
-  all.indeterminate = n > 0 && n < boxes.length;
+  all.checked = n > 0 && n === boxes().length;
+  all.indeterminate = n > 0 && !all.checked;
 }
 
 /** Ask, delete, and show the page as it is now (without a ?report= that may be gone). */
-async function confirmAndDelete({ title, message, confirmLabel, run }) {
-  if (!(await confirmDialog({ title, message, confirmLabel, danger: true }))) return;
+async function confirmAndDelete({ title, message, detail, confirmLabel, run }) {
+  if (!(await confirmDialog({ title, message, detail, confirmLabel, danger: true }))) return;
   const reload = () => location.assign(location.pathname);
   try {
     const { failed } = await run();
@@ -180,6 +205,7 @@ async function confirmAndDelete({ title, message, confirmLabel, run }) {
   }
 }
 
+const NAMED_FILES = 5;
 const DELETE_HINT = 'This removes the files from the server folder and cannot be undone.';
 
 function deleteOne(crash, { gone }) {
@@ -194,12 +220,13 @@ function deleteOne(crash, { gone }) {
 }
 
 function deletePicked() {
-  const ids = picks()
-    .filter((b) => b.checked)
-    .map((b) => b.closest('[data-crash-row]').dataset.crashId);
+  const ids = [...picked.keys()];
+  const files = [...picked.values()];
+  const more = files.length - NAMED_FILES;
   return confirmAndDelete({
     title: `Delete ${reports(ids.length)}?`,
     message: DELETE_HINT,
+    detail: files.slice(0, NAMED_FILES).join(', ') + (more > 0 ? `, and ${more} more.` : ''),
     confirmLabel: 'Delete Selected',
     run: () => api('POST', '/delete', 'delete those crash reports', { ids }),
   });

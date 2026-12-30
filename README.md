@@ -344,7 +344,7 @@ Not affiliated with any of them.
   downloader takes over ([how downloads work](docs/modpacks.md#how-downloads-work)).
 - **Crash analysis via mclo.gs**: one click shares a crash report as an mclo.gs paste (always behind
   an explicit confirm, since it's public) and runs mclo.gs's automated insights: known problems with
-  suggested fixes, rendered right in the History tab.
+  suggested fixes, rendered right in the Crashes tab.
 - **Console, logs & RCON**: live console over WebSocket, ANSI rendering, search/level filters,
   command history, built-in command autocomplete with syntax help, and a player list with quick
   actions. Every server gets a generated, encrypted RCON password injected automatically.
