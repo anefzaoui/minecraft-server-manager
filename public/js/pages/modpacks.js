@@ -208,7 +208,11 @@ function initPage() {
   const resultsWrap = document.getElementById('packs-results-wrap');
   const resultsEl = document.getElementById('packs-results');
   let platform = 'modrinth';
+  const popularWrap = document.getElementById('packs-popular-wrap');
+  const popularEl = document.getElementById('packs-popular');
   let lastResults = [];
+  let popularShown = [];
+  const popularLists = new Map(); // platform -> packs, for this visit
 
   document.getElementById('packs-install-btn')?.addEventListener('click', () => {
     q.focus();
@@ -223,6 +227,7 @@ function initPage() {
       b.setAttribute('aria-pressed', String(b === btn));
     }
     if (q.value.trim()) search();
+    else showPopular();
   });
 
   let timer;
@@ -231,16 +236,41 @@ function initPage() {
     if (!q.value.trim()) {
       resultsWrap.classList.add('hidden');
       resultsEl.innerHTML = '';
+      searchSeq += 1; // an answer still on its way is for a search that is gone
+      showPopular();
       return;
     }
     timer = setTimeout(search, 350);
   });
 
   let searchSeq = 0; // slow earlier responses must not repaint over newer ones
+
+  /** Nothing typed: the platform's most downloaded packs. Without an answer the page stays as it is. */
+  async function showPopular() {
+    const from = platform;
+    const stillWanted = () => from === platform && !q.value.trim();
+    if (!popularLists.has(from)) {
+      popularWrap.classList.add('hidden');
+      try {
+        const data = await fetch(`/api/packs/popular?platform=${from}`).then((r) => r.json());
+        if (data.ok && data.results.length) popularLists.set(from, data.results);
+      } catch {
+        /* the panel is out of reach: searching will say so */
+      }
+    }
+    if (!stillWanted()) return;
+    popularShown = popularLists.get(from) || [];
+    popularWrap.classList.toggle('hidden', !popularShown.length);
+    document.getElementById('packs-popular-title').textContent =
+      `Popular on ${from === 'curseforge' ? 'CurseForge' : 'Modrinth'}`;
+    popularEl.innerHTML = popularShown.map(packCard).join('');
+  }
+
   async function search() {
     const term = q.value.trim();
     if (!term) return;
     const seq = ++searchSeq;
+    popularWrap.classList.add('hidden');
     resultsWrap.classList.remove('hidden');
     // Skeleton cards matching the grid, not a lone text card.
     resultsEl.innerHTML = Array.from(
@@ -273,9 +303,11 @@ function initPage() {
     // Both platforms return a capped page - say what's shown, never imply "all".
     const heading = resultsWrap.querySelector('h3');
     if (heading) heading.textContent = `Search results: top ${lastResults.length} matches`;
-    resultsEl.innerHTML = lastResults
-      .map(
-        (p, i) => `
+    resultsEl.innerHTML = lastResults.map(packCard).join('');
+  }
+
+  function packCard(p, i) {
+    return `
       <div class="card flex flex-col p-4">
         <div class="flex items-center gap-3">
           ${packIconHtml(p.iconUrl, 'size-10')}
@@ -289,24 +321,31 @@ function initPage() {
           <button type="button" class="btn btn-ghost btn-sm" data-details="${i}">Details</button>
           <button type="button" class="btn btn-sm ml-auto" data-create="${i}">Create a Server</button>
         </div>
-      </div>`
-      )
-      .join('');
+      </div>`;
   }
 
-  resultsEl.addEventListener('click', (e) => {
+  const onCardClick = (list) => (e) => {
     const detailsBtn = e.target.closest('[data-details]');
     if (detailsBtn) {
-      const p = lastResults[Number(detailsBtn.dataset.details)];
+      const p = list()[Number(detailsBtn.dataset.details)];
       if (p) showPackDetails({ platform: p.platform, ref: p.ref });
       return;
     }
     const createBtn = e.target.closest('[data-create]');
     if (createBtn) {
-      const p = lastResults[Number(createBtn.dataset.create)];
+      const p = list()[Number(createBtn.dataset.create)];
       if (p) location.href = `/servers/new?pack=${encodeURIComponent(`${p.platform}:${p.ref}`)}`;
     }
-  });
+  };
+  resultsEl.addEventListener(
+    'click',
+    onCardClick(() => lastResults)
+  );
+  popularEl.addEventListener(
+    'click',
+    onCardClick(() => popularShown)
+  );
+  showPopular();
 
   // Installed cards: card click → details modal; Check/Upgrade buttons are real.
   document.getElementById('packs-installed')?.addEventListener('click', async (e) => {

@@ -52,8 +52,8 @@ async function cfFetch(pathname, { search, ttlMs = 10 * 60 * 1000, method = 'GET
   return data;
 }
 
-/** Search mods or modpacks. */
-async function search({ query = '', kind = 'mod', mcVersion, loader, limit = 20, index = 0 }) {
+/** Search mods or modpacks. sort: 'popularity' (CurseForge's own score) or 'downloads'. */
+async function search({ query = '', kind = 'mod', mcVersion, loader, limit = 20, index = 0, sort = 'popularity' }) {
   const classId = kind === 'modpack' ? CLASS_MODPACKS : kind === 'plugin' ? CLASS_PLUGINS : CLASS_MODS;
   const params = {
     gameId: GAME_MINECRAFT,
@@ -61,7 +61,7 @@ async function search({ query = '', kind = 'mod', mcVersion, loader, limit = 20,
     searchFilter: query,
     pageSize: limit,
     index,
-    sortField: 2,
+    sortField: sort === 'downloads' ? 6 : 2,
     sortOrder: 'desc',
   };
   if (mcVersion) params.gameVersion = mcVersion;

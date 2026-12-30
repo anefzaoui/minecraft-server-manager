@@ -54,3 +54,7 @@ Four ways in, all from the Mods tab toolbar:
 Every registry install is **checksum-verified while it downloads**: the stream is checked against the strongest digest the registry publishes (sha512 → sha256 → sha1 → md5) and a mismatch aborts before anything lands on the server.
 
 A whole zip (`.mrpack` included) can also **create a server**: in the wizard's **From Modpack** tab, upload it and the pack manifest (or a majority vote across the identified jars) fills in the loader, Minecraft version, and loader build.
+
+### Popular mods, before a search
+
+**Search Mods** opens with the most downloaded mods (or plugins) that fit the server's loader and Minecraft version, under the heading **Popular on Modrinth**, or **Popular on CurseForge** when that chip is picked. Modrinth's list leaves out mods that only run in the player's game. It's the site's own download count, not a recommendation. The panel keeps each list for three hours, and when the site can't be reached the window simply waits for a search. Clearing the search brings the list back.

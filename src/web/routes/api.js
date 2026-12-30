@@ -1045,6 +1045,8 @@ function sanitizePackHtml(html) {
   });
 }
 
+const popularContent = require('../../services/popularContent');
+
 // Search modpacks on Modrinth (no key) or CurseForge (needs the stored key).
 router.get(
   '/packs/search',
@@ -1076,6 +1078,18 @@ router.get(
       }));
     }
     res.json({ ok: true, results });
+  })
+);
+
+// What the Modpacks page shows before a search. An unreachable platform is an empty
+// list, not an error: the page then stays as it is without one.
+router.get(
+  '/packs/popular',
+  asyncHandler(async (req, res) => {
+    const { platform } = z
+      .object({ platform: z.enum(['modrinth', 'curseforge']).default('modrinth') })
+      .parse({ platform: req.query.platform || undefined });
+    res.json({ ok: true, results: await popularContent.popular({ platform, kind: 'modpack' }) });
   })
 );
 
@@ -3049,6 +3063,31 @@ router.get(
         mc: req.query.mc || undefined,
       });
     res.json({ ok: true, results: await modBrowser.search({ query: q, platform, kind, loader, mc }) });
+  })
+);
+
+// What a mod browser shows before a search: the most downloaded content that fits.
+router.get(
+  '/mods/popular',
+  asyncHandler(async (req, res) => {
+    const what = z
+      .object({
+        platform: z.enum(['modrinth', 'curseforge']).default('modrinth'),
+        kind: z.enum(CONTENT_KINDS).default('mod'),
+        loader: z.enum(BROWSER_LOADERS).optional(),
+        mc: z
+          .string()
+          .trim()
+          .regex(/^[\w.+ -]{1,32}$/)
+          .optional(),
+      })
+      .parse({
+        platform: req.query.platform || undefined,
+        kind: req.query.kind || undefined,
+        loader: req.query.loader || undefined,
+        mc: req.query.mc || undefined,
+      });
+    res.json({ ok: true, results: await popularContent.popular(what) });
   })
 );
 

@@ -63,9 +63,19 @@ async function mrFetch(pathname, { ttlMs = 10 * 60 * 1000, search, method = 'GET
 
 /**
  * Search projects. kind: 'mod' | 'plugin' | 'datapack' | 'resourcepack' | 'modpack'
- * loader/mcVersion narrow via facets.
+ * loader/mcVersion narrow via facets. index: Modrinth's sort order ('relevance',
+ * 'downloads', ...). forServer leaves out what only runs in the player's game.
  */
-async function search({ query = '', kind = 'mod', loader, mcVersion, limit = 20, offset = 0 }) {
+async function search({
+  query = '',
+  kind = 'mod',
+  loader,
+  mcVersion,
+  limit = 20,
+  offset = 0,
+  index = 'relevance',
+  forServer = false,
+}) {
   const facets = [];
   if (kind === 'plugin')
     facets.push(['categories:paper', 'categories:spigot', 'categories:bukkit', 'categories:purpur']);
@@ -73,8 +83,9 @@ async function search({ query = '', kind = 'mod', loader, mcVersion, limit = 20,
   // OR-group of accepted loaders - a Quilt server also matches fabric-tagged projects.
   if (loader && kind !== 'plugin') facets.push(compatibleLoaders(loader).map((l) => `categories:${l}`));
   if (mcVersion) facets.push([`versions:${mcVersion}`]);
+  if (forServer) facets.push(['environment!=client_only'], ['environment!=singleplayer_only']);
   const data = await mrFetch('/search', {
-    search: { query, limit: String(limit), offset: String(offset), index: 'relevance', facets: JSON.stringify(facets) },
+    search: { query, limit: String(limit), offset: String(offset), index, facets: JSON.stringify(facets) },
     ttlMs: 5 * 60 * 1000,
   });
   return data.hits.map((h) => ({

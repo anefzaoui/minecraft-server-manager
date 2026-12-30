@@ -55,3 +55,7 @@ Each version is listed with the Minecraft version it runs, compared against the 
 A server can leave its pack, for example to move to a Minecraft version the pack doesn't have. **Unlink Modpack…** on the pack card of the server's **Overview** tab takes a backup, then turns the server into an ordinary Fabric, Quilt, Forge or NeoForge server on the exact versions the pack installed. The mods, configs and world stay as they are, and nothing changes on the next start. From then on the Minecraft version, the loader and every mod are yours to change, and there are no pack updates any more.
 
 The pack has to be installed once before it can be unlinked, so start a new server first. GT New Horizons can't be unlinked, because it runs on its own server files.
+
+## Popular modpacks
+
+Before a search, the **Modpacks** page lists the most downloaded modpacks below the installed ones: **Popular on Modrinth**, or **Popular on CurseForge** when that chip is picked and an API key is stored. Modrinth's list leaves out packs made only for the player's game. The order is the site's own download count, not a recommendation, and the panel keeps each list for three hours. When the site can't be reached, the page shows only your installed packs.

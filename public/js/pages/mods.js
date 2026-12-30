@@ -7,6 +7,8 @@ import { setBusy, withBusy } from '../lib/loading.js';
 import { friendlyError } from '../lib/errors.js';
 import { runTask } from '../lib/progress.js';
 import { showZipImportReport } from '../lib/zipImport.js';
+import { formatDownloads } from './modpacks.js';
+import { capitalize } from '../lib/format.js';
 
 // Escape a value for safe interpolation into an HTML attribute (Modrinth icon
 // URLs are third-party mod-author data — an unescaped `"` breaks out of src="").
@@ -427,6 +429,8 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
   // allowDatapacks shows a Mods/Datapacks toggle (off for the resolver, which is
   // hunting a mod replacement for a pack entry, never a datapack). Datapacks are
   // Modrinth-only, so choosing that tab hides the platform chips.
+  const IDLE = '<p class="p-6 text-center text-sm text-ink-faint">Type to search.</p>';
+
   function openModSearch({ prefill = '', onInstalled = null, allowDatapacks = false } = {}) {
     const content = document.createElement('div');
     content.innerHTML = `
@@ -466,7 +470,7 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
           : ''
       }
       <div class="mt-3 max-h-96 space-y-2 overflow-y-auto" id="mr-results">
-        <p class="p-6 text-center text-sm text-ink-faint">Type to search.</p>
+        ${IDLE}
       </div>`;
     const modal = openModal({
       title: contentKind === 'plugin' ? 'Search Plugins' : 'Search Mods',
@@ -511,7 +515,7 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
     // Already-installed hits get a badge instead of an Install button. Keyed by
     // platform:projectId — only content installed through a platform can match.
     let installedKeys = new Set();
-    fetch(`/api/servers/${serverId}/mods`)
+    const installedKnown = fetch(`/api/servers/${serverId}/mods`)
       .then((r) => r.json())
       .then((data) => {
         if (data.ok) {
@@ -533,12 +537,12 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
 
     q.value = prefill;
     q.focus();
-    if (prefill) runSearch();
-
     let searchSeq = 0; // a slow earlier response must not overwrite a newer one
+    runSearch();
+
     async function runSearch() {
       const query = q.value.trim();
-      if (!query) return;
+      if (!query) return showPopular();
       const seq = ++searchSeq;
       results.innerHTML = '<p class="p-6 text-center text-sm text-ink-faint">Searching…</p>';
       const ignoreVersion = Boolean(anyVersion?.checked);
@@ -571,6 +575,39 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
       for (const hit of data.results) results.appendChild(resultRow(hit));
     }
 
+    /** Nothing typed: the most downloaded content that fits. Without an answer the box stays as it is. */
+    async function showPopular() {
+      const seq = ++searchSeq;
+      results.innerHTML = IDLE;
+      const siteName = { modrinth: 'Modrinth', curseforge: 'CurseForge' }[platform];
+      if (!siteName) return; // Hangar and SpigotMC have no such list here
+      const isDatapack = searchKind === 'datapack';
+      const everything = Boolean(anyVersion?.checked);
+      const params = new URLSearchParams({ platform, kind: isDatapack ? 'datapack' : contentKind });
+      if (loader && !everything && !isDatapack) params.set('loader', loader);
+      const forMc = mc && !mc.startsWith('LATEST') && !everything ? mc : '';
+      if (forMc) params.set('mc', forMc);
+      let hits = [];
+      try {
+        const [data] = await Promise.all([fetch(`/api/mods/popular?${params}`).then((r) => r.json()), installedKnown]);
+        hits = (data.ok && data.results) || [];
+      } catch {
+        /* the platform or the panel is out of reach: searching will say so */
+      }
+      if (seq !== searchSeq || !hits.length) return;
+      const what = isDatapack ? 'datapacks' : `${contentKind}s`;
+      const fit = [
+        contentKind === 'mod' && !everything && !isDatapack ? capitalize(loader) : '',
+        forMc && `Minecraft ${forMc}`,
+      ]
+        .filter(Boolean)
+        .join(' and ');
+      const head = document.createElement('div');
+      head.innerHTML = `<h4 class="eyebrow">Popular on ${siteName}</h4><p class="help"></p>`;
+      head.querySelector('p').textContent = `The most downloaded ${what} there${fit ? ` for ${fit}` : ''}.`;
+      results.replaceChildren(head, ...hits.map(resultRow));
+    }
+
     function resultRow(hit) {
       const row = document.createElement('div');
       row.className = 'rounded-md border border-line bg-raised p-2.5';
@@ -582,7 +619,7 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
             <div class="truncate text-sm font-semibold"></div>
             <div class="truncate text-xs text-ink-faint" data-role="desc"></div>
           </div>
-          <span class="shrink-0 text-xs text-ink-faint">${Number(hit.downloads).toLocaleString()} DLs</span>
+          <span class="shrink-0 text-xs text-ink-faint">${formatDownloads(Number(hit.downloads))} DLs</span>
           ${installed ? '<span class="badge badge-ok shrink-0">Installed</span>' : '<button class="btn btn-primary btn-sm shrink-0" data-role="install">Install</button>'}
         </div>
         <div class="mt-2 hidden" data-role="fallback"></div>`;
