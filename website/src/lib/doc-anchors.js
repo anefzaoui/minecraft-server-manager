@@ -5,6 +5,8 @@
 // translator keeps the same headings in the same order (scripts/translate.js
 // checks it), so the n-th heading of a translation gets an empty anchor with
 // the id of the n-th English heading, placed just before it.
+// A new section that isn't translated yet comes last in the English doc, so the
+// headings before it still line up.
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,7 +20,7 @@ const headings = (html) => [...html.matchAll(HEADING)].map((m) => ({ level: m[1]
 export function addAliases(translated, english) {
   const en = headings(english);
   const tr = headings(translated);
-  if (en.length !== tr.length || en.some((h, i) => h.level !== tr[i].level))
+  if (en.length < tr.length || tr.some((h, i) => h.level !== en[i].level))
     return { html: translated, added: 0, skipped: true };
   const have = new Set([...translated.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]));
   let out = translated;

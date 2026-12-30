@@ -862,6 +862,22 @@ router.post(
   })
 );
 
+// Leave the modpack: files stay, the pack stops managing them. Backs up first.
+router.post(
+  '/servers/:id/pack/unlink',
+  requireCap('content'),
+  asyncHandler(async (req, res) => {
+    const server = requireServer(req.params.id);
+    const actor = req.user.username;
+    const packUnlink = require('../../services/packUnlink');
+    packUnlink.plan(server.id); // a server that can't be unlinked says so right away
+    const taskId = tasks.run(`Unlinking the modpack of ${server.display_name}…`, { serverId: server.id, actor }, (t) =>
+      packUnlink.unlinkPack(server.id, { actor, task: t })
+    );
+    res.status(202).json({ ok: true, taskId });
+  })
+);
+
 const UPGRADE_STEP_LABELS = {
   resolving: 'Resolving target version…',
   'backing-up': 'Creating pre-update backup…',

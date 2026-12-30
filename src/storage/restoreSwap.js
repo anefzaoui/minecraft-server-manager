@@ -186,10 +186,10 @@ function settleDisplaced(serversDir, entry, serverId, suffix) {
   };
 }
 
-/** Put what boot recovery did into the servers' history, once the database is open. */
+/** Put what boot recovery (here and in worldSwap.js) did into the servers' history, once the database is open. */
 function recordRecoveries(notices) {
   const { recordEvent } = require('../events');
-  for (const notice of notices) recordEvent({ ...notice, type: 'backup-warning' });
+  for (const notice of notices) recordEvent({ type: 'backup-warning', ...notice });
 }
 
 module.exports = { swapNames, markComplete, clearMarker, recoverInterruptedRestores, recordRecoveries };

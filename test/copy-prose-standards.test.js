@@ -251,7 +251,8 @@ function listFiles(dir, exts, skipDirs = ['node_modules', 'dist', 'vendor', '.gi
   }
   return out;
 }
-const rel = (f) => path.relative(ROOT, f);
+// With forward slashes on Windows too: the lists below name files that way.
+const rel = (f) => path.relative(ROOT, f).split(path.sep).join('/');
 
 function parseJs(file, source) {
   const base = { ecmaVersion: 'latest', loc: true, allowHashBang: true };

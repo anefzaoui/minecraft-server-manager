@@ -185,6 +185,31 @@ async function runSwitch({ serverId, serverName, list, picked, allowVersionChang
   }
 }
 
+/** Leave the pack: a backup, then the server stands on its own. Resolves true once done. */
+export async function unlinkPack({ serverId, serverName, packName }) {
+  const ok = await confirmDialog({
+    title: `Unlink ${packName || 'the modpack'}?`,
+    message:
+      'The mods and configs that are installed stay exactly as they are. The pack stops managing them, so you can change the Minecraft version, the loader, and every mod yourself.',
+    detail:
+      'You will no longer get pack updates for this server. A backup is taken first. Restoring it brings the files back, but not the link to the pack.',
+    confirmLabel: 'Unlink Modpack',
+  });
+  if (!ok) return false;
+  try {
+    await runTask({
+      title: `Unlinking the modpack of ${serverName}…`,
+      start: async () => (await postJSON(`/api/servers/${encodeURIComponent(serverId)}/pack/unlink`, {})).taskId,
+    });
+    toast('Modpack unlinked. Your mods and configs are unchanged.');
+    return true;
+  } catch (err) {
+    if (err.dismissed) return false; // progress hidden - the task tray takes over
+    toast(err.message || 'The modpack could not be unlinked. Please try again.', { kind: 'error', timeout: 12000 });
+    return false;
+  }
+}
+
 /** After a failed pack switch: restore the pre-update backup and re-pin the previous version. */
 export async function offerRollback(serverId, serverName, errorMessage) {
   const ok = await confirmDialog({

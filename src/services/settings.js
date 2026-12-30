@@ -5,7 +5,9 @@
 // encrypted - never here.
 
 const db = require('../db');
+const net = require('node:net');
 const httpError = require('../utils/httpError');
+const { hostPort } = require('../utils/hostAddresses');
 
 function get(key, fallback = null) {
   const row = db.get('SELECT value_json FROM settings WHERE key = ?', key);
@@ -37,6 +39,9 @@ function remove(key) {
 function normalizeHost(host) {
   let h = String(host || '').trim();
   if (!h) return '';
+  // An IPv6 address, bare or as pasted from elsewhere: [2001:db8::1]:25565.
+  const v6 = h.replace(/^\[([^\]]+)\](:\d+)?$/, '$1');
+  if (net.isIPv6(v6)) return v6.toLowerCase();
   h = h
     .replace(/^https?:\/\//i, '') // tolerate a pasted URL
     .replace(/\/.*$/, '') // drop any path
@@ -46,7 +51,7 @@ function normalizeHost(host) {
   const valid =
     /^[a-z0-9.-]{1,253}$/.test(h) && !h.startsWith('.') && !h.endsWith('.') && !h.startsWith('-') && !h.includes('..');
   if (!valid) {
-    throw httpError(400, 'Enter a valid domain or hostname, e.g. mc.example.com (no scheme, path or port).');
+    throw httpError(400, 'Enter a valid domain or address, e.g. mc.example.com (no scheme, path or port).');
   }
   return h;
 }
@@ -67,7 +72,7 @@ function setPublicHost(host) {
 /** "host:port" using the configured public host, or null when none is set. */
 function publicAddress(port) {
   const h = getPublicHost();
-  return h ? `${h}:${port}` : null;
+  return h ? hostPort(h, port) : null;
 }
 
 // ---------------------------------------------------------------------------

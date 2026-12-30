@@ -100,6 +100,8 @@ needs an API key and every string can be reviewed in a pull request.
   targets, same headings. A result that fails is reported and skipped; re-run to retry only those.
 - `UNTRANSLATED_DOCS` in the script lists docs that stay English on purpose (today only this
   page: its wide tables make every model loop, and its readers are maintainers).
+- A new section in a doc goes last until the translations have it. Translated pages keep the English
+  anchors by counting headings, so a new section in the middle would shift every link after it.
 - A locale with no translation yet still renders: marketing pages fall back to English key by key
   and show a one-line notice; Starlight shows its own "not translated yet" notice on docs pages.
 

@@ -161,6 +161,7 @@ router.use(
     res.locals.healthCount = healthAlerts.counts(req.user, res.locals.visibleServerIds).total;
     // Timezone + locale for client-side date formatting (window.MSM).
     res.locals.panelLocalization = require('../../services/settings').clientLocalization();
+    res.locals.dataNotKept = req.user.role === 'admin' && require('../../storage/dataPersistence').dataIsNotKept();
     next();
   })
 );
@@ -508,19 +509,9 @@ router.get(
     };
 
     if (tab === 'overview') {
-      // Connect addresses: the configured public domain first (if any), then LAN
-      // IPv4s + game port, ready to copy.
-      const os = require('node:os');
-      const addrs = [];
-      const publicAddr = require('../../services/settings').publicAddress(row.port_game);
-      if (publicAddr) addrs.push(publicAddr);
-      for (const nics of Object.values(os.networkInterfaces())) {
-        for (const nic of nics || []) {
-          if (nic.family === 'IPv4' && !nic.internal) addrs.push(`${nic.address}:${row.port_game}`);
-        }
-      }
-      addrs.push(`localhost:${row.port_game}`);
-      context.addresses = [...new Set(addrs)];
+      const { connectAddresses } = require('../../utils/hostAddresses');
+      const own = connectAddresses(row.port_game, { seenAs: req.hostname }).map((entry) => entry.address);
+      context.addresses = [...own, `localhost:${row.port_game}`];
       context.javaFix = perms.settings ? require('../../updates/checker').pendingJavaFix(row.id) : null;
     } else if (tab === 'chat') {
       const live = require('../../services/liveCache').get(row.id);
@@ -776,7 +767,7 @@ router.get(
         context.integrations.statusPage = require('../../integrations/statusPage').getStatusPage(row.id);
       } else if (tab === 'invites') {
         context.integrations.invite = await require('../../integrations/invites')
-          .inviteInfo(row.id)
+          .inviteInfo(row.id, { seenAs: req.hostname })
           .catch(() => null);
       } else if (tab === 'chatbot') {
         if (req.user.role !== 'admin') return next();

@@ -49,3 +49,9 @@ Each version is listed with the Minecraft version it runs, compared against the 
 - **Same Minecraft version**: switch after a normal confirmation. Going back to an older pack version can drop blocks and items from mods that version doesn't have, so the backup stays in the Backups tab either way.
 - **Newer Minecraft version**: allowed after a confirmation that warns the world is converted for good. The backup taken first is the only way back to the old world.
 - **Older Minecraft version**: unavailable. Minecraft cannot load a world on an older version than the one that last saved it, so the panel refuses rather than leaving a server that crashes on boot.
+
+## Unlinking a modpack
+
+A server can leave its pack, for example to move to a Minecraft version the pack doesn't have. **Unlink Modpack…** on the pack card of the server's **Overview** tab takes a backup, then turns the server into an ordinary Fabric, Quilt, Forge or NeoForge server on the exact versions the pack installed. The mods, configs and world stay as they are, and nothing changes on the next start. From then on the Minecraft version, the loader and every mod are yours to change, and there are no pack updates any more.
+
+The pack has to be installed once before it can be unlinked, so start a new server first. GT New Horizons can't be unlinked, because it runs on its own server files.

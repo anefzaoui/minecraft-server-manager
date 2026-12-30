@@ -82,6 +82,13 @@ try {
     logger.error('The SQLite integrity check could not run.', { err: serializeError(err) });
   }
 
+  if (require('./storage/dataPersistence').dataIsNotKept()) {
+    logger.warn(
+      'The data folder is not mapped to a folder or a named volume, so replacing this container loses every account, server, world and backup. See docs/storage.md.',
+      { dataDir: config.dataDir }
+    );
+  }
+
   // Rewrite any credential still encrypted under the legacy SESSION_SECRET-derived
   // key so a later SESSION_SECRET rotation can't strand it. No-op once done.
   try {

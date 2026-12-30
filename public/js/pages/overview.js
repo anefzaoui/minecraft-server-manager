@@ -1,10 +1,10 @@
 // Overview tab: keep the "Live usage" card actually live. Subscribes to the
 // same stats WebSocket the Metrics tab uses; without this the card showed the
 // values from page load under a "Live" heading, forever.
-// Also wires the pack card's Change Version… button to the shared picker, and the
+// Also wires the pack card's Change Version… and Unlink Modpack… buttons, and the
 // security notice's Update Server Image… button.
 
-import { changePackVersion } from '../lib/packVersion.js';
+import { changePackVersion, unlinkPack } from '../lib/packVersion.js';
 import { upgradeServerImage } from '../lib/imageUpgrade.js';
 
 document.querySelector('[data-java-fix]')?.addEventListener('click', async (e) => {
@@ -85,4 +85,9 @@ function init(card) {
 document.querySelector('[data-pack-change]')?.addEventListener('click', async (e) => {
   const { packChange: serverId, serverName } = e.currentTarget.dataset;
   await changePackVersion({ serverId, serverName });
+});
+
+document.querySelector('[data-pack-unlink]')?.addEventListener('click', async (e) => {
+  const { packUnlink: serverId, serverName, packName } = e.currentTarget.dataset;
+  if (await unlinkPack({ serverId, serverName, packName })) setTimeout(() => location.reload(), 900);
 });

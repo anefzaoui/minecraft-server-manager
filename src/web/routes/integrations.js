@@ -38,7 +38,7 @@ router.get(
       ok: true,
       discord: discord.getConfig(server.id),
       statusPage: statusPage.getStatusPage(server.id),
-      invite: await invites.inviteInfo(server.id),
+      invite: await invites.inviteInfo(server.id, { seenAs: req.hostname }),
     });
   })
 );
@@ -95,7 +95,7 @@ router.get(
   '/invite',
   asyncHandler(async (req, res, next) => {
     const server = mustGet(req);
-    res.json({ ok: true, invite: await invites.inviteInfo(server.id) });
+    res.json({ ok: true, invite: await invites.inviteInfo(server.id, { seenAs: req.hostname }) });
   })
 );
 

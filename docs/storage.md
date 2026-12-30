@@ -17,3 +17,13 @@ Set a server's quota in its [settings](servers.md#server-settings). Turning on *
 ## Cleanup
 
 The **One-Click Cleanup** card frees space the panel can safely reclaim: temporary files older than an hour, orphaned library files, and archived logs and crash reports older than 30 days. Each one shows how much it frees and opens a preview before anything is deleted. The **By Category** and **Largest Files** lists link straight into the file manager, so you can find what else to prune before you run out of space.
+
+## Keeping the panel's data
+
+Everything the panel knows lives in one folder: accounts, settings, worlds, and backups. When the panel runs in a container, that folder is `/data` inside it, and `/data` has to be mapped to a folder on the machine (or a named volume). Without a mapping, Docker keeps it in a throwaway volume. The panel works, but it starts empty when its container is replaced: after an update, or in some setups (TrueNAS apps among them) after every restart.
+
+The panel notices this and warns admins on every page. To fix it:
+
+1. Download what you want to keep first, such as the backups of your servers. The new container starts with an empty panel.
+2. Add a mapping from an absolute folder on the machine, for example `/opt/msm/data`, to `/data`, and set `DATA_DIR_HOST` to that same folder. The [compose file](https://github.com/anefzaoui/minecraft-server-manager/blob/main/docker-compose.yml) does both.
+3. Start the panel again. The warning is gone, and from then on replacing the container changes nothing.

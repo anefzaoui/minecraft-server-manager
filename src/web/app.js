@@ -165,6 +165,9 @@ function createApp() {
       defaultLayout: 'main',
       layoutsDir: path.join(config.root, 'views', 'layouts'),
       partialsDir: path.join(config.root, 'views', 'partials'),
+      // Without this, text of several lines inside a partial (<pre>, <textarea>) gets
+      // the partial's own indentation in front of every line.
+      compilerOptions: { preventIndent: true },
       helpers: {
         icon,
         markdown,

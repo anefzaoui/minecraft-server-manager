@@ -7,14 +7,15 @@
 // - generateMrpack: Modrinth-format client pack built from the server's overlay
 //   mods, with a hand-written servers.dat in overrides/ so launchers (Prism,
 //   Modrinth App) pre-add the server to the multiplayer list.
-// - No UPnP: we detect the public IP (ipify, cached 1h) and give manual
+// - No UPnP: we detect the public IPs (ipify, cached 1h) and give manual
 //   port-forward guidance instead.
 
 const httpError = require('../utils/httpError');
 const fs = require('node:fs');
-const os = require('node:os');
+const net = require('node:net');
 const { ZipArchive } = require('archiver');
 const db = require('../db');
+const { connectAddresses, hostPort } = require('../utils/hostAddresses');
 const { dataPath } = require('../storage/pathGuard');
 const serversService = require('../services/servers');
 const modsService = require('../services/mods');
@@ -29,36 +30,31 @@ function mustGet(serverId) {
   return server;
 }
 
-/** Non-internal local IPv4 addresses, LAN-looking ones first. */
-function localIPv4s() {
-  const ips = [];
-  for (const ifaces of Object.values(os.networkInterfaces())) {
-    for (const iface of ifaces || []) {
-      if (iface.family === 'IPv4' && !iface.internal) ips.push(iface.address);
-    }
-  }
-  return ips.sort((a, b) => Number(isLan(b)) - Number(isLan(a)));
-}
-
-function isLan(ip) {
-  return /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip);
-}
-
 // ---------------------------------------------------------------------------
 // Public IP detection (replaces UPnP - no new dependencies).
 
-let publicIpCache = { ip: null, at: 0 };
+let publicIpCache = { v4: null, v6: null, at: 0 };
 
-async function detectPublicIp() {
-  if (Date.now() - publicIpCache.at < 60 * 60 * 1000) return publicIpCache.ip;
+async function askForIp(url, isValid) {
   try {
-    const res = await fetch('https://api.ipify.org', { signal: AbortSignal.timeout(5000) });
-    const ip = res.ok ? (await res.text()).trim() : null;
-    publicIpCache = { ip: /^[\d.]+$/.test(ip || '') ? ip : null, at: Date.now() };
+    const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
+    const ip = res.ok ? (await res.text()).trim() : '';
+    return isValid(ip) ? ip : null;
   } catch {
-    publicIpCache = { ip: null, at: Date.now() };
+    return null;
   }
-  return publicIpCache.ip;
+}
+
+/** This line's public IPv4 and IPv6 addresses, each null when it has none. */
+async function detectPublicIps() {
+  if (Date.now() - publicIpCache.at >= 60 * 60 * 1000) {
+    const [v4, v6] = await Promise.all([
+      askForIp('https://api.ipify.org', net.isIPv4),
+      askForIp('https://api6.ipify.org', net.isIPv6),
+    ]);
+    publicIpCache = { v4, v6, at: Date.now() };
+  }
+  return { v4: publicIpCache.v4, v6: publicIpCache.v6 };
 }
 
 function portForwardGuidance(port) {
@@ -66,17 +62,26 @@ function portForwardGuidance(port) {
     `To let friends outside your network join, forward TCP port ${port} on your router to this machine.`,
     'Open your router admin page (usually 192.168.1.1 or 192.168.0.1), find "Port Forwarding" (sometimes under NAT or Virtual Server),',
     `and add a rule: external port ${port} → this computer's LAN IP, port ${port}, protocol TCP.`,
-    'Then share your public IP with the port. If your ISP uses CGNAT, port forwarding will not work, so consider a tunnel (for example, playit.gg) instead.',
+    'Then share your public IP with the port.',
+  ].join(' ');
+}
+
+function sharedAddressGuidance(port) {
+  return [
+    "If your router shows a different WAN address than the public IPv4 here, your provider shares that address between customers (CGNAT or DS-Lite), and port forwarding won't work.",
+    `Friends who have IPv6 can still join: allow incoming TCP port ${port} to this machine in your router's IPv6 firewall, then share the IPv6 address, or a DynDNS name with an AAAA record, which keeps working when the address changes.`,
+    'For everyone else, use a tunnel (for example, playit.gg).',
   ].join(' ');
 }
 
 // ---------------------------------------------------------------------------
 // Invite info
 
-async function inviteInfo(serverId) {
+async function inviteInfo(serverId, { seenAs } = {}) {
   const server = mustGet(serverId);
   const port = server.port_game;
-  const candidates = localIPv4s().map((ip) => `${ip}:${port}`);
+  const addresses = connectAddresses(port, { seenAs });
+  const candidates = addresses.map((entry) => entry.address);
 
   const mcVersion = await displayVersion(server);
   const flavor = flavorLabel(server.type);
@@ -85,7 +90,9 @@ async function inviteInfo(serverId) {
   const content = await modsService.listContent(serverId).catch(() => []);
   const activeMods = content.filter((m) => m.enabled && !m.missing && (m.kind === 'mod' || m.kind === 'plugin'));
   const { manual } = splitOverlay(serverId);
-  const publicIp = await detectPublicIp();
+  const publicIps = await detectPublicIps();
+  const pack = packToShare(server);
+  const modded = !isPluginFlavor(server.type) && (Boolean(pack) || activeMods.length > 0);
 
   const address = candidates[0] || `<this machine's IP>:${port}`;
   const lines = [
@@ -94,7 +101,12 @@ async function inviteInfo(serverId) {
     `Version: Minecraft ${mcVersion} (${flavor})`,
   ];
   if (whitelistEnforced) lines.push('Whitelist is on. Send me your Minecraft username so I can add you.');
-  if (activeMods.length && !isPluginFlavor(server.type)) {
+  if (pack) {
+    lines.push(`Modpack: ${pack.label}. Install it in your launcher first${pack.url ? `: ${pack.url}` : '.'}`);
+    if (pack.added.length) {
+      lines.push('Then add these mods to it:', ...pack.added.map((m) => `- ${m.name}${m.url ? `: ${m.url}` : ''}`));
+    }
+  } else if (modded) {
     lines.push(
       `Mods: ${activeMods.length}. Grab the client modpack (.mrpack) I sent and import it into your launcher (Prism or Modrinth App).`
     );
@@ -107,16 +119,21 @@ async function inviteInfo(serverId) {
     name: server.display_name,
     port,
     candidates,
-    publicIp,
-    publicAddress: publicIp ? `${publicIp}:${port}` : null,
+    addresses,
+    publicIp: publicIps.v4,
+    publicIpv6: publicIps.v6,
+    publicAddress: publicIps.v4 ? hostPort(publicIps.v4, port) : null,
+    publicAddressV6: publicIps.v6 ? hostPort(publicIps.v6, port) : null,
     portForwardGuidance: portForwardGuidance(port),
+    sharedAddressGuidance: sharedAddressGuidance(port),
     mcVersion,
     flavor,
     whitelistEnforced,
     modCount: activeMods.length,
     manualMods: manual.map((m) => ({ name: m.name, filename: m.filename })),
     inviteText: lines.join('\n'),
-    modded: activeMods.length > 0 && !isPluginFlavor(server.type),
+    modded,
+    pack,
   };
 }
 
@@ -125,11 +142,43 @@ function isPluginFlavor(type) {
   return ['PAPER', 'PURPUR', 'PUFFERFISH', 'LEAF', 'FOLIA', 'SPIGOT', 'BUKKIT', 'CANYON'].includes(type);
 }
 
+/**
+ * The modpack this server runs, as friends need to hear about it, or null. A
+ * launcher makes an instance of its own from every .mrpack, so a file with only
+ * the added mods could never be put on top of the pack: friends install the pack
+ * itself and add those mods to it (#107).
+ */
+function packToShare(server) {
+  if (!modsService.isPackServer(server)) return null;
+  const id = require('../services/packs').packIdentity(server.id);
+  const { modrinth: known, manual } = splitOverlay(server.id);
+  const added = [...known, ...manual].map((row) => ({
+    name: row.name,
+    url: row.platform === 'modrinth' && row.project_id ? `https://modrinth.com/project/${row.project_id}` : null,
+  }));
+  if (!id) return { label: 'the same modpack file this server uses', url: null, added };
+  const version = id.pinned_version_name || id.pinned_version_id;
+  const ref = String(id.project_ref || '');
+  const page = /^https?:\/\//.test(ref) ? ref.replace(/\/+$/, '') : null;
+  let url = null;
+  if (id.platform === 'modrinth') {
+    url = page || `https://modrinth.com/modpack/${encodeURIComponent(ref)}`;
+    if (id.pinned_version_id) url += `/version/${encodeURIComponent(id.pinned_version_id)}`;
+  } else if (id.platform === 'curseforge' && (page || !/^\d+$/.test(ref))) {
+    url = page || `https://www.curseforge.com/minecraft/modpacks/${encodeURIComponent(ref)}`;
+    if (id.pinned_version_id) url += `/files/${encodeURIComponent(id.pinned_version_id)}`;
+  } else if (id.platform === 'gtnh') {
+    url = 'https://www.gtnewhorizons.com/downloads/';
+  }
+  const name = id.project_name || (page ? page.split('/').pop() : ref);
+  return { label: version && !String(name).includes(version) ? `${name}, version ${version}` : name, url, added };
+}
+
 /** Overlay rows split into mrpack-embeddable (Modrinth) vs install-manually. */
 function splitOverlay(serverId) {
   const rows = db
     .all(
-      `SELECT sc.name, sc.filename, sc.enabled, lf.platform, lf.file_id
+      `SELECT sc.name, sc.filename, sc.enabled, lf.platform, lf.file_id, lf.project_id
        FROM server_content sc LEFT JOIN library_files lf ON lf.id = sc.library_id
       WHERE sc.server_id = ? AND sc.managed_by = 'overlay' AND sc.kind IN ('mod', 'plugin')`,
       serverId
@@ -183,6 +232,12 @@ const LOADER_ENVS = {
  */
 async function generateMrpack(serverId, { host } = {}) {
   const server = mustGet(serverId);
+  if (modsService.isPackServer(server)) {
+    throw httpError(
+      409,
+      'This server runs a modpack, so friends install that modpack itself. Copy the invite text for them.'
+    );
+  }
   const { modrinth: embeddable, manual } = splitOverlay(serverId);
 
   const files = [];
@@ -209,6 +264,11 @@ async function generateMrpack(serverId, { host } = {}) {
     const v = server.env[envVar];
     if (v && v.toUpperCase() !== 'LATEST') dependencies[depId] = v;
   }
+  // A server that follows the newest loader pins none, but a pack without a loader
+  // opens as plain Minecraft: name the build this server has installed.
+  const loader = require('../services/loaderPin').loaderVersionInfo(server);
+  const loaderDep = loader && (LOADER_ENVS[loader.envKey] || null);
+  if (loaderDep && !dependencies[loaderDep] && loader.installed) dependencies[loaderDep] = loader.installed;
 
   const index = {
     formatVersion: 1,
@@ -220,7 +280,7 @@ async function generateMrpack(serverId, { host } = {}) {
     files,
   };
 
-  const address = host || `${localIPv4s()[0] || 'localhost'}:${server.port_game}`;
+  const address = host || connectAddresses(server.port_game)[0]?.address || `localhost:${server.port_game}`;
   const serversDat = buildServersDat({ name: server.display_name, ip: address });
 
   fs.mkdirSync(dataPath('tmp'), { recursive: true });
@@ -290,4 +350,4 @@ function buildServersDat({ name, ip }) {
   ]);
 }
 
-module.exports = { inviteInfo, generateMrpack, detectPublicIp, portForwardGuidance, buildServersDat };
+module.exports = { inviteInfo, generateMrpack, detectPublicIps, portForwardGuidance, buildServersDat };
