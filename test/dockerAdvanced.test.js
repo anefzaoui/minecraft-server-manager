@@ -80,6 +80,11 @@ test('validateOverrides rejects duplicate host ports without ever probing the OS
   );
 });
 
+test('validateOverrides takes one host port on both TCP and UDP (#123)', async () => {
+  const extraPorts = ['tcp', 'udp'].map((protocol) => ({ hostPort: 20000, containerPort: 19132, protocol }));
+  await dockerSpec.validateOverrides({ extraPorts }, { previousExtraPorts: [{ hostPort: 20000 }] });
+});
+
 test('validateOverrides rejects an out-of-range or malformed port entry', async () => {
   await assert.rejects(
     () => dockerSpec.validateOverrides({ extraPorts: [{ hostPort: 80, containerPort: 1, protocol: 'tcp' }] }),

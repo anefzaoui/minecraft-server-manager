@@ -201,13 +201,14 @@ async function listContent(serverId) {
   const libById = new Map();
   const usageCounts = new Map();
   if (libraryIds.length) {
-    const placeholders = libraryIds.map(() => '?').join(',');
-    for (const lib of db.all(`SELECT * FROM library_files WHERE id IN (${placeholders})`, ...libraryIds)) {
+    const idList = JSON.stringify(libraryIds);
+    for (const lib of db.all('SELECT * FROM library_files WHERE id IN (SELECT value FROM json_each(?))', idList)) {
       libById.set(lib.id, lib);
     }
     for (const u of db.all(
-      `SELECT library_id, COUNT(*) AS n FROM server_content WHERE library_id IN (${placeholders}) GROUP BY library_id`,
-      ...libraryIds
+      `SELECT library_id, COUNT(*) AS n FROM server_content
+        WHERE library_id IN (SELECT value FROM json_each(?)) GROUP BY library_id`,
+      idList
     )) {
       usageCounts.set(u.library_id, u.n);
     }
@@ -218,18 +219,19 @@ async function listContent(serverId) {
   const previousIds = [...new Set(rows.map((r) => r.previous_library_id).filter(Boolean))];
   const revertableIds = new Set();
   if (previousIds.length) {
-    const placeholders = previousIds.map(() => '?').join(',');
-    for (const lib of db.all(`SELECT id, rel_path FROM library_files WHERE id IN (${placeholders})`, ...previousIds)) {
+    for (const lib of db.all(
+      'SELECT id, rel_path FROM library_files WHERE id IN (SELECT value FROM json_each(?))',
+      JSON.stringify(previousIds)
+    )) {
       if (fs.existsSync(dataPath(lib.rel_path))) revertableIds.add(lib.id);
     }
   }
   const rowIds = rows.map((r) => r.id);
   const updateChecks = new Map();
   if (rowIds.length) {
-    const placeholders = rowIds.map(() => '?').join(',');
     for (const c of db.all(
-      `SELECT * FROM update_checks WHERE subject_type = 'content' AND subject_id IN (${placeholders})`,
-      ...rowIds
+      "SELECT * FROM update_checks WHERE subject_type = 'content' AND subject_id IN (SELECT value FROM json_each(?))",
+      JSON.stringify(rowIds)
     )) {
       updateChecks.set(c.subject_id, c);
     }

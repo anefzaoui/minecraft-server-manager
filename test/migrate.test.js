@@ -1,6 +1,6 @@
 'use strict';
 
-require('./helpers/env');
+const env = require('./helpers/env');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -44,18 +44,18 @@ test('a renumbered migration recorded under its legacy filename is aliased, not 
 });
 
 test('a duplicate migration number prefix is a loud boot failure, not a silent reorder', () => {
-  const dir = path.join(__dirname, '..', 'src', 'db', 'migrations');
-  const a = path.join(dir, '999_dup_guard_a.js');
-  const b = path.join(dir, '999_dup_guard_b.js');
-  fs.writeFileSync(a, 'exports.up = () => {};\n');
-  fs.writeFileSync(b, 'exports.up = () => {};\n');
-  try {
-    assert.throws(() => migrate(), /Duplicate migration number 999/);
-  } finally {
-    fs.rmSync(a, { force: true });
-    fs.rmSync(b, { force: true });
-  }
-  // The directory is clean again, so a normal run is still idempotent.
+  // Its own folder, never src/db/migrations: every other test file reads that one
+  // while this test runs.
+  const dir = fs.mkdtempSync(path.join(env.dir, 'migrations-'));
+  fs.writeFileSync(path.join(dir, '999_dup_guard_a.js'), 'exports.up = () => {};\n');
+  fs.writeFileSync(path.join(dir, '999_dup_guard_b.js'), 'exports.up = () => {};\n');
+  assert.throws(() => migrate({ dir }), /Duplicate migration number 999/);
+  assert.deepEqual(
+    db.all("SELECT version FROM schema_migrations WHERE version LIKE '999%'"),
+    [],
+    'neither of the two was applied'
+  );
+  // The real folder still migrates as before.
   assert.equal(migrate(), 0);
 });
 

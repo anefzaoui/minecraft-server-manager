@@ -46,6 +46,8 @@ function init(serverId) {
     previewBtn: 'st-docker-preview',
   });
   dockerSettings.seed(initialDocker);
+  // A port on both TCP and UDP shows as one row, so compare with what the rows read as.
+  const shownPorts = dockerSettings.collectOverrides({ forUpdate: true }).extraPorts;
   dockerSettings.openPreview(async () => {
     const res = await fetch(`/api/servers/${serverId}/docker-spec`);
     const data = await res.json();
@@ -654,7 +656,7 @@ function init(serverId) {
       const nowDocker = dockerSettings.collectOverrides({ forUpdate: true });
       if (nowDocker.containerName !== initialDocker.containerName) body.containerName = nowDocker.containerName;
       if (nowDocker.networkName !== initialDocker.networkName) body.networkName = nowDocker.networkName;
-      if (JSON.stringify(nowDocker.extraPorts) !== JSON.stringify(initialDocker.extraPorts)) {
+      if (JSON.stringify(nowDocker.extraPorts) !== JSON.stringify(shownPorts)) {
         body.extraPorts = nowDocker.extraPorts;
       }
       if (JSON.stringify(nowDocker.extraBinds) !== JSON.stringify(initialDocker.extraBinds)) {

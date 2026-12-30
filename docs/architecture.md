@@ -15,12 +15,16 @@ Docker daemon over its API (never by shelling out to the `docker` CLI).
   source otherwise, so a dev run without a build still works.
 - **`node:sqlite`** (built into Node; the panel requires Node ≥ 24) is the database - synchronous,
   zero native modules, WAL mode. A small versioned-migration runner applies `src/db/migrations/*` on
-  boot. Prepared statements are cached in `src/db/index.js` keyed on the SQL text.
+  boot. Prepared statements are cached in `src/db/index.js` keyed on the SQL text (up to 500, least
+  recently used dropped first), so a query passes a list as one JSON parameter,
+  `IN (SELECT value FROM json_each(?))`, never as `IN (?, ?, …)`.
 - **`ws`** carries the live console and stats streams. Both are **brokered**: one upstream
   `docker logs --follow` (or `docker stats`) per server, demuxed once and fanned out to every
   connected tab, rather than one upstream per viewer. The console broker keeps a small replay
   buffer for late-joining tabs and drops a subscriber whose socket falls too far behind rather than
-  stalling the shared stream.
+  stalling the shared stream: at once above 16 MB waiting to be sent, or after 5 seconds above 4 MB,
+  checked after every chunk and once a second. The page reconnects by itself, is told why
+  (`fell-behind`), and gets the replay buffer again. A stats socket that is behind only skips samples.
 - **dockerode** is the only way the app talks to Docker. The endpoint is auto-detected per platform
   (Windows named pipe vs. unix socket).
 - **All persistent state lives under one directory** (`$DATA_DIR`, default `./data`). Copying that
@@ -135,9 +139,20 @@ Cross-cutting:
   checked against the registry's full list first (`services/loaderVersions.js`; Forge's comes from
   its maven metadata, which skips numbers; a miss is rechecked once against the registry itself),
   then the change is backup → pin (over the env as it is after the backup) → rebuild.
+- **Moving a server to another Minecraft version or build** is `services/versionUpgrade.js`, the flow
+  behind the Updates page's version and loader build rows. `assertUpgradable` refuses a version the
+  mods can't follow (the refusal carries the blocking mods) and a change that changes nothing, before
+  a task starts; `applyUpgrade` is backup → write (over the env as it is after the backup) → rebuild.
+  The route only parses the request and shapes the answer.
+- **A build pin belongs to one Minecraft version.** `services/versionPins.js` drops a numeric
+  `FORGE_VERSION`, `NEOFORGE_VERSION`, `PAPER_BUILD` or `PURPUR_BUILD` when `mc_version` changes, and
+  everything that changes it goes through there: `servers.updateServer` (the server API, the Updates
+  page, the loader picker), `packs.applyPack` and a blueprint imported with another version. A build
+  that differs from the stored one was sent for the new version and stays; a caller that knows an
+  unchanged one was chosen on purpose names it in `keepPins`. What was cleared is in the history event.
 - **Ports** are allocated from a base scheme (game from `PORT_GAME_START` upward, RCON = game +
   `PORT_RCON_OFFSET`, Bedrock from `PORT_BEDROCK_START`), probed for availability, and reserved in
-  the DB. "Taken" is the union of every server's claims (live ports, plus a pending pair below),
+  the DB. `containers.portBindings` publishes the game and Bedrock ports and the admin's extra ports on `GAME_BIND_HOST` when it is set and leaves RCON and BlueMap's port on the daemon's default address. "Taken" is the union of every server's claims (live ports, plus a pending pair below),
   every host port any Docker container publishes (`containers.publishedHostPorts`: running
   containers' live bindings plus each stopped container's configured ones, because an OS bind probe
   from inside the panel's own container sees only that container's network namespace), and the OS
@@ -146,7 +161,15 @@ Cross-cutting:
   `servers.changeGamePort` pick ports through one serialization chain that covers only the pick
   and its claim (the row write for a create, the in-memory reservation for a port change);
   BlueMap's port picker and the extra-port overrides are not in it and do
-  not consult Docker. A port change on an existing server (`servers.changeGamePort`, under the
+  not consult Docker.
+  Docker binds the ports only when the container starts, so a checked port can still be busy then
+  (an outgoing connection on it: Linux hands those 32768-60999; or a host program the panel's
+  container can't see). `servers.startOnFreePorts` reads that from Docker's own error
+  (`ports.clashingPort`), which is about the right machine wherever the panel runs, so the panel
+  never reads `ip_local_port_range`: its container's copy may differ from the host's. It moves a
+  server to the next free ports only on the first start and only if the panel picked them
+  (`pickedPorts`, in memory: after a panel restart they count as chosen).
+  A port change on an existing server (`servers.changeGamePort`, under the
   server's op lock) is applied at once, because Docker fixes port bindings at container creation:
   the new pair (RCON always game + `PORT_RCON_OFFSET`) is checked and reserved in memory
   (`ports.reserve`, both the old and the new pair, honored by every other pick) under the port
@@ -216,7 +239,13 @@ Cross-cutting:
 1. `require('./instrument')` (the Sentry seam) before anything else, then `require('./preflight')`
    to fail clearly on an unsupported Node version.
 2. Load config; ensure/generate `.session-secret` **and** `.secret-key`.
-3. `ensureDataRoot()` - create the `./data` layout, wipe `tmp/`.
+3. `ensureDataRoot()` - create the `./data` layout, wipe `tmp/`, and settle restores that were cut
+   off (`src/storage/restoreSwap.js`). A restore extracts into `servers/.restore-incoming-*`, marks
+   that folder complete, then swaps it in with two renames on one filesystem, parking the old folder
+   as `servers/.restore-displaced-*`. Boot deletes a parked folder only when the server's folder
+   carries that restore's marker. It puts the parked folder back when the server's folder is missing
+   or empty, and otherwise keeps both (`servers/.restore-kept-*`). What it did goes into the
+   server's history after the migrations.
 4. Run DB migrations, then `PRAGMA integrity_check` (logs loudly, points at `data/backups/_panel`
    on failure).
 5. Re-encrypt any legacy `SESSION_SECRET`-keyed secrets under `.secret-key` (`secretsMigration`).

@@ -1,5 +1,9 @@
 # Review checklist
 
+Failure in this repository means someone's world is lost or corrupted, a server they rely on goes down, or
+a person gets into a panel, a server or a host they have no right to. A bug that can cause it is always
+important.
+
 What to check in a pull request, by what its diff touches. Check only the items a diff triggers;
 most PRs trigger a few. The reviewer reads this file from `main`, never from the PR under review. A
 PR that changes this file, CI workflows, tests or the verify skill (`.claude/skills/verify`) is
@@ -8,13 +12,35 @@ reviewed against `main`'s copy, and more strictly.
 An item is added when the same kind of miss has shown up in two pull requests and can be seen from
 a diff. Items that stop earning their place are removed.
 
+How to report what you find:
+
+- A claim about behaviour names a file and a line as evidence. A bug that is part of a pattern is said once,
+  with every place.
+- A change that loosens a file that decides what passes (a test, CI, `scripts/check.sh`, `scripts/ci/`, the
+  hooks, this file) is an important finding.
+- Style and naming are nits: five at most, never blocking. Skip the lockfile and what CI already checks.
+- A later round reads only what changed since the last reviewed commit.
+
+## Checked by CI
+
+These don't need a reviewer's eye; the review judges whether what was written is true.
+
+- `scripts/ci/pr-body.js` (the `PR description` workflow, run from `main`'s copy): `Verified:` and
+  `Not verified:` have answers; a changed page, style, browser script or settings label shows a screenshot
+  or says `Screenshots: none (<why>)`; an outside author's `feat` pull request links its issue; an
+  AI-assisted one names its Rulebook row; an agent's description uses `Refs #N`, never a closing word; no
+  local path with an account name.
+- `test/ai-rules.test.js`: every AI assistant's rules file matches `.github/copilot-instructions.md`.
+- `pnpm run lint`: `no-console`, and history summaries end in a period.
+
 ## Every PR
 
 - [ ] It was run the way a server owner runs it, as the verify skill says, and the PR says how
       (`Verified:`) and what wasn't (`Not verified:`).
 - [ ] The `quality` check is green on the head commit, and no red test was rerun until it passed.
 - [ ] README.md and the pages in `docs/` that describe the changed behaviour say the new truth.
-- [ ] Every visible change has screenshots (dark, light, desktop, phone width).
+- [ ] The screenshots show every changed state (before and after, dark, light, desktop, phone width), and a
+      `Screenshots: none` reason holds.
 - [ ] The review and the merge are for the same commit (merge with that commit's SHA).
 
 ## Permissions and routes
@@ -138,12 +164,13 @@ a diff. Items that stop earning their place are removed.
         `pnpm install --frozen-lockfile` passes. A vendored Chart.js update names its version.
   - [ ] The image builds and reaches healthy with a real data folder mounted; an installer change
         comes with a scenario in `test/deploy/install-scenarios.sh`.
-  - [ ] Jobs that run a PR's code keep the read-only token and get no secrets.
+  - [ ] Jobs that run a PR's code keep the read-only token and get no secrets, and a `pull_request_target`
+        job never checks out or runs anything of the pull request.
 
 ## Outside contributions
 
 - **Triggered by:** a PR from outside the maintainers that touches `.github/`, the Dockerfile,
   `deploy/`, `scripts/` (`postinstall.js` runs on every install), `package.json` or the lockfile, a
-  test's expectations, this file or the verify skill.
+  test's expectations, `.claude/`, `AGENTS.md`, `CLAUDE.md`, this file or the verify skill.
   - [ ] Read every line; nothing reaches the network, secrets, the Docker socket or the release,
         and no check got looser. Its code runs only in CI or a throwaway VM.

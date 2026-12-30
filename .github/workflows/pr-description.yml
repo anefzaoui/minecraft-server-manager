@@ -1,0 +1,44 @@
+# A pull request's description against what review kept asking for (scripts/ci/pr-body.js): how it was
+# verified, screenshots for a change people see, an issue behind an outside author's new feature.
+#
+# It judges and reports, nothing more: the token only reads. scripts/ci/pr-gate.js can also comment, add
+# the `needs-screenshots` label and make the pull request a draft (`--apply`), but that takes a token
+# that can write, so `pull_request_target`, which GitHub refuses on a public repository until its owner
+# sets an Actions policy that allows it.
+#
+#   * The scripts come from the base branch, never from the pull request, so a pull request can't loosen
+#     the check that judges it by editing them. (It can edit this file: a change under .github/ always
+#     gets the strict review.)
+#   * The pull request reaches the job as data, through GitHub's API. No `${{ github.event... }}` text
+#     is ever put into a `run:` line. No secrets.
+name: PR description
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+
+permissions: {}
+
+concurrency:
+  group: pr-description-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  description:
+    name: description and screenshots
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.base_ref }}
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+
+      - name: Check the description
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/pr-gate.js

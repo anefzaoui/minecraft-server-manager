@@ -146,16 +146,16 @@ async function ingestStats(serverId) {
   // per player (the N+1 that made a 200-player sweep issue ~200 serial queries
   // on the event loop).
   const existing = new Map();
-  const IN_CHUNK = 900; // stay under SQLite's variable-count limit for huge packs
-  for (let i = 0; i < rows.length; i += IN_CHUNK) {
-    const uuids = rows.slice(i, i + IN_CHUNK).map((r) => r.uuid);
-    const placeholders = uuids.map(() => '?').join(',');
-    const sql = `SELECT s.uuid, s.stats_json
-                   FROM player_stat_snapshots s
-                   JOIN (SELECT uuid, MAX(id) AS mid FROM player_stat_snapshots
-                          WHERE server_id = ? AND uuid IN (${placeholders}) GROUP BY uuid) m
-                     ON s.id = m.mid`;
-    for (const r of db.all(sql, serverId, ...uuids)) existing.set(r.uuid, r.stats_json);
+  for (const r of db.all(
+    `SELECT s.uuid, s.stats_json
+       FROM player_stat_snapshots s
+       JOIN (SELECT uuid, MAX(id) AS mid FROM player_stat_snapshots
+              WHERE server_id = ? AND uuid IN (SELECT value FROM json_each(?)) GROUP BY uuid) m
+         ON s.id = m.mid`,
+    serverId,
+    JSON.stringify(rows.map((r) => r.uuid))
+  )) {
+    existing.set(r.uuid, r.stats_json);
   }
 
   // Insert only genuinely-changed snapshots, batched in a single transaction.
@@ -247,21 +247,16 @@ function windowCutoff(window) {
   return hours ? new Date(Date.now() - hours * 3_600_000).toISOString() : null;
 }
 
-// Aggregate the "latest snapshot per uuid" for a set of uuids in ONE query per
-// chunk, instead of a per-uuid SELECT (the N+1 behind scoreboard/xray on a cold
+// Aggregate the "latest snapshot per uuid" for a set of uuids in ONE query,
+// instead of a per-uuid SELECT (the N+1 behind scoreboard/xray on a cold
 // memo cache). Returns a Map<uuid, row>.
 function latestSnapshotsBulk(serverId, uuids) {
   const out = new Map();
-  const CHUNK = 900;
-  for (let i = 0; i < uuids.length; i += CHUNK) {
-    const chunk = uuids.slice(i, i + CHUNK);
-    const ph = chunk.map(() => '?').join(',');
-    const sql = `SELECT s.* FROM player_stat_snapshots s
-                 JOIN (SELECT uuid, MAX(id) AS mid FROM player_stat_snapshots
-                        WHERE server_id = ? AND uuid IN (${ph}) GROUP BY uuid) m
-                   ON s.id = m.mid`;
-    for (const r of db.all(sql, serverId, ...chunk)) out.set(r.uuid, r);
-  }
+  const sql = `SELECT s.* FROM player_stat_snapshots s
+               JOIN (SELECT uuid, MAX(id) AS mid FROM player_stat_snapshots
+                      WHERE server_id = ? AND uuid IN (SELECT value FROM json_each(?)) GROUP BY uuid) m
+                 ON s.id = m.mid`;
+  for (const r of db.all(sql, serverId, JSON.stringify(uuids))) out.set(r.uuid, r);
   return out;
 }
 
@@ -270,25 +265,19 @@ function latestSnapshotsBulk(serverId, uuids) {
 // matching baselineSnapshot()'s semantics without per-uuid queries.
 function baselineSnapshotsBulk(serverId, uuids, cutoffIso) {
   const out = new Map();
-  const CHUNK = 900;
-  for (let i = 0; i < uuids.length; i += CHUNK) {
-    const chunk = uuids.slice(i, i + CHUNK);
-    const ph = chunk.map(() => '?').join(',');
-    const sql = `SELECT s.* FROM player_stat_snapshots s
-                 JOIN (SELECT uuid, MAX(ts) AS mts FROM player_stat_snapshots
-                        WHERE server_id = ? AND uuid IN (${ph}) AND ts <= ? GROUP BY uuid) m
-                   ON s.server_id = ? AND s.uuid = m.uuid AND s.ts = m.mts`;
-    for (const r of db.all(sql, serverId, ...chunk, cutoffIso, serverId)) out.set(r.uuid, r);
-  }
+  const newestBefore = `SELECT s.* FROM player_stat_snapshots s
+                        JOIN (SELECT uuid, MAX(ts) AS mts FROM player_stat_snapshots
+                               WHERE server_id = ? AND uuid IN (SELECT value FROM json_each(?)) AND ts <= ?
+                               GROUP BY uuid) m
+                          ON s.server_id = ? AND s.uuid = m.uuid AND s.ts = m.mts`;
+  for (const r of db.all(newestBefore, serverId, JSON.stringify(uuids), cutoffIso, serverId)) out.set(r.uuid, r);
   const missing = uuids.filter((uuid) => !out.has(uuid));
-  for (let i = 0; i < missing.length; i += CHUNK) {
-    const chunk = missing.slice(i, i + CHUNK);
-    const ph = chunk.map(() => '?').join(',');
-    const sql = `SELECT s.* FROM player_stat_snapshots s
-                 JOIN (SELECT uuid, MIN(ts) AS mts FROM player_stat_snapshots
-                        WHERE server_id = ? AND uuid IN (${ph}) GROUP BY uuid) m
-                   ON s.uuid = m.uuid AND s.ts = m.mts`;
-    for (const r of db.all(sql, serverId, ...chunk)) out.set(r.uuid, r);
+  if (missing.length) {
+    const oldest = `SELECT s.* FROM player_stat_snapshots s
+                    JOIN (SELECT uuid, MIN(ts) AS mts FROM player_stat_snapshots
+                           WHERE server_id = ? AND uuid IN (SELECT value FROM json_each(?)) GROUP BY uuid) m
+                      ON s.uuid = m.uuid AND s.ts = m.mts`;
+    for (const r of db.all(oldest, serverId, JSON.stringify(missing))) out.set(r.uuid, r);
   }
   return out;
 }

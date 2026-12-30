@@ -119,8 +119,8 @@ function addServerIdsClause(where, params, serverIds) {
     where.push('server_id IS NULL');
     return;
   }
-  where.push(`(server_id IS NULL OR server_id IN (${ids.map(() => '?').join(',')}))`);
-  params.push(...ids);
+  where.push('(server_id IS NULL OR server_id IN (SELECT value FROM json_each(?)))');
+  params.push(JSON.stringify(ids));
 }
 
 function getEvent(id) {
@@ -237,8 +237,7 @@ async function pruneEvents(days, { actor = 'system' } = {}) {
         await fsp.rm(dataPath(row.log_excerpt_path), { force: true }).catch(() => {});
       }
     }
-    const qmarks = rows.map(() => '?').join(',');
-    db.run(`DELETE FROM events WHERE id IN (${qmarks})`, ...rows.map((r) => r.id));
+    db.run('DELETE FROM events WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(rows.map((r) => r.id)));
     removedEvents += rows.length;
     floor = rows[rows.length - 1].id;
   }

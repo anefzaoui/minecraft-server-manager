@@ -91,8 +91,11 @@ function init(serverId) {
   // Every pattern is anchored to the log-line body right after the
   // "[thread/LEVEL]: " prefix (optionally a "[Plugin] " tag), so a player
   // saying "Thread RCON Client started" in chat ("<Steve> ...") never matches.
+  // Servers up to 1.12.2 (Forge 1.7.10/1.12.2 packs, GTNH) log one
+  // "Rcon connection from: /<ip>" line per connection instead of the pair.
   const RCON_NOISE = [
     /\]:\s*Thread RCON Client\b.*\b(started|shutting down)\b/i,
+    /\]:\s*Rcon connection from:\s*\/\S+\s*$/i,
     /\]:\s*Thread RCON Listener started\b/i,
     /\]:\s*RCON running on \b/i,
     /\]:\s*(?:\[[^\]]+\]\s*)?Rcon issued server command:\s*\/?(list|time query \w+|gamerule \S+)\s*$/i,
@@ -162,10 +165,35 @@ function init(serverId) {
     }
   }
 
+  // Lines wait here for a moment and go into the page together. Each addition makes
+  // the browser lay out the log again, so one at a time a burst (or the backlog of a
+  // tab that was asleep) took minutes to show. Only what the log keeps is queued.
+  const LOG_MAX_LINES = 3000;
+  let queued = [];
+  let flushTimer = null;
   function appendLine(text) {
+    queued.push(text);
+    if (queued.length > LOG_MAX_LINES * 2) queued = queued.slice(-LOG_MAX_LINES);
+    if (!flushTimer) flushTimer = setTimeout(flushLines, 16);
+  }
+
+  /** Show the waiting lines now. Call it before adding anything else to the log. */
+  function flushLines() {
+    clearTimeout(flushTimer);
+    flushTimer = null;
+    if (!queued.length) return;
+    const lines = queued.slice(-LOG_MAX_LINES);
+    queued = [];
     // A command reply can arrive before any WS log batch (stopped server) -
     // the full-height placeholder would otherwise push it out of view.
     log.querySelector('[data-console-empty]')?.remove();
+    for (const text of lines) addLine(text);
+    while (log.childElementCount > LOG_MAX_LINES) log.firstElementChild.remove();
+    if (autoScroll) log.scrollTop = log.scrollHeight;
+    syncNoMatch();
+  }
+
+  function addLine(text) {
     const level = classify(text);
     const div = document.createElement('div');
     div.dataset.level = level;
@@ -177,9 +205,6 @@ function init(serverId) {
     renderAnsi(div, text);
     applyVisibility(div);
     log.appendChild(div);
-    while (log.childElementCount > 3000) log.firstElementChild.remove();
-    if (autoScroll) log.scrollTop = log.scrollHeight;
-    syncNoMatch();
   }
 
   function applyVisibility(el) {
@@ -230,6 +255,9 @@ function init(serverId) {
   // Set when the last close was a clean 'log-end' (server not running) rather
   // than a dropped socket - drives the slow reconnect cadence below.
   let streamEnded = false;
+  // Lets the panel tell this tab, once it is back, that it was dropped for falling
+  // behind. Not randomUUID(): that one is missing on a plain http:// panel.
+  const tabId = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
   function connect() {
     // Reconnecting after a clean stream end re-tails the container: the broker
     // replays the last lines, which are already on screen. Replace the log with
@@ -239,7 +267,7 @@ function init(serverId) {
     if (retailing) clearedInitial = false;
     streamEnded = false;
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    ws = new WebSocket(`${proto}://${location.host}/ws/console/${serverId}`);
+    ws = new WebSocket(`${proto}://${location.host}/ws/console/${serverId}?tab=${tabId}`);
     ws.addEventListener('open', () => {
       reconnectDelay = 1000;
       if (disconnectNote && !retailing) {
@@ -257,6 +285,7 @@ function init(serverId) {
       if (msg.kind === 'log') {
         if (!clearedInitial) {
           clearedInitial = true;
+          queued = [];
           log.innerHTML = '';
           disconnectNote = null; // wiped with the rest of the log
         }
@@ -269,6 +298,18 @@ function init(serverId) {
       } else if (msg.kind === 'error') {
         ackPending();
         appendLine(`[panel/WARN]: ${msg.message}`);
+      } else if (msg.kind === 'fell-behind') {
+        // Marks the gap in the log, between what this tab had and the recent lines
+        // that follow. A busy log scrolls it away at once, hence the toast as well.
+        if (!retailing) clearedInitial = true; // keep what is on screen above the marker
+        const text = 'This tab fell behind the live log and was reconnected. Some lines may be missing.';
+        flushLines();
+        const gap = document.createElement('div');
+        gap.className = 'text-gold-300';
+        gap.textContent = `[panel/WARN]: ${text}`;
+        log.appendChild(gap);
+        if (autoScroll) log.scrollTop = log.scrollHeight;
+        toast(text, { kind: 'warn', timeout: 8000 });
       } else if (msg.kind === 'log-end') {
         // The upstream docker log stream ended (server stopped / restarted).
         // The server keeps this socket open, so drive the reconnect ourselves -
@@ -280,6 +321,7 @@ function init(serverId) {
     });
     ws.addEventListener('close', () => {
       ackAllPending(); // no ack is coming - release busy send controls
+      flushLines();
       if (!disconnectNote) {
         disconnectNote = document.createElement('div');
         disconnectNote.className = 'text-gold-300';

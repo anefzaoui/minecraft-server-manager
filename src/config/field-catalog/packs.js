@@ -256,6 +256,18 @@ module.exports = [
     requiresRestart: true,
   },
 
+  {
+    key: 'IGNORE_FAILED_UPGRADES',
+    scope: 'env',
+    label: 'Start even if Modrinth is unavailable',
+    help: 'When downloading the individual Modrinth mods/plugins above fails, keep the files from the last successful start and start anyway. Without it, the server does not start while Modrinth is unavailable.',
+    type: 'boolean',
+    default: false,
+    mode: 'advanced',
+    section: 'packs',
+    requiresRestart: true,
+  },
+
   // --- FTB ---
   {
     key: 'FTB_MODPACK_ID',
@@ -328,6 +340,17 @@ module.exports = [
     scope: 'env',
     label: 'Spigot plugins (Spiget IDs)',
     help: 'SpigotMC resource IDs to auto-download as plugins via the Spiget API. Only the numeric ID from the plugin’s page URL is needed.',
+    type: 'list',
+    mode: 'advanced',
+    section: 'packs',
+    requiresRestart: true,
+  },
+
+  {
+    key: 'HANGAR_PROJECTS',
+    scope: 'env',
+    label: 'Hangar plugins',
+    help: 'Plugins to download from Hangar on every start, for Paper, Purpur, Pufferfish, Leaf and Folia. One per line, using the last part of the plugin’s page address, for example ViaVersion. Add a version after a colon to keep it, for example Maintenance:5.1.1; without one, the newest release is installed.',
     type: 'list',
     mode: 'advanced',
     section: 'packs',

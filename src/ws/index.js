@@ -3,9 +3,11 @@
 // WebSocket endpoints:
 //   /ws/console/<serverId>  - live log stream down, RCON commands up
 //   /ws/stats/<serverId>    - normalized stats samples every 2s
-// Messages are JSON: {kind: 'log'|'stats'|'cmd'|'cmd-result'|'error'|'log-end', ...}
+// Messages are JSON: {kind: 'log'|'stats'|'cmd'|'cmd-result'|'error'|'log-end'|'fell-behind', ...}
 // 'log-end' marks the end of one console log stream (server stopped/restarted);
 // the client closes the socket on it so its reconnect/backoff resumes a fresh one.
+// 'fell-behind' is the first message to a console tab that comes back after it was
+// dropped for not keeping up; the tab names itself with ?tab=<random id>.
 
 const { WebSocketServer } = require('ws');
 const signature = require('cookie-signature');
@@ -57,7 +59,7 @@ function attachWebSockets(httpServer) {
         ws.close(4404, 'unknown server');
         return;
       }
-      if (kind === 'console') handleConsole(ws, serverId, user);
+      if (kind === 'console') handleConsole(ws, serverId, user, tabId(req));
       else handleStats(ws, serverId);
     });
   });
@@ -66,7 +68,17 @@ function attachWebSockets(httpServer) {
   return wss;
 }
 
-async function handleConsole(ws, serverId, user) {
+/** The random id a console tab gives itself, so it can be told why it was dropped. */
+function tabId(req) {
+  const tab = new URLSearchParams(req.url.split('?')[1]).get('tab');
+  return tab && /^[a-z0-9]{8,40}$/i.test(tab) ? tab : null;
+}
+
+// Tabs dropped for falling behind that haven't come back yet, oldest first.
+const droppedTabs = new Set(); // `${userId}:${serverId}:${tabId}`
+const DROPPED_TABS_MAX = 200;
+
+async function handleConsole(ws, serverId, user, tab) {
   const send = (obj) => {
     if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(obj));
   };
@@ -148,8 +160,24 @@ async function handleConsole(ws, serverId, user) {
     }
   });
 
+  const dropKey = tab && `${user.id}:${serverId}:${tab}`;
+  if (droppedTabs.delete(dropKey)) send({ kind: 'fell-behind' });
   unsubscribe = subscribeConsole(serverId, {
     ws,
+    onDropped: () => {
+      logger.warn('Dropped a console tab that could not keep up with the log.', {
+        serverId,
+        bufferedBytes: ws.bufferedAmount,
+      });
+      if (dropKey) {
+        droppedTabs.add(dropKey);
+        if (droppedTabs.size > DROPPED_TABS_MAX) droppedTabs.delete(droppedTabs.values().next().value);
+      }
+      // Cut, not closed: a close frame waits behind everything the tab hasn't read,
+      // so it would keep that memory for up to 30 s and often never arrive. The page
+      // reconnects by itself and is told why then.
+      ws.terminate();
+    },
     onLog: (text) => send({ kind: 'log', text }),
     onEnd: () => send({ kind: 'log-end' }),
     onError: (message) => send({ kind: 'error', message }),
@@ -162,33 +190,31 @@ async function handleConsole(ws, serverId, user) {
 // N admins/tabs on one server's console used to open N independent follow
 // streams. A small rolling buffer replays what's been seen this session to a
 // late-joining tab so it isn't blank.
-const consoleBrokers = new Map(); // serverId -> { subs, follower, buffer, bufferBytes, stopped }
+const consoleBrokers = new Map(); // serverId -> { subs, slowCheck, follower, buffer, bufferBytes, stopped }
 const CONSOLE_REPLAY_BYTES = 256 * 1024;
-// A subscriber whose socket buffer stays above this for longer than the grace
-// window is dropped. The shared upstream is NEVER paused for one slow client -
-// that would freeze the console for every other admin watching the same server.
+// What a tab hasn't read yet waits in this process's memory. A tab with more than
+// the ceiling waiting is dropped at once, and one that stays above the lower mark for
+// longer than the grace period is dropped too. The shared upstream is NEVER paused for
+// one slow client - that would freeze the console for every other admin watching the
+// same server. Checked after every chunk, and on a timer because a burst can be
+// followed by silence.
+const CONSOLE_MAX_SOCKET_BYTES = 16 * 1024 * 1024;
 const CONSOLE_SLOW_SOCKET_BYTES = 4 * 1024 * 1024;
 const CONSOLE_SLOW_GRACE_MS = 5_000;
+const CONSOLE_SLOW_CHECK_MS = 1_000;
 
 function dropSlowConsoleSubs(broker) {
   const now = Date.now();
   for (const s of broker.subs) {
-    const backed = s.ws && s.ws.readyState === s.ws.OPEN && s.ws.bufferedAmount > CONSOLE_SLOW_SOCKET_BYTES;
-    if (!backed) {
+    const waiting = s.ws.readyState === s.ws.OPEN ? s.ws.bufferedAmount : 0;
+    if (waiting <= CONSOLE_SLOW_SOCKET_BYTES) {
       s.slowSince = 0;
       continue;
     }
-    if (!s.slowSince) {
-      s.slowSince = now;
-    } else if (now - s.slowSince > CONSOLE_SLOW_GRACE_MS) {
-      s.dropped = true;
+    if (!s.slowSince) s.slowSince = now;
+    if (waiting > CONSOLE_MAX_SOCKET_BYTES || now - s.slowSince > CONSOLE_SLOW_GRACE_MS) {
       broker.subs.delete(s);
-      try {
-        s.onError('The console fell behind and was disconnected. Reload to resume the live log.');
-        s.ws.close(1013, 'console consumer too slow');
-      } catch {
-        /* socket already going away */
-      }
+      s.onDropped();
     }
   }
 }
@@ -208,7 +234,7 @@ function subscribeConsole(serverId, sub) {
   let broker = consoleBrokers.get(serverId);
   if (broker && broker.stopped) broker = null; // dead follow - start a fresh one
   if (!broker) {
-    broker = { subs: new Set(), follower: null, buffer: [], bufferBytes: 0, stopped: false };
+    broker = { subs: new Set(), slowCheck: null, follower: null, buffer: [], bufferBytes: 0, stopped: false };
     consoleBrokers.set(serverId, broker);
     followLogs(serverId, { tail: 300 })
       .then((follower) => {
@@ -224,7 +250,7 @@ function subscribeConsole(serverId, sub) {
           while (broker.bufferBytes > CONSOLE_REPLAY_BYTES && broker.buffer.length > 1) {
             broker.bufferBytes -= Buffer.byteLength(broker.buffer.shift());
           }
-          for (const s of broker.subs) if (!s.dropped) s.onLog(text);
+          for (const s of broker.subs) s.onLog(text);
           dropSlowConsoleSubs(broker);
         });
         follower.stream.on('end', () => {
@@ -261,10 +287,20 @@ function subscribeConsole(serverId, sub) {
   }
 
   broker.subs.add(sub);
+  // Runs until the last tab is gone, not until the log ends: a tab can still be
+  // behind when the server stops.
+  if (!broker.slowCheck) {
+    broker.slowCheck = setInterval(() => dropSlowConsoleSubs(broker), CONSOLE_SLOW_CHECK_MS);
+    broker.slowCheck.unref();
+  }
   for (const chunk of broker.buffer) sub.onLog(chunk); // catch a late tab up
 
   return () => {
     broker.subs.delete(sub);
+    if (broker.subs.size === 0) {
+      clearInterval(broker.slowCheck);
+      broker.slowCheck = null;
+    }
     if (broker.subs.size === 0 && consoleBrokers.get(serverId) === broker) {
       consoleBrokers.delete(serverId);
       broker.stopped = true;
@@ -280,6 +316,9 @@ function subscribeConsole(serverId, sub) {
 // avoidable load on the Docker daemon and the panel process that scales with
 // concurrent VIEWERS rather than with server count.
 const statsBrokers = new Map(); // serverId -> { subscribers, errorSubscribers, stop }
+// A tab with this much unread skips samples until it catches up: each one replaces
+// the last, so there is nothing to queue and no reason to drop the tab.
+const STATS_MAX_SOCKET_BYTES = 64 * 1024;
 
 function subscribeStats(serverId, onSample, onError) {
   let broker = statsBrokers.get(serverId);
@@ -329,7 +368,7 @@ async function handleStats(ws, serverId) {
   unsubscribe = subscribeStats(
     serverId,
     (sample) => {
-      if (ws.readyState !== ws.OPEN) return;
+      if (ws.readyState !== ws.OPEN || ws.bufferedAmount > STATS_MAX_SOCKET_BYTES) return;
       // Fold in the latest cached tick-performance sample (TPS/MSPT) so the
       // metrics page can stream it on the same socket as CPU/mem/network.
       const live = liveCache.get(serverId);
@@ -413,4 +452,4 @@ function announceConsoleAction(serverId, command) {
   });
 }
 
-module.exports = { attachWebSockets, originAllowed };
+module.exports = { attachWebSockets, originAllowed, subscribeConsole };

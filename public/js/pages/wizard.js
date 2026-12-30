@@ -18,6 +18,7 @@ import { initDockerSettings } from '../lib/dockerSettings.js';
 import { wireCatalogConflicts } from '../lib/catalogConflicts.js';
 import { escapeHtml } from '../lib/format.js';
 import { showZipImportReport } from '../lib/zipImport.js';
+import { chosenPort } from '../lib/portChoice.js';
 
 const root = document.getElementById('wizard');
 if (root) init();
@@ -221,6 +222,12 @@ function init() {
     };
   }
 
+  const portInput = document.getElementById('wz-port');
+  let portTouched = false;
+  portInput.addEventListener('input', () => {
+    portTouched = true;
+  });
+
   function resources() {
     const heapMb = Number(document.getElementById('wz-ram').value);
     const quotaRaw = document.getElementById('wz-quota').value.trim();
@@ -230,7 +237,13 @@ function init() {
       // Blank = "use the admin-configured default", not a hard 0 (which means
       // quota off) - an empty field must never silently flip the quota off.
       diskQuotaGb: quotaRaw === '' ? undefined : Number(quotaRaw),
-      portGame: Number(document.getElementById('wz-port').value) || undefined,
+      // Only a port the person set: the panel picks one otherwise, and may move
+      // to the next free one if it is busy when the server first starts.
+      portGame: chosenPort({
+        value: portInput.value,
+        suggested: portInput.defaultValue,
+        touched: portTouched,
+      }),
     };
   }
 
@@ -251,7 +264,7 @@ function init() {
       mcVersion: document.getElementById('wz-version')?.value,
       heapMb: r.heapMb,
       containerMemoryMb: r.containerMemoryMb,
-      portGame: r.portGame,
+      portGame: Number(portInput.value) || undefined, // the preview names the suggested port
       env: collectSimpleEnv(),
       ...collectDockerOverrides(),
     };

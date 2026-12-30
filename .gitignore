@@ -28,3 +28,6 @@ website/src/content/docs/docs/
 website/public/docs/
 website/src/generated/
 website/.translation-batch.json
+
+# One person's Claude Code settings (their own permissions, GUARD_ALLOW)
+.claude/settings.local.json

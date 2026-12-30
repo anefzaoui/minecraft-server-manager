@@ -186,8 +186,10 @@ router.patch(
         { previousExtraPorts: before.extraPorts }
       );
     }
-    const { server, needsRecreate } = servers.updateServer(req.params.id, changes, { actor: req.user.username });
-    res.json({ ok: true, needsRecreate, server: publicServer(server) });
+    const { server, needsRecreate, clearedPins } = servers.updateServer(req.params.id, changes, {
+      actor: req.user.username,
+    });
+    res.json({ ok: true, needsRecreate, clearedPins, server: publicServer(server) });
   })
 );
 
@@ -1249,24 +1251,15 @@ router.post(
   })
 );
 
-// Standalone (non-modpack) Minecraft version / loader-build update. envKey
-// comes from the Updates page row (computed server-side by the checker, which
-// already knows this server's loader) rather than re-derived here, so this
-// route only needs to validate it's one of the itzg build-pin vars it knows
-// how to write.
-const LOADER_BUILD_ENV_KEYS = [
-  'PAPER_BUILD',
-  'FORGE_VERSION',
-  'NEOFORGE_VERSION',
-  'FABRIC_LOADER_VERSION',
-  'QUILT_LOADER_VERSION',
-];
+// Standalone (non-modpack) Minecraft version / loader-build update, from a row
+// of the Updates page (which already knows the build variable, envKey).
+const versionUpgrade = require('../../services/versionUpgrade');
 
 router.post(
   '/servers/:id/mcversion/upgrade',
   requireCap('settings'),
   asyncHandler((req, res, next) => {
-    const { targetVersion, targetLoaderBuild, envKey, force } = z
+    const input = z
       .object({
         targetVersion: z
           .string()
@@ -1278,7 +1271,7 @@ router.post(
           .trim()
           .regex(/^[\w.-]{1,64}$/)
           .optional(),
-        envKey: z.enum(LOADER_BUILD_ENV_KEYS).optional(),
+        envKey: z.enum(versionUpgrade.BUILD_ENV_KEYS).optional(),
         force: z.boolean().optional().default(false),
       })
       .refine((v) => Boolean(v.targetVersion) || Boolean(v.targetLoaderBuild && v.envKey), {
@@ -1287,87 +1280,32 @@ router.post(
       .parse(req.body);
     const server = requireServer(req.params.id);
     const actor = req.user.username;
-
-    // A Minecraft version change on a modded server has to be earned: every
-    // installed mod needs a build for the target, established by a version
-    // check (#52). `force` is the deliberate override - it is only ever sent
-    // after the panel has shown which mods would be left behind.
-    if (targetVersion && targetVersion !== server.mc_version && !force) {
-      const verdict = require('../../services/compat').upgradeVerdict(server.id, targetVersion);
-      // Answered here rather than thrown: the client needs the blocking mods
+    let plan;
+    try {
+      plan = versionUpgrade.assertUpgradable(server, input);
+    } catch (err) {
+      // Answered here rather than rethrown: the client needs the blocking mods
       // to show, and the shared JSON error handler carries only a message.
-      if (!verdict.allowed) {
-        return res.status(409).json({
-          ok: false,
-          error: verdict.message,
-          compat: {
-            reason: verdict.reason,
-            targetVersion,
-            missing: verdict.missing,
-            missingCount: verdict.missingCount,
-            unknownCount: verdict.unknownCount,
-          },
-        });
-      }
+      const verdict = err.compatVerdict;
+      if (!verdict) throw err;
+      return res.status(409).json({
+        ok: false,
+        error: err.message,
+        compat: {
+          reason: verdict.reason,
+          targetVersion: input.targetVersion,
+          missing: verdict.missing,
+          missingCount: verdict.missingCount,
+          unknownCount: verdict.unknownCount,
+        },
+      });
     }
-    const versionChanging = Boolean(targetVersion) && targetVersion !== server.mc_version;
-    const buildChanging = Boolean(targetLoaderBuild && envKey) && server.env[envKey] !== targetLoaderBuild;
-    // A stale row (applied elsewhere since the check) changes nothing: refuse
-    // it rather than rebuild without the backup the Updates page promises.
-    if (!versionChanging && !buildChanging) throw httpError(409, 'This server is already on that version.');
-    // A Forge or NeoForge build exists for one Minecraft version, so a pin
-    // left in place across a version change names a build the image can't
-    // install. It is cleared, unless this request pins the new build itself.
-    // Only a build number is: "latest"/"beta"/"recommended" follow the version.
-    const mcPinKey = { FORGE: 'FORGE_VERSION', NEOFORGE: 'NEOFORGE_VERSION' }[server.type];
-    const clearsPinKey = versionChanging && mcPinKey && !(targetLoaderBuild && envKey === mcPinKey) ? mcPinKey : null;
     const taskId = tasks.run(
-      versionChanging
+      plan.versionChanging
         ? `Updating Minecraft version on ${server.display_name}`
         : `Updating the loader build on ${server.display_name}`,
       { serverId: server.id, actor },
-      async (t) => {
-        // A loader build swap reinstalls the server jar just like a Minecraft
-        // version change does, so it gets the same backup first.
-        let backupId = null;
-        if (versionChanging || buildChanging) {
-          t.step('Creating pre-update backup…');
-          const backup = await backups.createBackup(server.id, {
-            reason: 'pre-update',
-            actor,
-            note: versionChanging
-              ? `Before Minecraft ${server.mc_version} → ${targetVersion}`
-              : `Before loader build ${server.env[envKey] || 'default'} → ${targetLoaderBuild}`,
-            task: t,
-          });
-          backupId = backup.id;
-        }
-        t.step('Applying new version…');
-        const changes = {};
-        if (versionChanging) changes.mcVersion = targetVersion;
-        // Re-read: a settings save made while the backup ran must survive.
-        const env = { ...requireServer(server.id).env };
-        let clearedPin = null;
-        if (clearsPinKey && /^\d/.test(env[clearsPinKey] || '')) {
-          clearedPin = env[clearsPinKey];
-          delete env[clearsPinKey];
-        }
-        if (targetLoaderBuild && envKey) env[envKey] = targetLoaderBuild;
-        if (clearedPin || (targetLoaderBuild && envKey)) changes.env = env;
-        servers.updateServer(server.id, changes, { actor });
-        t.step('Rebuilding the server…');
-        await servers.recreateServer(server.id, { actor });
-        // From/to name what actually moved: the Minecraft version, or the build.
-        return versionChanging
-          ? {
-              ok: true,
-              from: server.mc_version,
-              to: targetVersion,
-              clearedPin,
-              backupId,
-            }
-          : { ok: true, from: server.env[envKey] || 'default', to: targetLoaderBuild, backupId };
-      }
+      (t) => versionUpgrade.applyUpgrade(server.id, input, { actor, task: t })
     );
     res.status(202).json({ ok: true, taskId });
   })
