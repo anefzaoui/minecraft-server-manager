@@ -21,7 +21,14 @@ if (early) {
   );
 }
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'msm-test-'));
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'msm-test-'));
+const dir = path.join(root, 'data');
+fs.mkdirSync(dir);
+// Folders a test makes with os.tmpdir() land beside the data folder (never in
+// it: some tests need a path outside), so the cleanup at exit takes them too.
+const tmp = path.join(root, 'tmp');
+fs.mkdirSync(tmp);
+process.env.TMPDIR = process.env.TEMP = process.env.TMP = tmp;
 process.env.DATA_DIR = dir;
 // src/config refuses to load in a test process without this mark, so a test
 // file that skips this helper fails at once instead of using the real ./data.
@@ -90,9 +97,15 @@ process.on('exit', () => {
     );
   }
   try {
-    fs.rmSync(dir, { recursive: true, force: true });
-  } catch {
-    /* ignore */
+    // Windows can't delete panel.db while SQLite has it open.
+    require.cache[path.resolve(__dirname, '../../src/db/index.js')]?.exports.close?.();
+    // Retries: a worker thread or a virus scanner can hold a file a moment longer.
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  } catch (err) {
+    process.exitCode = 1;
+    process.stderr.write(
+      `Could not remove the test folder ${root}. Something still holds a file in it: ${err.message}\n`
+    );
   }
 });
 
