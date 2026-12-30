@@ -97,6 +97,7 @@ function requireRole(...roles) {
 function requireWrite(req, res, next) {
   if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return next();
   if (req.user && req.user.role === 'viewer') {
+    if (OWN_ALERTS.test(req.path)) return next();
     const verdict = viewerServerVerdict(req);
     if (verdict === 'allow') return next();
     if (verdict === 'hidden') {
@@ -120,6 +121,9 @@ function requireWrite(req, res, next) {
 // the grant carries a capability beyond `view`; the route's own requireCap()
 // then decides which action is allowed. Every other write stays a 403 for
 // viewers, so panel-wide actions (create server, storage, users) never open up.
+// Dismissing a health alert only hides it for the person who dismissed it, so
+// it isn't a change to the panel and a viewer may do it too.
+const OWN_ALERTS = /^\/api\/alerts\/(?:clear|\d+\/dismiss)$/;
 const SERVER_SCOPED = /^\/api\/servers\/([^/]+)(?:\/|$)/;
 const BACKUP_SCOPED = /^\/api\/backups\/([^/]+)(?:\/|$)/;
 

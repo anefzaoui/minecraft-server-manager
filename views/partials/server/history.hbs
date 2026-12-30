@@ -17,7 +17,7 @@
     <div class="border-b border-line p-3 font-semibold text-danger">{{{icon 'flame' 'size-4'}}} Crash Reports</div>
     <div class="divide-y divide-line">
       {{#each crashReports}}
-        <div class="p-3" data-crash-card data-crash-id="{{id}}" data-crash-file="{{file}}" {{#if mclogsUrl}}data-crash-mclogs="{{mclogsUrl}}"{{/if}}>
+        <div class="scroll-mt-20 p-3" id="crash-{{id}}" data-crash-card data-crash-id="{{id}}" data-crash-file="{{file}}" {{#if mclogsUrl}}data-crash-mclogs="{{mclogsUrl}}"{{/if}}>
           <div class="flex flex-wrap items-center gap-2 text-sm">
             {{#unless viewed}}<span class="badge badge-danger">new</span>{{/unless}}
             <span class="font-mono text-xs text-ink-faint">{{file}}</span>
