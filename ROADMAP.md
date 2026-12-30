@@ -14,6 +14,8 @@ request for it is reviewed, verified on a real panel and merged.
 
 ## Done since 0.15.0 (not released yet)
 
+- ✅ An extra port can be opened on TCP and UDP at once
+  ([#123](https://github.com/anefzaoui/minecraft-server-manager/issues/123))
 - ✅ Tests no longer write into the real migrations folder, which broke other test files running at the same time
   ([#63](https://github.com/anefzaoui/minecraft-server-manager/issues/63))
 - ✅ Tests on Windows clean up their temporary folders
