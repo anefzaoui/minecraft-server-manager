@@ -104,3 +104,17 @@ test("dataPath keeps a server's path in that server's folder", () => {
   assert.equal(dataPath('servers', A, 'world', 'level.dat'), at('servers', A, 'world', 'level.dat'));
   assert.equal(dataPath('servers', A), at('servers', A));
 });
+
+test('a server folder that was deleted can be used again', () => {
+  const id = 'srv_again';
+  put(`servers/${id}/server.properties`);
+  dataPath('servers', id, 'server.properties'); // the panel has seen the folder
+  fs.rmSync(at('servers', id), { recursive: true });
+
+  const file = dataPath('servers', id, 'crash-reports', 'a.txt');
+  assert.equal(file, at('servers', id, 'crash-reports', 'a.txt'));
+  assert.throws(() => dataPath('servers', id, '..', A), PathEscapeError);
+
+  put(`servers/${id}/crash-reports/a.txt`);
+  assert.equal(dataPath('servers', id, 'crash-reports', 'a.txt'), file);
+});
