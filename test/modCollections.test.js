@@ -325,6 +325,65 @@ test('private, empty, missing and mistyped collections each get a sentence, not 
   assert.match(offline.json.error, /can't be reached/);
 });
 
+test('a library that is there but turned off does not count as had', async () => {
+  holds(project('NEEDSLIB', { deps: ['LIB11111'] }), project('LIB11111', { title: 'Some Lib', slug: 'somelib' }));
+  const dir = dataPath('servers', FABRIC, 'mods');
+  fs.mkdirSync(dir, { recursive: true });
+  for (const name of ['somelib-1.0.jar.disabled', 'some-lib-0.9.jar.disabled']) {
+    fs.writeFileSync(path.join(dir, name), 'x');
+    const p = await preview();
+    assert.deepEqual([p.by.LIB11111.state, p.by.LIB11111.off], ['installed', true], name);
+    assert.equal(p.by.NEEDSLIB.state, 'blocked', name);
+    assert.equal(p.by.NEEDSLIB.reason, 'Needs Some Lib, which is turned off on this server. Turn it on first.');
+    const report = await collections.installForServer(FABRIC, { collection: LINK, projects: ['NEEDSLIB'] });
+    assert.deepEqual([report.installed.length, report.failed.length, downloads.length], [0, 1, 0]);
+    fs.rmSync(path.join(dir, name));
+  }
+  // The same when only the panel's record tells which project the file is.
+  fs.writeFileSync(path.join(dir, 'renamed.jar.disabled'), 'x');
+  db.run(
+    `INSERT INTO library_files (id, category, name, filename, rel_path, sha256, size_bytes, platform, project_id)
+     VALUES ('lib_off', 'mod', 'Other name', 'renamed.jar', 'library/mods/off', 'sha-off', 1, 'modrinth', 'LIB11111')`
+  );
+  db.run(
+    `INSERT INTO server_content (id, server_id, library_id, kind, managed_by, name, filename)
+     VALUES ('sc_off', ?, 'lib_off', 'mod', 'overlay', 'Other name', 'renamed.jar')`,
+    FABRIC
+  );
+  assert.equal((await preview()).by.NEEDSLIB.state, 'blocked');
+  fs.renameSync(path.join(dir, 'renamed.jar.disabled'), path.join(dir, 'renamed.jar'));
+  const on = await preview();
+  assert.deepEqual([on.by.LIB11111.state, on.by.LIB11111.off, on.by.NEEDSLIB.state], ['installed', false, 'ready']);
+});
+
+test('once Modrinth refuses or hangs, the rest reads as not checked without being asked for', async () => {
+  const hang = () => Promise.reject(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
+  for (const answer of [() => reply(429, {}), hang]) {
+    db.run('DELETE FROM api_cache');
+    projects = {};
+    calls = [];
+    const ids = Array.from({ length: 99 }, (_, i) => project(`P${String(i).padStart(7, '0')}`));
+    projects[ids[0]].deps = [project('CLIENT11', { environment: ['client_only'] }), 'LIB11111'];
+    project('LIB11111');
+    projects[ids[98]].loaders = ['forge'];
+    holds(...ids, 'CLIENT11');
+    const answered = globalThis.fetch;
+    globalThis.fetch = async (input, init) => {
+      const version = /project\/([^/]+)\/version/.exec(String(input));
+      if (!version || version[1] === ids[0]) return answered(input, init);
+      calls.push('refused');
+      return answer();
+    };
+    const p = await preview();
+    globalThis.fetch = answered;
+    assert.ok(calls.filter((c) => c === 'refused').length <= 6, 'only those already on their way');
+    assert.equal(calls.filter((c) => c === '/v2/projects').length, 1, 'dependencies are not asked for either');
+    assert.equal(p.by[ids[0]].state, 'unchecked', 'what it needs was never looked at');
+    assert.equal(p.by[ids[50]].state, 'unchecked');
+    assert.equal(p.by[ids[98]].state, 'blocked', 'what needs no request is still said');
+  }
+});
+
 async function finished(taskId) {
   const tasks = require('../src/services/tasks');
   while (tasks.getTask(taskId).state === 'running') await new Promise((r) => setImmediate(r));

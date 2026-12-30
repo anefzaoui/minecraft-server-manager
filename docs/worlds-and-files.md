@@ -66,7 +66,7 @@ A whole zip (`.mrpack` included) can also **create a server**: in the wizard's *
 - **Ready to Install**: everything with a version for this server's loader and Minecraft version, ticked. Untick what you don't want.
 - **Added Because Others Need Them**: the required dependencies of what is ticked. They are installed along with it.
 - **Can't Be Installed**: the rest, each with its reason, such as no version for this Minecraft version, a different loader, a mod that only runs in the player's game, a shader, or a modpack.
-- **Already Installed**: what the server has, from Modrinth or elsewhere.
+- **Already Installed**: what the server has, from Modrinth or elsewhere. A library that is there but turned off doesn't count for the mods that need it: turn it on first.
 
 The install runs as one task with progress, through the same checks as any other install: checksums, the shared library, and the disk quota, which is checked for the whole set before the first download. A mod that fails is listed with the reason at the end, together with any mod that needs it. Restart the server to load the new mods.
 

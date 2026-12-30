@@ -98,19 +98,24 @@ function plainName(name) {
 
 // ---- What the mods have to fit --------------------------------------------
 
+/** What a server has, by three ways to recognise it. Each maps to whether it is turned on. */
+const nothingInstalled = () => ({ ids: new Map(), files: new Map(), names: new Map() });
+
 /** A server as an install target, with everything that is on it already. */
 async function serverTarget(serverId) {
   const mods = require('./mods');
   const server = require('./servers').getServer(serverId);
   if (!server) throw httpError(404, 'Server not found.');
   const resolved = await require('../integrations/invites').resolvedMcVersion(server);
-  const installed = { ids: new Set(), files: new Set(), names: new Set() };
+  const installed = nothingInstalled();
   const add = (item) => {
-    if (item.platform === 'modrinth' && item.projectId) installed.ids.add(String(item.projectId));
-    installed.files.add(item.file);
+    // With two copies, one of them turned on is enough.
+    const note = (map, key) => map.set(key, map.get(key) || item.enabled !== false);
+    if (item.platform === 'modrinth' && item.projectId) note(installed.ids, String(item.projectId));
+    note(installed.files, item.file);
     // A mod from elsewhere (a CurseForge pack, an upload) has no Modrinth id to
     // compare, and a second copy of a mod can keep a server from starting.
-    if (plainName(item.name)) installed.names.add(plainName(item.name));
+    if (plainName(item.name)) note(installed.names, plainName(item.name));
   };
   for (const item of await mods.listContent(serverId)) if (!item.missing) add(item);
   // Mods a pack brought are recognised by their content, not by a panel record.
@@ -129,7 +134,7 @@ async function serverTarget(serverId) {
 
 /** The wizard's target: a loader and version, nothing installed yet. */
 function plannedTarget({ loader, mc }) {
-  return { server: null, kind: 'mod', loader, mc, installed: { ids: new Set(), files: new Set(), names: new Set() } };
+  return { server: null, kind: 'mod', loader, mc, installed: nothingInstalled() };
 }
 
 function targetLabel(target) {
@@ -180,8 +185,9 @@ function onlyInGame(version, project) {
  * 'blocked' (with the reason) or 'unchecked' (Modrinth didn't answer).
  * needed: another mod depends on it, so a label that says "client only" is not
  * a reason to leave it out.
+ * asking: shared by one round of lookups; stopped once Modrinth refuses or hangs.
  */
-async function judge(projectId, project, target, { needed = false, builds = false } = {}) {
+async function judge(projectId, project, target, { needed = false, builds = false, asking = {} } = {}) {
   if (!project) {
     return {
       projectId,
@@ -201,12 +207,15 @@ async function judge(projectId, project, target, { needed = false, builds = fals
     iconUrl: project.icon_url || null,
     requires: [],
   };
-  if (target.installed.ids.has(projectId)) return { ...item, state: 'installed' };
+  const { ids, names, files } = target.installed;
+  const name = plainName(item.name);
+  // off: it is there, but the server doesn't load it.
+  if (ids.has(projectId)) return { ...item, state: 'installed', off: !ids.get(projectId) && !names.get(name) };
 
   const { kind, reason } = kindFor(project, target);
   if (!kind) return { ...item, state: 'blocked', reason };
   item.kind = kind;
-  if (kind !== 'datapack' && target.installed.names.has(plainName(item.name))) return { ...item, state: 'installed' };
+  if (kind !== 'datapack' && names.has(name)) return { ...item, state: 'installed', off: !names.get(name) };
 
   const label = kind === 'datapack' ? `Minecraft ${target.mc || 'versions this server runs'}` : targetLabel(target);
   const noBuild = { ...item, state: 'blocked', reason: `No version for ${label}.` };
@@ -217,11 +226,19 @@ async function judge(projectId, project, target, { needed = false, builds = fals
   const gameOnly = {
     ...item,
     state: 'blocked',
+    gameOnly: true,
     reason: "Only runs in the player's game, so the server doesn't need it.",
   };
   const everywhere = Array.isArray(project.environment) ? project.environment : [];
   // Nor does a project whose every build is for the player's game.
   if (kind === 'mod' && !needed && everywhere.length && everywhere.every((e) => GAME_ONLY.has(e))) return gameOnly;
+
+  const noAnswer = {
+    ...item,
+    state: 'unchecked',
+    reason: 'Modrinth did not answer for this one. Try again in a minute.',
+  };
+  if (asking.stopped) return noAnswer;
 
   let versions;
   try {
@@ -231,18 +248,21 @@ async function judge(projectId, project, target, { needed = false, builds = fals
       mcVersion: target.mc,
     });
   } catch (err) {
+    // Refused for asking too much (429), or no answer at all: the next ones would
+    // fare the same, and each could take 15 seconds to find out.
+    if (!err.status || err.status === 429) asking.stopped = true;
     logger.debug('A project of a collection could not be checked.', {
       projectId,
       err: serializeError(err, { includeStack: false }),
     });
-    return { ...item, state: 'unchecked', reason: 'Modrinth did not answer for this one. Try again in a minute.' };
+    return noAnswer;
   }
   const mods = require('./mods');
   versions = mods.buildsForKind(versions, kind);
   const version = versions[0];
   const file = version && mods.pickDownloadFile(version, kind);
   if (!file) return noBuild;
-  if (target.installed.files.has(file.filename)) return { ...item, state: 'installed' };
+  if (files.has(file.filename)) return { ...item, state: 'installed', off: !files.get(file.filename) };
   if (kind === 'mod' && !needed && onlyInGame(version, project)) return gameOnly;
   return {
     ...item,
@@ -278,11 +298,12 @@ async function judge(projectId, project, target, { needed = false, builds = fals
  */
 async function judgeAll(ids, target, { builds = false } = {}) {
   const projects = await reach(modrinth.getProjectsBulk(ids));
-  const items = await mapLimit(ids, LOOKUPS_AT_ONCE, (id) => judge(id, projects[id], target, { builds }));
+  const asking = { stopped: false };
+  const items = await mapLimit(ids, LOOKUPS_AT_ONCE, (id) => judge(id, projects[id], target, { builds, asking }));
   const byId = new Map(items.map((i) => [i.projectId, i]));
   const deps = new Map();
   let level = items;
-  while (level.length) {
+  while (level.length && !asking.stopped) {
     const wanted = [...new Set(level.flatMap((i) => i.requires))].filter((id) => {
       // A mod left out as "only for the player's game" comes back when a picked one needs it.
       const known = byId.get(id);
@@ -300,7 +321,9 @@ async function judgeAll(ids, target, { builds = false } = {}) {
       });
       break; // whatever needs them reads as not checked below
     }
-    level = await mapLimit(room, LOOKUPS_AT_ONCE, (id) => judge(id, found[id], target, { needed: true, builds }));
+    level = await mapLimit(room, LOOKUPS_AT_ONCE, (id) =>
+      judge(id, found[id], target, { needed: true, builds, asking })
+    );
     for (const dep of level) deps.set(dep.projectId, dep);
   }
   return { items, deps };
@@ -319,12 +342,15 @@ function blockUnmetNeeds(items, deps) {
       if (item.state !== 'ready') continue;
       for (const id of item.requires) {
         const need = all.get(id);
-        if (need && (need.state === 'ready' || need.state === 'installed')) continue;
-        const unchecked = !need || need.state === 'unchecked';
+        if (need && (need.state === 'ready' || (need.state === 'installed' && !need.off))) continue;
+        // Still "only for the player's game": the lookups ended before it was judged as a needed one.
+        const unchecked = !need || need.state === 'unchecked' || need.gameOnly;
         item.state = unchecked ? 'unchecked' : 'blocked';
         item.reason = unchecked
           ? 'Something this one needs could not be checked. Try again in a minute.'
-          : `Needs ${need.name}, which can't be installed here: ${lowerFirst(need.reason)}`;
+          : need.off
+            ? `Needs ${need.name}, which is turned off on this server. Turn it on first.`
+            : `Needs ${need.name}, which can't be installed here: ${lowerFirst(need.reason)}`;
         changed = true;
         break;
       }
@@ -336,7 +362,7 @@ function blockUnmetNeeds(items, deps) {
 const lowerFirst = (s) =>
   String(s || '').replace(/^(No|Only|Made|This|Not|Needs|A|The|Something)\b/, (w) => w.toLowerCase());
 
-const forBrowser = ({ build: _build, ...item }) => item;
+const forBrowser = ({ build: _build, gameOnly: _gameOnly, ...item }) => item;
 
 async function review(input, offset, target, { builds = false } = {}) {
   const collection = await readCollection(input);
