@@ -130,7 +130,7 @@ module.exports = [
     scope: 'env',
     prop: 'resource-pack',
     label: 'Resource pack URL',
-    help: 'Direct-download URL of a resource pack (.zip) that clients are prompted to use when joining.',
+    help: 'Direct-download URL of a resource pack (.zip) that clients are prompted to use when joining. Players download it themselves, so it has to be an http(s) address they can reach, not a file on the server.',
     type: 'text',
     mode: 'advanced',
     section: 'gameplay',
