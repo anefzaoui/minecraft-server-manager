@@ -247,11 +247,14 @@ async function assertGamePortFree(port, opts = {}) {
 
 /**
  * Suggest a { game, rcon } pair (and bedrock when requested). With
- * `exceptServerId`, the answer may be that server's current pair.
- * @param {{ withBedrock?: boolean, exceptServerId?: string }} [opts]
+ * `exceptServerId`, the answer may be that server's current pair. Ports in
+ * `avoid` are never suggested: Docker just refused them, whatever the checks say.
+ * @param {{ withBedrock?: boolean, exceptServerId?: string, avoid?: Set<number> }} [opts]
  */
-async function suggestPorts({ withBedrock = false, exceptServerId } = {}) {
-  const isFree = await portChecker({ exceptServerId });
+async function suggestPorts({ withBedrock = false, exceptServerId, avoid = new Set() } = {}) {
+  const check = await portChecker({ exceptServerId });
+  /** @param {number} port */
+  const isFree = async (port) => !avoid.has(port) && check(port);
   // RCON = game + offset, so the largest LEGAL game port is 65535 - offset.
   // Probing an rcon > 65535 would fail every candidate and misreport "no free
   // game ports" for a perfectly good range.
@@ -280,6 +283,27 @@ async function suggestPorts({ withBedrock = false, exceptServerId } = {}) {
   return result;
 }
 
+/**
+ * Which of `list` Docker could not bind on the host, read from its error, or
+ * null when it failed for another reason or on another port. Docker is the only
+ * one who knows: a panel in a container can't see the host's own ports (nor the
+ * range the host hands to outgoing connections), and even a panel on the host
+ * checked earlier than Docker binds. The host side comes first in every wording
+ * ("0.0.0.0:35565:172.17.0.3:25565/tcp"), so the port inside the container
+ * is never mistaken for it.
+ * @param {any} err
+ * @param {(number | null)[]} list
+ * @returns {number | null}
+ */
+function clashingPort(err, list) {
+  const text = String((err && err.message) || '');
+  if (!/port is already allocated|address already in use|only one usage of each socket address/i.test(text))
+    return null;
+  const m = text.match(/(?:\d{1,3}(?:\.\d{1,3}){3}|\[[0-9a-f:]*\]):(\d+)/i);
+  const port = m ? Number(m[1]) : null;
+  return port && list.includes(port) ? port : null;
+}
+
 module.exports = {
   isPortFree,
   assertPortsFree,
@@ -288,6 +312,7 @@ module.exports = {
   reserve,
   gamePortRange,
   suggestPorts,
+  clashingPort,
   probe,
   dbPortsInUse,
   clearPortCache,
