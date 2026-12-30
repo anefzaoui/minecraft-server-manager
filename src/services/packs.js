@@ -451,7 +451,7 @@ function baselineMcVersion(server) {
  */
 async function listPackVersions(serverId) {
   const server = serversService.getServer(serverId);
-  if (!server) throw httpError(404, 'Server not found');
+  if (!server) throw httpError(404, 'Server not found.');
   const pack = packIdentity(serverId);
   if (!pack) throw httpError(400, 'This server has no modpack to change.');
   if (pack.platform === 'ftb') throw httpError(400, 'FTB pack versions cannot be listed yet.');
@@ -491,8 +491,8 @@ function worldVersionWarnings(server, resolved) {
   const downgrade = compareMcVersions(resolved.mcVersion, worldVersion) === -1;
   return [
     downgrade
-      ? `This pack runs Minecraft ${resolved.mcVersion} but the existing world was generated on ${worldVersion} - Minecraft cannot load newer worlds on older versions and the server will crash. Reset or swap the world first, or confirm to proceed anyway.`
-      : `This pack runs Minecraft ${resolved.mcVersion} but the existing world is from ${worldVersion} - starting will permanently upgrade the world (make a backup first).`,
+      ? `This pack runs Minecraft ${resolved.mcVersion} but the existing world was generated on ${worldVersion}. Minecraft cannot load newer worlds on older versions and the server will crash. Reset or swap the world first, or confirm to proceed anyway.`
+      : `This pack runs Minecraft ${resolved.mcVersion} but the existing world is from ${worldVersion}. Starting will permanently upgrade the world, so make a backup first.`,
   ];
 }
 

@@ -59,6 +59,7 @@ containers.inspectStatus = async () => inspect;
 containers.removeStaleNameConflict = track('removeStale', false);
 containers.chownDataDir = track('chown');
 images.ensureImage = track('ensureImage');
+images.ensureRecentImage = track('ensureRecentImage');
 
 const defaults = {
   createContainer: containers.createContainer,
@@ -105,7 +106,7 @@ test('createServer inserts the row with defaults, makes the dirs, builds the con
   assert.match(s.container_id, /^cid_/);
   assert.ok(fs.existsSync(dataPath('servers', s.id)));
   assert.equal(events(s.id, 'created').length, 1);
-  assert.deepEqual(calls, ['ensureImage', 'create']);
+  assert.deepEqual(calls, ['ensureRecentImage', 'create']);
   assert.match(progress[0], /^Pulling image .*…$/);
   assert.equal(progress.at(-1), 'Creating container…');
   assert.equal(lastSpec.ports.game, 25565);

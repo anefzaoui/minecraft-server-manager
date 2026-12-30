@@ -97,7 +97,7 @@ module.exports = [
     key: 'ENABLE_LEGACY_STATUS',
     scope: 'env',
     prop: 'enable-legacy-status',
-    label: 'Answer pre-1.7 status requests (26.4+)',
+    label: 'Answer Pre-1.7 Status Requests (26.4+)',
     help: 'Whether the server answers the old server list ping that clients before Minecraft 1.7 use (vanilla default on). Turning it off gives scanners one less thing to talk to.',
     type: 'boolean',
     default: true,

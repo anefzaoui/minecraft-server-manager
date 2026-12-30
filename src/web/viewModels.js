@@ -268,7 +268,7 @@ function buildServerContext(rows) {
   ))
     disk.set(r.rel_path.slice('servers/'.length), r.size_bytes);
 
-  const newestBackups = lastBackups(ids);
+  const newestBackups = lastBackups(rows.map((s) => s.id));
 
   // crash-unread counts.
   const crashes = new Map();

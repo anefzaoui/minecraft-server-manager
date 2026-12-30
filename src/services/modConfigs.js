@@ -95,7 +95,7 @@ async function descriptionsForJar(abs, modId, stat) {
 
 function configRoots(serverId) {
   const server = require('./servers').getServer(serverId);
-  if (!server) throw httpError(404, 'Server not found');
+  if (!server) throw httpError(404, 'Server not found.');
   const level = String(server.env?.LEVEL || 'world');
   const safeLevel = /^[A-Za-z0-9 _.-]{1,64}$/.test(level) ? level : 'world';
   // Smallest, most server-relevant roots first, so a scan that hits the file

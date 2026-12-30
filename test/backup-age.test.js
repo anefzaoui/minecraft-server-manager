@@ -55,6 +55,8 @@ test('a future or unparseable timestamp never throws or goes negative', () => {
   assert.equal(describe('garbage').never, true);
 });
 
+test.after(() => app.stop());
+
 test("the server card shows each server's own newest backup, batched", async () => {
   await app.start();
   const cookie = await app.adminCookie();
@@ -85,6 +87,6 @@ test("the server card shows each server's own newest backup, batched", async () 
   assert.doesNotMatch(html, /20 days ago/, 'an older backup is shadowed by the newest');
   // 2 days is fine; 10 days and never get the warning colour.
   assert.equal((html.match(/text-warn/g) || []).length, 2);
-  assert.equal((html.match(/No backup in over 7 days\./g) || []).length, 2);
-  await app.stop();
+  assert.equal((html.match(/No backup in over 7 days\./g) || []).length, 1);
+  assert.match(html, /This server has never been backed up\./);
 });

@@ -95,7 +95,7 @@ async function assertServerTypeHasBuild(server, mcVersion) {
 async function applyUpgrade(serverId, input, { actor, task }) {
   const { targetVersion, targetLoaderBuild, envKey } = input;
   const before = servers.getServer(serverId);
-  if (!before) throw httpError(404, 'Server not found');
+  if (!before) throw httpError(404, 'Server not found.');
   const { versionChanging } = assertUpgradable(before, input);
 
   // A loader build swap reinstalls the server jar just like a Minecraft
@@ -113,7 +113,7 @@ async function applyUpgrade(serverId, input, { actor, task }) {
   task.step('Applying new version…');
   // Re-read: a settings save made while the backup ran must survive.
   const current = servers.getServer(serverId);
-  if (!current) throw httpError(404, 'Server not found');
+  if (!current) throw httpError(404, 'Server not found.');
   /** @type {{ mcVersion?: string, env?: Record<string, string> }} */
   const changes = {};
   if (versionChanging) changes.mcVersion = targetVersion;

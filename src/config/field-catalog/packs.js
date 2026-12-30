@@ -269,7 +269,7 @@ module.exports = [
   {
     key: 'IGNORE_FAILED_UPGRADES',
     scope: 'env',
-    label: 'Start even if Modrinth is unavailable',
+    label: 'Start Even If Modrinth Is Unavailable',
     help: 'When downloading the individual Modrinth mods/plugins above fails, keep the files from the last successful start and start anyway. Without it, the server does not start while Modrinth is unavailable.',
     type: 'boolean',
     default: false,
