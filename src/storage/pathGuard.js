@@ -101,8 +101,14 @@ function safeJoin(base, ...parts) {
   return resolved;
 }
 
-/** Resolve a path under the panel data root. */
+/**
+ * Resolve a path under the panel data root. A path inside one server's folder,
+ * `dataPath('servers', id, ...)`, also stays in that folder.
+ */
 function dataPath(...parts) {
+  if (parts.length > 2 && parts[0] === 'servers') {
+    return safeJoin(safeJoin(config.dataDir, 'servers', parts[1]), ...parts.slice(2));
+  }
   return safeJoin(config.dataDir, ...parts);
 }
 
