@@ -12,6 +12,11 @@ request for it is reviewed, verified on a real panel and merged.
 
 ✅ done · 🔄 being worked on · 📋 asked for · 🔍 looking into it
 
+## Done since 0.15.0 (not released yet)
+
+- ✅ Tests no longer write into the real migrations folder, which broke other test files running at the same time
+  ([#63](https://github.com/anefzaoui/minecraft-server-manager/issues/63))
+
 ## Released
 
 The full notes for each release are in [CHANGELOG.md](CHANGELOG.md).
@@ -61,8 +66,6 @@ The full notes for each release are in [CHANGELOG.md](CHANGELOG.md).
   ([#102](https://github.com/anefzaoui/minecraft-server-manager/issues/102))
 - 🔍 Tests on Windows leave temporary folders behind
   ([#103](https://github.com/anefzaoui/minecraft-server-manager/issues/103))
-- 🔍 A migration test writes into the real migrations folder
-  ([#63](https://github.com/anefzaoui/minecraft-server-manager/issues/63))
 - 📋 Move the Minecraft version and loader build upgrade into a service
   ([#62](https://github.com/anefzaoui/minecraft-server-manager/issues/62))
 

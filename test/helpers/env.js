@@ -70,8 +70,25 @@ Module._load = function load(request, parent, isMain) {
 /** @param {any[]} args */
 const realPublishedHostPorts = (...args) => realPublished(...args);
 
-// Best-effort cleanup when the test process exits.
+// No test writes into the source tree. Every test file runs migrate() against the
+// shared migrations folder while the others run, so a file that sits there for a
+// moment breaks unrelated tests. The folder's own timestamp changes even when the
+// file is deleted again.
+const migrationsDir = path.resolve(__dirname, '../../src/db/migrations');
+const migrationsState = () =>
+  [migrationsDir, ...fs.readdirSync(migrationsDir).map((f) => path.join(migrationsDir, f))]
+    .map((f) => `${f} ${fs.statSync(f, { throwIfNoEntry: false })?.mtimeMs}`)
+    .join('\n');
+const migrationsBefore = migrationsState();
+
 process.on('exit', () => {
+  if (migrationsState() !== migrationsBefore) {
+    process.exitCode = 1;
+    process.stderr.write(
+      'src/db/migrations changed while this test file ran. A test wrote into it (give migrate() its own folder with ' +
+        '`migrate({ dir })`), or the folder was edited during the run.\n'
+    );
+  }
   try {
     fs.rmSync(dir, { recursive: true, force: true });
   } catch {
