@@ -47,9 +47,18 @@ process.env.LOG_PRETTY = 'false';
 // Never let a developer's real SENTRY_DSN forward telemetry from a test run.
 delete process.env.SENTRY_DSN;
 
-// Unit tests never reach a real Docker daemon. Free-port checks also ask Docker
-// which host ports other containers publish; with a developer's Docker running,
-// that made results depend on their containers. Every suite sees "none"; a test
+// No test reaches the Docker daemon of the machine it runs on: it could read,
+// create or remove a developer's containers there. The client gets an address
+// where nothing listens, so every call fails at once with ENOENT, as on a machine
+// without Docker. A test that needs answers puts its own on the client
+// (see test/permissions-authz.test.js). Child processes inherit this too.
+process.env.DOCKER_HOST =
+  process.platform === 'win32'
+    ? `npipe:////./pipe/${path.basename(root)}-no-docker`
+    : `unix://${path.join(root, 'no-docker.sock')}`;
+
+// Free-port checks also ask Docker which host ports other containers publish.
+// Every suite sees "none", without the failed call and its warning; a test
 // of the real function opts back in through `realPublishedHostPorts`. Patched
 // when src/docker/containers first loads, not here: requiring it now would bind
 // config before a test file sets its own env vars.

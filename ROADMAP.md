@@ -18,6 +18,8 @@ request for it is reviewed, verified on a real panel and merged.
   ([#63](https://github.com/anefzaoui/minecraft-server-manager/issues/63))
 - ✅ Tests on Windows clean up their temporary folders
   ([#103](https://github.com/anefzaoui/minecraft-server-manager/issues/103))
+- ✅ No test can reach the Docker daemon of the machine it runs on
+  ([#109](https://github.com/anefzaoui/minecraft-server-manager/issues/109))
 
 ## Released
 

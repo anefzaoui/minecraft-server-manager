@@ -1,8 +1,9 @@
 'use strict';
 
 // What test/helpers/env promises to every test file: nothing of a run stays
-// behind on the machine. Checked from outside, on a process of its own, because
-// the cleanup happens when that process exits.
+// behind on the machine, and no Docker daemon is in reach. The cleanup is checked
+// from outside, on a process of its own, because it happens when that process
+// exits.
 
 const env = require('./helpers/env');
 const test = require('node:test');
@@ -40,4 +41,32 @@ test('the cleanup keeps the exit code of a failed test process', () => {
 
 test('temp folders are outside the data folder', () => {
   assert.ok(path.relative(env.dir, os.tmpdir()).startsWith('..'), `${os.tmpdir()} is inside ${env.dir}`);
+});
+
+test('the Docker client has no daemon to talk to, whatever runs on this machine', async () => {
+  const docker = require('../src/docker/connect').getDocker();
+  await assert.rejects(docker.ping(), { code: 'ENOENT' });
+});
+
+test('a test process started by a test has no daemon either', () => {
+  const r = runWithHelper(`
+    require('./src/docker/connect').checkDocker().then((s) => {
+      if (s.available || s.error !== 'ENOENT') throw new Error(JSON.stringify(s));
+    });
+  `);
+  assert.deepEqual(r, { status: 0, stderr: '', left: [] });
+});
+
+test('every test file that loads src/docker loads the env helper first', () => {
+  // src/config refuses to load without the helper, but src/docker/connect does not need config.
+  const missing = fs
+    .readdirSync(__dirname)
+    .filter((f) => f.endsWith('.test.js'))
+    .filter((f) => {
+      const code = fs.readFileSync(path.join(__dirname, f), 'utf8');
+      const helper = code.search(/require\('\.\/helpers\/(env|app)'\)/);
+      const docker = code.search(/require\('\.\.\/src\/docker\//);
+      return docker !== -1 && (helper === -1 || helper > docker);
+    });
+  assert.deepEqual(missing, []);
 });
