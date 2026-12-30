@@ -20,19 +20,6 @@ function containerName(serverId) {
 }
 
 /**
- * Create (but do not start) a container for a server.
- * @param {object} spec
- * @param {string} spec.serverId
- * @param {string} spec.image            e.g. itzg/minecraft-server:java21
- * @param {object} spec.env              flat { KEY: 'value' }
- * @param {string} spec.dataDir          absolute panel-local data dir, re-rooted to the host and bind-mounted to /data
- * @param {object} spec.ports            { game, rcon, bedrock? } host ports
- * @param {object} spec.resources        { memoryMb, swapMb, cpus }
- * @param {string} [spec.containerName]  Docker container name override; default `msm-<serverId>`
- * @param {string} [spec.networkName]    existing host Docker network to attach to; default bridge
- * @param {Array}  [spec.extraBinds]     [{hostPath, containerPath, mode: 'rw'|'ro'}] - RAW host paths, not re-rooted
- */
-/**
  * Host port bindings for a server container. The player-facing ports (game TCP+UDP, Bedrock UDP,
  * and extra ports marked `public` - the ones an admin added) are published on `gameBindHost` when
  * one is set (GAME_BIND_HOST); RCON and BlueMap's port never are, so they keep the daemon's default
@@ -59,6 +46,19 @@ function portBindings(ports, extraPorts = [], gameBindHost = config.ports.gameBi
   return bindings;
 }
 
+/**
+ * Create (but do not start) a container for a server.
+ * @param {object} spec
+ * @param {string} spec.serverId
+ * @param {string} spec.image            e.g. itzg/minecraft-server:java21
+ * @param {object} spec.env              flat { KEY: 'value' }
+ * @param {string} spec.dataDir          absolute panel-local data dir, re-rooted to the host and bind-mounted to /data
+ * @param {object} spec.ports            { game, rcon, bedrock? } host ports
+ * @param {object} spec.resources        { memoryMb, swapMb, cpus }
+ * @param {string} [spec.containerName]  Docker container name override; default `msm-<serverId>`
+ * @param {string} [spec.networkName]    existing host Docker network to attach to; default bridge
+ * @param {Array}  [spec.extraBinds]     [{hostPath, containerPath, mode: 'rw'|'ro'}] - RAW host paths, not re-rooted
+ */
 async function createContainer(spec) {
   const docker = getDocker();
   const exposed = {
