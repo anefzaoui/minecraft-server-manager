@@ -17,6 +17,7 @@ import { confirmDialog } from '../lib/confirm.js';
 import { runTask } from '../lib/progress.js';
 import { withBusy } from '../lib/loading.js';
 import { offerRollback } from '../lib/packVersion.js';
+import { upgradeServerImage } from '../lib/imageUpgrade.js';
 
 document.getElementById('updates-check-all')?.addEventListener('click', async () => {
   try {
@@ -156,34 +157,12 @@ async function upgradeMod(row, btn, { serverId, subject, current, latest, conten
 }
 
 async function upgradeImage(row, { serverId, serverName, current, latest }) {
-  const ok = await confirmDialog({
-    title: 'Update the server image?',
+  const done = await upgradeServerImage({
+    serverId,
+    serverName,
     message: `${serverName} moves from ${current} to ${latest}. The panel rebuilds the container on the newer image.`,
-    detail: 'Your world and files are untouched; only the container is replaced. The server is briefly offline.',
-    confirmLabel: 'Update Now',
   });
-  if (!ok) return;
-  try {
-    const result = await runTask({
-      title: `Updating the server image on ${serverName}…`,
-      start: async () => (await postJSON(`/api/servers/${serverId}/image/upgrade`, {})).taskId,
-    });
-    if (result && result.ok === false) {
-      toast(result.error || 'The image update could not be completed. Please try again.', {
-        kind: 'error',
-        timeout: 12000,
-      });
-      return;
-    }
-    toast('Server image updated.');
-    dropUpdateRow(row);
-  } catch (err) {
-    if (err.dismissed) return; // progress hidden - the task tray takes over
-    toast(err.message || 'The image update could not be completed. Please try again.', {
-      kind: 'error',
-      timeout: 12000,
-    });
-  }
+  if (done) dropUpdateRow(row);
 }
 
 async function upgradeMcVersion(row, { serverId, serverName, current, latest, targetVersion, targetBuild, envKey }) {

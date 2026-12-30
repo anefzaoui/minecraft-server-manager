@@ -687,6 +687,8 @@ async function recreateServerImpl(id, { actor = 'system', quiet = false } = {}) 
   await containers.removeContainer(id);
   await buildContainer(server, { game: server.port_game, rcon: server.port_rcon });
   clearPendingRecreate(server);
+  // The new container is on the newest image here, so an image update found before is done.
+  db.run("DELETE FROM update_checks WHERE subject_type = 'image' AND subject_id = ?", id);
   if (!quiet)
     recordEvent({
       serverId: id,
