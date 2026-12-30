@@ -135,6 +135,12 @@ function assembleEnv(server) {
   delete env.LOAD_ENV_FROM_GENERIC_PACK;
   delete env.LOAD_ENV_FROM_ARCHIVE;
   delete env.REMOVE_OLD_MODS;
+  // Same for configs: it empties the config folder on every start, so an edit
+  // made in the panel's file editor would not survive a restart.
+  delete env.REMOVE_OLD_CONFIGS;
+  // The image's own runner turns a container stop into a clean server stop, with
+  // the world saved. Another runner would leave the stop to a hard kill.
+  delete env.SERVER_RUNNER;
   // Docker's port bindings (docker/containers.js GAME_PORT/RCON_PORT) hardcode
   // the CONTAINER-side ports that host ports 25565/25575 forward to. Letting
   // these itzg env vars move the Minecraft process's actual listening port
@@ -385,7 +391,7 @@ async function createServerImpl(input, { actor = 'system', start = false, onProg
 
     const image = resolveImage(server, { javaTagHint });
     onProgress(`Pulling image ${image} (first time can take a few minutes)…`);
-    await images.ensureImage(image, ({ current, total }) => {
+    await images.ensureRecentImage(image, ({ current, total }) => {
       if (total) onProgress(`Downloading image: ${Math.round((current / total) * 100)}%…`);
     });
 

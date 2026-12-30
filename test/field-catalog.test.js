@@ -78,7 +78,7 @@ test('property-backed env fields have unique kebab-case props that propEnvMap re
 });
 
 // Vendored from itzg/docker-minecraft-server files/property-definitions.json
-// (commit a4719f2ba6f5, 2026-05-31). Refresh it when adding a property-backed
+// (release 2026.12.2, 2026-12-25). Refresh it when adding a property-backed
 // env field the fixture does not know yet.
 const ITZG_DEFINITIONS = require('./fixtures/itzg-property-definitions.json');
 

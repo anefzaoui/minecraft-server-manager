@@ -20,6 +20,8 @@ request for it is reviewed, verified on a real panel and merged.
   only from the Updates page ([#61](https://github.com/anefzaoui/minecraft-server-manager/issues/61))
 - ✅ The Minecraft version and loader build upgrade is a service with its own tests
   ([#62](https://github.com/anefzaoui/minecraft-server-manager/issues/62))
+- ✅ In step with the server image 2026.12.2: three new Minecraft 26.4 server settings, plugins from Hangar by name, and a new
+  server never starts on an old copy of the image
 
 ## Released
 
