@@ -42,6 +42,7 @@ function mockDocker(t, busy = []) {
     up = false;
   });
   t.mock.method(images, 'ensureImage', async () => {});
+  t.mock.method(images, 'ensureRecentImage', async () => {});
   t.mock.method(containers, 'createContainer', async (spec) => {
     built.push(spec.ports);
     exists = true;

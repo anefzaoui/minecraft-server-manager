@@ -17,6 +17,7 @@ const { dataPath } = require('../storage/pathGuard');
 const { recordEvent } = require('../events');
 const { execCapture, inspectStatus } = require('../docker/containers');
 const indexer = require('../storage/indexer');
+const restoreSwap = require('../storage/restoreSwap');
 const { withSaveLock } = require('./serverLocks');
 const { guardOp } = require('./opLock');
 const logger = require('../logger')(path.basename(__filename));
@@ -213,11 +214,11 @@ async function createBackupImpl(
  * see a "stopped" server, start a fresh container, and race the live
  * Minecraft process against this function's directory swap.
  *
- * Extraction is staged into a tmp directory and only swapped into place with
- * two fast renames once it fully succeeds, instead of wiping the live world
- * dir first: if extraction fails or the process crashes mid-extraction, the
- * original world is untouched, and the only at-risk window is the two rename
- * syscalls themselves (near-instant, not proportional to world size).
+ * The archive is extracted beside the live folder and swapped in with two
+ * renames once it is whole, instead of wiping the live world first: a failure
+ * or a crash during extraction leaves the original untouched. The names, and
+ * what the next start does after a crash at any point, are in
+ * storage/restoreSwap.js.
  */
 async function restoreBackupCore(serverId, backupId, { actor = 'system', skipSafety = false, task = null } = {}) {
   const backup = db.get('SELECT * FROM backups WHERE id = ? AND server_id = ?', backupId, serverId);
@@ -238,7 +239,9 @@ async function restoreBackupCore(serverId, backupId, { actor = 'system', skipSaf
   const safetyBytes = skipSafety ? 0 : indexer.sizeOf(`servers/${serverId}`) || 0;
   const needed = uncompressedBytes + safetyBytes;
   const { free } = await indexer.diskFree();
-  if (free < needed * 1.1) {
+  // The extraction lands in servers/, which can be a smaller mount of its own.
+  const { free: serversFree } = await indexer.diskFree('servers');
+  if (free < needed * 1.1 || serversFree < uncompressedBytes * 1.1) {
     throw httpError(507, `Not enough disk space to restore (~${(needed / 1024 ** 3).toFixed(1)} GB needed)`);
   }
 
@@ -289,51 +292,42 @@ async function restoreBackupCore(serverId, backupId, { actor = 'system', skipSaf
 
   if (task) task.step('Extracting backup…');
   const serverDir = dataPath('servers', serverId);
-  const stagingDir = dataPath('tmp', `restore-${serverId}-${nanoid(6)}`);
-  await fsp.mkdir(stagingDir, { recursive: true });
+  const names = restoreSwap.swapNames(serverId);
+  const incomingDir = dataPath('servers', names.incoming);
+  const displacedDir = dataPath('servers', names.displaced);
   const releaseReservation = indexer.reserveDiskSpace(uncompressedBytes);
   try {
-    try {
-      // The panel creates backups with no size/entry caps, so the extractor's
-      // hard defaults would reject a self-made backup whose uncompressed
-      // payload exceeds 50 GiB or 200 k entries. The preflight above already
-      // read the archive's real totals from the central directory (and
-      // reserved exactly that disk), so lift the caps to max(default, actuals)
-      // for this archive rather than permanently blocking the recovery path.
-      await extractZip(zipPath, stagingDir, {
-        maxBytes: Math.max(MAX_EXTRACT_BYTES, uncompressedBytes),
-        maxEntries: Math.max(MAX_EXTRACT_ENTRIES, archiveEntryCount),
-      });
-    } catch (err) {
-      await fsp.rm(stagingDir, { recursive: true, force: true }).catch(() => {});
-      throw err; // original serverDir was never touched
-    }
+    // Extracted in servers/, not tmp/: tmp/ can be another filesystem, where
+    // putting the result in place would be a long copy instead of a rename.
+    await fsp.mkdir(incomingDir, { recursive: true });
+    // The panel creates backups with no size/entry caps, so the extractor's
+    // hard defaults would reject a self-made backup whose uncompressed
+    // payload exceeds 50 GiB or 200 k entries. The preflight above already
+    // read the archive's real totals from the central directory (and
+    // reserved exactly that disk), so lift the caps to max(default, actuals)
+    // for this archive rather than permanently blocking the recovery path.
+    await extractZip(zipPath, incomingDir, {
+      maxBytes: Math.max(MAX_EXTRACT_BYTES, uncompressedBytes),
+      maxEntries: Math.max(MAX_EXTRACT_ENTRIES, archiveEntryCount),
+    });
+    await restoreSwap.markComplete(incomingDir, names.suffix);
 
-    // The displaced world stays a SIBLING of serverDir (same filesystem, so the
-    // rename is atomic) rather than under data/tmp: boot wipes all of tmp/, so a
-    // crash between the two swap renames would have destroyed the only copy of
-    // the live world along with its recovery path. Under data/servers/ a crashed
-    // swap leaves ".restore-displaced-*" on disk for manual recovery instead.
-    // Server enumeration is DB-driven, so the extra directory is inert.
-    // Dash-free suffix (base36 time) so boot recovery can split serverId from
-    // suffix unambiguously even when the serverId itself contains dashes.
-    const oldDir = dataPath('servers', `.restore-displaced-${serverId}-${Date.now().toString(36)}`);
     let hadOldDir = false;
     try {
-      await renameDir(serverDir, oldDir);
+      await fsp.rename(serverDir, displacedDir);
       hadOldDir = true;
     } catch (err) {
       if (err.code !== 'ENOENT') throw err; // anything but "no dir yet" is a real failure
     }
     try {
-      await renameDir(stagingDir, serverDir);
+      await fsp.rename(incomingDir, serverDir);
     } catch (err) {
       // Extraction succeeded but the swap itself failed - put the original back
       // rather than leaving the server dir missing. A rollback failure here is
       // serious (the server dir stays missing until boot recovery fixes it), so
       // log it instead of swallowing the reason.
       if (hadOldDir) {
-        await renameDir(oldDir, serverDir).catch((rollbackErr) => {
+        await fsp.rename(displacedDir, serverDir).catch((rollbackErr) => {
           logger.error('Could not put the original world back after the restore swap failed.', {
             serverId,
             err: serializeError(rollbackErr),
@@ -342,7 +336,21 @@ async function restoreBackupCore(serverId, backupId, { actor = 'system', skipSaf
       }
       throw err;
     }
-    if (hadOldDir) await fsp.rm(oldDir, { recursive: true, force: true }).catch(() => {});
+
+    // The restore is done. If the old folder can't be removed now, the marker
+    // stays too, and the next start removes both.
+    try {
+      if (hadOldDir) await fsp.rm(displacedDir, { recursive: true, force: true });
+      await restoreSwap.clearMarker(serverDir);
+    } catch (err) {
+      logger.warn('Could not clean up after a completed restore; the next panel start tries again.', {
+        serverId,
+        err: serializeError(err, { includeStack: false }),
+      });
+    }
+  } catch (err) {
+    await fsp.rm(incomingDir, { recursive: true, force: true }).catch(() => {});
+    throw err;
   } finally {
     releaseReservation();
   }
@@ -730,17 +738,6 @@ function zipEntryCount(zipFile) {
       zip.readEntry();
     });
   });
-}
-
-/** Rename a directory, falling back to copy+remove across devices (EXDEV). */
-async function renameDir(from, to) {
-  try {
-    await fsp.rename(from, to);
-  } catch (err) {
-    if (err.code !== 'EXDEV') throw err;
-    await fsp.cp(from, to, { recursive: true });
-    await fsp.rm(from, { recursive: true, force: true });
-  }
 }
 
 function sleep(ms) {

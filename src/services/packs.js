@@ -15,6 +15,7 @@ const logger = require('../logger')(path.basename(__filename));
 const modrinth = require('./modrinthApi');
 const curseforge = require('./curseforgeApi');
 const modsService = require('./mods');
+const versionPins = require('./versionPins');
 const gtnhApi = require('./gtnhApi');
 const { pickJavaTag, parseVersion } = require('./javaMatrix');
 
@@ -279,12 +280,17 @@ async function applyPack(serverId, resolved, { actor = 'system', force = false }
   // The TYPE lives in its own column; keep env's TYPE out of the extras.
   const type = env.TYPE;
   delete env.TYPE;
+  // A build pinned for the server's old Minecraft version goes with it.
+  const { env: nextEnv, clearedPins } = versionPins.dropStalePins(env, {
+    from: server.mc_version,
+    to: resolved.mcVersion || server.mc_version,
+  });
 
   db.run(
     `UPDATE servers SET type = ?, env_json = ?, pending_recreate = 1${resolved.mcVersion ? ', mc_version = ?' : ''} WHERE id = ?`,
     ...(resolved.mcVersion
-      ? [type, JSON.stringify(env), resolved.mcVersion, serverId]
-      : [type, JSON.stringify(env), serverId])
+      ? [type, JSON.stringify(nextEnv), resolved.mcVersion, serverId]
+      : [type, JSON.stringify(nextEnv), serverId])
   );
   db.run(
     `INSERT INTO server_packs (server_id, platform, project_ref, project_name, pinned_version_id, pinned_version_name, previous_version_id, previous_version_name, max_java_version, channel)
@@ -317,6 +323,7 @@ async function applyPack(serverId, resolved, { actor = 'system', force = false }
       platform: resolved.platform,
       versionId: resolved.versionId,
       previous: previous ? previous.pinned_version_id : null,
+      ...(Object.keys(clearedPins).length ? { clearedPins } : {}),
     },
   });
   logger.info('Applied a modpack to a server.', {

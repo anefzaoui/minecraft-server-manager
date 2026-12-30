@@ -58,8 +58,8 @@ router.get(
         .map((t) => t.trim())
         .filter((t) => EVENT_TYPES.includes(t));
       if (types.length) {
-        where.push(`type IN (${types.map(() => '?').join(', ')})`);
-        params.push(...types);
+        where.push('type IN (SELECT value FROM json_each(?))');
+        params.push(JSON.stringify(types));
       }
     }
     if (query.player) {
