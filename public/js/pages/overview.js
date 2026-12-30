@@ -1,6 +1,17 @@
 // Overview tab: keep the "Live usage" card actually live. Subscribes to the
 // same stats WebSocket the Metrics tab uses; without this the card showed the
 // values from page load under a "Live" heading, forever.
+// Also wires the pack card's Change Version… button to the shared picker, and the
+// security notice's Update Server Image… button.
+
+import { changePackVersion } from '../lib/packVersion.js';
+import { upgradeServerImage } from '../lib/imageUpgrade.js';
+
+document.querySelector('[data-java-fix]')?.addEventListener('click', async (e) => {
+  const { javaFix: serverId, serverName } = e.currentTarget.dataset;
+  const message = `${serverName} is rebuilt on the newest server image, which has the fixed Java.`;
+  if (await upgradeServerImage({ serverId, serverName, message })) setTimeout(() => location.reload(), 900);
+});
 
 const card = document.querySelector('[data-ov-live]');
 if (card && card.dataset.running === '1') init(card);
@@ -63,3 +74,9 @@ function init(card) {
   });
   connect();
 }
+
+// Pack card: Change Version… opens the shared pack version picker.
+document.querySelector('[data-pack-change]')?.addEventListener('click', async (e) => {
+  const { packChange: serverId, serverName } = e.currentTarget.dataset;
+  await changePackVersion({ serverId, serverName });
+});

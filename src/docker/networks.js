@@ -10,6 +10,9 @@ const { getDocker } = require('./connect');
 // Pseudo-networks that aren't valid attach targets for a container's
 // NetworkingConfig the way a real bridge/overlay network is.
 const HIDDEN_NETWORKS = new Set(['none', 'host']);
+// Names that can't be typed in as a network: the two above, and Docker's word for
+// its default bridge, which it refuses to create.
+const RESERVED_NETWORKS = new Set([...HIDDEN_NETWORKS, 'default']);
 
 async function listNetworks() {
   const nets = await getDocker().listNetworks();
@@ -44,4 +47,4 @@ async function ensureNetwork(name) {
   }
 }
 
-module.exports = { listNetworks, networkExists, ensureNetwork, HIDDEN_NETWORKS };
+module.exports = { listNetworks, networkExists, ensureNetwork, RESERVED_NETWORKS };

@@ -15,16 +15,17 @@ const { dataPath } = require('../storage/pathGuard');
 const { recordEvent } = require('../events');
 const secrets = require('./secrets');
 const { pickJavaTag } = require('./javaMatrix');
-const { suggestPorts, assertPortsFree, assertGamePortFree, reserve } = require('./ports');
+const { suggestPorts, assertPortsFree, assertGamePortFree, reserve, clashingPort } = require('./ports');
 const containers = require('../docker/containers');
 const images = require('../docker/images');
 const { fetchLogs } = require('../docker/logs');
 const dockerSpec = require('./dockerSpec');
 const settings = require('./settings');
+const versionPins = require('./versionPins');
 const { withSaveLock } = require('./serverLocks');
 const logger = require('../logger')(path.basename(__filename));
 const { serializeError } = require('../utils/logSanitize');
-const { propEnvMap } = require('../config/field-catalog');
+const { propEnvMap, envPropMap } = require('../config/field-catalog');
 
 function rowToServer(row, { parseOverrides = true } = {}) {
   if (!row) return null;
@@ -134,6 +135,12 @@ function assembleEnv(server) {
   delete env.LOAD_ENV_FROM_GENERIC_PACK;
   delete env.LOAD_ENV_FROM_ARCHIVE;
   delete env.REMOVE_OLD_MODS;
+  // Same for configs: it empties the config folder on every start, so an edit
+  // made in the panel's file editor would not survive a restart.
+  delete env.REMOVE_OLD_CONFIGS;
+  // The image's own runner turns a container stop into a clean server stop, with
+  // the world saved. Another runner would leave the stop to a hard kill.
+  delete env.SERVER_RUNNER;
   // Docker's port bindings (docker/containers.js GAME_PORT/RCON_PORT) hardcode
   // the CONTAINER-side ports that host ports 25565/25575 forward to. Letting
   // these itzg env vars move the Minecraft process's actual listening port
@@ -189,6 +196,10 @@ function mergeExtraPorts(server) {
   const userPorts = (server.extraPorts || []).map((p) => ({
     container: `${p.containerPort}/${p.protocol}`,
     host: p.hostPort,
+    // An admin adds an extra port for players to reach (voice chat, a web map they host themselves),
+    // so it is published like the game port (GAME_BIND_HOST). BlueMap's port stays private: the
+    // panel serves the map through its own authenticated proxy.
+    public: true,
   }));
   return [...bluemapPorts, ...userPorts];
 }
@@ -277,6 +288,14 @@ function withPortLock(run) {
 function createServer(input, opts = {}) {
   return createServerImpl(input, opts);
 }
+
+// Servers whose ports the panel picked and that have never started, so nobody
+// plays on them yet: only these may move to other ports by themselves (see
+// startOnFreePorts). In memory on purpose: after a panel restart the ports
+// count as chosen, and a clash is reported instead.
+/** @type {Set<string>} */
+const pickedPorts = new Set();
+const MAX_PORT_MOVES = 10;
 
 /**
  * Create a server: DB row + data dir + container. Does not start it unless
@@ -371,6 +390,7 @@ async function createServerImpl(input, { actor = 'system', start = false, onProg
       JSON.stringify(input.extraBinds || [])
     );
   });
+  if (!input.portGame) pickedPorts.add(id);
 
   const server = getServer(id);
 
@@ -380,7 +400,7 @@ async function createServerImpl(input, { actor = 'system', start = false, onProg
 
     const image = resolveImage(server, { javaTagHint });
     onProgress(`Pulling image ${image} (first time can take a few minutes)…`);
-    await images.ensureImage(image, ({ current, total }) => {
+    await images.ensureRecentImage(image, ({ current, total }) => {
       if (total) onProgress(`Downloading image: ${Math.round((current / total) * 100)}%…`);
     });
 
@@ -411,6 +431,7 @@ async function createServerImpl(input, { actor = 'system', start = false, onProg
       });
     });
     db.run('DELETE FROM servers WHERE id = ?', id);
+    pickedPorts.delete(id);
     try {
       fs.rmSync(dataPath('servers', id), { recursive: true, force: true });
     } catch {
@@ -519,8 +540,72 @@ async function startServerImpl(id, { actor = 'system', rebuilt = false } = {}) {
     const { started } = await recreateServerImpl(id, { actor, quiet: true });
     if (started) return;
   }
-  await containers.startContainer(id);
+  await startOnFreePorts(id, actor);
+  pickedPorts.delete(id); // from here on players may have the address
   markStarted(id, actor);
+}
+
+/**
+ * Start a built container. Docker binds the host ports only now, so a port that
+ * was free when the panel picked it can be busy (#117). A server on its first
+ * start, on ports nobody chose, then moves to the next free ones; for any other
+ * server the clash is the caller's error, and its ports stay.
+ */
+async function startOnFreePorts(id, actor) {
+  /** @type {Set<number>} */
+  const refused = new Set();
+  for (;;) {
+    try {
+      await containers.startContainer(id);
+      return;
+    } catch (err) {
+      if (!pickedPorts.has(id) || refused.size >= MAX_PORT_MOVES) throw err;
+      const server = mustGet(id);
+      const busy = clashingPort(err, [server.port_game, server.port_rcon, server.port_bedrock]);
+      if (!busy) throw err;
+      refused.add(busy);
+      await moveOffBusyPort(server, busy, refused, actor);
+    }
+  }
+}
+
+/** Give a stopped server the next free ports instead of the `busy` one, and rebuild it on them. */
+async function moveOffBusyPort(server, busy, refused, actor) {
+  const id = server.id;
+  const isBedrock = busy === server.port_bedrock;
+  // Like a port change: the row says the new ports, with a rebuild pending,
+  // before the container is replaced, so a crash in between stays honest.
+  const next = await withPortLock(async () => {
+    const pick = await suggestPorts({ withBedrock: isBedrock, exceptServerId: id, avoid: refused });
+    const bedrock = isBedrock ? pick.bedrock : server.port_bedrock;
+    db.run(
+      'UPDATE servers SET port_game = ?, port_rcon = ?, port_bedrock = ?, pending_recreate = 1 WHERE id = ?',
+      pick.game,
+      pick.rcon,
+      bedrock,
+      id
+    );
+    return { game: pick.game, rcon: pick.rcon, bedrock };
+  });
+  await containers.removeContainer(id);
+  const moved = mustGet(id);
+  await buildContainer(moved, next);
+  clearPendingRecreate(moved);
+  const what = isBedrock
+    ? `Bedrock port ${server.port_bedrock} to ${next.bedrock}`
+    : `game port ${server.port_game} to ${next.game}`;
+  recordEvent({
+    serverId: id,
+    actor,
+    type: 'config-changed',
+    summary: `Port ${busy} was already in use on this machine, so the server moved from ${what} before its first start.`,
+    details: {
+      diff: isBedrock
+        ? { portBedrock: [server.port_bedrock, next.bedrock] }
+        : { portGame: [server.port_game, next.game], portRcon: [server.port_rcon, next.rcon] },
+    },
+  });
+  logger.info('Moved a new server off a busy port.', { serverId: id, actor, busy, to: next });
 }
 
 function markStarted(id, actor) {
@@ -598,7 +683,12 @@ async function recreateServerImpl(id, { actor = 'system', quiet = false } = {}) 
     // recording phantom crash history and clobbering status - worst case it
     // lands after the new container's `start` and flips the fleet view to
     // crashed until the next health event.
-    recordEvent({ serverId: id, actor, type: 'stop-requested', summary: 'Rebuild requested a graceful stop.' });
+    recordEvent({
+      serverId: id,
+      actor,
+      type: 'stop-requested',
+      summary: 'Stop requested before rebuilding the server.',
+    });
     await containers.stopContainer(id).catch((err) => {
       logger.warn('A graceful stop failed while recreating a server; forcing removal.', {
         serverId: id,
@@ -609,6 +699,8 @@ async function recreateServerImpl(id, { actor = 'system', quiet = false } = {}) 
   await containers.removeContainer(id);
   await buildContainer(server, { game: server.port_game, rcon: server.port_rcon });
   clearPendingRecreate(server);
+  // The new container is on the newest image here, so an image update found before is done.
+  db.run("DELETE FROM update_checks WHERE subject_type = 'image' AND subject_id = ?", id);
   if (!quiet)
     recordEvent({
       serverId: id,
@@ -711,8 +803,13 @@ function assertInitHeapFits(env, heapMb) {
   }
 }
 
-/** Update config fields; computes a diff event and flags recreate needs. */
-function updateServer(id, changes, { actor = 'system' } = {}) {
+/**
+ * Update config fields; computes a diff event and flags recreate needs.
+ * Changing `mcVersion` also drops the build pins made for the old version
+ * (services/versionPins.js) and returns them as `clearedPins`. `keepPins`
+ * names the pin variables the caller chose for the new version.
+ */
+function updateServer(id, changes, { actor = 'system', keepPins = [] } = {}) {
   const before = mustGet(id);
   const columns = {
     name: 'display_name',
@@ -754,9 +851,18 @@ function updateServer(id, changes, { actor = 'system' } = {}) {
     // The type column is not editable here, so the pinning check runs against
     // the server's existing type with the incoming env (issue #22).
     require('./packPins').assertPinnedPackEnv(before.type, changes.env);
+  }
+  const { env: nextEnv, clearedPins } = versionPins.dropStalePins(changes.env || before.env, {
+    from: before.mc_version,
+    to: changes.mcVersion === undefined ? before.mc_version : changes.mcVersion,
+    previousEnv: before.env,
+    keep: keepPins,
+  });
+  const pinsCleared = Object.keys(clearedPins).length > 0;
+  if (changes.env || pinsCleared) {
     diff.env = ['(changed)', '(changed)'];
     sets.push('env_json = ?');
-    params.push(JSON.stringify(changes.env));
+    params.push(JSON.stringify(nextEnv));
     needsRecreate = true;
   }
   if (changes.containerName !== undefined) {
@@ -803,17 +909,38 @@ function updateServer(id, changes, { actor = 'system' } = {}) {
     params.push(changes[flag] ? 1 : 0);
   }
 
-  if (!sets.length) return { server: before, needsRecreate: false };
+  if (!sets.length) return { server: before, needsRecreate: false, clearedPins };
   if (needsRecreate) sets.push('pending_recreate = 1');
   db.run(`UPDATE servers SET ${sets.join(', ')} WHERE id = ?`, ...params, id);
+  // A setting cleared back to its default: the image writes a property while
+  // its env var is set and never takes one out, so without this the last value
+  // stayed in server.properties for good (#113).
+  let propertiesRemoved = [];
+  if (changes.env) {
+    const cleared = Object.keys(before.env || {}).filter(
+      (key) => !Object.prototype.hasOwnProperty.call(changes.env, key) && envPropMap.has(key)
+    );
+    if (cleared.length) {
+      propertiesRemoved = removeServerProperties(
+        id,
+        cleared.map((key) => envPropMap.get(key)),
+        { actor }
+      );
+    }
+  }
   recordEvent({
     serverId: id,
     actor,
     type: 'config-changed',
-    summary: `Configuration changed: ${Object.keys(diff).join(', ')}${needsRecreate ? ' (rebuild required)' : ''}`,
-    details: { diff, needsRecreate },
+    summary: `Configuration changed: ${Object.keys(diff).join(', ')}${needsRecreate ? ' (rebuild required)' : ''}.${pinsCleared ? ` ${versionPins.describeClearedPins(clearedPins)}` : ''}`,
+    details: {
+      diff,
+      needsRecreate,
+      ...(propertiesRemoved.length ? { propertiesRemoved } : {}),
+      ...(pinsCleared ? { clearedPins } : {}),
+    },
   });
-  return { server: getServer(id), needsRecreate };
+  return { server: getServer(id), needsRecreate, clearedPins };
 }
 
 /**
@@ -835,7 +962,10 @@ function updateServer(id, changes, { actor = 'system' } = {}) {
  */
 async function changeGamePortImpl(id, port, { actor = 'system', isAdmin = false, restart = false } = {}) {
   const before = mustGet(id);
-  if (before.port_game === port) return { server: before, changed: false, restarted: false };
+  if (before.port_game === port) {
+    pickedPorts.delete(id); // a person confirmed it, so it is theirs now
+    return { server: before, changed: false, restarted: false };
+  }
   // Other settings waiting for a rebuild would ride along with this one - and
   // if one of them breaks the build, putting the server back on its old port
   // would fail the same way. So those go first, through Apply Changes; this
@@ -903,6 +1033,7 @@ async function changeGamePortImpl(id, port, { actor = 'system', isAdmin = false,
       throw err;
     }
     clearPendingRecreate(before);
+    pickedPorts.delete(id); // chosen by a person now
     if (running) markStarted(id, actor);
     recordEvent({
       serverId: id,
@@ -1001,9 +1132,12 @@ async function deleteServerImpl(id, { actor = 'system', keepWorld = true, keepBa
   // deleted container's `die` must not be read by the watcher as an
   // unrequested crash while the row is still live (the delete transaction
   // below is what tombstones it).
-  recordEvent({ serverId: id, actor, type: 'stop-requested', summary: 'Delete requested a graceful stop.' });
+  if (!['stopped', 'crashed'].includes(server.status)) {
+    recordEvent({ serverId: id, actor, type: 'stop-requested', summary: 'Stop requested before deleting the server.' });
+  }
   await containers.stopContainer(id).catch(() => {});
   await containers.removeContainer(id);
+  pickedPorts.delete(id);
   let freedBytes = 0;
   const dir = dataPath('servers', id);
   if (!keepWorld && fs.existsSync(dir)) {
@@ -1390,6 +1524,36 @@ function writeServerProperties(serverId, content, { actor = 'system' } = {}) {
 }
 
 /**
+ * Take keys out of server.properties, so the server uses its own default for
+ * each (Minecraft writes the default back on its next start). Every other line
+ * is kept byte for byte. Through writeServerProperties like every writer.
+ * @param {string} serverId
+ * @param {string[]} keys
+ * @param {{ actor?: string }} [opts]
+ * @returns {string[]} the keys that were in the file and are gone now
+ */
+function removeServerProperties(serverId, keys, { actor = 'system' } = {}) {
+  let text;
+  try {
+    text = fs.readFileSync(dataPath('servers', serverId, 'server.properties'), 'utf8');
+  } catch {
+    return []; // no file yet: nothing to take out
+  }
+  const drop = new Set(keys);
+  const removed = new Set();
+  const kept = text.split(/(?<=\n)/).filter((line) => {
+    const eq = line.indexOf('=');
+    const key = eq > 0 ? line.slice(0, eq).trim() : '';
+    if (!drop.has(key)) return true;
+    removed.add(key);
+    return false;
+  });
+  if (!removed.size) return [];
+  writeServerProperties(serverId, kept.join(''), { actor });
+  return [...removed];
+}
+
+/**
  * Set ONE server.properties key (replace in place, or append when absent) via
  * writeServerProperties, so single-key writers (World Controls PvP, the
  * difficulty quick action, the whitelist toggle) share the choke point instead
@@ -1457,6 +1621,7 @@ module.exports = {
   parseProperties,
   writeServerProperties,
   setServerProperty,
+  removeServerProperties,
   unlockPropertyEnv,
   unsetEnvKeys,
 };

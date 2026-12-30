@@ -42,10 +42,9 @@ function sidebarServerVMs() {
   const ids = rows.map((s) => s.id);
   const sizes = new Map();
   if (ids.length) {
-    const ph = ids.map(() => '?').join(',');
     for (const r of db.all(
-      `SELECT rel_path, size_bytes FROM storage_index WHERE rel_path IN (${ph})`,
-      ...ids.map((id) => `servers/${id}`)
+      'SELECT rel_path, size_bytes FROM storage_index WHERE rel_path IN (SELECT value FROM json_each(?))',
+      JSON.stringify(ids.map((id) => `servers/${id}`))
     ))
       sizes.set(r.rel_path, r.size_bytes);
   }
@@ -138,6 +137,9 @@ async function serverVM(s, { withLive = true, ctx = null } = {}) {
     // installed version to pin to) - the settings page warns and asks for a
     // manual version pick (#22).
     packUnpinned: require('../services/packPins').unpinnedPackSelectors(s.type, s.env).length > 0,
+    // The version picker can list this pack's versions (CurseForge, Modrinth,
+    // GTNH - not FTB), so the warning above can offer a Pick a Version button.
+    packPickable: require('../services/packPins').inferPackIdentity(s.type, s.env) != null,
     pendingRecreate: Boolean(s.pending_recreate),
     lastStarted: s.last_started_at || '-',
     created: s.created_at,
@@ -175,57 +177,39 @@ async function serverVM(s, { withLive = true, ctx = null } = {}) {
 // Pre-fetch every server's disk size, pack, update-check and crash-unread count
 // in a handful of batched queries and return them as lookup maps (keyed by
 // server id) for serverVM()'s ctx. Collapses the ~6N per-call SELECTs behind a
-// dashboard render into ~N/900 + 3 queries (the N+1 round-trip collapse).
+// dashboard render into 4 queries (the N+1 round-trip collapse).
 function buildServerContext(rows) {
-  const ids = rows.map((s) => s.id);
-  const chunked = (list) => {
-    const CH = 900;
-    const out = [];
-    for (let i = 0; i < list.length; i += CH) out.push(list.slice(i, i + CH));
-    return out.length ? out : [[]];
-  };
+  const ids = JSON.stringify(rows.map((s) => s.id));
 
   // packs (server_id -> pack row) + their update checks.
   const packs = new Map();
   const checks = new Map();
-  for (const chunk of chunked(ids)) {
-    const ph = chunk.map(() => '?').join(',');
-    for (const p of db.all(`SELECT * FROM server_packs WHERE server_id IN (${ph})`, ...chunk))
-      packs.set(p.server_id, p);
-  }
+  for (const p of db.all('SELECT * FROM server_packs WHERE server_id IN (SELECT value FROM json_each(?))', ids))
+    packs.set(p.server_id, p);
   if (packs.size) {
-    const packIds = [...packs.values()].map((p) => p.server_id);
-    for (const chunk of chunked(packIds)) {
-      const ph = chunk.map(() => '?').join(',');
-      for (const c of db.all(
-        `SELECT * FROM update_checks WHERE subject_type = 'pack' AND subject_id IN (${ph})`,
-        ...chunk
-      ))
-        checks.set(c.subject_id, c);
-    }
+    for (const c of db.all(
+      "SELECT * FROM update_checks WHERE subject_type = 'pack' AND subject_id IN (SELECT value FROM json_each(?))",
+      JSON.stringify([...packs.keys()])
+    ))
+      checks.set(c.subject_id, c);
   }
 
   // storage sizes.
   const disk = new Map();
-  for (const chunk of chunked(ids)) {
-    const ph = chunk.map(() => '?').join(',');
-    for (const r of db.all(
-      `SELECT rel_path, size_bytes FROM storage_index WHERE rel_path IN (${ph})`,
-      ...chunk.map((id) => `servers/${id}`)
-    ))
-      disk.set(r.rel_path.slice('servers/'.length), r.size_bytes);
-  }
+  for (const r of db.all(
+    'SELECT rel_path, size_bytes FROM storage_index WHERE rel_path IN (SELECT value FROM json_each(?))',
+    JSON.stringify(rows.map((s) => `servers/${s.id}`))
+  ))
+    disk.set(r.rel_path.slice('servers/'.length), r.size_bytes);
 
   // crash-unread counts.
   const crashes = new Map();
-  for (const chunk of chunked(ids)) {
-    const ph = chunk.map(() => '?').join(',');
-    for (const r of db.all(
-      `SELECT server_id, COUNT(*) AS n FROM crash_reports WHERE server_id IN (${ph}) AND viewed = 0 GROUP BY server_id`,
-      ...chunk
-    ))
-      crashes.set(r.server_id, r.n);
-  }
+  for (const r of db.all(
+    `SELECT server_id, COUNT(*) AS n FROM crash_reports
+      WHERE server_id IN (SELECT value FROM json_each(?)) AND viewed = 0 GROUP BY server_id`,
+    ids
+  ))
+    crashes.set(r.server_id, r.n);
 
   return {
     disk: (id) => disk.get(id) || 0,
@@ -361,8 +345,10 @@ function eventsVM(events) {
   const ids = [...new Set(events.map((e) => e.server_id).filter((id) => id != null))];
   const byId = new Map();
   if (ids.length) {
-    const ph = ids.map(() => '?').join(',');
-    for (const r of db.all(`SELECT id, display_name, deleted_at FROM servers WHERE id IN (${ph})`, ...ids))
+    for (const r of db.all(
+      'SELECT id, display_name, deleted_at FROM servers WHERE id IN (SELECT value FROM json_each(?))',
+      JSON.stringify(ids)
+    ))
       byId.set(r.id, r);
   }
   return events.map((e) => eventVMWithServer(e, e.server_id != null ? byId.get(e.server_id) : null));

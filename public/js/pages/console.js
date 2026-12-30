@@ -91,8 +91,11 @@ function init(serverId) {
   // Every pattern is anchored to the log-line body right after the
   // "[thread/LEVEL]: " prefix (optionally a "[Plugin] " tag), so a player
   // saying "Thread RCON Client started" in chat ("<Steve> ...") never matches.
+  // Servers up to 1.12.2 (Forge 1.7.10/1.12.2 packs, GTNH) log one
+  // "Rcon connection from: /<ip>" line per connection instead of the pair.
   const RCON_NOISE = [
     /\]:\s*Thread RCON Client\b.*\b(started|shutting down)\b/i,
+    /\]:\s*Rcon connection from:\s*\/\S+\s*$/i,
     /\]:\s*Thread RCON Listener started\b/i,
     /\]:\s*RCON running on \b/i,
     /\]:\s*(?:\[[^\]]+\]\s*)?Rcon issued server command:\s*\/?(list|time query \w+|gamerule \S+)\s*$/i,
@@ -162,10 +165,35 @@ function init(serverId) {
     }
   }
 
+  // Lines wait here for a moment and go into the page together. Each addition makes
+  // the browser lay out the log again, so one at a time a burst (or the backlog of a
+  // tab that was asleep) took minutes to show. Only what the log keeps is queued.
+  const LOG_MAX_LINES = 3000;
+  let queued = [];
+  let flushTimer = null;
   function appendLine(text) {
+    queued.push(text);
+    if (queued.length > LOG_MAX_LINES * 2) queued = queued.slice(-LOG_MAX_LINES);
+    if (!flushTimer) flushTimer = setTimeout(flushLines, 16);
+  }
+
+  /** Show the waiting lines now. Call it before adding anything else to the log. */
+  function flushLines() {
+    clearTimeout(flushTimer);
+    flushTimer = null;
+    if (!queued.length) return;
+    const lines = queued.slice(-LOG_MAX_LINES);
+    queued = [];
     // A command reply can arrive before any WS log batch (stopped server) -
     // the full-height placeholder would otherwise push it out of view.
     log.querySelector('[data-console-empty]')?.remove();
+    for (const text of lines) addLine(text);
+    while (log.childElementCount > LOG_MAX_LINES) log.firstElementChild.remove();
+    if (autoScroll) log.scrollTop = log.scrollHeight;
+    syncNoMatch();
+  }
+
+  function addLine(text) {
     const level = classify(text);
     const div = document.createElement('div');
     div.dataset.level = level;
@@ -177,9 +205,6 @@ function init(serverId) {
     renderAnsi(div, text);
     applyVisibility(div);
     log.appendChild(div);
-    while (log.childElementCount > 3000) log.firstElementChild.remove();
-    if (autoScroll) log.scrollTop = log.scrollHeight;
-    syncNoMatch();
   }
 
   function applyVisibility(el) {
@@ -230,6 +255,9 @@ function init(serverId) {
   // Set when the last close was a clean 'log-end' (server not running) rather
   // than a dropped socket - drives the slow reconnect cadence below.
   let streamEnded = false;
+  // Lets the panel tell this tab, once it is back, that it was dropped for falling
+  // behind. Not randomUUID(): that one is missing on a plain http:// panel.
+  const tabId = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
   function connect() {
     // Reconnecting after a clean stream end re-tails the container: the broker
     // replays the last lines, which are already on screen. Replace the log with
@@ -239,7 +267,7 @@ function init(serverId) {
     if (retailing) clearedInitial = false;
     streamEnded = false;
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    ws = new WebSocket(`${proto}://${location.host}/ws/console/${serverId}`);
+    ws = new WebSocket(`${proto}://${location.host}/ws/console/${serverId}?tab=${tabId}`);
     ws.addEventListener('open', () => {
       reconnectDelay = 1000;
       if (disconnectNote && !retailing) {
@@ -257,6 +285,7 @@ function init(serverId) {
       if (msg.kind === 'log') {
         if (!clearedInitial) {
           clearedInitial = true;
+          queued = [];
           log.innerHTML = '';
           disconnectNote = null; // wiped with the rest of the log
         }
@@ -269,6 +298,18 @@ function init(serverId) {
       } else if (msg.kind === 'error') {
         ackPending();
         appendLine(`[panel/WARN]: ${msg.message}`);
+      } else if (msg.kind === 'fell-behind') {
+        // Marks the gap in the log, between what this tab had and the recent lines
+        // that follow. A busy log scrolls it away at once, hence the toast as well.
+        if (!retailing) clearedInitial = true; // keep what is on screen above the marker
+        const text = 'This tab fell behind the live log and was reconnected. Some lines may be missing.';
+        flushLines();
+        const gap = document.createElement('div');
+        gap.className = 'text-gold-300';
+        gap.textContent = `[panel/WARN]: ${text}`;
+        log.appendChild(gap);
+        if (autoScroll) log.scrollTop = log.scrollHeight;
+        toast(text, { kind: 'warn', timeout: 8000 });
       } else if (msg.kind === 'log-end') {
         // The upstream docker log stream ended (server stopped / restarted).
         // The server keeps this socket open, so drive the reconnect ourselves -
@@ -280,6 +321,7 @@ function init(serverId) {
     });
     ws.addEventListener('close', () => {
       ackAllPending(); // no ack is coming - release busy send controls
+      flushLines();
       if (!disconnectNote) {
         disconnectNote = document.createElement('div');
         disconnectNote.className = 'text-gold-300';
@@ -368,18 +410,198 @@ function init(serverId) {
     ws.send(JSON.stringify({ kind: 'cmd', command }));
     if (history[history.length - 1] !== command) history.push(command); // no dupes back-to-back
     historyIdx = history.length;
+    closeSuggestions();
+  }
+
+  const suggestionBox = root.querySelector('[data-console-suggestions]');
+  const suggestionList = root.querySelector('[data-console-suggestion-list]');
+  const commandHelp = root.querySelector('[data-console-command-help]');
+  let suggestionTimer = null;
+  let suggestionRequest = 0;
+  let suggestionItems = [];
+  let activeSuggestion = -1;
+
+  function closeSuggestions() {
+    if (!suggestionBox) return;
+    suggestionBox.classList.add('hidden');
+    input?.setAttribute('aria-expanded', 'false');
+    input?.removeAttribute('aria-activedescendant');
+    activeSuggestion = -1;
+  }
+
+  function setActiveSuggestion(index) {
+    if (!suggestionItems.length) return;
+    activeSuggestion = (index + suggestionItems.length) % suggestionItems.length;
+    suggestionList.querySelectorAll('[role="option"]').forEach((option, i) => {
+      option.setAttribute('aria-selected', i === activeSuggestion ? 'true' : 'false');
+      if (i === activeSuggestion) {
+        input?.setAttribute('aria-activedescendant', option.id);
+        option.scrollIntoView({ block: 'nearest' });
+      }
+    });
+    renderCommandHelp(suggestionItems[activeSuggestion]);
+  }
+
+  function renderCommandHelp(item) {
+    if (!commandHelp) return;
+    commandHelp.replaceChildren();
+    const help = item?.help;
+    if (!help) {
+      commandHelp.classList.add('hidden');
+      return;
+    }
+    const description = document.createElement('p');
+    description.className = 'font-medium text-ink';
+    description.textContent = help.description;
+    commandHelp.append(description);
+
+    if (help.usages?.length) {
+      const heading = document.createElement('p');
+      heading.className = 'mt-2 text-ink-faint';
+      heading.textContent = 'Syntax';
+      const usages = document.createElement('div');
+      usages.className = 'mt-1 flex flex-col gap-1';
+      for (const usage of help.usages) {
+        const line = document.createElement('code');
+        line.className = 'text-ink-soft';
+        line.textContent = usage;
+        usages.append(line);
+      }
+      commandHelp.append(heading, usages);
+    }
+    if (help.expected?.length) {
+      const expected = document.createElement('p');
+      expected.className = 'mt-2 text-ink-faint';
+      expected.textContent = `Next: ${help.expected.map((arg) => `${arg.name} (${arg.description})`).join(', ')}`;
+      commandHelp.append(expected);
+    }
+    if (help.catalogVersion) {
+      const source = document.createElement('p');
+      source.className = 'mt-2 text-[11px] text-ink-faint';
+      source.textContent = `Vanilla command catalog for Minecraft ${help.catalogVersion}. Mod and plugin commands are not included.`;
+      commandHelp.append(source);
+    }
+    commandHelp.classList.remove('hidden');
+  }
+
+  function renderSuggestions(data) {
+    if (!suggestionBox || !suggestionList) return;
+    suggestionList.replaceChildren();
+    suggestionItems = (data.suggestions || []).map((item) => ({
+      ...item,
+      help: item.help
+        ? { ...item.help, expected: data.expected }
+        : data.help
+          ? { ...data.help, expected: data.expected }
+          : null,
+    }));
+    for (const [index, item] of suggestionItems.entries()) {
+      const option = document.createElement('button');
+      option.type = 'button';
+      option.id = `console-suggestion-${index}`;
+      option.setAttribute('role', 'option');
+      option.setAttribute('aria-selected', 'false');
+      option.className =
+        'flex w-full min-w-0 flex-col items-start gap-1 rounded-sm px-3 py-2 text-left text-sm hover:bg-inset aria-selected:bg-inset sm:flex-row sm:items-center sm:justify-between sm:gap-3';
+      const value = document.createElement('span');
+      value.className = 'max-w-full break-all font-mono text-ink';
+      value.textContent = item.value;
+      const detail = document.createElement('span');
+      detail.className = 'w-full whitespace-normal break-words text-xs text-ink-faint sm:w-auto sm:truncate';
+      detail.textContent = item.description;
+      option.append(value, detail);
+      option.addEventListener('mouseenter', () => setActiveSuggestion(index));
+      option.addEventListener('mousedown', (event) => event.preventDefault());
+      option.addEventListener('click', () => completeSuggestion(index));
+      suggestionList.append(option);
+    }
+
+    if (suggestionItems.length) setActiveSuggestion(0);
+    else renderCommandHelp(data.help ? { help: { ...data.help, expected: data.expected } } : null);
+
+    const hasHelp = data.help || (data.expected || []).length;
+    if (!suggestionItems.length && !hasHelp) {
+      closeSuggestions();
+      return;
+    }
+    if (data.expected?.length && commandHelp && !data.help) {
+      commandHelp.replaceChildren();
+      const expected = document.createElement('p');
+      expected.className = 'text-ink-faint';
+      expected.textContent = `Expected: ${data.expected.map((arg) => `${arg.name} (${arg.description})`).join(', ')}`;
+      commandHelp.append(expected);
+      commandHelp.classList.remove('hidden');
+    }
+    suggestionBox.classList.remove('hidden');
+    input?.setAttribute('aria-expanded', 'true');
+  }
+
+  function completeSuggestion(index) {
+    const item = suggestionItems[index];
+    if (!item || !input) return;
+    const caret = input.selectionStart ?? input.value.length;
+    const beforeCursor = input.value.slice(0, caret);
+    const leadingSlash = beforeCursor.match(/^\s*\//)?.[0].length || 0;
+    const replaceFrom = Math.min(beforeCursor.length, item.replaceFrom + leadingSlash);
+    const suffix = input.value.slice(caret);
+    const separator = /^\s/.test(suffix) ? '' : ' ';
+    input.value = `${input.value.slice(0, replaceFrom)}${item.value}${separator}${suffix}`;
+    input.setSelectionRange(input.value.length - suffix.length, input.value.length - suffix.length);
+    input.focus();
+    clearTimeout(suggestionTimer);
+    closeSuggestions();
+    void fetchSuggestions();
+  }
+
+  async function fetchSuggestions() {
+    if (!input || !input.value.trim()) return closeSuggestions();
+    const caret = input.selectionStart ?? input.value.length;
+    const typed = input.value.slice(0, caret);
+    const request = ++suggestionRequest;
+    try {
+      const res = await fetch(`/api/servers/${serverId}/console-suggestions?input=${encodeURIComponent(typed)}`, {
+        headers: { Accept: 'application/json' },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (request !== suggestionRequest || !res.ok || !data.ok) return;
+      data.suggestions = (data.suggestions || []).map((item) => ({ ...item, replaceFrom: data.replaceFrom }));
+      renderSuggestions(data);
+    } catch {
+      if (request === suggestionRequest) closeSuggestions();
+    }
   }
 
   if (input) {
+    input.addEventListener('input', () => {
+      clearTimeout(suggestionTimer);
+      suggestionTimer = setTimeout(fetchSuggestions, 100);
+    });
+    input.addEventListener('blur', () => setTimeout(closeSuggestions, 120));
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && input.value.trim()) {
         send(input.value.trim(), sendBtn);
         input.value = '';
       } else if (e.key === 'ArrowUp') {
-        if (historyIdx > 0) input.value = history[--historyIdx] || '';
-        e.preventDefault();
+        if (!suggestionBox?.classList.contains('hidden') && suggestionItems.length) {
+          setActiveSuggestion(activeSuggestion - 1);
+          e.preventDefault();
+        } else if (historyIdx > 0) {
+          input.value = history[--historyIdx] || '';
+          e.preventDefault();
+        }
       } else if (e.key === 'ArrowDown') {
-        if (historyIdx < history.length) input.value = history[++historyIdx] || '';
+        if (!suggestionBox?.classList.contains('hidden') && suggestionItems.length) {
+          setActiveSuggestion(activeSuggestion + 1);
+          e.preventDefault();
+        } else if (historyIdx < history.length) {
+          input.value = history[++historyIdx] || '';
+          e.preventDefault();
+        }
+      } else if (e.key === 'Tab' && !suggestionBox?.classList.contains('hidden') && suggestionItems.length) {
+        e.preventDefault();
+        completeSuggestion(activeSuggestion < 0 ? 0 : activeSuggestion);
+      } else if (e.key === 'Escape' && !suggestionBox?.classList.contains('hidden')) {
+        closeSuggestions();
         e.preventDefault();
       }
     });

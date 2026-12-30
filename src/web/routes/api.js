@@ -26,6 +26,7 @@ const { fetchLogs } = require('../../docker/logs');
 const { statsOnce } = require('../../docker/stats');
 const dockerNetworks = require('../../docker/networks');
 const dockerSpec = require('../../services/dockerSpec');
+const consoleCommands = require('../../services/consoleCommands');
 const { dockerOverridesSchema, requireAdminForOverrides } = require('./dockerOverridesSchema');
 const crypto = require('node:crypto');
 const { matchesImageType, imageDimensions } = require('../../utils/sniffImage');
@@ -35,6 +36,7 @@ const logger = require('../../logger')('api');
 const { serializeError } = require('../../utils/logSanitize');
 
 const router = express.Router();
+const modConfigJsonParser = express.json({ limit: '3mb' });
 
 // Valid server TYPE values, derived from the field catalog so this stays in sync
 // with the wizard. An unknown type would create a container that only fails later
@@ -184,8 +186,10 @@ router.patch(
         { previousExtraPorts: before.extraPorts }
       );
     }
-    const { server, needsRecreate } = servers.updateServer(req.params.id, changes, { actor: req.user.username });
-    res.json({ ok: true, needsRecreate, server: publicServer(server) });
+    const { server, needsRecreate, clearedPins } = servers.updateServer(req.params.id, changes, {
+      actor: req.user.username,
+    });
+    res.json({ ok: true, needsRecreate, clearedPins, server: publicServer(server) });
   })
 );
 
@@ -278,6 +282,18 @@ router.put(
     requireServer(req.params.id);
     const { label } = z.object({ label: z.string().max(48).optional() }).parse(req.body);
     res.json({ ok: true, label: servers.setConsoleLabel(req.params.id, label) });
+  })
+);
+
+router.get(
+  '/servers/:id/console-suggestions',
+  requireCap('console'),
+  asyncHandler((req, res) => {
+    const server = requireServer(req.params.id);
+    const { input } = z.object({ input: z.string().max(500).default('') }).parse(req.query);
+    const live = require('../../services/liveCache').get(server.id);
+    const players = live.players ? live.players.names : [];
+    res.json({ ok: true, ...consoleCommands.suggest(server.mc_version, input, players) });
   })
 );
 
@@ -766,21 +782,35 @@ const UPGRADE_STEP_LABELS = {
   'backing-up': 'Creating pre-update backup…',
   stopping: 'Stopping server…',
   applying: 'Re-pinning pack version…',
-  recreating: 'Recreating container…',
+  recreating: 'Rebuilding the server…',
   // No fixed minutes in the label: the window is per-platform (30 min for
   // GTNH, 20 for CurseForge/Modrinth, 10 otherwise - see upgrade.js).
   monitoring: 'Starting & monitoring the new version…',
   overlay: 'Re-applying custom overlay mods…',
 };
 
+// The version picker's list: every listable version of the server's pack,
+// each tagged with how its Minecraft version relates to the world.
+router.get(
+  '/servers/:id/pack/versions',
+  requireCap('content'),
+  asyncHandler(async (req, res) => {
+    const server = requireServer(req.params.id);
+    res.json({ ok: true, ...(await packs.listPackVersions(server.id)) });
+  })
+);
+
 // Long operation - returns {ok, taskId}; poll /api/tasks/:id (client: runTask).
+// Serves both "upgrade to latest" and the version picker (any version id).
 // On failure with a rollback path, the task RESOLVES with
-// {ok:false, error, rollbackAvailable:true} so the client can offer rollback.
+// {ok:false, error, rollbackAvailable:true} so the client can offer rollback;
+// a newer-Minecraft target without allowVersionChange resolves with
+// {ok:false, requiresVersionConfirm, fromMcVersion, toMcVersion} to confirm.
 router.post(
   '/servers/:id/pack/upgrade',
   requireCap('content'),
   asyncHandler((req, res, next) => {
-    const { versionId, skipBackup } = z
+    const { versionId, skipBackup, allowVersionChange } = z
       .object({
         // Same shape constraint as the other pack versionId fields: this one
         // reaches the exact same GTNH_PACK_VERSION/CF_FILE_ID/etc. container
@@ -791,22 +821,36 @@ router.post(
           .regex(/^[\w.-]{1,64}$/)
           .optional(),
         skipBackup: z.coerce.boolean().optional(),
+        // A real boolean, not coerced: "false" must never read as consent to
+        // convert a world.
+        allowVersionChange: z.boolean().optional(),
       })
       .parse(req.body);
     const server = requireServer(req.params.id);
     const actor = req.user.username;
-    const taskId = tasks.run(`Upgrading pack on ${server.display_name}`, { serverId: server.id, actor }, async (t) => {
+    const title = `Changing pack version on ${server.display_name}`;
+    const taskId = tasks.run(title, { serverId: server.id, actor }, async (t) => {
       t.step(UPGRADE_STEP_LABELS.resolving);
       try {
         return await upgrade.upgradePack(server.id, {
           versionId,
           skipBackup,
+          allowVersionChange,
           actor,
           onStep: (s) => t.step(UPGRADE_STEP_LABELS[s] || s),
         });
       } catch (err) {
         if (err.rollbackAvailable) {
           return { ok: false, error: err.message, rollbackAvailable: true };
+        }
+        if (err.requiresVersionConfirm) {
+          return {
+            ok: false,
+            error: err.message,
+            requiresVersionConfirm: true,
+            fromMcVersion: err.fromMcVersion,
+            toMcVersion: err.toMcVersion,
+          };
         }
         throw err;
       }
@@ -973,6 +1017,8 @@ router.get(
         serverName: server.display_name,
         versionId: pin.pinned_version_id,
         versionName: pin.pinned_version_name,
+        // Gates the popup's "Switch to This Version" (the switch route needs Content).
+        canChangeVersion: permissions.can(req.user, server.id, 'content'),
       };
     }
 
@@ -1205,24 +1251,15 @@ router.post(
   })
 );
 
-// Standalone (non-modpack) Minecraft version / loader-build update. envKey
-// comes from the Updates page row (computed server-side by the checker, which
-// already knows this server's loader) rather than re-derived here, so this
-// route only needs to validate it's one of the itzg build-pin vars it knows
-// how to write.
-const LOADER_BUILD_ENV_KEYS = [
-  'PAPER_BUILD',
-  'FORGE_VERSION',
-  'NEOFORGE_VERSION',
-  'FABRIC_LOADER_VERSION',
-  'QUILT_LOADER_VERSION',
-];
+// Standalone (non-modpack) Minecraft version / loader-build update, from a row
+// of the Updates page (which already knows the build variable, envKey).
+const versionUpgrade = require('../../services/versionUpgrade');
 
 router.post(
   '/servers/:id/mcversion/upgrade',
   requireCap('settings'),
   asyncHandler((req, res, next) => {
-    const { targetVersion, targetLoaderBuild, envKey, force } = z
+    const input = z
       .object({
         targetVersion: z
           .string()
@@ -1234,7 +1271,7 @@ router.post(
           .trim()
           .regex(/^[\w.-]{1,64}$/)
           .optional(),
-        envKey: z.enum(LOADER_BUILD_ENV_KEYS).optional(),
+        envKey: z.enum(versionUpgrade.BUILD_ENV_KEYS).optional(),
         force: z.boolean().optional().default(false),
       })
       .refine((v) => Boolean(v.targetVersion) || Boolean(v.targetLoaderBuild && v.envKey), {
@@ -1243,54 +1280,66 @@ router.post(
       .parse(req.body);
     const server = requireServer(req.params.id);
     const actor = req.user.username;
-
-    // A Minecraft version change on a modded server has to be earned: every
-    // installed mod needs a build for the target, established by a version
-    // check (#52). `force` is the deliberate override - it is only ever sent
-    // after the panel has shown which mods would be left behind.
-    if (targetVersion && targetVersion !== server.mc_version && !force) {
-      const verdict = require('../../services/compat').upgradeVerdict(server.id, targetVersion);
-      // Answered here rather than thrown: the client needs the blocking mods
+    let plan;
+    try {
+      plan = versionUpgrade.assertUpgradable(server, input);
+    } catch (err) {
+      // Answered here rather than rethrown: the client needs the blocking mods
       // to show, and the shared JSON error handler carries only a message.
-      if (!verdict.allowed) {
-        return res.status(409).json({
-          ok: false,
-          error: verdict.message,
-          compat: {
-            reason: verdict.reason,
-            targetVersion,
-            missing: verdict.missing,
-            missingCount: verdict.missingCount,
-            unknownCount: verdict.unknownCount,
-          },
-        });
-      }
+      const verdict = err.compatVerdict;
+      if (!verdict) throw err;
+      return res.status(409).json({
+        ok: false,
+        error: err.message,
+        compat: {
+          reason: verdict.reason,
+          targetVersion: input.targetVersion,
+          missing: verdict.missing,
+          missingCount: verdict.missingCount,
+          unknownCount: verdict.unknownCount,
+        },
+      });
     }
     const taskId = tasks.run(
-      `Updating Minecraft version on ${server.display_name}`,
+      plan.versionChanging
+        ? `Updating Minecraft version on ${server.display_name}`
+        : `Updating the loader build on ${server.display_name}`,
       { serverId: server.id, actor },
-      async (t) => {
-        const versionChanging = targetVersion && targetVersion !== server.mc_version;
-        let backupId = null;
-        if (versionChanging) {
-          t.step('Creating pre-update backup…');
-          const backup = await backups.createBackup(server.id, {
-            reason: 'pre-update',
-            actor,
-            note: `Before Minecraft ${server.mc_version} → ${targetVersion}`,
-            task: t,
-          });
-          backupId = backup.id;
-        }
-        t.step('Applying new version…');
-        const changes = {};
-        if (versionChanging) changes.mcVersion = targetVersion;
-        if (targetLoaderBuild && envKey) changes.env = { ...server.env, [envKey]: targetLoaderBuild };
-        servers.updateServer(server.id, changes, { actor });
-        t.step('Recreating container…');
-        await servers.recreateServer(server.id, { actor });
-        return { ok: true, from: server.mc_version, to: targetVersion || server.mc_version, backupId };
-      }
+      (t) => versionUpgrade.applyUpgrade(server.id, input, { actor, task: t })
+    );
+    res.status(202).json({ ok: true, taskId });
+  })
+);
+
+// Versions tab: pin any published loader build (or '' to go back to the
+// default), on a plain loader server or as a CurseForge pack override. The
+// build is checked against the registry before the task starts, so a typo is
+// a 400 here instead of a server that fails to install. `dryRun` runs only
+// that check: the page asks it before showing a "back up and rebuild?"
+// confirmation, so a build that can't be used is refused up front.
+const loaderPin = require('../../services/loaderPin');
+
+router.post(
+  '/servers/:id/loader-version',
+  requireCap('settings'),
+  asyncHandler(async (req, res) => {
+    const { version, dryRun } = z
+      .object({
+        version: z
+          .string()
+          .trim()
+          .regex(/^[\w.+-]{0,64}$/, 'That is not a valid loader version.'),
+        dryRun: z.boolean().optional().default(false),
+      })
+      .parse(req.body);
+    const server = requireServer(req.params.id);
+    const info = await loaderPin.assertChangeable(server, version);
+    if (dryRun) return res.json({ ok: true });
+    const actor = req.user.username;
+    const taskId = tasks.run(
+      `Changing the ${info.loaderName} version on ${server.display_name}`,
+      { serverId: server.id, actor },
+      (t) => loaderPin.applyLoaderVersion(server.id, version, { actor, task: t })
     );
     res.status(202).json({ ok: true, taskId });
   })
@@ -1476,13 +1525,19 @@ router.get(
   })
 );
 
-// Read-only dry-run restore: reads every entry and checks its CRC. Synchronous
-// (ponytail: move to tasks.run if verifying huge archives outlasts request timeouts).
+// Read-only dry-run restore: reads every entry and checks its checksum. A big
+// archive takes minutes, so it returns {ok, taskId} like a restore does.
 router.post(
   '/backups/:backupId/verify',
   requireCap('backups', { resolve: backupServerId }),
-  asyncHandler(async (req, res) => {
-    res.json(await backups.verifyBackup(req.params.backupId, { actor: req.user.username }));
+  asyncHandler((req, res) => {
+    const backup = db.get('SELECT id, server_id, filename FROM backups WHERE id = ?', req.params.backupId);
+    if (!backup) throw httpError(404, 'Backup not found.');
+    const actor = req.user.username;
+    const taskId = tasks.run(`Verifying ${backup.filename}`, { serverId: backup.server_id, actor }, (t) =>
+      backups.verifyBackup(backup.id, { actor, task: t })
+    );
+    res.status(202).json({ ok: true, taskId });
   })
 );
 
@@ -1916,6 +1971,36 @@ router.use('/servers/:id/items', requireCapForWrites('content'), require('./item
 
 // ---- Mods manager ----
 const mods = require('../../services/mods');
+const modConfigs = require('../../services/modConfigs');
+
+router.get(
+  '/servers/:id/configs',
+  requireCap('files'),
+  asyncHandler(async (req, res) => {
+    res.json({ ok: true, ...(await modConfigs.list(req.params.id)) });
+  })
+);
+
+router.get(
+  '/servers/:id/configs/file',
+  requireCap('files'),
+  asyncHandler(async (req, res) => {
+    const { path: filePath } = z.object({ path: z.string().min(1).max(1024) }).parse(req.query);
+    res.json({ ok: true, ...(await modConfigs.read(req.params.id, filePath)) });
+  })
+);
+
+router.put(
+  '/servers/:id/configs/file',
+  requireCap('files'),
+  modConfigJsonParser,
+  asyncHandler(async (req, res) => {
+    const { path: filePath, content } = z
+      .object({ path: z.string().min(1).max(1024), content: z.string().max(2 * 1024 * 1024) })
+      .parse(req.body);
+    res.json({ ok: true, ...(await modConfigs.write(req.params.id, filePath, content, { actor: req.user.username })) });
+  })
+);
 
 // Applying a mod update only swaps the jar on disk; the running JVM keeps the
 // old classes until the server restarts. Restart only when it's actually up -

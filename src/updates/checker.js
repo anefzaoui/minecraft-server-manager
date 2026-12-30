@@ -18,6 +18,7 @@ const curseforge = require('../services/curseforgeApi');
 const modsService = require('../services/mods');
 const containers = require('../docker/containers');
 const images = require('../docker/images');
+const javaAdvisory = require('../config/javaAdvisory');
 const mojang = require('../services/mojang');
 const loaderVersions = require('../services/loaderVersions');
 
@@ -181,8 +182,16 @@ async function checkAll({ actor = 'scheduler' } = {}) {
         }
         const latestId = imageIdCache.get(ref);
         const isNew = Boolean(latestId) && latestId !== status.imageId;
-        upsertCheck('image', server.id, status.imageId, { isNew, latestId, latestName: ref, changelogUrl: null });
-        if (isNew && !quiet && !isUpdateIgnored('image', server.id, latestId))
+        // A Java security fix is worth a word even on 'manual'.
+        const security = isNew && (await bringsJavaFix(status.imageId, latestId));
+        upsertCheck('image', server.id, status.imageId, {
+          isNew,
+          latestId,
+          latestName: ref,
+          changelogUrl: null,
+          security,
+        });
+        if (isNew && (!quiet || security) && !isUpdateIgnored('image', server.id, latestId))
           findings.push({
             server: server.display_name,
             kind: 'image',
@@ -232,6 +241,12 @@ async function checkAll({ actor = 'scheduler' } = {}) {
     durationMs: Date.now() - startedAt,
   });
   return findings;
+}
+
+/** The container's image is from before the Java security fix, and the one on offer has it. */
+async function bringsJavaFix(currentId, latestId) {
+  const fixed = Date.parse(javaAdvisory.fixedSince);
+  return (await images.imageBuiltAt(currentId)) < fixed && (await images.imageBuiltAt(latestId)) >= fixed;
 }
 
 function shortId(id) {
@@ -349,8 +364,17 @@ async function checkStandaloneVersion(server, findings) {
   if (pinned) {
     const channel = loader === 'paper' ? server.env.PAPER_CHANNEL || 'default' : undefined;
     const { builds } = await loaderVersions.getBuilds(loader, server.mc_version, { channel });
-    const newest = builds.find((b) => b.version); // skip the "Latest (recommended)" no-pin sentinel
-    const isNew = Boolean(newest) && newest.version !== pinned;
+    // Forge marks a recommended build, and that is what gets offered; elsewhere
+    // the newest. Skip the "Latest (recommended)" no-pin sentinel either way.
+    // A pre-release ("-beta.4") is only offered to a server already on one: a
+    // server pinned to a release is never pushed onto a beta.
+    const onPreRelease = String(pinned).includes('-');
+    const newest =
+      builds.find((b) => b.recommended) ||
+      builds.find((b) => b.version && (onPreRelease || !String(b.version).includes('-')));
+    // Only ever an upgrade: a server pinned past the recommended build (the
+    // Versions tab allows any build) must not be offered a step back.
+    const isNew = Boolean(newest) && loaderVersions.compareBuilds(newest.version, pinned) > 0;
     upsertCheck('loader_build', server.id, pinned, {
       isNew,
       latestId: newest ? newest.version : null,
@@ -374,19 +398,21 @@ async function checkStandaloneVersion(server, findings) {
  * latest_name the human-readable version name. Up-to-date subjects get NULLs,
  * so `latest_version IS NOT NULL` cleanly means "update available".
  */
-function upsertCheck(subjectType, subjectId, current, { isNew, latestId, latestName, changelogUrl }) {
+function upsertCheck(subjectType, subjectId, current, { isNew, latestId, latestName, changelogUrl, security = false }) {
   db.run(
-    `INSERT INTO update_checks (subject_type, subject_id, current_version, latest_version, latest_name, changelog_url, checked_at)
-     VALUES (?, ?, ?, ?, ?, ?, datetime('now'))
+    `INSERT INTO update_checks (subject_type, subject_id, current_version, latest_version, latest_name, changelog_url, security, checked_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))
      ON CONFLICT(subject_type, subject_id) DO UPDATE SET
        current_version = excluded.current_version, latest_version = excluded.latest_version,
-       latest_name = excluded.latest_name, changelog_url = excluded.changelog_url, checked_at = excluded.checked_at`,
+       latest_name = excluded.latest_name, changelog_url = excluded.changelog_url,
+       security = excluded.security, checked_at = excluded.checked_at`,
     subjectType,
     subjectId,
     current,
     isNew ? latestId : null,
     isNew ? latestName : null,
-    isNew ? changelogUrl : null
+    isNew ? changelogUrl : null,
+    security ? 1 : 0
   );
 }
 
@@ -454,7 +480,7 @@ function listOutdated() {
       }
     } else if (c.subject_type === 'image') {
       const server = serversService.getServer(c.subject_id);
-      if (server && server.update_policy === 'manual') continue;
+      if (server && server.update_policy === 'manual' && !c.security) continue;
       // No durable local field records "the image this container was built
       // from" - a stale row simply self-corrects on the next checkAll() run
       // (re-pull + re-compare), same eventual-consistency window as everything
@@ -469,6 +495,7 @@ function listOutdated() {
           current: shortId(c.current_version),
           latest: shortId(c.latest_version),
           imageUpgrade: true,
+          security: c.security ? javaAdvisory.id : null,
           changelogUrl: null,
           ignored: ignoredByVersion(c),
         });
@@ -529,10 +556,9 @@ function listOutdated() {
  *   servers (per-user visibility); omitted = every server
  */
 function countOutdatedByKind({ serverIds = null } = {}) {
-  const ids = serverIds ? [...serverIds] : null;
   // Same predicate for everyone; the visibility scope is one extra clause.
-  const scope = ids ? ` AND s.id IN (${ids.length ? ids.map(() => '?').join(',') : 'NULL'})` : '';
-  const scopeParams = ids ? ids : [];
+  const scope = serverIds ? ' AND s.id IN (SELECT value FROM json_each(?))' : '';
+  const scopeParams = serverIds ? [JSON.stringify([...serverIds])] : [];
   const row = db.get(
     `
     SELECT
@@ -551,7 +577,7 @@ function countOutdatedByKind({ serverIds = null } = {}) {
            AND (sc.ignored_update_version IS NULL OR sc.ignored_update_version != c.latest_name))
       AS content,
       (SELECT COUNT(*) FROM update_checks c
-         JOIN servers s ON s.id = c.subject_id AND s.deleted_at IS NULL AND s.update_policy != 'manual'${scope}
+         JOIN servers s ON s.id = c.subject_id AND s.deleted_at IS NULL AND (s.update_policy != 'manual' OR c.security = 1)${scope}
          WHERE c.subject_type = 'image' AND c.latest_version IS NOT NULL AND s.container_id IS NOT NULL
            AND (c.ignored_version IS NULL OR c.ignored_version != c.latest_version))
       AS images,
@@ -591,9 +617,28 @@ function countOutdated(opts) {
   return countOutdatedByKind(opts).all;
 }
 
+/** The Java security fix a server's image update carries, unless that update was ignored: `{id}` or null. */
+function pendingJavaFix(serverId) {
+  const row = db.get(
+    `SELECT 1 AS found FROM update_checks c JOIN servers s ON s.id = c.subject_id AND s.container_id IS NOT NULL
+      WHERE c.subject_type = 'image' AND c.subject_id = ? AND c.security = 1 AND c.latest_version IS NOT NULL
+        AND (c.ignored_version IS NULL OR c.ignored_version != c.latest_version)`,
+    serverId
+  );
+  return row ? { id: javaAdvisory.id } : null;
+}
+
 function lastCheckedAt() {
   const row = db.get("SELECT fetched_at FROM api_cache WHERE key = 'last-update-check'");
   return row ? row.fetched_at : null;
 }
 
-module.exports = { checkAll, listOutdated, countOutdated, countOutdatedByKind, lastCheckedAt, setUpdateIgnored };
+module.exports = {
+  checkAll,
+  listOutdated,
+  countOutdated,
+  countOutdatedByKind,
+  lastCheckedAt,
+  setUpdateIgnored,
+  pendingJavaFix,
+};

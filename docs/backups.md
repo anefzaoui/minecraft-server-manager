@@ -59,7 +59,9 @@ A backup that is being restored is never removed while the restore runs: retenti
 
 The same settings are available to scripts as admin API endpoints: `GET`/`POST /api/backups/retention` and `/api/servers/:id/backups/retention`. Panel-wide values cannot be `null`. For a server, a value of `null` (or `""`) removes that one key, so it follows the panel-wide value again, and `{ "reset": true }` removes them all. Under each of those two paths, `POST …/preview` reports what a change would remove without removing it (`backups`, `bytes`, `servers`, `ids` and a per-server `byServer` breakdown), and `POST …/apply` applies the saved policy now and answers `{ deleted, skipped }` panel-wide (`skipped` counts busy servers) or `{ deleted }` for one server. Send the preview's `{ "token": "..." }` (kept for 10 minutes) or its `{ "ids": [...] }` to delete only those; with neither, everything over the limit goes. A per-server apply on a busy server answers 409.
 
-Any backup can be **verified** on demand (the shield button on each row, or `POST /api/backups/:id/verify`): the panel reads every file in the archive and checks its checksum, exactly the bytes a restore would extract, without stopping the server or writing anything. **Scheduled backups are verified automatically** right after they are written. A damaged archive is reported as an error (a failed run for a schedule) and logged to the activity history, so you find out before you need it.
+Any backup can be **verified** on demand (the shield button on each row, or `POST /api/backups/:id/verify`): the panel reads every file in the archive and checks its checksum, exactly the bytes a restore would extract, without stopping the server or writing anything. A big backup takes a while, and the check carries on if you close the dialog. **Scheduled backups are verified automatically** right after they are written. A damaged archive is reported as an error (a failed run for a schedule) and logged to the activity history, so you find out before you need it.
+
+A **scheduled backup of a stopped server is skipped** when it would only repeat the last one: the server hasn't run since that backup, nothing about it was changed in the panel, and the archive is still there and undamaged. The server's history says so each time. A backup you start yourself is always made. Files changed outside the panel while the server is stopped don't count, so make a backup by hand after such a change.
 
 Backups can be **renamed** from the backup list (the rename button on each row). The archive on disk and the panel's record move together, so download, restore, and retention keep working with the new name.
 
@@ -69,7 +71,7 @@ Backups can be **renamed** from the backup list (the rename button on each row).
 
 ## Restoring
 
-Restoring a backup stops the server (verifying the container really stopped before touching any files), takes a `pre-restore` safety backup, replaces the **whole server directory** with the snapshot, and leaves it stopped for you to start again. The archive is unpacked to the side first and swapped in only once it has fully extracted, so a restore that fails partway leaves the current files untouched. Because pack upgrades always take a `pre-update` backup first, you can always roll back a bad upgrade.
+Restoring a backup stops the server (verifying the container really stopped before touching any files), takes a `pre-restore` safety backup, replaces the **whole server directory** with the snapshot, and leaves it stopped for you to start again. The archive is unpacked next to the server's folder first and swapped in only once it has fully extracted, so a restore that fails partway leaves the current files untouched. That needs free space for the unpacked backup on the disk that holds the `servers` folder. Because pack upgrades always take a `pre-update` backup first, you can always roll back a bad upgrade.
 
 ## The panel's own database
 

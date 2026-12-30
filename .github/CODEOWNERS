@@ -1,0 +1,12 @@
+# Who answers for the files that decide what gets merged and released. GitHub asks them for a review
+# when a pull request changes one; it doesn't block the merge.
+/.github/             @anefzaoui
+/.claude/             @anefzaoui
+/AGENTS.md            @anefzaoui
+/CLAUDE.md            @anefzaoui
+/REVIEW.md            @anefzaoui
+/scripts/check.sh     @anefzaoui
+/scripts/ci/          @anefzaoui
+/scripts/postinstall.js @anefzaoui
+/deploy/              @anefzaoui
+/Dockerfile           @anefzaoui

@@ -32,6 +32,8 @@ connect.getDocker = () => ({
   },
 });
 
+connect.isPodmanDaemon = async () => false;
+
 const networks = require('../src/docker/networks');
 const containers = require('../src/docker/containers');
 

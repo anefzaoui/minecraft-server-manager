@@ -48,6 +48,7 @@ const SERVER_TABS = [
   'inventory',
   'analytics',
   'mods',
+  'configs',
   'updates',
   'map',
   'files',
@@ -72,7 +73,7 @@ const TAB_GROUPS = [
   { key: 'overview', label: 'Overview', icon: 'layout-dashboard', tabs: ['overview'] },
   { key: 'console', label: 'Console', icon: 'terminal', tabs: ['console', 'chat', 'commands'] },
   { key: 'players', label: 'Players', icon: 'users', tabs: ['players', 'inventory', 'analytics'] },
-  { key: 'mods', label: 'Mods', icon: 'puzzle', tabs: ['mods', 'updates'] },
+  { key: 'mods', label: 'Mods', icon: 'puzzle', tabs: ['mods', 'configs', 'updates'] },
   { key: 'world', label: 'World', icon: 'earth', tabs: ['worlds', 'map', 'files'] },
   { key: 'backups', label: 'Backups', icon: 'archive', tabs: ['backups'] },
   { key: 'monitoring', label: 'Monitoring', icon: 'activity', tabs: ['history', 'metrics'] },
@@ -92,6 +93,7 @@ const SUB_LABELS = {
   analytics: 'Stats',
   worlds: 'Worlds',
   mods: 'Mods',
+  configs: 'Configs',
   updates: 'Versions',
   map: 'Map',
   files: 'Files',
@@ -108,7 +110,7 @@ const ADMIN_ONLY_TABS = new Set(['chatbot']);
 
 /** Build the two-level nav (top groups + contextual sub-nav) for a given active tab. */
 // Sub-nav entries that need a per-server capability beyond `view`.
-const CAP_TABS = { files: 'files' };
+const CAP_TABS = { files: 'files', configs: 'files' };
 // Sub-nav entries that only make sense for some servers. Version compatibility
 // is answerable for mod loaders only (see services/compat.js appliesTo).
 const CONDITIONAL_TABS = { updates: (opts) => opts.modServer !== false };
@@ -518,6 +520,7 @@ router.get(
       }
       addrs.push(`localhost:${row.port_game}`);
       context.addresses = [...new Set(addrs)];
+      context.javaFix = perms.settings ? require('../../updates/checker').pendingJavaFix(row.id) : null;
     } else if (tab === 'chat') {
       const live = require('../../services/liveCache').get(row.id);
       context.onlinePlayers = (live && live.players && live.players.names) || [];
@@ -563,6 +566,9 @@ router.get(
       context.compatUncheckedMore = Math.max(0, unchecked.length - LIST_CAP);
       context.compatUncheckedTotal = unchecked.length;
       context.modCount = compat.modCount(row.id);
+      // The loader card: which build runs and who decides it. The build list
+      // itself is fetched by the page, so a slow registry never delays it.
+      context.loaderPin = require('../../services/loaderPin').loaderVersionInfo(row);
     } else if (tab === 'worlds') {
       const worldsService = require('../../services/worlds');
       context.worlds = await worldsService.listServerWorlds(row.id).catch(() => []);
@@ -603,6 +609,22 @@ router.get(
           context.filePath = '';
           context.crumbs = [];
           context.parentPath = '';
+        }
+      }
+    } else if (tab === 'configs') {
+      // Configs share the Files capability, but the UI is organized by mods
+      // rather than exposing a general-purpose directory browser.
+      context.configsAccess = Boolean(perms.files);
+      if (perms.files) {
+        try {
+          const listing = await require('../../services/modConfigs').list(row.id);
+          context.configGroups = listing.groups;
+          context.unassignedConfigs = listing.unassigned;
+          if (listing.truncated) context.configsTruncated = { limit: listing.limit, total: listing.total };
+        } catch (err) {
+          pageDegraded('server-mod-configs-tab', err);
+          context.configGroups = [];
+          context.unassignedConfigs = [];
         }
       }
     } else if (tab === 'map') {
@@ -885,17 +907,17 @@ router.get('/backups', (req, res) => {
   // rendered every backup row the table held and derived the totals from that
   // in-memory array - a fleet with months of retention materialized the whole
   // table on every page load just to show the newest entries.
-  const visible = [...res.locals.visibleServerIds];
-  const ph = visible.map(() => '?').join(',') || 'NULL';
+  const visible = JSON.stringify([...res.locals.visibleServerIds]);
   const totals = db.get(
-    `SELECT COUNT(*) AS n, COALESCE(SUM(size_bytes), 0) AS s FROM backups WHERE server_id IN (${ph})`,
-    ...visible
+    `SELECT COUNT(*) AS n, COALESCE(SUM(size_bytes), 0) AS s FROM backups
+      WHERE server_id IN (SELECT value FROM json_each(?))`,
+    visible
   );
   const backups = db
     .all(
       `SELECT b.*, s.display_name FROM backups b JOIN servers s ON s.id = b.server_id
-        WHERE b.server_id IN (${ph}) ORDER BY b.created_at DESC LIMIT 200`,
-      ...visible
+        WHERE b.server_id IN (SELECT value FROM json_each(?)) ORDER BY b.created_at DESC LIMIT 200`,
+      visible
     )
     .map((b) => ({
       id: b.id,

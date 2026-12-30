@@ -29,6 +29,12 @@ const { LABEL } = containers;
 
 let started = 0;
 const serversService = require('../src/services/servers');
+// Cases that end by themselves (a success, a stop, a schedule turned off) get a
+// budget they can never run out of: a short wall-clock budget made them give up
+// early whenever a slow runner took longer than it over the first try. Only the
+// cases about giving up keep a small one, and those can't pass by luck.
+const NO_GIVE_UP_MS = 60_000;
+
 serversService.startServer = async () => {
   started++;
 };
@@ -86,10 +92,13 @@ test('an Action:"die" event actually restarts an auto_restart server (the end-to
   assert.ok(restarted, 'an auto-restarted event was recorded');
 });
 
-test('status:"die" and Action:"die" both reach the restart path identically', async () => {
+test('status:"die" and Action:"die" both reach the restart path identically', async (t) => {
   const viaStatus = seedServer('srv_watch_status', 1);
   const viaAction = seedServer('srv_watch_action', 1);
   started = 0;
+  // Fake timers: both crashes arm a real 5 s restart otherwise, and it fires into
+  // whichever later test is running then (a busy-retry test's startServer mock).
+  t.mock.timers.enable({ apis: ['setTimeout'] });
 
   await watcher.handleEvent(dieEvent(viaStatus, { viaAction: false }));
   await watcher.handleEvent(dieEvent(viaAction, { viaAction: true }));
@@ -104,6 +113,7 @@ test('status:"die" and Action:"die" both reach the restart path identically', as
   );
   assert.equal(JSON.parse(statusEv.details_json).armedRestart, true);
   assert.equal(JSON.parse(actionEv.details_json).armedRestart, true);
+  t.mock.timers.reset(); // drop the two armed restarts unfired
 });
 
 test('a clean exit the panel never asked for is a stop, not a crash, and is never auto-restarted', async () => {
@@ -146,7 +156,7 @@ test('a crash restart that finds the server busy retries instead of leaving it d
     }
   });
   seedServer('srv_busy1', 1);
-  const started = await watcher.restartAfterCrash('srv_busy1', 1, { retryMs: 1, maxWaitMs: 50 });
+  const started = await watcher.restartAfterCrash('srv_busy1', 1, { retryMs: 1, maxWaitMs: NO_GIVE_UP_MS });
   assert.equal(started, true);
   assert.equal(calls, 3);
 });
@@ -161,7 +171,7 @@ test('a crash restart stops retrying once someone else started the server', asyn
     });
   });
   seedServer('srv_busy2', 1);
-  assert.equal(await watcher.restartAfterCrash('srv_busy2', 1, { retryMs: 1, maxWaitMs: 50 }), false);
+  assert.equal(await watcher.restartAfterCrash('srv_busy2', 1, { retryMs: 1, maxWaitMs: NO_GIVE_UP_MS }), false);
   assert.equal(spy.mock.callCount(), 1);
 });
 
@@ -175,7 +185,7 @@ test('a crash restart waiting on a busy server stops if auto-restart is turned o
       code: 'BUSY',
     });
   });
-  assert.equal(await watcher.restartAfterCrash('srv_busy3', 1, { retryMs: 1, maxWaitMs: 50 }), false);
+  assert.equal(await watcher.restartAfterCrash('srv_busy3', 1, { retryMs: 1, maxWaitMs: NO_GIVE_UP_MS }), false);
   assert.equal(spy.mock.callCount(), 1);
 });
 
@@ -189,14 +199,14 @@ test('a crash restart waiting on a busy server stops if someone stops the server
       code: 'BUSY',
     });
   });
-  assert.equal(await watcher.restartAfterCrash('srv_busy4', 1, { retryMs: 1, maxWaitMs: 50 }), false);
+  assert.equal(await watcher.restartAfterCrash('srv_busy4', 1, { retryMs: 1, maxWaitMs: NO_GIVE_UP_MS }), false);
   assert.equal(spy.mock.callCount(), 1);
 });
 
 test('a crash restart for a server deleted meanwhile does nothing', async (t) => {
   inspectResult = { exists: true, status: 'crashed' };
   const spy = t.mock.method(serversService, 'startServer', async () => {});
-  assert.equal(await watcher.restartAfterCrash('srv_gone', 1, { retryMs: 1, maxWaitMs: 50 }), false);
+  assert.equal(await watcher.restartAfterCrash('srv_gone', 1, { retryMs: 1, maxWaitMs: NO_GIVE_UP_MS }), false);
   assert.equal(spy.mock.callCount(), 0);
 });
 
@@ -210,7 +220,10 @@ test('a Stop pressed during the crash-restart delay is respected', async (t) => 
     "INSERT INTO events (server_id, actor, type, summary, created_at) VALUES ('srv_delay', 'admin', 'stop-requested', 'Graceful stop requested.', datetime('now', '-2 seconds'))"
   );
   const spy = t.mock.method(serversService, 'startServer', async () => {});
-  assert.equal(await watcher.restartAfterCrash('srv_delay', 1, { since: armedAt, retryMs: 1, maxWaitMs: 50 }), false);
+  assert.equal(
+    await watcher.restartAfterCrash('srv_delay', 1, { since: armedAt, retryMs: 1, maxWaitMs: NO_GIVE_UP_MS }),
+    false
+  );
   assert.equal(spy.mock.callCount(), 0);
 });
 
@@ -229,4 +242,49 @@ test('a crash restart that gives up after waiting says so in history', async (t)
     ev.summary,
     'Gave up restarting the server after its crash because another action kept it busy for too long. Start it from the panel.'
   );
+});
+
+const statusOf = (id) => db.get('SELECT status FROM servers WHERE id = ?', id).status;
+const crashesOf = (id) => db.get("SELECT COUNT(*) AS n FROM events WHERE server_id = ? AND type = 'crashed'", id).n;
+
+test('a kill that ends a requested stop is a stop, even minutes later', async () => {
+  const id = seedServer('srv_watch_slowstop', 1);
+  recordEvent({ serverId: id, type: 'stop-requested', summary: 'x.' });
+  db.run("UPDATE events SET created_at = datetime('now', '-6 minutes') WHERE server_id = ?", id);
+  await watcher.handleEvent(dieEvent(id, { exitCode: '137' }));
+  assert.equal(statusOf(id), 'stopped');
+  assert.equal(crashesOf(id), 0);
+});
+
+test('a stop request does not excuse a crash after the server was started again', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const id = seedServer('srv_watch_rerun', 1);
+  recordEvent({ serverId: id, type: 'restart-requested', summary: 'x.' });
+  recordEvent({ serverId: id, type: 'stop-requested', summary: 'x.' });
+  recordEvent({ serverId: id, type: 'started', summary: 'x.' });
+
+  await watcher.handleEvent(dieEvent(id, { exitCode: '137' })); // out of memory, two minutes in
+  assert.equal(statusOf(id), 'crashed');
+  await watcher.handleEvent(dieEvent(id, { exitCode: '1' }));
+  const last = db.get("SELECT details_json FROM events WHERE server_id = ? AND type = 'crashed' ORDER BY id DESC", id);
+  assert.equal(JSON.parse(last.details_json).armedRestart, true, 'and it is restarted');
+});
+
+test("the old container's exit after a rebuild doesn't touch the new one", async () => {
+  const id = seedServer('srv_watch_rebuilt', 1);
+  db.run("UPDATE servers SET container_id = 'new', status = 'starting' WHERE id = ?", id);
+  recordEvent({ serverId: id, type: 'stop-requested', summary: 'x.' });
+  recordEvent({ serverId: id, type: 'started', summary: 'x.' });
+  const late = dieEvent(id, { exitCode: '137' });
+  await watcher.handleEvent({ ...late, Actor: { ...late.Actor, ID: 'old' } });
+  assert.equal(statusOf(id), 'starting');
+  assert.equal(crashesOf(id), 0);
+});
+
+test('events about a deleted server change nothing', async () => {
+  const id = seedServer('srv_watch_deleted', 1);
+  db.run("UPDATE servers SET deleted_at = datetime('now'), status = 'stopped' WHERE id = ?", id);
+  await watcher.handleEvent(dieEvent(id, { exitCode: '1' }));
+  assert.equal(statusOf(id), 'stopped');
+  assert.equal(crashesOf(id), 0);
 });

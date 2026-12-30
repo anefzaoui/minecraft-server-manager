@@ -9,7 +9,7 @@ const path = require('node:path');
 const yaml = require('js-yaml');
 const httpError = require('../utils/httpError');
 const { isPortFree } = require('./ports');
-const { HIDDEN_NETWORKS } = require('../docker/networks');
+const networks = require('../docker/networks');
 
 const HEADER =
   '# Advanced Docker settings.\n' +
@@ -82,20 +82,16 @@ async function validateOverrides(
     );
   }
 
-  // A network that does not exist yet is fine: createContainer now creates
-  // bridge networks on demand. Keep a format guard so a bare typo can't create
-  // junk networks, and reject the pseudo-networks host/none - they are not real
-  // attach targets (filtered out of listNetworks, so networkExists reports them
-  // missing and createNetwork fails confusingly), and attaching to 'host' must
-  // never happen by accident.
+  // A network that does not exist yet is fine: createContainer creates it. The
+  // name rule only applies to a new one, so a typo can't create junk networks and
+  // a network somebody made elsewhere under a longer name can still be used.
   if (networkName) {
-    if (!NAME_RE.test(networkName)) {
+    if (networks.RESERVED_NETWORKS.has(networkName)) {
+      errors.push(`Docker network "${networkName}" is reserved by Docker. Pick another one.`);
+    } else if (!NAME_RE.test(networkName) && !(await networks.networkExists(networkName))) {
       errors.push(
-        `Docker network "${networkName}" is invalid. Use letters, digits, "_", ".", "-", starting with a letter or digit, up to 63 characters.`
+        `Docker network "${networkName}" does not exist, and its name can't be used for a new one. Use letters, digits, "_", ".", "-", starting with a letter or digit, up to 63 characters.`
       );
-    }
-    if (HIDDEN_NETWORKS.has(networkName)) {
-      errors.push(`Docker network "${networkName}" is reserved and cannot be attached or created.`);
     }
   }
 
@@ -116,11 +112,13 @@ async function validateOverrides(
       errors.push(`Extra port mapping protocol must be "tcp" or "udp", got "${p.protocol}"`);
       continue;
     }
-    if (seenPorts.has(hostPort)) {
-      errors.push(`Host port ${hostPort} is used by more than one extra port mapping.`);
+    // TCP and UDP are separate ports to Docker, so 19132/tcp and 19132/udp can both be mapped.
+    const seenKey = `${hostPort}/${p.protocol}`;
+    if (seenPorts.has(seenKey)) {
+      errors.push(`Host port ${hostPort} (${p.protocol.toUpperCase()}) is used by more than one extra port mapping.`);
       continue;
     }
-    seenPorts.add(hostPort);
+    seenPorts.add(seenKey);
     if (previousHostPorts.has(hostPort)) continue; // unchanged from this server's own current config
     if (!(await isPortFree(hostPort))) errors.push(`Host port ${hostPort} is already in use.`);
   }

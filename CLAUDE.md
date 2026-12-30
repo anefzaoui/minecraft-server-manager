@@ -16,6 +16,11 @@ Requires **Node.js 24+** (for the flagless built-in `node:sqlite`). Package mana
 
 ## Commands
 
+The public website (minecraft-server-manager.com) lives in [`website/`](website/) as a second
+pnpm workspace package: Astro + Starlight, static, 30 locales, deployed to GitHub Pages by
+`.github/workflows/website.yml`. Docs pages are generated from `docs/*.md` at build time, so editing
+the docs updates the site. See [`docs/website.md`](docs/website.md) before touching it.
+
 ```bash
 pnpm install
 pnpm run dev            # app with --watch auto-restart + Tailwind CSS watch; serves raw public/js
@@ -28,6 +33,8 @@ pnpm run typecheck      # tsc --checkJs over the type-clean core
 pnpm test               # node:test unit suite, fast, no Docker
 pnpm run build          # Tailwind CSS + esbuild client-JS bundle
 
+pnpm run check          # all five in one go (scripts/check.sh)
+pnpm run pr:check <description.md>   # a PR description, checked the way CI will
 pnpm run test:watch     # re-run unit suite on save while iterating
 pnpm run test:smoke     # scripts/qa-sweep.js — live sweep against a RUNNING panel (needs QA_USER/QA_PASS)
 node --test test/foo.test.js   # run one test file
@@ -36,6 +43,29 @@ pnpm run db:migrate     # apply src/db/migrations/* by hand
 
 `main` is protected; every change lands through a PR. The required `quality` status check is an
 aggregate of the `checks` (lint, format, typecheck, build), `tests`, and `docker-build` CI jobs.
+
+The gates aren't the whole check: run the change for real as the `verify` skill says
+(`.claude/skills/verify`), check what the diff touches against [`REVIEW.md`](REVIEW.md), and end
+every PR with `Verified:` and `Not verified:` lines.
+
+## AI Rulebook
+
+AI work here follows the [AI Rulebook](https://github.com/anefzaoui/ai-rulebook): its Work Rules and
+Principles always, and the row in `agents/roles` for the job (`feature-builder`, `bug-fixer`,
+`code-reviewer`, …). Read it fresh from its source at the start of a task, never from a stale copy, and
+name the row in the PR (`Rulebook: <row>`). A better rule, a saving or a new trap goes back to it as a pull
+request. [`AGENTS.md`](AGENTS.md) has the details, and the rules every assistant's own file repeats.
+
+- **Its kit is installed.** `.claude/hooks/guard.py` refuses what can't be undone (stash, discarded work,
+  force pushes, merges, secrets, edits to the files that decide what passes). A refusal ends that item: say
+  what was refused, never do it another way. The maintainer allows their own sessions more in
+  `.claude/settings.local.json` ([`.claude/hooks/README.md`](.claude/hooks/README.md)).
+- **Every visible change shows screenshots** in the PR description, before and after, dark and light,
+  desktop and phone width. The `PR description` workflow checks it (`scripts/ci/pr-body.js`).
+- **Issues are named with `Refs #N`,** never "Fixes" or "Closes": the maintainer closes an issue after
+  checking the fix with its reporter.
+- **The other assistants' files** (`GEMINI.md`, `.cursorrules`, …) are generated: edit
+  `.github/copilot-instructions.md`, run `pnpm run ai-rules`, commit them together.
 
 ## Architecture — layering flows one direction only
 
@@ -181,7 +211,8 @@ validation and error messages, and the docs — follows one house style (full de
 - Every sentence-shaped string ends in `.`, `!`, or `?`. Bare fragments, single-word labels, and
   short example placeholders do not.
 - **`recordEvent({ summary })` history summaries always end in a period** — including the terse
-  `Label: detail` lines ("Folder created: plugins/x.jar.", "Server restarted.").
+  `Label: detail` lines ("Folder created: plugins/x.jar.", "Server restarted."). ESLint enforces
+  it (`msm/event-summary-punctuation`, in `scripts/eslint-rules/`).
 - **In-progress status lines end in `…`, never a period.** This covers `runTask` / progress modal
   titles _and_ every `task.step(...)` / `onProgress(...)` / `onStep(...)` label — sentence-case
   gerunds ("Creating backup…", "Querying Modrinth, CurseForge, …"). A step that reports an outcome
@@ -202,7 +233,14 @@ validation and error messages, and the docs — follows one house style (full de
 
 ## Tests
 
-`node:test`, fast, no Docker or network. In-process integration tests boot the real Express app
+`node:test`, fast, no network, and it passes with no Docker daemon. Every test file requires
+`test/helpers/env` (or `test/helpers/app`) before any `src/` module: it points `DATA_DIR` at a
+throwaway folder, and `src/config` refuses to load in a test process without it. A route test whose
+route touches containers stands in for the daemon (see `test/permissions-authz.test.js`) instead of
+relying on what a local one answers, and a test whose result depends on a free-port check stands in
+for the OS probe (see `test/server-port-change.test.js`). The helper points the Docker client at an address
+where nothing listens, so a test that drives a backup or a rebuild stubs `backups.createBackup` and
+`servers.recreateServer` (see `test/compat-routes.test.js`). In-process integration tests boot the real Express app
 against a throwaway DB via [`test/helpers/app.js`](test/helpers/app.js) (`start`, `req`,
 `adminCookie`, `seedServer`) — `createApp()` wires only routes/middleware, background services live
 in `server.js`, so headless is safe.

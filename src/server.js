@@ -57,8 +57,13 @@ try {
   const { migrate } = require('./db/migrate');
 
   // Boot order matters: data root first (the DB lives inside it), then schema.
-  ensureDataRoot();
+  const recoveries = ensureDataRoot();
   migrate();
+  try {
+    require('./storage/restoreSwap').recordRecoveries(recoveries);
+  } catch (err) {
+    logger.error('Recording recovered restores in the history failed.', { err: serializeError(err) });
+  }
 
   // Fast, read-only sanity check on the one file that holds all panel state.
   // A corrupt DB won't fix itself; say so loudly so the operator reaches for a

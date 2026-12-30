@@ -1,5 +1,7 @@
 # Creating & managing servers
 
+<!-- description: Create, start, stop, rebuild and configure Minecraft servers in the panel: the creation wizard, settings, memory, and the game port. -->
+
 [← Back to docs index](README.md)
 
 ## Creating a server
@@ -17,7 +19,7 @@ You choose:
 - A **name** (and an optional description, icon, and accent color). Tags to organize your fleet are added later, on the server's settings.
 - A **server type**: Vanilla, Paper, or Purpur on the **Vanilla** tab. For a modded server, the **From Mods** tab picks the loader (Fabric, Forge, NeoForge, or Quilt), the Minecraft version, and a loader build (the latest, or a specific one), then lets you search for mods.
 - A **Minecraft version**: `LATEST`, a snapshot, or a specific version (betas and alphas included).
-- A **game port**: a free one is suggested. The remote console (RCON) uses the port 1000 higher (by default). You can change it later (see [Changing the game port](#changing-the-game-port)).
+- A **game port**: a free one is suggested. If you leave it as suggested and something takes that port before the server first starts, the server moves to the next free one and its history says so. A port you type yourself never changes on its own. The remote console (RCON) uses the port 1000 higher (by default). You can change it later (see [Changing the game port](#changing-the-game-port)).
 - **Resources**: the Java heap (the container memory limit is set 50% above it) and a disk quota.
 
 **Advanced Options** opens every other setting the server image supports, plus extra environment variables and (for admins) the advanced Docker settings.
@@ -48,6 +50,8 @@ Opening a server gives you a tabbed workspace:
 - **Settings**: **Configuration** (everything about how the server runs), plus the [integrations](integrations.md) (Discord, Status Page, Invites, and, for admins, Chatbot).
 
 The start, stop, and restart controls sit in the header above every tab. What you can do on each tab depends on your [permissions on that server](users-and-roles.md#per-server-permissions): for example, the **Files** sub-tab needs the Files permission, and sending console commands needs Console.
+
+The **Configs** tab groups discovered text configuration files by their detected mod when the match is unambiguous. Structured forms currently extract per-option descriptions from Lithium's bundled documentation; other mods' settings remain editable without those descriptions. Use Raw mode when the panel cannot safely render a format as fields.
 
 ![Server overview](images/server-overview.png)
 

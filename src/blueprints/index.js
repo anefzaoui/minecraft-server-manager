@@ -36,6 +36,7 @@ const { recordEvent } = require('../events');
 const permissions = require('../services/permissions');
 const servers = require('../services/servers');
 const packs = require('../services/packs');
+const versionPins = require('../services/versionPins');
 const library = require('../services/library');
 const mods = require('../services/mods');
 const modrinth = require('../services/modrinthApi');
@@ -229,6 +230,7 @@ async function exportBlueprint(serverId, options = {}, { actor = 'system' } = {}
     const output = fs.createWriteStream(absPath);
     const archive = archiver('zip', { zlib: { level: 6 } });
     output.on('close', resolve);
+    output.on('error', reject);
     archive.on('error', reject);
     archive.pipe(output);
     archive.append(JSON.stringify(manifest, null, 2), { name: 'manifest.json' });
@@ -358,6 +360,14 @@ async function importBlueprint(zipRef, overrides = {}, { actor = 'system', onPro
 
   const { manifest, entries } = await importPreview(zipPath);
   const o = overrides || {};
+  const mcVersion = o.mcVersion || manifest.config.mcVersion;
+  // Imported with another Minecraft version than the blueprint's: a build
+  // pinned for the blueprint's version doesn't come along.
+  const { env, clearedPins } = versionPins.dropStalePins(sanitizeEnv(manifest.config.env), {
+    from: manifest.config.mcVersion,
+    to: mcVersion,
+  });
+  const pinsCleared = Object.keys(clearedPins).length > 0;
 
   onProgress('Creating server…');
   const server = await servers.createServer(
@@ -368,9 +378,9 @@ async function importBlueprint(zipRef, overrides = {}, { actor = 'system', onPro
       accent: o.accent || manifest.identity.accent,
       tags: o.tags || manifest.identity.tags,
       type: manifest.config.type,
-      mcVersion: o.mcVersion || manifest.config.mcVersion,
+      mcVersion,
       javaTag: manifest.config.javaTag,
-      env: sanitizeEnv(manifest.config.env),
+      env,
       heapMb: o.heapMb ?? manifest.resources.heapMb,
       containerMemoryMb: o.containerMemoryMb ?? manifest.resources.containerMemoryMb,
       cpus: o.cpus ?? manifest.resources.cpus,
@@ -451,8 +461,8 @@ async function importBlueprint(zipRef, overrides = {}, { actor = 'system', onPro
     serverId: server.id,
     actor,
     type: 'blueprint-imported',
-    summary: `Server created from blueprint "${manifest.name}"${report.length ? `. ${report.length - failed} of ${report.length} items installed.` : '.'}`,
-    details: { blueprint: manifest.name, report },
+    summary: `Server created from blueprint "${manifest.name}"${report.length ? `. ${report.length - failed} of ${report.length} items installed.` : '.'}${pinsCleared ? ` ${versionPins.describeClearedPins(clearedPins)}` : ''}`,
+    details: { blueprint: manifest.name, report, ...(pinsCleared ? { clearedPins } : {}) },
   });
   indexer.scan().catch(() => {});
   return { server: servers.getServer(server.id), report };
@@ -805,6 +815,7 @@ async function writeManifestOnlyBlueprint(manifest, { builtin = false } = {}) {
     const output = fs.createWriteStream(absPath);
     const archive = archiver('zip', { zlib: { level: 6 } });
     output.on('close', resolve);
+    output.on('error', reject);
     archive.on('error', reject);
     archive.pipe(output);
     archive.append(JSON.stringify(manifest, null, 2), { name: 'manifest.json' });

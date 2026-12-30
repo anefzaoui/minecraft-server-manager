@@ -46,11 +46,23 @@ function shStatus(snippet) {
 }
 
 test('the script is executable and passes a syntax check', () => {
-  assert.ok(fs.statSync(SCRIPT).mode & 0o111, 'has the executable bit');
+  // Windows has no executable bit: Node reports every file as 0o666 there, so
+  // the check only means something on Linux and macOS (where CI runs it).
+  if (process.platform !== 'win32') assert.ok(fs.statSync(SCRIPT).mode & 0o111, 'has the executable bit');
   execFileSync('bash', ['-n', SCRIPT]);
   const source = fs.readFileSync(SCRIPT, 'utf8');
   assert.match(source, /^#!\/usr\/bin\/env bash/, 'starts with a portable shebang');
   assert.match(source, /set -euo pipefail/, 'fails fast rather than limping on');
+});
+
+test('piped into bash, as the README says (curl ... | sudo bash), the script runs', () => {
+  // Read from stdin there is no script file, so BASH_SOURCE is empty; under
+  // `set -u` an unguarded read of it stopped every piped install before it began.
+  const out = execFileSync('bash', ['-s', '--', '--help'], {
+    input: fs.readFileSync(SCRIPT),
+    encoding: 'utf8',
+  });
+  assert.match(out, /Usage: install\.sh/);
 });
 
 test('sourcing the script runs nothing', () => {
@@ -131,6 +143,43 @@ test('parse_args understands the uninstall pair and rejects anything unknown', (
   assert.equal(bad.status, 1);
   assert.match(bad.out, /unknown option '--wat'/);
   assert.match(bad.out, /--help lists them/);
+});
+
+test('confirm reads the answer from the terminal when stdin is a pipe', () => {
+  // Piped into bash, stdin carries the script, never the person's answer. A file stands in for
+  // /dev/tty here; the scenarios in test/deploy run it with a real terminal.
+  const answer = (text) => {
+    const file = path.join(fs.mkdtempSync(path.join(process.env.DATA_DIR, 'tty-')), 'answer');
+    fs.writeFileSync(file, text);
+    return shStatus(`TERMINAL=${q(file.replace(/\\/g, '/'))}; printf 'no\\n' | confirm 2>&1`);
+  };
+  const yes = answer('yes\n');
+  assert.equal(yes.status, 0, yes.out);
+  assert.match(yes.out, /Type yes to continue: /);
+  for (const text of ['no\n', 'y\n', '\n', '']) {
+    const other = answer(text);
+    assert.equal(other.status, 1, `${JSON.stringify(text)} is not a yes`);
+    assert.match(other.out, /nothing was changed/);
+  }
+});
+
+test('confirm refuses and names --yes when there is no terminal to ask on', () => {
+  // A yes that arrives on stdin doesn't count: it may be anything that was piped in.
+  const result = shStatus(`TERMINAL=/nonexistent/tty; printf 'yes\\n' | confirm 2>&1`);
+  assert.equal(result.status, 1);
+  assert.match(result.out, /no terminal/);
+  assert.match(result.out, /--yes/);
+  assert.match(result.out, /nothing was changed/i);
+  assert.doesNotMatch(result.out, /Type yes to continue/, 'asks nothing nobody can answer');
+  assert.doesNotMatch(result.out, /No such file/, 'the failed open is not shown');
+});
+
+test('confirm is the only place that reads an answer', () => {
+  // Any other `read` would take its answer from the pipe again.
+  const source = fs.readFileSync(SCRIPT, 'utf8');
+  const body = source.match(/^confirm\(\) \{\n[\s\S]*?^\}/m);
+  assert.ok(body, 'the helper exists');
+  assert.doesNotMatch(source.replace(body[0], ''), /(^|[\s;|&(])read\s+-/m);
 });
 
 test('environment variables set the same defaults as the flags', () => {

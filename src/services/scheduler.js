@@ -156,6 +156,12 @@ async function runTask(schedule) {
     case 'backup': {
       const backups = require('./backups');
       if (await backups.isScheduledBackupRedundant(schedule.server_id)) {
+        recordEvent({
+          serverId: schedule.server_id,
+          actor,
+          type: 'backup-skipped',
+          summary: 'Scheduled backup skipped because the server is stopped and nothing changed since its last backup.',
+        });
         logger.info('Skipped a scheduled backup because the server is stopped and already backed up.', {
           serverId: schedule.server_id,
         });

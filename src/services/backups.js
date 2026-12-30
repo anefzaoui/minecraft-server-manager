@@ -18,6 +18,7 @@ const { dataPath } = require('../storage/pathGuard');
 const { recordEvent } = require('../events');
 const { execCapture, inspectStatus } = require('../docker/containers');
 const indexer = require('../storage/indexer');
+const restoreSwap = require('../storage/restoreSwap');
 const { withSaveLock } = require('./serverLocks');
 const { guardOp } = require('./opLock');
 const logger = require('../logger')(path.basename(__filename));
@@ -46,6 +47,7 @@ async function createBackupImpl(
     throw httpError(507, `Not enough disk space for a backup (~${(needed / 1024 ** 3).toFixed(1)} GB needed)`);
   }
 
+  const startedAt = new Date().toISOString(); // before the status check: see isScheduledBackupRedundant
   const info = await inspectStatus(serverId).catch(() => ({ exists: false }));
   const running = info.exists && ['running', 'starting', 'unhealthy'].includes(info.status);
 
@@ -162,7 +164,7 @@ async function createBackupImpl(
     summary:
       `Backup created (${reason}, ${(size / 1024 ** 3).toFixed(2)} GB)` +
       (warnings.length ? `. Warning: ${warnings.join('; ')}.` : '.'),
-    details: { id, filename, reason, inconsistent, empty, entryCount },
+    details: { id, filename, reason, inconsistent, empty, entryCount, startedAt },
   });
   logger.info('Created a backup.', { serverId, backupId: id, reason, sizeBytes: size, inconsistent, empty });
 
@@ -214,11 +216,11 @@ async function createBackupImpl(
  * see a "stopped" server, start a fresh container, and race the live
  * Minecraft process against this function's directory swap.
  *
- * Extraction is staged into a tmp directory and only swapped into place with
- * two fast renames once it fully succeeds, instead of wiping the live world
- * dir first: if extraction fails or the process crashes mid-extraction, the
- * original world is untouched, and the only at-risk window is the two rename
- * syscalls themselves (near-instant, not proportional to world size).
+ * The archive is extracted beside the live folder and swapped in with two
+ * renames once it is whole, instead of wiping the live world first: a failure
+ * or a crash during extraction leaves the original untouched. The names, and
+ * what the next start does after a crash at any point, are in
+ * storage/restoreSwap.js.
  */
 async function restoreBackupCore(serverId, backupId, { actor = 'system', skipSafety = false, task = null } = {}) {
   const backup = db.get('SELECT * FROM backups WHERE id = ? AND server_id = ?', backupId, serverId);
@@ -239,7 +241,9 @@ async function restoreBackupCore(serverId, backupId, { actor = 'system', skipSaf
   const safetyBytes = skipSafety ? 0 : indexer.sizeOf(`servers/${serverId}`) || 0;
   const needed = uncompressedBytes + safetyBytes;
   const { free } = await indexer.diskFree();
-  if (free < needed * 1.1) {
+  // The extraction lands in servers/, which can be a smaller mount of its own.
+  const { free: serversFree } = await indexer.diskFree('servers');
+  if (free < needed * 1.1 || serversFree < uncompressedBytes * 1.1) {
     throw httpError(507, `Not enough disk space to restore (~${(needed / 1024 ** 3).toFixed(1)} GB needed)`);
   }
 
@@ -290,51 +294,42 @@ async function restoreBackupCore(serverId, backupId, { actor = 'system', skipSaf
 
   if (task) task.step('Extracting backup…');
   const serverDir = dataPath('servers', serverId);
-  const stagingDir = dataPath('tmp', `restore-${serverId}-${nanoid(6)}`);
-  await fsp.mkdir(stagingDir, { recursive: true });
+  const names = restoreSwap.swapNames(serverId);
+  const incomingDir = dataPath('servers', names.incoming);
+  const displacedDir = dataPath('servers', names.displaced);
   const releaseReservation = indexer.reserveDiskSpace(uncompressedBytes);
   try {
-    try {
-      // The panel creates backups with no size/entry caps, so the extractor's
-      // hard defaults would reject a self-made backup whose uncompressed
-      // payload exceeds 50 GiB or 200 k entries. The preflight above already
-      // read the archive's real totals from the central directory (and
-      // reserved exactly that disk), so lift the caps to max(default, actuals)
-      // for this archive rather than permanently blocking the recovery path.
-      await extractZip(zipPath, stagingDir, {
-        maxBytes: Math.max(MAX_EXTRACT_BYTES, uncompressedBytes),
-        maxEntries: Math.max(MAX_EXTRACT_ENTRIES, archiveEntryCount),
-      });
-    } catch (err) {
-      await fsp.rm(stagingDir, { recursive: true, force: true }).catch(() => {});
-      throw err; // original serverDir was never touched
-    }
+    // Extracted in servers/, not tmp/: tmp/ can be another filesystem, where
+    // putting the result in place would be a long copy instead of a rename.
+    await fsp.mkdir(incomingDir, { recursive: true });
+    // The panel creates backups with no size/entry caps, so the extractor's
+    // hard defaults would reject a self-made backup whose uncompressed
+    // payload exceeds 50 GiB or 200 k entries. The preflight above already
+    // read the archive's real totals from the central directory (and
+    // reserved exactly that disk), so lift the caps to max(default, actuals)
+    // for this archive rather than permanently blocking the recovery path.
+    await extractZip(zipPath, incomingDir, {
+      maxBytes: Math.max(MAX_EXTRACT_BYTES, uncompressedBytes),
+      maxEntries: Math.max(MAX_EXTRACT_ENTRIES, archiveEntryCount),
+    });
+    await restoreSwap.markComplete(incomingDir, names.suffix);
 
-    // The displaced world stays a SIBLING of serverDir (same filesystem, so the
-    // rename is atomic) rather than under data/tmp: boot wipes all of tmp/, so a
-    // crash between the two swap renames would have destroyed the only copy of
-    // the live world along with its recovery path. Under data/servers/ a crashed
-    // swap leaves ".restore-displaced-*" on disk for manual recovery instead.
-    // Server enumeration is DB-driven, so the extra directory is inert.
-    // Dash-free suffix (base36 time) so boot recovery can split serverId from
-    // suffix unambiguously even when the serverId itself contains dashes.
-    const oldDir = dataPath('servers', `.restore-displaced-${serverId}-${Date.now().toString(36)}`);
     let hadOldDir = false;
     try {
-      await renameDir(serverDir, oldDir);
+      await fsp.rename(serverDir, displacedDir);
       hadOldDir = true;
     } catch (err) {
       if (err.code !== 'ENOENT') throw err; // anything but "no dir yet" is a real failure
     }
     try {
-      await renameDir(stagingDir, serverDir);
+      await fsp.rename(incomingDir, serverDir);
     } catch (err) {
       // Extraction succeeded but the swap itself failed - put the original back
       // rather than leaving the server dir missing. A rollback failure here is
       // serious (the server dir stays missing until boot recovery fixes it), so
       // log it instead of swallowing the reason.
       if (hadOldDir) {
-        await renameDir(oldDir, serverDir).catch((rollbackErr) => {
+        await fsp.rename(displacedDir, serverDir).catch((rollbackErr) => {
           logger.error('Could not put the original world back after the restore swap failed.', {
             serverId,
             err: serializeError(rollbackErr),
@@ -343,7 +338,21 @@ async function restoreBackupCore(serverId, backupId, { actor = 'system', skipSaf
       }
       throw err;
     }
-    if (hadOldDir) await fsp.rm(oldDir, { recursive: true, force: true }).catch(() => {});
+
+    // The restore is done. If the old folder can't be removed now, the marker
+    // stays too, and the next start removes both.
+    try {
+      if (hadOldDir) await fsp.rm(displacedDir, { recursive: true, force: true });
+      await restoreSwap.clearMarker(serverDir);
+    } catch (err) {
+      logger.warn('Could not clean up after a completed restore; the next panel start tries again.', {
+        serverId,
+        err: serializeError(err, { includeStack: false }),
+      });
+    }
+  } catch (err) {
+    await fsp.rm(incomingDir, { recursive: true, force: true }).catch(() => {});
+    throw err;
   } finally {
     releaseReservation();
   }
@@ -734,29 +743,38 @@ function zipEntryCount(zipFile) {
 }
 
 /** Fully read every entry of a zip and check its CRC-32 - the same bytes a
- *  restore would extract, without writing anything. Resolves { entries, bytes };
+ *  restore would extract, without writing anything. Resolves { entries, bytes }
+ *  (`entries` counts files, not folders);
  *  rejects on the first unreadable or corrupt entry. */
-function zipVerify(zipFile) {
+function zipVerify(zipFile, onBytes = null) {
   return new Promise((resolve, reject) => {
     yauzl.open(zipFile, { lazyEntries: true }, (err, zip) => {
       if (err) return reject(err);
       let entries = 0;
       let bytes = 0;
-      zip.on('error', reject);
+      // yauzl closes the file by itself only at the end of the archive. Stopping
+      // early has to close it too, or a damaged backup stays open (and on Windows
+      // can't be deleted) until the panel restarts.
+      const fail = (reason) => {
+        zip.close();
+        reject(reason);
+      };
+      zip.on('error', fail);
       zip.on('end', () => resolve({ entries, bytes }));
       zip.on('entry', (entry) => {
-        entries += 1;
         if (entry.fileName.endsWith('/')) return zip.readEntry();
+        entries += 1;
         zip.openReadStream(entry, (openErr, stream) => {
-          if (openErr) return reject(openErr);
+          if (openErr) return fail(openErr);
           let crc = 0;
           stream.on('data', (chunk) => {
             crc = zlib.crc32(chunk, crc);
             bytes += chunk.length;
+            if (onBytes) onBytes(bytes);
           });
-          stream.on('error', reject);
+          stream.on('error', fail);
           stream.on('end', () => {
-            if (crc !== entry.crc32) return reject(new Error(`CRC mismatch in ${entry.fileName}`));
+            if (crc !== entry.crc32) return fail(new Error(`CRC mismatch in ${entry.fileName}`));
             zip.readEntry();
           });
         });
@@ -768,16 +786,18 @@ function zipVerify(zipFile) {
 
 /**
  * Dry-run restore: prove a backup's archive can be read end to end. Read-only
- * (no extraction, no server stop), so it is safe on a running server.
- * ponytail: CRC check only, not a file-by-file diff against the live world.
+ * (no extraction, no server stop), so it is safe on a running server. Checks the
+ * checksums only, it does not compare the archive with the live world.
  */
-async function verifyBackup(backupId, { actor = 'system' } = {}) {
+async function verifyBackup(backupId, { actor = 'system', task = null } = {}) {
   const backup = db.get('SELECT * FROM backups WHERE id = ?', backupId);
   if (!backup) throw httpError(404, 'Backup not found.');
   const zipPath = dataPath(backup.rel_path);
   if (!fs.existsSync(zipPath)) throw httpError(404, `Backup archive is missing on disk: ${backup.filename}.`);
   try {
-    const result = await zipVerify(zipPath);
+    if (task) task.step('Reading the backup…');
+    const total = task ? await zipUncompressedSize(zipPath).catch(() => 0) : 0;
+    const result = await zipVerify(zipPath, task ? (read) => task.progress(read, total) : null);
     recordEvent({
       serverId: backup.server_id,
       actor,
@@ -797,17 +817,6 @@ async function verifyBackup(backupId, { actor = 'system' } = {}) {
   }
 }
 
-/** Rename a directory, falling back to copy+remove across devices (EXDEV). */
-async function renameDir(from, to) {
-  try {
-    await fsp.rename(from, to);
-  } catch (err) {
-    if (err.code !== 'EXDEV') throw err;
-    await fsp.cp(from, to, { recursive: true });
-    await fsp.rm(from, { recursive: true, force: true });
-  }
-}
-
 function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms).unref());
 }
@@ -815,7 +824,8 @@ function sleep(ms) {
 // Per-server history events that never touch the server directory. Everything
 // else (file edits, mod/pack/world changes, player data, rebuilds, and any event
 // type added later) counts as a possible change, so a new type errs toward one
-// extra backup rather than a skipped one.
+// extra backup rather than a skipped one. 'backup-verify-failed' is left out on
+// purpose: a server whose newest backup is damaged needs another one.
 const NON_DATA_EVENT_TYPES = [
   'schedule-fired',
   'schedule-failed',
@@ -823,6 +833,8 @@ const NON_DATA_EVENT_TYPES = [
   'schedule-toggled',
   'schedule-deleted',
   'backup-created',
+  'backup-verified',
+  'backup-skipped',
   'backup-warning',
   'backup-deleted',
   'backup-renamed',
@@ -844,45 +856,39 @@ const NON_DATA_EVENT_TYPES = [
 /**
  * Whether a scheduled backup would only duplicate an existing one. All must hold:
  *  - the server is cleanly stopped (Docker's status, not a file comparison);
- *  - the newest backup is newer than the container's last stop (FinishedAt), so
- *    nothing was played since;
+ *  - the newest backup is still on disk, and STARTED after the container's last
+ *    stop (FinishedAt). Its start counts, not its end: a server that stops while
+ *    it is being archived writes its last save after some files were copied;
  *  - no history event that could have changed the server directory (see
- *    NON_DATA_EVENT_TYPES) was recorded since that backup, which covers edits
- *    made while the server is off: file manager, mods, pack apply, worlds, etc.;
- *  - the history still reaches back to the backup, so pruning can't have hidden
- *    such an event.
- * Anything uncertain, including any error, returns false: a backup is never
- * lost to a bad check.
+ *    NON_DATA_EVENT_TYPES) was recorded since that start, which covers edits
+ *    made while the server is off: file manager, mods, pack apply, worlds, etc.
+ * The start comes from the backup's own history event, so history pruned past
+ * the backup can't hide a change either. Anything uncertain, including any
+ * error, returns false: a backup is never lost to a bad check.
  */
 async function isScheduledBackupRedundant(serverId) {
   try {
     const info = await inspectStatus(serverId);
     if (!info.exists || info.status !== 'stopped') return false;
     const latest = db.get(
-      'SELECT created_at FROM backups WHERE server_id = ? ORDER BY created_at DESC LIMIT 1',
+      `SELECT b.rel_path, json_extract(e.details_json, '$.startedAt') AS started_at
+         FROM backups b
+         LEFT JOIN events e ON e.server_id = b.server_id AND e.type = 'backup-created'
+              AND json_extract(e.details_json, '$.id') = b.id
+        WHERE b.server_id = ? ORDER BY b.created_at DESC, b.rowid DESC LIMIT 1`,
       serverId
     );
-    if (!latest) return false;
-    // SQLite stores UTC as 'YYYY-MM-DD HH:MM:SS'; Docker gives RFC 3339.
-    const backedUpAt = Date.parse(`${latest.created_at.replace(' ', 'T')}Z`);
+    if (!latest || !latest.started_at || !fs.existsSync(dataPath(latest.rel_path))) return false;
+    const startedAt = Date.parse(latest.started_at);
     const stoppedAt = Date.parse(info.finishedAt);
-    if (Number.isNaN(backedUpAt) || Number.isNaN(stoppedAt) || backedUpAt <= stoppedAt) return false;
-
-    // Events pruned oldest-first: if one from around the backup survives, none
-    // from after it were dropped. A backup records its own event, so this is
-    // only false once pruning has reached past it.
-    const reachesBack = db.get(
-      "SELECT 1 AS ok FROM events WHERE server_id = ? AND created_at <= datetime(?, '+1 minute') LIMIT 1",
-      serverId,
-      latest.created_at
-    );
-    if (!reachesBack) return false;
+    if (!(startedAt > stoppedAt)) return false; // NaN on either side lands here too
 
     const marks = NON_DATA_EVENT_TYPES.map(() => '?').join(',');
     const changed = db.get(
-      `SELECT 1 AS dirty FROM events WHERE server_id = ? AND created_at >= ? AND type NOT IN (${marks}) LIMIT 1`,
+      `SELECT 1 AS dirty FROM events
+        WHERE server_id = ? AND created_at >= datetime(?, 'unixepoch') AND type NOT IN (${marks}) LIMIT 1`,
       serverId,
-      latest.created_at,
+      Math.floor(startedAt / 1000),
       ...NON_DATA_EVENT_TYPES
     );
     return !changed;

@@ -37,14 +37,17 @@ document.addEventListener('click', async (e) => {
   }
 
   if (action === 'verify') {
-    const restore = setBusy(btn);
     try {
-      const res = await talk(`/api/backups/${encodeURIComponent(backupId)}/verify`, 'POST');
-      toast(`Backup verified: ${res.entries} files, ${fmtBytes(res.bytes)} read.`);
+      const res = await runTask({
+        title: `Verifying ${file}…`,
+        start: async () => (await postJSON(`/api/backups/${encodeURIComponent(backupId)}/verify`, {})).taskId,
+      });
+      toast(
+        `This backup is fine. All ${res.entries} ${res.entries === 1 ? 'file' : 'files'} (${fmtBytes(res.bytes)}) can be read.`
+      );
     } catch (err) {
+      if (err.dismissed) return; // progress hidden - the task tray takes over
       toast(err.message || 'That backup could not be verified. Please try again.', { kind: 'error', timeout: 9000 });
-    } finally {
-      restore();
     }
     return;
   }

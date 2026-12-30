@@ -56,20 +56,22 @@ test('validateOverrides accepts an unset containerName/network (defaults)', asyn
   await assert.doesNotReject(() => dockerSpec.validateOverrides({}));
 });
 
-test('validateOverrides accepts a missing network name (it will be created on attach)', async () => {
-  // Previously this probed the host and rejected "does not exist". Now the
-  // check is format-only and createContainer creates bridge networks on demand,
-  // so a fresh name passes without any Docker call.
+test('validateOverrides accepts a new network name without asking Docker (it is created on attach)', async () => {
   await assert.doesNotReject(() => dockerSpec.validateOverrides({ networkName: 'fresh-net' }));
 });
 
-test('validateOverrides rejects a malformed network name before any attach', async () => {
-  await assert.rejects(() => dockerSpec.validateOverrides({ networkName: '../bad' }), /is invalid/);
+test('validateOverrides holds only a new network to the name rule', async (t) => {
+  const networks = require('../src/docker/networks');
+  const long = 'a'.repeat(80);
+  t.mock.method(networks, 'networkExists', async (name) => name === long);
+  await assert.doesNotReject(() => dockerSpec.validateOverrides({ networkName: long }));
+  await assert.rejects(() => dockerSpec.validateOverrides({ networkName: '../bad' }), /can't be used for a new one/);
 });
 
-test('validateOverrides rejects the reserved pseudo-networks host and none', async () => {
-  await assert.rejects(() => dockerSpec.validateOverrides({ networkName: 'host' }), /reserved and cannot/);
-  await assert.rejects(() => dockerSpec.validateOverrides({ networkName: 'none' }), /reserved and cannot/);
+test("validateOverrides rejects Docker's reserved network names", async () => {
+  for (const networkName of ['host', 'none', 'default']) {
+    await assert.rejects(() => dockerSpec.validateOverrides({ networkName }), /is reserved by Docker/);
+  }
 });
 
 test('validateOverrides reserves the msm- prefix (would let a name shadow another server’s container)', async () => {
@@ -94,6 +96,11 @@ test('validateOverrides rejects duplicate host ports without ever probing the OS
       ),
     /used by more than one/
   );
+});
+
+test('validateOverrides takes one host port on both TCP and UDP (#123)', async () => {
+  const extraPorts = ['tcp', 'udp'].map((protocol) => ({ hostPort: 20000, containerPort: 19132, protocol }));
+  await dockerSpec.validateOverrides({ extraPorts }, { previousExtraPorts: [{ hostPort: 20000 }] });
 });
 
 test('validateOverrides rejects an out-of-range or malformed port entry', async () => {

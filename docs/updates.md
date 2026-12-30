@@ -1,13 +1,15 @@
 # Updates
 
+<!-- description: Track and apply updates to Minecraft versions, modpacks, mods and plugins across every server, with a policy per server. -->
+
 [← Back to docs index](README.md)
 
 The **Updates** page tracks what's out of date across your fleet in one place:
 
 - **Modpack** versions ([modpacks](modpacks.md)) against Modrinth / CurseForge / the GTNH release index.
 - **Custom content** you added yourself (mods, datapacks, resource packs, plugins), each against its source: Modrinth, CurseForge, Hangar, SpigotMC (Spiget), or GitHub Releases. GitHub lookups use ETag revalidation, so daily checks barely touch its rate limit.
-- **Docker image** staleness: each server container's image ID against a freshly pulled tag (deduplicated across servers on the same tag), offered as a rebuild-only upgrade.
-- **Standalone version pins**: for a server with no managed pack, an explicit `mc_version` pin against Mojang's manifest, and an explicit loader-build env var (`PAPER_BUILD`, `FORGE_VERSION`, and the like) against the loader's registry. Paper builds come from PaperMC's current **Fill v3 API** (the legacy v2 endpoint stopped receiving new Minecraft versions). On a server with mods, a newer Minecraft version is only offered once a [version check](#minecraft-version-compatibility) has shown that every installed mod has a build for it.
+- **Docker image** staleness: each server container's image ID against a freshly pulled tag (deduplicated across servers on the same tag), offered as a rebuild-only upgrade. The image carries Java itself, so this is also how security fixes for Java reach a server. A new server gets a current image by itself; an existing one keeps the image it was built with until you update it here. When a newer image fixes a critical hole in Java, the panel says so on this page and on the server's Overview whatever the server's update policy is, and the button there rebuilds the server. It still never rebuilds by itself.
+- **Standalone version pins**: for a server with no managed pack, an explicit `mc_version` pin against Mojang's manifest, and an explicit loader-build env var (`PAPER_BUILD`, `FORGE_VERSION`, and the like) against the loader's registry. Paper builds come from PaperMC's current **Fill v3 API** (the legacy v2 endpoint stopped receiving new Minecraft versions). On a server with mods, a newer Minecraft version is only offered once a [version check](#minecraft-version-compatibility) has shown that every installed mod has a build for it. A pinned Forge server is offered Forge's recommended build, never a build older than the one it is pinned to, and a server pinned to a release is never offered a pre-release (one already on a beta can be offered a newer beta or the release). Applying a loader build takes a pre-update backup first. Changing a server's Minecraft version, here or any other way, clears a pinned Forge, NeoForge, Paper or Purpur build number, because a build is made for one Minecraft version. A build chosen together with the new version is kept, and so is a keyword such as `latest`, since it follows the version by itself. Fabric and Quilt loader pins stay too: those loaders don't depend on the Minecraft version. The server's history says what was cleared. To pick a specific build yourself, see [changing the mod loader version](#changing-the-mod-loader-version).
 
 ![Updates](images/updates.png)
 
@@ -15,7 +17,7 @@ The **Updates** page tracks what's out of date across your fleet in one place:
 
 The panel checks each server's pinned versions against the upstream source and lists anything with a newer release. A matching count also appears on the [dashboard](dashboard.md)'s "Updates available" tile.
 
-Checks run daily on a default [schedule](schedules.md) and on demand with **Check All Now**. **Ignore** on a row stops offering that particular version; a newer one is offered again. Update **policy** is per-server: the panel leaves everything manual (the default, which also keeps the server off this page), just notifies you, or applies pack updates itself ([update policy](modpacks.md#update-policy)).
+Checks run daily on a default [schedule](schedules.md) and on demand with **Check All Now**. **Ignore** on a row stops offering that particular version; a newer one is offered again. Update **policy** is per-server: the panel leaves everything manual (the default, which also keeps the server off this page, except for a Java security fix), just notifies you, or applies pack updates itself ([update policy](modpacks.md#update-policy)).
 
 ## Minecraft version compatibility
 
@@ -45,6 +47,16 @@ This covers servers that run mods: Fabric, Forge, NeoForge and Quilt. Paper-styl
 
 Opening a version lists the mods with no build for it first (the ones that decide the answer) and keeps the ready ones behind a click. Big packs load a page of mods at a time, so a 300-mod server opens as fast as a five-mod one.
 
+## Changing the mod loader version
+
+The **Versions** tab also has a **Loader Version** card. It shows which Forge, NeoForge, Fabric or Quilt build the server has installed and, where it can be changed, a picker to switch to another one.
+
+- **A Forge, NeoForge, Fabric or Quilt server** can run any published build. The picker lists the recent builds for the server's Minecraft version, with Forge's recommended and latest builds labelled. **Other Build…** takes any older one by its number, and **Default** goes back to letting the server pick.
+- **A Forge or Fabric CurseForge modpack** installs the loader version its own manifest declares, so the usual way to change it is to update the pack. When the pack itself lists the wrong version (a mod inside it asks for a newer Forge than the pack installs), the card can override it, and **The Modpack's Version** removes the override again. Updating the pack also removes it, because the new version declares its own loader. If the new version still lists the wrong one, set the override again.
+- **A NeoForge CurseForge modpack, or a Modrinth modpack,** shows its loader but cannot be overridden: the server image only applies the override to Forge and Fabric packs. Its loader follows the pack version, so update the pack instead. An FTB pack's loader can't be changed here either. Its card usually doesn't appear, because FTB's own installer keeps records the panel does not read.
+
+The panel checks that the build exists before it asks you anything. A Forge or NeoForge build is made for one Minecraft version, so on a server that follows the newest release, pinning one also keeps the server on the Minecraft version it runs now (the confirmation says so). Choosing **Default** afterwards removes the pin but keeps that Minecraft version. A server that followed the newest release may also move to a different Java image when it is rebuilt, the one that version needs. Such a server that has never started is asked to start once first, so the panel knows that version. Forge skips build numbers (there is no 47.4.14 between 47.4.13 and 47.4.15), so a mod that "requires 47.4.14 or above" is satisfied by the next build up, and the refusal names it. A change takes a pre-update backup, then rebuilds the server. The new build is installed the next time the server starts, and the card says so until then.
+
 ## Undoing a mod update
 
 Every build a mod is updated from stays in the shared library, so an update that breaks something is reversible. The mod's row on the **Mods** tab gets a **Revert** button that puts the previous build back. There is no download, so it works even if the project has since been pulled from its registry. The build you reverted away from stops being offered until a newer one appears.
@@ -53,7 +65,7 @@ Every build a mod is updated from stays in the shared library, so an update that
 
 ## Applying an update
 
-Updates are never silent. When you choose to upgrade a pack, the panel:
+Updates are never silent. When you choose to upgrade a pack (or [switch it to another version](modpacks.md#changing-the-pack-version), older ones included), the panel:
 
 1. Takes a **pre-update backup** (so it's reversible; by default the last 10 pre-update backups per server are kept, see [retention](backups.md#retention)).
 2. Re-pins the exact new version.
