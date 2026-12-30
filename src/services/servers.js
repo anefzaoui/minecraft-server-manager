@@ -513,7 +513,11 @@ async function ensureOwnership(id) {
     return; // no data dir yet
   }
   if (st.uid === ids.uid && st.gid === ids.gid) return; // already ours - fast path
-  await containers.chownDataDir(dir, resolveImage(mustGet(id)), ids.uid, ids.gid);
+  // The chown runs in a container of the server's own image, which a machine the
+  // data folder was just moved to hasn't downloaded yet.
+  const image = resolveImage(mustGet(id));
+  await images.ensureImage(image);
+  await containers.chownDataDir(dir, image, ids.uid, ids.gid);
 }
 
 /**
@@ -560,10 +564,14 @@ async function startOnFreePorts(id, actor) {
       await containers.startContainer(id);
       return;
     } catch (err) {
-      if (!pickedPorts.has(id) || refused.size >= MAX_PORT_MOVES) throw err;
       const server = mustGet(id);
       const busy = clashingPort(err, [server.port_game, server.port_rcon, server.port_bedrock]);
       if (!busy) throw err;
+      if (!pickedPorts.has(id) || refused.size >= MAX_PORT_MOVES) {
+        // The same words wherever the server was created or started from (#147),
+        // instead of Docker's own.
+        throw httpError(409, `Port ${busy} is already in use on this machine. Pick another port for this server.`);
+      }
       refused.add(busy);
       await moveOffBusyPort(server, busy, refused, actor);
     }
@@ -1248,7 +1256,9 @@ async function deleteServerImpl(id, { actor = 'system', keepWorld = true, keepBa
       // panel runs as a different host user it can't delete them (EACCES/EPERM);
       // fall back to a root container that removes the directory for us.
       if (err.code === 'EACCES' || err.code === 'EPERM') {
-        await containers.removeDataDir(dir, resolveImage(server));
+        const image = resolveImage(server);
+        await images.ensureImage(image); // same as in ensureOwnership
+        await containers.removeDataDir(dir, image);
         await fsp.rm(dir, { recursive: true, force: true }); // no-op if the container cleared it
       } else {
         throw err;

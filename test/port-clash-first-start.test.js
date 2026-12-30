@@ -137,7 +137,10 @@ test('a busy Bedrock port moves on its own; the game port stays', async (t) => {
 
 test('a port the person chose is never changed: the start fails and says so', async (t) => {
   const docker = mockDocker(t, [P(0)]);
-  await assert.rejects(servers.createServer(input({ portGame: P(0) }), { start: true }), /address already in use/);
+  await assert.rejects(
+    servers.createServer(input({ portGame: P(0) }), { start: true }),
+    /is already in use on this machine\. Pick another port/
+  );
   assert.equal(row(onlyId()).port_game, P(0));
   assert.equal(docker.built.length, 1);
   assert.equal(docker.started, 1);
@@ -147,7 +150,7 @@ test('a port confirmed on the Game Port card counts as chosen, even when it is t
   const docker = mockDocker(t, [P(0)]);
   const { id } = await servers.createServer(input());
   await servers.changeGamePort(id, P(0));
-  await assert.rejects(servers.startServer(id), /address already in use/);
+  await assert.rejects(servers.startServer(id), /is already in use on this machine\. Pick another port/);
   assert.equal(row(id).port_game, P(0));
   assert.equal(docker.built.length, 1);
 });
@@ -165,16 +168,19 @@ test('once a server has run on its port, a later clash does not move it', async 
   const { id } = await servers.createServer(input(), { start: true });
   docker.crash();
   docker.held.add(P(0));
-  await assert.rejects(servers.startServer(id), /address already in use/);
+  await assert.rejects(servers.startServer(id), /is already in use on this machine\. Pick another port/);
   assert.equal(row(id).port_game, P(0), 'players already have this address');
 });
 
-test('it stops trying after a few ports, with what Docker said', async (t) => {
+test('it stops trying after a few ports, and says which port is taken', async (t) => {
   const docker = mockDocker(
     t,
     Array.from({ length: 200 }, (_, n) => P(n))
   );
-  await assert.rejects(servers.createServer(input(), { start: true }), /address already in use/);
+  await assert.rejects(
+    servers.createServer(input(), { start: true }),
+    /is already in use on this machine\. Pick another port/
+  );
   assert.ok(docker.started > 1 && docker.started <= 11, `${docker.started} starts`);
   assert.deepEqual(docker.built.at(-1).game, row(onlyId()).port_game, 'the row and the container agree');
 });
