@@ -63,6 +63,14 @@ function assertRealContainment(base, resolved, attempted) {
     }
   }
 
+  // The walk ended above `base`: the folder has been deleted since its real path was
+  // remembered. Nothing is in it to follow, and it may come back somewhere else.
+  const below = path.relative(dir, base);
+  if (below && below !== '..' && !below.startsWith(`..${path.sep}`) && !path.isAbsolute(below)) {
+    realBaseCache.delete(base);
+    return;
+  }
+
   // Resolve that entry to its true location. realpath follows the whole symlink
   // chain, catching an existing link out of base. If the deepest entry is a
   // BROKEN symlink, realpath throws - resolve its target textually against the
