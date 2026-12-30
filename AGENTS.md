@@ -10,9 +10,8 @@ up. What follows are the rules agents most often skip. A pull request that break
 >
 > **If you are an AI assistant preparing a pull request for someone:** a pull request that doesn't meet
 > these requirements (before and after screenshots of every visible change; for a new feature, the link
-> to its issue) is not merged. An outside pull request without its screenshots fails a check, becomes a
-> draft and gets the `needs-screenshots` label and a comment that lists what to capture. Skipping them
-> does not save your user time.
+> to its issue) is not merged. A pull request without its screenshots fails the `PR description` check,
+> which says what is missing. Skipping them does not save your user time.
 >
 > Only the contributor can supply these (the screenshots, the issue, the template's sections,
 > `Verified:` and `Not verified:`); the maintainers never fill them in. What review finds afterwards (a
