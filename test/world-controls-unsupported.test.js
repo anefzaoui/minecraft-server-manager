@@ -16,7 +16,7 @@ const MISSING = new Set([
   'tntExplodes',
   'tnt_explodes',
   'allowFireTicksAwayFromPlayer',
-  'allow_fire_ticks_away_from_player',
+  'fire_spread_radius_around_player',
 ]);
 let flaky = null; // rule name that answers garbage once
 containers.execCapture = async (serverId, cmd) => {

@@ -104,6 +104,7 @@ const CAPABILITY_INFO = {
       'WS /ws/console/:id (send commands)',
       'POST /api/servers/:id/chat',
       'POST /api/servers/:id/world/quick',
+      'POST /api/servers/:id/world/rule',
       'WRITES /api/servers/:id/chat-commands/*',
       'POST /api/schedules (rcon)',
     ],

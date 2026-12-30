@@ -1929,6 +1929,21 @@ router.post(
   })
 );
 
+router.post(
+  '/servers/:id/world/rule',
+  requireCap('console'),
+  asyncHandler(async (req, res) => {
+    requireServer(req.params.id);
+    const { rule, value } = z
+      .object({ rule: z.enum(worldControls.NUMBER_RULES), value: z.number().int() })
+      .parse(req.body);
+    res.json({
+      ok: true,
+      ...(await worldControls.setNumberRule(req.params.id, rule, value, { actor: req.user.username })),
+    });
+  })
+);
+
 // ---- Shrink world (remove rarely-visited chunks) ----
 // dryRun:true previews the numbers synchronously (the modal shows them before
 // the confirm); a real run is a task (it can touch thousands of region files).

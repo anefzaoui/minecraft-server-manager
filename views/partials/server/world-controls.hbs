@@ -47,18 +47,20 @@
         <button class="chip" data-wc-toggle="cmdfeedback" data-rule="sendCommandFeedback">Command Feedback</button>
       </div>
     </div>
+  </fieldset>
+  {{! What comes from server.properties can be set while the server is stopped, too. }}
+  <div class="mt-3 space-y-3">
     <div>
       <div class="mb-1 eyebrow">Combat</div>
       <div class="flex flex-wrap items-center gap-1.5">
-        {{! Unlike every other chip here, PvP writes server.properties and only
-            takes effect on the next start - the "on restart" tag and the pending
-            badge keep it from reading as an instant toggle like its neighbours. }}
+        {{! A game rule since Minecraft 1.21.9, a line in server.properties before:
+            the page shows which one this server has. }}
         <button class="chip" data-wc-toggle="pvp" data-rule="pvp">
-          PvP <span class="text-[10px] font-normal text-ink-faint">· on restart</span>
+          PvP <span class="hidden text-[10px] font-normal text-ink-faint" data-wc-pvp-later>· on restart</span>
         </button>
         <span class="badge badge-warn hidden" data-wc-pvp-pending>Restart to apply</span>
       </div>
-      <p class="mt-1 text-[11px] text-ink-faint">Changes the PvP setting for the whole server. It takes effect on the next restart.</p>
+      <p class="mt-1 hidden text-[11px] text-ink-faint" data-wc-pvp-later>This Minecraft version reads PvP when the server starts, so a change takes effect on the next restart.</p>
     </div>
     <div>
       <div class="mb-1 eyebrow">Difficulty &amp; Saving</div>
@@ -67,10 +69,12 @@
         <button class="chip" data-wc="difficulty-easy">Easy</button>
         <button class="chip" data-wc="difficulty-normal">Normal</button>
         <button class="chip" data-wc="difficulty-hard">Hard</button>
-        <button class="chip" data-wc="save-all">{{{icon 'save' 'size-3.5'}}} Save World</button>
+        <button class="chip" data-wc="save-all" {{#unless (or (eq server.status 'running') (eq server.status 'unhealthy'))}}disabled{{/unless}}>{{{icon 'save' 'size-3.5'}}} Save World</button>
       </div>
     </div>
 
+  </div>
+  <fieldset class="mt-3 min-w-0" {{#unless (or (eq server.status 'running') (eq server.status 'unhealthy'))}}disabled{{/unless}}>
     {{! Everything else lives here so the common controls above stay uncluttered.
         The world state poll only reads the rules for chips that are visible, so
         these gamerules aren't queried until this section is opened. }}
@@ -98,17 +102,22 @@
             <button class="chip" data-wc-toggle="globalsound" data-rule="globalSoundEvents">Global Sound Events</button>
             <button class="chip" data-wc-toggle="specchunks" data-rule="spectatorsGenerateChunks">Spectators Generate Chunks</button>
             <button class="chip" data-wc-toggle="reduceddebug" data-rule="reducedDebugInfo">Reduced Debug Info</button>
-            <button class="chip" data-wc-toggle="noelytracheck" data-rule="disableElytraMovementCheck">Disable Elytra Check</button>
+            <button class="chip" data-wc-toggle="elytracheck" data-rule="elytraMovementCheck">Elytra Check</button>
+            <button class="chip" data-wc-toggle="netherportals" data-rule="allowEnteringNetherUsingPortals">Nether Portals</button>
+            <button class="chip" data-wc-toggle="spawners" data-rule="spawnerBlocksEnabled">Spawner Blocks</button>
+            <button class="chip" data-wc-toggle="cmdblocks" data-rule="commandBlocksEnabled">Command Blocks</button>
+            <button class="chip" data-wc-toggle="locatorbar" data-rule="locatorBar">Locator Bar</button>
           </div>
         </div>
         <div>
           <div class="mb-1 eyebrow">Mobs &amp; Damage</div>
           <div class="flex flex-wrap gap-1.5">
+            <button class="chip" data-wc-toggle="monsters" data-rule="spawnMonsters">Monster Spawning</button>
             <button class="chip" data-wc-toggle="mobloot" data-rule="doMobLoot">Mob Loot</button>
             <button class="chip" data-wc-toggle="patrols" data-rule="doPatrolSpawning">Pillager Patrols</button>
             <button class="chip" data-wc-toggle="traders" data-rule="doTraderSpawning">Wandering Traders</button>
             <button class="chip" data-wc-toggle="wardens" data-rule="doWardenSpawning">Warden Spawning</button>
-            <button class="chip" data-wc-toggle="noraids" data-rule="disableRaids">Disable Raids</button>
+            <button class="chip" data-wc-toggle="raids" data-rule="raids">Raids</button>
             <button class="chip" data-wc-toggle="forgivedead" data-rule="forgiveDeadPlayers">Forgive Dead Players</button>
             <button class="chip" data-wc-toggle="universalanger" data-rule="universalAnger">Universal Anger</button>
             <button class="chip" data-wc-toggle="firedmg" data-rule="fireDamage">Fire Damage</button>
@@ -122,6 +131,24 @@
             <button class="chip" data-wc-toggle="cmdblockout" data-rule="commandBlockOutput">Command Block Output</button>
             <button class="chip" data-wc-toggle="logadmin" data-rule="logAdminCommands">Admin Command Logging</button>
           </div>
+        </div>
+        <div>
+          <div class="mb-1 eyebrow">Numbers</div>
+          <div class="space-y-1.5">
+            <label class="flex items-center justify-between gap-3 text-xs text-ink-soft" data-wc-number-row>Players Who Must Sleep (%)
+              <input class="input w-20 text-right" type="number" inputmode="numeric" min="0" max="101" step="1" data-wc-number="playersSleepingPercentage">
+            </label>
+            <label class="flex items-center justify-between gap-3 text-xs text-ink-soft" data-wc-number-row>Random Tick Speed
+              <input class="input w-20 text-right" type="number" inputmode="numeric" min="0" max="4096" step="1" data-wc-number="randomTickSpeed">
+            </label>
+            <label class="flex items-center justify-between gap-3 text-xs text-ink-soft" data-wc-number-row>Spawn Radius (Blocks)
+              <input class="input w-20 text-right" type="number" inputmode="numeric" min="0" max="1000" step="1" data-wc-number="spawnRadius">
+            </label>
+            <label class="flex items-center justify-between gap-3 text-xs text-ink-soft" data-wc-number-row>Entity Cramming Limit
+              <input class="input w-20 text-right" type="number" inputmode="numeric" min="0" max="1000" step="1" data-wc-number="maxEntityCramming">
+            </label>
+          </div>
+          <p class="mt-1 text-[11px] text-ink-faint">Minecraft's own values are 100, 3, 10 and 24. 0% lets one sleeper skip the night, and 101% turns skipping off.</p>
         </div>
       </div>
     </details>
