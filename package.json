@@ -57,7 +57,7 @@
     "bcryptjs": "^3.0.3",
     "compression": "^1.8.2",
     "cookie-signature": "^1.2.2",
-    "croner": "^10.0.1",
+    "croner": "^11.2.1",
     "dockerode": "^5.0.1",
     "dotenv": "^18.0.4",
     "express": "^5.2.1",
