@@ -217,8 +217,9 @@ validation and error messages, and the docs — follows one house style (full de
 throwaway folder, and `src/config` refuses to load in a test process without it. A route test whose
 route touches containers stands in for the daemon (see `test/permissions-authz.test.js`) instead of
 relying on what a local one answers, and a test whose result depends on a free-port check stands in
-for the OS probe (see `test/server-port-change.test.js`). A test that drives a backup or a rebuild must stub `backups.createBackup` and
-`servers.recreateServer` (see `test/compat-routes.test.js`), or it creates real containers there. In-process integration tests boot the real Express app
+for the OS probe (see `test/server-port-change.test.js`). The helper points the Docker client at an address
+where nothing listens, so a test that drives a backup or a rebuild stubs `backups.createBackup` and
+`servers.recreateServer` (see `test/compat-routes.test.js`). In-process integration tests boot the real Express app
 against a throwaway DB via [`test/helpers/app.js`](test/helpers/app.js) (`start`, `req`,
 `adminCookie`, `seedServer`) — `createApp()` wires only routes/middleware, background services live
 in `server.js`, so headless is safe.
