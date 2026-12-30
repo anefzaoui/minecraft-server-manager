@@ -54,7 +54,9 @@ only when the `checks` job (lint, format, typecheck, build), the `tests` job, an
 `docker-build` job all pass. The PR branch must be up to date with `main`, and direct pushes, force
 pushes and deletion are blocked for everyone including admins. Every change (releases too) lands
 through a PR. The same workflow publishes the `:latest` image and the GitHub Release on a push to
-`main`, and those jobs only run after the gates pass, so an untested commit can never ship.
+`main`, and those jobs only run after the gates pass, so an untested commit can never ship. The
+`:v<version>` image is published once, by the first push whose `package.json` has a new version, and
+never moves (`scripts/image-version-tag.js` decides).
 
 Keep changes focused and match the surrounding style (Prettier enforces it). Server code is **plain
 CommonJS JS, with no TypeScript compile step**. The browser code in `public/js/` is ESM, bundled and
