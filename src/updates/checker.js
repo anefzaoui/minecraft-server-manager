@@ -538,10 +538,9 @@ function listOutdated() {
  *   servers (per-user visibility); omitted = every server
  */
 function countOutdatedByKind({ serverIds = null } = {}) {
-  const ids = serverIds ? [...serverIds] : null;
   // Same predicate for everyone; the visibility scope is one extra clause.
-  const scope = ids ? ` AND s.id IN (${ids.length ? ids.map(() => '?').join(',') : 'NULL'})` : '';
-  const scopeParams = ids ? ids : [];
+  const scope = serverIds ? ' AND s.id IN (SELECT value FROM json_each(?))' : '';
+  const scopeParams = serverIds ? [JSON.stringify([...serverIds])] : [];
   const row = db.get(
     `
     SELECT
