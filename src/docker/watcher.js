@@ -137,6 +137,7 @@ async function handleEvent(evt) {
 
   if (eventStatus === 'start') {
     db.run("UPDATE servers SET status = 'starting', last_started_at = datetime('now') WHERE id = ?", serverId);
+    void require('../analytics/ingest').serverStarted(serverId);
     return;
   }
   if (eventStatus === 'health_status: healthy') {

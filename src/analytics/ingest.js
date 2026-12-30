@@ -170,7 +170,20 @@ function handleLine(serverId, line) {
   }
 }
 
+// Taps on their way: two at once for one server would read every line twice.
+const attaching = new Set();
+
 async function attach(serverId) {
+  if (attaching.has(serverId)) return;
+  attaching.add(serverId);
+  try {
+    await openTap(serverId);
+  } finally {
+    attaching.delete(serverId);
+  }
+}
+
+async function openTap(serverId) {
   // timestamps:true so each line carries Docker's authoritative UTC receive
   // time - TZ-independent, unlike the container's bare HH:MM:SS console prefix.
   const { stream, stop } = await followLogs(serverId, { tail: 0, timestamps: true });
@@ -233,6 +246,27 @@ async function syncTaps() {
   } finally {
     syncing = false;
   }
+}
+
+/**
+ * A server's container just started. Read its log from here on instead of from the
+ * next sync, so whoever joins in the first minute isn't missed.
+ */
+async function serverStarted(serverId) {
+  if (!pollTimer) return;
+  const old = taps.get(serverId);
+  if (old) {
+    // The run before ended; its stream just hasn't said so yet.
+    taps.delete(serverId);
+    closeAllSessions(serverId);
+    old.stop();
+  }
+  await attach(serverId).catch((err) =>
+    logger.warn('Attaching a log tap failed.', {
+      serverId,
+      err: serializeError(err, { includeStack: false }),
+    })
+  );
 }
 
 /** Start live ingestion; re-syncs taps every 60 s as servers start/stop. */
@@ -308,6 +342,7 @@ function pruneOlderThan(days) {
 module.exports = {
   startIngest,
   stopIngest,
+  serverStarted,
   backfillFromLogs,
   pruneOlderThan,
   buildTs,

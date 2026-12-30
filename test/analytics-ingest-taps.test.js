@@ -13,8 +13,10 @@ const logs = require('../src/docker/logs');
 
 let stream;
 let stops = 0;
+let opened = 0;
 let fetched = '';
 logs.followLogs = async () => {
+  opened++;
   stream = new PassThrough();
   return {
     stream,
@@ -64,6 +66,25 @@ test('stream end drops the tap and closes open sessions', async () => {
   assert.equal(db.get('SELECT COUNT(*) n FROM player_sessions WHERE server_id = ? AND ended_at IS NULL', SID).n, 0);
 });
 
+test('a server that just started is read at once, in place of its last run, and once only', async () => {
+  const join = (name) => `2026-03-15T14:00:00.000Z [14:00:00 INFO]: ${name} joined the game\n`;
+  const seen = (name) => db.get('SELECT COUNT(*) n FROM player_events WHERE player = ?', name).n;
+  // No minute tick in between: only the start tells the panel to read.
+  await Promise.all([ingest.serverStarted(SID), ingest.serverStarted(SID)]);
+  assert.equal(opened, 2);
+  stream.write(join('Early'));
+  await tick();
+  assert.equal(seen('Early'), 1);
+
+  const lastRun = stream;
+  await ingest.serverStarted(SID);
+  assert.ok(lastRun.destroyed);
+  assert.equal(db.get('SELECT COUNT(*) n FROM player_sessions WHERE server_id = ? AND ended_at IS NULL', SID).n, 0);
+  stream.write(join('Later'));
+  await tick();
+  assert.equal(seen('Later'), 1);
+});
+
 test('stopIngest stops live taps', async () => {
   db.run("UPDATE servers SET status = 'running' WHERE id = ?", SID);
   await ingest.startIngest(); // re-attaches (the previous tap ended)
@@ -81,4 +102,10 @@ test('backfillFromLogs inserts new events once and skips duplicates and older li
   ].join('\n');
   assert.deepEqual(await ingest.backfillFromLogs(SID), { inserted: 2 });
   assert.deepEqual(await ingest.backfillFromLogs(SID), { inserted: 0 });
+});
+
+test('without live reading, a start opens nothing', async () => {
+  const before = opened;
+  await ingest.serverStarted(SID);
+  assert.equal(opened, before);
 });
