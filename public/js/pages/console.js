@@ -187,13 +187,14 @@ function init(serverId) {
     // A command reply can arrive before any WS log batch (stopped server) -
     // the full-height placeholder would otherwise push it out of view.
     log.querySelector('[data-console-empty]')?.remove();
-    for (const text of lines) addLine(text);
+    const matches = makeMatcher();
+    for (const text of lines) addLine(text, matches);
     while (log.childElementCount > LOG_MAX_LINES) log.firstElementChild.remove();
     if (autoScroll) log.scrollTop = log.scrollHeight;
     syncNoMatch();
   }
 
-  function addLine(text) {
+  function addLine(text, matches) {
     const level = classify(text);
     const div = document.createElement('div');
     div.dataset.level = level;
@@ -203,40 +204,47 @@ function init(serverId) {
     if (level === 'WARN') div.className = 'text-gold-300';
     if (level === 'ERROR') div.className = 'text-redstone-400';
     renderAnsi(div, text);
-    applyVisibility(div);
+    applyVisibility(div, matches);
     log.appendChild(div);
   }
 
-  function applyVisibility(el) {
+  // The filter box compiled once per batch (not once per line): a /regex/ form
+  // is parsed a single time, a plain query is lowercased a single time.
+  function makeMatcher() {
     const q = filterInput ? filterInput.value.trim() : '';
-    let match = true;
-    if (q) {
-      if (q.startsWith('/') && q.endsWith('/') && q.length > 2) {
-        try {
-          match = new RegExp(q.slice(1, -1), 'i').test(el.textContent);
-        } catch {
-          match = true;
-        }
-      } else {
-        match = el.textContent.toLowerCase().includes(q.toLowerCase());
+    if (!q) return () => true;
+    if (q.startsWith('/') && q.endsWith('/') && q.length > 2) {
+      let re = null;
+      try {
+        re = new RegExp(q.slice(1, -1), 'i');
+      } catch {
+        return () => true;
       }
+      return (el) => re.test(el.textContent);
     }
+    const needle = q.toLowerCase();
+    return (el) => el.textContent.toLowerCase().includes(needle);
+  }
+
+  function applyVisibility(el, matches = makeMatcher()) {
     const noisy = hideRconNoise && RCON_NOISE.some((re) => re.test(el.textContent));
-    el.classList.toggle('hidden', !filters[el.dataset.level] || !match || noisy);
+    el.classList.toggle('hidden', !filters[el.dataset.level] || !matches(el) || noisy);
   }
 
   function refilter() {
-    log.querySelectorAll('[data-level]').forEach(applyVisibility);
+    const matches = makeMatcher();
+    log.querySelectorAll('[data-level]').forEach((el) => applyVisibility(el, matches));
     syncNoMatch();
   }
 
   // Filters hiding every line left a silent black box, indistinguishable from
-  // "no output" - say so instead.
+  // "no output" - say so instead. Two early-exit selector lookups, not a scan
+  // of every row.
   function syncNoMatch() {
-    const lines = log.querySelectorAll('[data-level]');
-    const anyVisible = [...lines].some((el) => !el.classList.contains('hidden'));
+    const hasLines = log.querySelector('[data-level]') !== null;
+    const anyVisible = log.querySelector('[data-level]:not(.hidden)') !== null;
     let note = log.querySelector('[data-console-nomatch]');
-    if (lines.length && !anyVisible) {
+    if (hasLines && !anyVisible) {
       if (!note) {
         note = document.createElement('div');
         note.dataset.consoleNomatch = '';

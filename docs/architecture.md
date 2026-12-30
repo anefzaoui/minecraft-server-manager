@@ -20,11 +20,15 @@ Docker daemon over its API (never by shelling out to the `docker` CLI).
   `IN (SELECT value FROM json_each(?))`, never as `IN (?, ?, …)`.
 - **`ws`** carries the live console and stats streams. Both are **brokered**: one upstream
   `docker logs --follow` (or `docker stats`) per server, demuxed once and fanned out to every
-  connected tab, rather than one upstream per viewer. The console broker keeps a small replay
-  buffer for late-joining tabs and drops a subscriber whose socket falls too far behind rather than
+  connected tab, rather than one upstream per viewer. The console broker sends what
+  arrives within a few milliseconds as one message, keeps a small replay buffer for late-joining
+  tabs, and drops a subscriber whose socket falls too far behind rather than
   stalling the shared stream: at once above 16 MB waiting to be sent, or after 5 seconds above 4 MB,
   checked after every chunk and once a second. The page reconnects by itself, is told why
   (`fell-behind`), and gets the replay buffer again. A stats socket that is behind only skips samples.
+- **`compression`** gzips text responses (HTML, JS, CSS, JSON) ahead of the static handlers. Images
+  and archives are skipped by its type filter, and the `/map/` proxy is left out because it streams
+  BlueMap's own responses through unchanged.
 - **dockerode** is the only way the app talks to Docker. The endpoint is auto-detected per platform
   (Windows named pipe vs. unix socket).
 - **All persistent state lives under one directory** (`$DATA_DIR`, default `./data`). Copying that

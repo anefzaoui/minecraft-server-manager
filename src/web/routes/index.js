@@ -150,7 +150,7 @@ router.use(
   asyncHandler(async (req, res, next) => {
     // Only the servers this user may view - the same filter every fleet-wide page applies.
     res.locals.visibleServerIds = permissions.visibleServerIds(req.user);
-    res.locals.servers = permissions.filterVisible(req.user, sidebarServerVMs());
+    res.locals.servers = permissions.filterVisible(req.user, sidebarServerVMs(), res.locals.visibleServerIds);
     // The badge counts only visible servers, with the same aggregate query for
     // everyone; the scope clause is added only for a user with a hidden server.
     const checker = require('../../updates/checker');
@@ -274,7 +274,7 @@ function buildDashboardOverview(servers, { user, visibleIds }) {
 
 async function renderServerList(req, res, next, { page }) {
   try {
-    const rows = permissions.filterVisible(req.user, serversService.listServers());
+    const rows = permissions.filterVisible(req.user, serversService.listServers(), res.locals.visibleServerIds);
     const ctx = buildServerContext(rows); // one batched DB pass for all servers
     const results = await Promise.allSettled(rows.map((s) => serverVM(s, { ctx })));
     const servers = results
@@ -651,20 +651,30 @@ router.get(
       // All-time totals plus a recent window, so the card shows whether trouble
       // is current or ancient history. The events table is the persistence here
       // (pruned at 90 days by the daily maintenance job), indexed on created_at.
-      const countEvents = (type, since) =>
+      // One pass over the server's matching events (idx_events_server_type_id)
+      // with conditional sums, instead of seven separate COUNT queries.
+      const stab =
         db.get(
-          `SELECT COUNT(*) AS n FROM events WHERE server_id = ? AND type = ?` +
-            (since ? ` AND created_at >= datetime('now', ?)` : ''),
-          ...(since ? [row.id, type, since] : [row.id, type])
-        )?.n || 0;
+          `SELECT
+             COALESCE(SUM(type = 'oom'), 0) AS oom,
+             COALESCE(SUM(type = 'oom' AND created_at >= datetime('now', '-1 day')), 0) AS oom24h,
+             COALESCE(SUM(type = 'auto-restarted'), 0) AS restarts,
+             COALESCE(SUM(type = 'auto-restarted' AND created_at >= datetime('now', '-1 day')), 0) AS restarts24h,
+             COALESCE(SUM(type = 'crashed'), 0) AS crashes,
+             COALESCE(SUM(type = 'crashed' AND created_at >= datetime('now', '-1 day')), 0) AS crashes24h,
+             COALESCE(SUM(type = 'crashed' AND created_at >= datetime('now', '-7 days')), 0) AS crashes7d
+           FROM events
+           WHERE server_id = ? AND type IN ('oom', 'auto-restarted', 'crashed')`,
+          row.id
+        ) || {};
       context.stability = {
-        oomKills: countEvents('oom'),
-        oomKills24h: countEvents('oom', '-1 day'),
-        autoRestarts: countEvents('auto-restarted'),
-        autoRestarts24h: countEvents('auto-restarted', '-1 day'),
-        crashes: countEvents('crashed'),
-        crashes24h: countEvents('crashed', '-1 day'),
-        crashes7d: countEvents('crashed', '-7 days'),
+        oomKills: stab.oom || 0,
+        oomKills24h: stab.oom24h || 0,
+        autoRestarts: stab.restarts || 0,
+        autoRestarts24h: stab.restarts24h || 0,
+        crashes: stab.crashes || 0,
+        crashes24h: stab.crashes24h || 0,
+        crashes7d: stab.crashes7d || 0,
       };
       context.lastCrash = db.get(
         'SELECT id, summary, exception, file_mtime FROM crash_reports WHERE server_id = ? ORDER BY file_mtime DESC LIMIT 1',
@@ -674,7 +684,9 @@ router.get(
 
       // --- Per-world / per-dimension sizes + host disk free.
       try {
-        context.worldSizes = await require('../../services/worlds').listServerWorlds(row.id);
+        // Sizes from the storage index (matches the breakdown bar below) - not
+        // a live recursive stat walk of every region file on every render.
+        context.worldSizes = await require('../../services/worlds').listServerWorlds(row.id, { sizesFromIndex: true });
       } catch {
         context.worldSizes = [];
       }
@@ -858,7 +870,7 @@ router.get('/modpacks', async (req, res) => {
   res.render('modpacks', {
     title: 'Modpacks',
     active: 'modpacks',
-    packServers: permissions.filterVisible(req.user, packServerVMs()),
+    packServers: permissions.filterVisible(req.user, packServerVMs(), res.locals.visibleServerIds),
   });
 });
 
@@ -974,23 +986,28 @@ router.get(
       blueprints: 'Blueprints',
       tmp: 'Temporary files',
     };
-    const categories = Object.entries(catNames)
-      .map(([rel, name]) => ({
-        name,
+    const catKeys = Object.keys(catNames);
+    const sizes = indexer.sizeOfMany([...catKeys, '', 'library']);
+    // The page used ~15 indexer.sizeOf() reads per load (one db.get each); a
+    // single batched SELECT serves every number the category table and the
+    // breakdown bar show.
+    const categories = catKeys
+      .map((rel) => ({
+        name: catNames[rel],
         path: `${rel}/`,
         link: `/files?path=${encodeURIComponent(rel)}`,
-        size: indexer.sizeOf(rel),
+        size: sizes.get(rel) || 0,
       }))
       .filter((c) => c.size > 0 || ['servers', 'backups', 'tmp'].includes(c.path.replace(/\/$/, '')));
     const snapshots = db.all('SELECT total_bytes FROM storage_snapshots ORDER BY id DESC LIMIT 14').reverse();
     const maxSnap = Math.max(1, ...snapshots.map((s) => s.total_bytes));
 
-    const totalUsed = indexer.sizeOf('');
+    const totalUsed = sizes.get('') || 0;
     // Real category bar: servers / backups / library / other, from the index.
     const segs = [
-      { label: 'Servers', cls: 'bg-grass-600', size: indexer.sizeOf('servers') },
-      { label: 'Backups', cls: 'bg-diamond-500', size: indexer.sizeOf('backups') },
-      { label: 'Library', cls: 'bg-gold-400', size: indexer.sizeOf('library') },
+      { label: 'Servers', cls: 'bg-grass-600', size: sizes.get('servers') || 0 },
+      { label: 'Backups', cls: 'bg-diamond-500', size: sizes.get('backups') || 0 },
+      { label: 'Library', cls: 'bg-gold-400', size: sizes.get('library') || 0 },
     ];
     segs.push({
       label: 'Logs, blueprints, temporary files',
@@ -1002,22 +1019,16 @@ router.get(
       width: totalUsed ? Math.max(0.5, (s.size / totalUsed) * 100).toFixed(1) : 0,
     }));
 
-    const { runCleanup, largestFiles, DEFAULT_DAYS } = require('./storageCleanup');
-    const preview = async (action, label, olderThanDays) => {
-      const p = await runCleanup(action, { olderThanDays, dryRun: true }).catch(() => ({ freedBytes: 0, removed: 0 }));
-      return { key: action, action: label, frees: p.freedBytes, count: p.removed, days: olderThanDays || null };
-    };
-    const cleanup = await Promise.all([
-      preview('tmp', 'Clear temporary files older than 1 hour'),
-      preview('orphans', 'Remove orphaned library files'),
-      preview('old-logs', `Delete archived logs older than ${DEFAULT_DAYS} days`, DEFAULT_DAYS),
-      preview('old-crashes', `Delete crash reports older than ${DEFAULT_DAYS} days`, DEFAULT_DAYS),
-    ]);
-
-    const largest = (await largestFiles({ top: 15, maxScan: 3000 }).catch(() => [])).map((f) => ({
-      ...f,
-      link: `/files?path=${encodeURIComponent(f.path.split('/').slice(0, -1).join('/'))}`,
-    }));
+    // Cleanup rows carry no numbers: previewing is the click job (storage.js
+    // dry-runs the action and the confirm dialog shows what it found). Four
+    // filesystem walks used to run on EVERY page load just to fill these.
+    const { DEFAULT_DAYS } = require('./storageCleanup');
+    const cleanup = [
+      { key: 'tmp', action: 'Clear temporary files older than 1 hour', days: null },
+      { key: 'orphans', action: 'Remove orphaned library files', days: null },
+      { key: 'old-logs', action: `Delete archived logs older than ${DEFAULT_DAYS} days`, days: DEFAULT_DAYS },
+      { key: 'old-crashes', action: `Delete crash reports older than ${DEFAULT_DAYS} days`, days: DEFAULT_DAYS },
+    ];
 
     res.render('storage', {
       title: 'Storage',
@@ -1029,7 +1040,7 @@ router.get(
         lastScan: indexer.lastScan() || 'not yet',
         categories,
         breakdown,
-        largestFiles: largest,
+        largestFiles: [],
         cleanup,
         trend: snapshots.map((s) => Math.max(4, Math.round((s.total_bytes / maxSnap) * 100))),
       },

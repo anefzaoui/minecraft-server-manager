@@ -466,13 +466,42 @@ function listOutdated() {
   // Updates page is the one place to manage them; countOutdated() and the
   // digest exclude them instead.
   const ignoredByVersion = (c) => c.ignored_version != null && String(c.ignored_version) === String(c.latest_version);
-  for (const c of db.all('SELECT * FROM update_checks WHERE latest_version IS NOT NULL')) {
+  const checks = db.all('SELECT * FROM update_checks WHERE latest_version IS NOT NULL');
+
+  // One pair of batched reads feeds every pack row (instead of a per-row get
+  // for the server + pack each), and the content rows' server join is batched
+  // by content id. Bound by the handful of outdated rows, but keeps the page
+  // at ~3 queries regardless of how many servers it lists.
+  const packIds = [...new Set(checks.filter((c) => c.subject_type === 'pack').map((c) => c.subject_id))];
+  const packsById = new Map();
+  const packServerById = new Map();
+  if (packIds.length) {
+    const ids = JSON.stringify(packIds);
+    for (const r of db.all(`SELECT * FROM server_packs WHERE server_id IN (SELECT value FROM json_each(?))`, ids))
+      packsById.set(r.server_id, r);
+    for (const r of db.all(
+      `SELECT id, display_name FROM servers WHERE id IN (SELECT value FROM json_each(?)) AND deleted_at IS NULL AND update_policy != 'manual'`,
+      ids
+    ))
+      packServerById.set(r.id, r);
+  }
+  const contentIds = [...new Set(checks.filter((c) => c.subject_type === 'content').map((c) => c.subject_id))];
+  const contentById = new Map();
+  if (contentIds.length) {
+    const ids = JSON.stringify(contentIds);
+    for (const r of db.all(
+      `SELECT sc.*, s.display_name, s.id AS sid FROM server_content sc
+         JOIN servers s ON s.id = sc.server_id AND s.deleted_at IS NULL AND s.update_policy != 'manual'
+        WHERE sc.id IN (SELECT value FROM json_each(?))`,
+      ids
+    ))
+      contentById.set(r.id, r);
+  }
+
+  for (const c of checks) {
     if (c.subject_type === 'pack') {
-      const server = db.get(
-        "SELECT id, display_name FROM servers WHERE id = ? AND deleted_at IS NULL AND update_policy != 'manual'",
-        c.subject_id
-      );
-      const pack = db.get('SELECT * FROM server_packs WHERE server_id = ?', c.subject_id);
+      const server = packServerById.get(c.subject_id);
+      const pack = packsById.get(c.subject_id);
       if (server && pack && pack.pinned_version_id !== c.latest_version) {
         rows.push({
           serverId: server.id,
@@ -488,12 +517,7 @@ function listOutdated() {
         });
       }
     } else if (c.subject_type === 'content') {
-      const row = db.get(
-        `SELECT sc.*, s.display_name, s.id AS sid FROM server_content sc
-           JOIN servers s ON s.id = sc.server_id AND s.deleted_at IS NULL AND s.update_policy != 'manual'
-         WHERE sc.id = ?`,
-        c.subject_id
-      );
+      const row = contentById.get(c.subject_id);
       // Name-to-name: skip only rows the user already updated since the last
       // check. An ignored row still shows (greyed) so it can be un-ignored here.
       if (row && c.latest_name && c.latest_name !== row.version) {
@@ -583,11 +607,20 @@ function listOutdated() {
  * full per-row join-and-materialize listOutdated() does is pure waste when
  * only a number is needed.
  */
+// Every page asks for these numbers for its badge, and the dashboard asks twice.
+// They only change when something is written, so an answer is kept until SQLite
+// has changed a row: any row, since a server's update policy, a mod's version
+// and a finished check all count, and no writer has to remember to say so.
+let outdated = { key: '', changes: -1, counts: { all: 0, mods: 0, server: 0 } };
+
 /**
  * @param {{ serverIds?: Iterable<string> | null }} [opts] restrict to these
  *   servers (per-user visibility); omitted = every server
  */
 function countOutdatedByKind({ serverIds = null } = {}) {
+  const key = serverIds ? [...serverIds].sort().join('|') : '*';
+  const changes = db.get('SELECT total_changes() AS n').n;
+  if (outdated.key === key && outdated.changes === changes) return { ...outdated.counts };
   // Same predicate for everyone; the visibility scope is one extra clause.
   const scope = serverIds ? ' AND s.id IN (SELECT value FROM json_each(?))' : '';
   const scopeParams = serverIds ? [JSON.stringify([...serverIds])] : [];
@@ -635,13 +668,15 @@ function countOutdatedByKind({ serverIds = null } = {}) {
   const images = row?.images || 0;
   const mc = row?.mc || 0;
   const loader = row?.loader || 0;
-  return {
+  const counts = {
     all: packs + content + images + mc + loader,
     // Mods/plugins/datapacks/resource packs the user installed as content.
     mods: packs + content,
     // Server-level rebuilds: the container image or the Minecraft/loader version.
     server: images + mc + loader,
   };
+  outdated = { key, changes, counts };
+  return { ...counts };
 }
 
 /** @param {{ serverIds?: Iterable<string> | null }} [opts] see countOutdatedByKind */
