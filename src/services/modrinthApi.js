@@ -9,10 +9,12 @@ const db = require('../db');
 const { compatibleLoaders } = require('../utils/loaderCompat');
 
 const BASE = 'https://api.modrinth.com/v2';
+// Collections only exist in v3 (see getCollection); everything else stays on v2.
+const BASE_V3 = 'https://api.modrinth.com/v3';
 const UA = 'MinecraftServerManager/0.1 (self-hosted panel; contact via repo)';
 
-async function mrFetch(pathname, { ttlMs = 10 * 60 * 1000, search, method = 'GET', body } = {}) {
-  const url = new URL(BASE + pathname);
+async function mrFetch(pathname, { ttlMs = 10 * 60 * 1000, search, method = 'GET', body, base = BASE } = {}) {
+  const url = new URL(base + pathname);
   if (search) for (const [k, v] of Object.entries(search)) url.searchParams.set(k, v);
   const cacheKey = `modrinth:${url.pathname}${url.search}`;
   const cached =
@@ -63,9 +65,19 @@ async function mrFetch(pathname, { ttlMs = 10 * 60 * 1000, search, method = 'GET
 
 /**
  * Search projects. kind: 'mod' | 'plugin' | 'datapack' | 'resourcepack' | 'modpack'
- * loader/mcVersion narrow via facets.
+ * loader/mcVersion narrow via facets. index: Modrinth's sort order ('relevance',
+ * 'downloads', ...). forServer leaves out what only runs in the player's game.
  */
-async function search({ query = '', kind = 'mod', loader, mcVersion, limit = 20, offset = 0 }) {
+async function search({
+  query = '',
+  kind = 'mod',
+  loader,
+  mcVersion,
+  limit = 20,
+  offset = 0,
+  index = 'relevance',
+  forServer = false,
+}) {
   const facets = [];
   if (kind === 'plugin')
     facets.push(['categories:paper', 'categories:spigot', 'categories:bukkit', 'categories:purpur']);
@@ -73,8 +85,9 @@ async function search({ query = '', kind = 'mod', loader, mcVersion, limit = 20,
   // OR-group of accepted loaders - a Quilt server also matches fabric-tagged projects.
   if (loader && kind !== 'plugin') facets.push(compatibleLoaders(loader).map((l) => `categories:${l}`));
   if (mcVersion) facets.push([`versions:${mcVersion}`]);
+  if (forServer) facets.push(['environment!=client_only'], ['environment!=singleplayer_only']);
   const data = await mrFetch('/search', {
-    search: { query, limit: String(limit), offset: String(offset), index: 'relevance', facets: JSON.stringify(facets) },
+    search: { query, limit: String(limit), offset: String(offset), index, facets: JSON.stringify(facets) },
     ttlMs: 5 * 60 * 1000,
   });
   return data.hits.map((h) => ({
@@ -182,8 +195,29 @@ async function getProjectsBulk(ids) {
   return out;
 }
 
+/**
+ * A public collection: {id, name, description, iconUrl, projects: [projectId]}.
+ * Collections are served by API v3 only, which Modrinth's API docs don't cover yet,
+ * so everything read from it is checked here instead of trusted. Modrinth answers
+ * 404 for a private, an empty and a missing collection alike.
+ */
+async function getCollection(id) {
+  const c = await mrFetch(`/collection/${encodeURIComponent(id)}`, { base: BASE_V3, ttlMs: 60 * 1000 });
+  if (!c || !Array.isArray(c.projects)) {
+    throw httpError(502, 'Modrinth answered in a way the panel does not understand. Add the mods one by one for now.');
+  }
+  return {
+    id: String(c.id || id),
+    name: String(c.name || 'Untitled'),
+    description: String(c.description || ''),
+    iconUrl: c.icon_url || null,
+    projects: [...new Set(c.projects.filter((p) => typeof p === 'string'))],
+  };
+}
+
 module.exports = {
   search,
+  getCollection,
   getProject,
   getVersions,
   getVersion,

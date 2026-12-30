@@ -58,5 +58,12 @@
       </div>
     {{/each}}
   </div>
+
+  {{! Below the installed packs on purpose: it arrives after the page and must not push them down. }}
+  <div class="hidden" id="packs-popular-wrap">
+    <h3 class="mt-6 eyebrow" id="packs-popular-title"></h3>
+    <p class="help mb-3">The most downloaded modpacks there. Pick one to see its details or create a server with it.</p>
+    <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3" id="packs-popular"></div>
+  </div>
 </div>
 <script type="module" src="/js/pages/modpacks.js"></script>

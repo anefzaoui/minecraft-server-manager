@@ -588,6 +588,33 @@ function pickDownloadFile(version, kind) {
 }
 
 /**
+ * The builds of a Modrinth version list that really are this kind of content.
+ * plugin: an unfiltered plugin query returns every build of a hybrid project
+ *   (WorldEdit-style plugin+mod releases), and newest-first could hand a Paper
+ *   server a Fabric jar. Builds tagged for other loaders only are dropped; untagged
+ *   builds stay, because many pure plugins carry no loader tag at all.
+ * datapack/resourcepack: some projects publish a "+mod" version (jar-only, often
+ *   newest) alongside the real one, so only versions that ship a .zip count. When
+ *   the API returned no file lists at all (stubs/edge states), the list is left be.
+ */
+function buildsForKind(versions, kind) {
+  if (kind === 'plugin') {
+    const { PLUGIN_LOADERS } = require('./modIdentify');
+    return versions.filter((v) => {
+      const loaders = (v.loaders || []).map((l) => String(l).toLowerCase());
+      return loaders.length === 0 || loaders.some((l) => PLUGIN_LOADERS.has(l));
+    });
+  }
+  if (isZipOnlyKind(kind)) {
+    const withZip = versions.filter((v) =>
+      (v.files || []).some((f) => /\.zip(\?|#|$)/i.test(f.filename || f.url || ''))
+    );
+    if (withZip.length) return withZip;
+  }
+  return versions;
+}
+
+/**
  * Install content from any source reference: direct URL, Modrinth URL/slug,
  * or CurseForge URL. Downloads into the library, links into the server dir,
  * and records an overlay row. onProgress passes through to the download.
@@ -644,34 +671,7 @@ async function installFromUrl(serverId, input, { actor = 'system', kind, onProgr
     let versions = resolved.versionId
       ? [await modrinth.getVersion(resolved.versionId)]
       : await modrinth.getVersions(resolved.projectId, { loader: versionLoader, mcVersion });
-    // The unfiltered plugin query returns every build of hybrid projects
-    // (WorldEdit-style plugin+mod releases) - newest-first could hand a Paper
-    // server a Fabric jar. Keep only builds tagged with a plugin loader,
-    // unless the user pinned an exact version themselves.
-    if (targetKind === 'plugin' && !resolved.versionId) {
-      const { PLUGIN_LOADERS } = require('./modIdentify');
-      // Drop builds tagged for a non-plugin loader only (a hybrid project's
-      // Fabric/Forge jar), but keep untagged builds - many pure plugins carry no
-      // loader tag at all, and filtering those out would leave zero results.
-      versions = versions.filter((v) => {
-        const loaders = (v.loaders || []).map((l) => String(l).toLowerCase());
-        return loaders.length === 0 || loaders.some((l) => PLUGIN_LOADERS.has(l));
-      });
-    }
-    // Datapack/resource pack: some projects publish a "+mod" version (jar-only,
-    // often newest) alongside the real datapack version - keep only versions
-    // that actually ship a .zip so newest-first can't land on the mod jar. If
-    // the API returned no file lists at all (stubs/edge states), leave it be.
-    if (
-      isZipOnlyKind(targetKind) &&
-      !resolved.versionId &&
-      versions.some((v) => Array.isArray(v.files) && v.files.length)
-    ) {
-      const withZip = versions.filter((v) =>
-        (v.files || []).some((f) => /\.zip(\?|#|$)/i.test(f.filename || f.url || ''))
-      );
-      if (withZip.length) versions = withZip;
-    }
+    if (!resolved.versionId) versions = buildsForKind(versions, targetKind);
     // ignoreVersion widens the query to every loader; that must not hand a
     // Fabric server the newest NeoForge jar when a Fabric build exists at all.
     // Stable-sort so builds for the server's loader family come first, newest
@@ -1412,6 +1412,7 @@ module.exports = {
   listContent,
   isZipOnlyKind,
   pickDownloadFile,
+  buildsForKind,
   installFromUrl,
   installResolved,
   classifyModSource,
