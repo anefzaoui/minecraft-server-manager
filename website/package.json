@@ -29,6 +29,6 @@
   "devDependencies": {
     "@astrojs/check": "^0.9.6",
     "simple-icons": "^16.31.0",
-    "typescript": "^5.9.3"
+    "typescript": "^7.1.2"
   }
 }
