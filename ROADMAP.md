@@ -65,6 +65,9 @@ request for it is reviewed, verified on a real panel and merged.
   upload straight from the Mods tab, a deleted server's backups restore onto another server, backups carry notes, and
   World Controls speak every Minecraft version's rule names
 - ✅ Tests no longer lose a connection on a busy machine ([#102](https://github.com/anefzaoui/minecraft-server-manager/issues/102))
+- ✅ Crash reports have a tab of their own: read and unread, the newest one opened up, old ones in a short table, and
+  deleting one, several or everything older than a date
+  ([#91](https://github.com/anefzaoui/minecraft-server-manager/issues/91))
 
 ## Released
 
@@ -115,8 +118,6 @@ Contributions waiting for review. Each is reviewed line by line and run on a rea
 
 - 📋 Change a server's Bedrock port from the panel ([#153](https://github.com/anefzaoui/minecraft-server-manager/issues/153))
 - 📋 Cleanroom servers ([#143](https://github.com/anefzaoui/minecraft-server-manager/issues/143))
-- 📋 A crash report list that stays short: a table, old reports out of the way
-  ([#91](https://github.com/anefzaoui/minecraft-server-manager/issues/91))
 
 ## Looking into it
 
