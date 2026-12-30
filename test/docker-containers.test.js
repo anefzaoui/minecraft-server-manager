@@ -347,7 +347,7 @@ test('an exec stream error is surfaced', async () => {
 
 // ---- throwaway root containers ---------------------------------------------
 
-test('removeDataDir and chownDataDir mount the PARENT, run as root with no network, and always clean up', async () => {
+test('removeDataDir mounts the parent, chownDataDir only the folder; both run as root with no network and clean up', async () => {
   const dir = require('../src/storage/pathGuard').dataPath('servers', 'srv_gone');
   await containers.removeDataDir(dir, 'img');
   let spec = created.at(-1);
@@ -360,7 +360,8 @@ test('removeDataDir and chownDataDir mount the PARENT, run as root with no netwo
 
   await containers.chownDataDir(dir, 'img', 1000, 1001);
   spec = created.at(-1);
-  assert.deepEqual(spec.Entrypoint, ['chown', '-R', '1000:1001', '/work/srv_gone']);
+  assert.deepEqual(spec.Entrypoint, ['chown', '-R', '1000:1001', '/work']);
+  assert.match(spec.HostConfig.Binds[0], /srv_gone:\/work/);
   assert.equal(spec.Labels['msm.role'], 'chown');
 });
 
