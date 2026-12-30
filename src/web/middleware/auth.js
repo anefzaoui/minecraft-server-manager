@@ -382,4 +382,5 @@ module.exports = {
   clearLockouts,
   // For the structural test only: routes that name their server in the body.
   BODY_SCOPED,
+  BACKUP_SCOPED,
 };

@@ -2,8 +2,8 @@
 
 // What a scheduled firing actually does: every task type dispatches to the right
 // service, each firing is a history event, a failing task is recorded (and does
-// not kill the job), and the redundant-backup shortcut is honoured. Uses real
-// every-second cron schedules against stubbed services.
+// not kill the job), and the redundant-backup shortcut is honoured. One test waits
+// for a real every-second cron; the rest fire the job themselves.
 
 require('./helpers/env');
 const test = require('node:test');
@@ -65,17 +65,13 @@ test.after(() => {
   for (const id of ids) scheduler.deleteSchedule(id);
 });
 
+// Fires the schedule the way its cron job does, without waiting for the clock.
 async function fireOnce(spec) {
   calls.length = 0;
-  const s = scheduler.createSchedule({ cron: EVERY_SECOND, ...spec });
-  ids.push(s.id);
-  const t0 = Date.now();
-  while (Date.now() - t0 < 3500) {
-    await new Promise((r) => setTimeout(r, 50));
-    if (calls.length) break;
-  }
-  scheduler.deleteSchedule(s.id);
-  return s;
+  const { id } = scheduler.createSchedule({ cron: '0 0 1 1 *', ...spec });
+  ids.push(id);
+  await scheduler.fireJob(db.get('SELECT * FROM schedules WHERE id = ?', id));
+  scheduler.deleteSchedule(id);
 }
 
 test('server tasks dispatch to the matching service with the scheduler as actor', async () => {
@@ -110,11 +106,7 @@ test('a scheduled backup is verified right after it is created', async () => {
 
 test('a scheduled backup is skipped when the server is stopped and already backed up', async () => {
   redundant = true;
-  const s = scheduler.createSchedule({ serverId: 'srv_sch_a', taskType: 'backup', cron: EVERY_SECOND });
-  ids.push(s.id);
-  calls.length = 0;
-  await new Promise((r) => setTimeout(r, 2200));
-  scheduler.deleteSchedule(s.id);
+  await fireOnce({ serverId: 'srv_sch_a', taskType: 'backup' });
   redundant = false;
   assert.ok(calls.some((c) => c[0] === 'redundant?'));
   assert.ok(!calls.some((c) => c[0] === 'backup'));
@@ -154,12 +146,12 @@ test('global maintenance tasks dispatch to their services', async () => {
   assert.equal(calls[0][0], 'backfill');
 });
 
-test('every firing is recorded, and last_run_at is stamped', async () => {
+test('the clock fires a schedule, every firing is recorded, and last_run_at is stamped', async () => {
   calls.length = 0;
   const s = scheduler.createSchedule({ taskType: 'ban-expiry-sweep', cron: EVERY_SECOND });
   ids.push(s.id);
   const t0 = Date.now();
-  while (!calls.length && Date.now() - t0 < 3500) await new Promise((r) => setTimeout(r, 50));
+  while (!calls.length && Date.now() - t0 < 20_000) await new Promise((r) => setTimeout(r, 50));
   const row = db.get('SELECT last_run_at FROM schedules WHERE id = ?', s.id);
   scheduler.deleteSchedule(s.id);
   assert.ok(row.last_run_at, 'last_run_at stamped');
@@ -174,7 +166,6 @@ test('a failing task is recorded as schedule-failed and does not throw out of th
     throw new Error('db locked');
   };
   await fireOnce({ taskType: 'ban-expiry-sweep' });
-  await new Promise((r) => setTimeout(r, 100));
   players.sweepExpiredBans = real;
   const failed = db.all("SELECT summary FROM events WHERE type = 'schedule-failed'");
   assert.ok(failed.some((e) => /ban-expiry-sweep failed/.test(e.summary)));

@@ -245,7 +245,7 @@ const SERVER_MOUNTED_FILES = new Set([
 ]);
 
 test('every route that names its server in the body is either under /servers/:id or listed in BODY_SCOPED', () => {
-  const { BODY_SCOPED } = require('../src/web/middleware/auth');
+  const { BODY_SCOPED, BACKUP_SCOPED } = require('../src/web/middleware/auth');
   const offenders = [];
   for (const { file, src } of routeSources()) {
     // Split the source into route blocks: from one `router.<verb>(` to the next.
@@ -277,6 +277,8 @@ test('every route that names its server in the body is either under /servers/:id
       }
       const url = (full + routePath).replace(/\/$/, '') || '/';
       const probe = url.replace(/:\w+/g, 'x');
+      // The gate finds the server of a backup by the backup's id.
+      if (BACKUP_SCOPED.test(probe)) continue;
       if (!BODY_SCOPED.some((e) => e.re.test(probe))) offenders.push(`${file}: ${method.toUpperCase()} ${url}`);
     }
   }

@@ -93,7 +93,7 @@ test('a version update: backup, then the version, then the rebuild, with the sam
   assert.deepEqual(Object.keys(r.json).sort(), ['ok', 'taskId']);
   const task = await settle(r.json.taskId);
   assert.equal(task.state, 'done', task.error);
-  assert.equal(task.title, `Updating Minecraft version on ${id}`);
+  assert.equal(task.title, `Updating Minecraft version on ${id}…`);
   assert.deepEqual(calls, [
     [
       'backup',
@@ -123,7 +123,7 @@ test('a loader build update: its own title, note, history line and result', asyn
   assert.equal(r.status, 202);
   const task = await settle(r.json.taskId);
   assert.equal(task.state, 'done', task.error);
-  assert.equal(task.title, `Updating the loader build on ${id}`);
+  assert.equal(task.title, `Updating the loader build on ${id}…`);
   assert.equal(calls[0][3], 'Before loader build default → 232');
   assert.deepEqual(calls[1], ['rebuild', 'Rebuilding the server…', { mc: '1.21.4', env: { PAPER_BUILD: '232' } }]);
   // No clearedPin here: the page only mentions one after a version change.

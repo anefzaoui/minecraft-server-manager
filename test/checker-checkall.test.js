@@ -99,7 +99,6 @@ test.beforeEach(() => {
   imageIds = {};
   pulls.length = 0;
   builds = [];
-  checker.invalidateOutdatedCache();
 });
 
 const packResult = (over = {}) => ({

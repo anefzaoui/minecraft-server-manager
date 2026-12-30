@@ -57,6 +57,17 @@ process.env.DOCKER_HOST =
     ? `npipe:////./pipe/${path.basename(root)}-no-docker`
     : `unix://${path.join(root, 'no-docker.sock')}`;
 
+// No test reaches the internet either: a result that depends on what Paper or Mojang
+// has published today isn't a test result. Requests to this machine (the panel under
+// test, a stand-in server) go through; any other fails at once, as if offline. A test
+// that needs an answer puts its own `fetch` in place (see test/helpers/fakeHttp.js).
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (input, init) => {
+  const { hostname } = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
+  if (/^(localhost|127(\.\d+){3}|\[::1\])$/.test(hostname)) return realFetch(input, init);
+  throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND', hostname } });
+};
+
 // Free-port checks also ask Docker which host ports other containers publish.
 // Every suite sees "none", without the failed call and its warning; a test
 // of the real function opts back in through `realPublishedHostPorts`. Patched

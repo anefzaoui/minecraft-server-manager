@@ -94,6 +94,17 @@ const COMMAND_HELP = {
   w: 'Send a private message to a player.',
   worldborder: 'View or change the world border.',
   xp: 'Give or remove experience from a player.',
+  transfer: 'Move players to another server.',
+  rotate: 'Turn an entity to face a direction or a target.',
+  test: 'Run and manage game tests.',
+  dialog: 'Show a dialog to players or close it.',
+  version: 'Show the version of the server.',
+  waypoint: 'List or change waypoints on the locator bar.',
+  fetchprofile: "Look up a player's profile.",
+  stopwatch: 'Create, query, or remove a stopwatch.',
+  swing: 'Make an entity swing its arm.',
+  locatebiome: 'Find the nearest biome of a type.',
+  replaceitem: 'Replace items in a block or on an entity.',
 };
 
 const PARSER_HELP = {
@@ -265,15 +276,24 @@ function children(node) {
   return Array.isArray(node.children) ? node.children : [];
 }
 
+/**
+ * The node whose arguments come next. An alias (`tp`) or a chained part
+ * (`execute as @a …`) has none of its own and names the command they are under.
+ */
+function follow(root, node) {
+  const target = !children(node).length && Array.isArray(node.redirects) && node.redirects[0];
+  return (target && root.children.find((child) => child.type === 'literal' && child.name === target)) || node;
+}
+
 function matches(node, token) {
   return node.type === 'argument' || node.name.toLowerCase() === token.toLowerCase();
 }
 
-function descend(states, token) {
+function descend(root, states, token) {
   const next = [];
   for (const state of states) {
     for (const node of children(state.node)) {
-      if (matches(node, token)) next.push({ node });
+      if (matches(node, token)) next.push({ node: follow(root, node) });
     }
   }
   return next;
@@ -347,7 +367,11 @@ function commandHelp(root, completed, suggestions) {
   if (!name) return null;
   const node = root.children.find((child) => child.type === 'literal' && child.name === name);
   if (!node) return null;
-  return { command: name, description: commandDescription(name), usages: usagePaths(name, node, completed.slice(1)) };
+  return {
+    command: name,
+    description: commandDescription(name),
+    usages: usagePaths(name, follow(root, node), completed.slice(1)),
+  };
 }
 
 function suggest(version, rawInput, onlinePlayers = []) {
@@ -361,7 +385,7 @@ function suggest(version, rawInput, onlinePlayers = []) {
   const root = data.commands.root;
   let states = [{ node: root }];
   for (const token of parsed.completed) {
-    states = descend(states, token);
+    states = descend(root, states, token);
     if (!states.length) break;
   }
 

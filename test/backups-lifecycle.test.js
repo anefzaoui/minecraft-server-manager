@@ -222,7 +222,7 @@ test('a corrupt archive fails the restore and leaves the original world intact',
   fs.writeFileSync(dataPath(b.rel_path), 'this is not a zip file at all');
   await assert.rejects(() => backups.restoreBackup(id, b.id, { skipSafety: true }));
   assert.equal(read(id, 'world/level.dat'), 'KEEP ME');
-  const staging = fs.readdirSync(dataPath('tmp')).filter((d) => d.startsWith(`restore-${id}`));
+  const staging = fs.readdirSync(dataPath('servers')).filter((d) => d.startsWith('.restore-'));
   assert.deepEqual(staging, [], 'the staging dir is cleaned up');
 });
 
@@ -238,9 +238,10 @@ test('a failing safety backup does not cancel the restore, but is recorded', asy
   const id = seed();
   const b = await backups.createBackup(id);
   const realSizeOf = indexer.sizeOf;
-  // Make the safety backup's own disk gate fail while the restore preflight passes.
+  // Make the safety backup's own disk gate fail while the restore preflight (which
+  // asks about the data folder and the servers folder) passes.
   let calls = 0;
-  indexer.diskFree = async () => ({ free: ++calls >= 2 ? 0 : 1e15 });
+  indexer.diskFree = async () => ({ free: ++calls > 2 ? 0 : 1e15 });
   indexer.sizeOf = () => 1_000_000;
   try {
     const out = await backups.restoreBackup(id, b.id);

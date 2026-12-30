@@ -51,7 +51,7 @@ function seedLibraryFile({ id, filename, version }) {
   return db.get('SELECT * FROM library_files WHERE id = ?', id);
 }
 
-test('a mod update leaves the count when applied and is back when reverted', async (t) => {
+test('a mod update leaves the count when applied, and a revert does not offer that build again', async (t) => {
   const modrinth = require('../src/services/modrinthApi');
   const library = require('../src/services/library');
   const mods = require('../src/services/mods');
@@ -88,6 +88,19 @@ test('a mod update leaves the count when applied and is back when reverted', asy
   await mods.applyOverlayUpdate(id, { contentId: 'sc_cache1' }, { actor: 'test' });
   assert.equal(count(id), 0);
   await mods.revertOverlayUpdate(id, { file: 'testmod-2.0.jar' }, { actor: 'test' });
+  // What the daily check finds afterwards: the build just left stays ignored, a newer one counts.
+  const row = db.get('SELECT id FROM server_content WHERE server_id = ?', id);
+  const found = (name) =>
+    db.run(
+      `INSERT OR REPLACE INTO update_checks (subject_type, subject_id, current_version, latest_version, latest_name, checked_at)
+       VALUES ('content', ?, '1.0', ?, ?, datetime('now'))`,
+      row.id,
+      `ver_${name}`,
+      name
+    );
+  found('2.0');
+  assert.equal(count(id), 0);
+  found('3.0');
   assert.equal(count(id), 1);
 });
 

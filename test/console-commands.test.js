@@ -28,6 +28,18 @@ test('suggests online player names and selectors for entity arguments', () => {
   assert.ok(result.expected.some((item) => item.name === 'destination'));
 });
 
+test('an alias and a chained command suggest what the command they point at does', () => {
+  const alias = consoleCommands.suggest('1.21.4', 'w ', ['KaramTNC']);
+  assert.ok(alias.suggestions.some((item) => item.value === 'KaramTNC'));
+  assert.ok(alias.help.usages.some((usage) => usage.startsWith('/w <')));
+
+  const chained = consoleCommands.suggest('1.21.4', 'execute as @a at @s r');
+  assert.deepEqual(
+    chained.suggestions.map((item) => item.value),
+    ['rotated', 'run']
+  );
+});
+
 test('describes each target selector by its selection behavior', () => {
   const result = consoleCommands.suggest('1.21.4', 'tp ');
   const descriptions = Object.fromEntries(result.suggestions.map(({ value, description }) => [value, description]));

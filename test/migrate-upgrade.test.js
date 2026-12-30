@@ -5,7 +5,7 @@
 // was lost or left inconsistent. Also pins that each migration file is recorded
 // exactly once, in order.
 
-require('./helpers/env');
+const env = require('./helpers/env');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -113,16 +113,13 @@ test('migration 004 is safe on a library with no duplicates and different catego
 });
 
 test('a migration that throws leaves no half-applied state and is not recorded', () => {
-  const bad = path.join(DIR, '998_broken_probe.js');
+  // Its own folder, never src/db/migrations: every other test file reads that one.
+  const dir = fs.mkdtempSync(path.join(env.dir, 'migrations-'));
   fs.writeFileSync(
-    bad,
+    path.join(dir, '998_broken_probe.js'),
     "exports.up = (db) => { db.exec('CREATE TABLE _probe_broken (id INTEGER)'); throw new Error('nope'); };\n"
   );
-  try {
-    assert.throws(() => migrate(), /nope/);
-  } finally {
-    fs.rmSync(bad, { force: true });
-  }
+  assert.throws(() => migrate({ dir }), /nope/);
   assert.equal(db.get("SELECT 1 AS x FROM sqlite_master WHERE name = '_probe_broken'"), undefined, 'rolled back');
   assert.equal(db.get("SELECT 1 AS x FROM schema_migrations WHERE version = '998_broken_probe'"), undefined);
   assert.equal(migrate(), 0, 'the panel still boots normally afterwards');
