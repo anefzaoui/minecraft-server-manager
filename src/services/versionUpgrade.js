@@ -76,12 +76,6 @@ async function applyUpgrade(serverId, input, { actor, task }) {
   const before = servers.getServer(serverId);
   if (!before) throw httpError(404, 'Server not found');
   const { versionChanging } = assertUpgradable(before, input);
-  // A Forge or NeoForge build exists for one Minecraft version, so a pin
-  // left in place across a version change names a build the image can't
-  // install. It is cleared, unless this request pins the new build itself.
-  // Only a build number is: "latest"/"beta"/"recommended" follow the version.
-  const mcPinKey = { FORGE: 'FORGE_VERSION', NEOFORGE: 'NEOFORGE_VERSION' }[before.type];
-  const clearsPinKey = versionChanging && mcPinKey && !(targetLoaderBuild && envKey === mcPinKey) ? mcPinKey : null;
 
   // A loader build swap reinstalls the server jar just like a Minecraft
   // version change does, so it gets the same backup first.
@@ -102,15 +96,11 @@ async function applyUpgrade(serverId, input, { actor, task }) {
   /** @type {{ mcVersion?: string, env?: Record<string, string> }} */
   const changes = {};
   if (versionChanging) changes.mcVersion = targetVersion;
-  const env = { ...current.env };
-  let clearedPin = null;
-  if (clearsPinKey && /^\d/.test(env[clearsPinKey] || '')) {
-    clearedPin = env[clearsPinKey];
-    delete env[clearsPinKey];
-  }
-  if (targetLoaderBuild && envKey) env[envKey] = targetLoaderBuild;
-  if (clearedPin || (targetLoaderBuild && envKey)) changes.env = env;
-  servers.updateServer(serverId, changes, { actor });
+  if (targetLoaderBuild && envKey) changes.env = { ...current.env, [envKey]: targetLoaderBuild };
+  // A build pinned for the old version is dropped by updateServer; the one
+  // this request names was chosen for the new version, so it stays.
+  const { clearedPins } = servers.updateServer(serverId, changes, { actor, keepPins: changes.env ? [envKey] : [] });
+  const clearedPin = Object.values(clearedPins).join(', ') || null;
 
   task.step('Rebuilding the server…');
   await servers.recreateServer(serverId, { actor });

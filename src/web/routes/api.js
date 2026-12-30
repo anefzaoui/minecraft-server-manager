@@ -186,8 +186,10 @@ router.patch(
         { previousExtraPorts: before.extraPorts }
       );
     }
-    const { server, needsRecreate } = servers.updateServer(req.params.id, changes, { actor: req.user.username });
-    res.json({ ok: true, needsRecreate, server: publicServer(server) });
+    const { server, needsRecreate, clearedPins } = servers.updateServer(req.params.id, changes, {
+      actor: req.user.username,
+    });
+    res.json({ ok: true, needsRecreate, clearedPins, server: publicServer(server) });
   })
 );
 

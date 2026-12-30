@@ -140,6 +140,12 @@ Cross-cutting:
   mods can't follow (the refusal carries the blocking mods) and a change that changes nothing, before
   a task starts; `applyUpgrade` is backup → write (over the env as it is after the backup) → rebuild.
   The route only parses the request and shapes the answer.
+- **A build pin belongs to one Minecraft version.** `services/versionPins.js` drops a numeric
+  `FORGE_VERSION`, `NEOFORGE_VERSION`, `PAPER_BUILD` or `PURPUR_BUILD` when `mc_version` changes, and
+  everything that changes it goes through there: `servers.updateServer` (the server API, the Updates
+  page, the loader picker), `packs.applyPack` and a blueprint imported with another version. A build
+  that differs from the stored one was sent for the new version and stays; a caller that knows an
+  unchanged one was chosen on purpose names it in `keepPins`. What was cleared is in the history event.
 - **Ports** are allocated from a base scheme (game from `PORT_GAME_START` upward, RCON = game +
   `PORT_RCON_OFFSET`, Bedrock from `PORT_BEDROCK_START`), probed for availability, and reserved in
   the DB. "Taken" is the union of every server's claims (live ports, plus a pending pair below),

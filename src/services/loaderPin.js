@@ -230,7 +230,8 @@ async function applyLoaderVersion(serverId, version, { actor, task }) {
   // backup ran wins over the one the install recorded.
   const stillFollowsLatest = !current.mc_version || /^(LATEST|SNAPSHOT)$/i.test(current.mc_version);
   const fixedMc = version && info.fixesMcVersion && stillFollowsLatest ? info.fixesMcVersion : null;
-  servers.updateServer(serverId, fixedMc ? { env, mcVersion: fixedMc } : { env }, { actor });
+  // keepPins: this build was chosen for the version it is fixed to.
+  servers.updateServer(serverId, fixedMc ? { env, mcVersion: fixedMc } : { env }, { actor, keepPins: [envKey] });
 
   task.step('Rebuilding the server…');
   await servers.recreateServer(serverId, { actor });
