@@ -230,6 +230,9 @@ function init(serverId) {
   // Set when the last close was a clean 'log-end' (server not running) rather
   // than a dropped socket - drives the slow reconnect cadence below.
   let streamEnded = false;
+  // Lets the panel tell this tab, once it is back, that it was dropped for falling
+  // behind. Not randomUUID(): that one is missing on a plain http:// panel.
+  const tabId = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
   function connect() {
     // Reconnecting after a clean stream end re-tails the container: the broker
     // replays the last lines, which are already on screen. Replace the log with
@@ -239,7 +242,7 @@ function init(serverId) {
     if (retailing) clearedInitial = false;
     streamEnded = false;
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    ws = new WebSocket(`${proto}://${location.host}/ws/console/${serverId}`);
+    ws = new WebSocket(`${proto}://${location.host}/ws/console/${serverId}?tab=${tabId}`);
     ws.addEventListener('open', () => {
       reconnectDelay = 1000;
       if (disconnectNote && !retailing) {
@@ -269,6 +272,17 @@ function init(serverId) {
       } else if (msg.kind === 'error') {
         ackPending();
         appendLine(`[panel/WARN]: ${msg.message}`);
+      } else if (msg.kind === 'fell-behind') {
+        // Marks the gap in the log, between what this tab had and the recent lines
+        // that follow. A busy log scrolls it away at once, hence the toast as well.
+        if (!retailing) clearedInitial = true; // keep what is on screen above the marker
+        const text = 'This tab fell behind the live log and was reconnected. Some lines may be missing.';
+        const gap = document.createElement('div');
+        gap.className = 'text-gold-300';
+        gap.textContent = `[panel/WARN]: ${text}`;
+        log.appendChild(gap);
+        if (autoScroll) log.scrollTop = log.scrollHeight;
+        toast(text, { kind: 'warn', timeout: 8000 });
       } else if (msg.kind === 'log-end') {
         // The upstream docker log stream ended (server stopped / restarted).
         // The server keeps this socket open, so drive the reconnect ourselves -
