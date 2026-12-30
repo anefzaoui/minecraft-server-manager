@@ -72,7 +72,7 @@ function recordEvent({ serverId = null, actor = 'system', type, summary, details
  * it from every request handler; omit it only for internal callers (the
  * scheduler, the Discord bridge, tests) that act for the panel itself.
  */
-function listEvents({ serverId = null, forUser = null, type = null, limit = 50, offset = 0 } = {}) {
+function listEvents({ serverId = null, forUser = null, type = null, exceptType = null, limit = 50, offset = 0 } = {}) {
   const where = [];
   const params = [];
   if (serverId) {
@@ -83,6 +83,10 @@ function listEvents({ serverId = null, forUser = null, type = null, limit = 50, 
   if (type) {
     where.push('type = ?');
     params.push(type);
+  }
+  if (exceptType) {
+    where.push('type != ?');
+    params.push(exceptType);
   }
   const sql = `SELECT * FROM events ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
                ORDER BY id DESC LIMIT ? OFFSET ?`;

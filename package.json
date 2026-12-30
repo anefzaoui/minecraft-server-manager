@@ -36,6 +36,7 @@
     "test:prose": "node --test test/copy-prose-standards.test.js",
     "test:watch": "node --test --watch \"test/**/*.test.js\"",
     "test:smoke": "node scripts/qa-sweep.js",
+    "mdm": "node scripts/fetch-mdm.js",
     "db:migrate": "node scripts/migrate.js",
     "seed:servers": "node scripts/seed-fake-servers.js",
     "seed:players": "node scripts/seed-players.js",

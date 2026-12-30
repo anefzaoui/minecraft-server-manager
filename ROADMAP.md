@@ -58,6 +58,9 @@ request for it is reviewed, verified on a real panel and merged.
 - ✅ A world install cut off halfway is finished at the next start ([#146](https://github.com/anefzaoui/minecraft-server-manager/issues/146)), and a taken port is named wherever a server
   starts ([#147](https://github.com/anefzaoui/minecraft-server-manager/issues/147))
 - ✅ TPS is read correctly on NeoForge 1.20.5 and newer
+- ✅ Large downloads go through [Mister Download Manager](https://github.com/anefzaoui/misterdownloadmanager), built into the panel: several
+  connections at once, a dropped one goes on where it stopped, and the panel's own downloader resumes too and has no
+  10-minute limit any more
 - ✅ A clearer panel: the dashboard shows the servers first, mods a modpack server runs without can be included again, jars
   upload straight from the Mods tab, a deleted server's backups restore onto another server, backups carry notes, and
   World Controls speak every Minecraft version's rule names

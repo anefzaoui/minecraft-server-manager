@@ -41,6 +41,16 @@ COPY scripts/build-js.js ./scripts/build-js.js
 COPY src ./src
 RUN pnpm run build
 
+# Mister Download Manager, which large downloads go through (src/services/mdm.js), at the version
+# scripts/fetch-mdm.js pins. Its Linux programs need glibc and the runtime image has none, so the
+# few system files they use come along in lib/ (about 5 MB, against 70 for another base image).
+FROM node:24-bookworm-slim AS mdm
+COPY scripts/fetch-mdm.js /build/fetch-mdm.js
+RUN node /build/fetch-mdm.js /opt/mdm \
+  && mkdir /opt/mdm/lib \
+  && ldd /opt/mdm/misterdownloadmanager | grep -o '/[^ ]*' | xargs -I{} cp -L {} /opt/mdm/lib/ \
+  && rm -f /opt/mdm/misterdownloadmanager-cli
+
 # Runtime stage: production deps + the app, with the built CSS + JS bundles overlaid.
 FROM node:24-alpine
 WORKDIR /app
@@ -51,6 +61,7 @@ ENV NODE_ENV=production \
     DATA_DIR=/data \
     PANEL_HOST=0.0.0.0 \
     PANEL_PORT=25564 \
+    MDM_PATH=/opt/mdm \
     LOG_PRETTY=false
 # Reuse the pnpm the build stage already downloaded instead of fetching it again
 # (one less network dependency in this stage). The bin path is read from pnpm's
@@ -63,6 +74,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 # be present for this layer and seed-script churn can't invalidate it.
 RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
     pnpm install --frozen-lockfile --prod --ignore-scripts
+COPY --from=mdm /opt/mdm /opt/mdm
 # Least-volatile inputs first so a src-only change re-copies as little as possible.
 COPY --from=build /app/public ./public
 COPY views ./views

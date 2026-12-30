@@ -56,6 +56,16 @@ A server can leave its pack, for example to move to a Minecraft version the pack
 
 The pack has to be installed once before it can be unlinked, so start a new server first. GT New Horizons can't be unlinked, because it runs on its own server files.
 
+## How downloads work
+
+Mods, plugins, modpack files and worlds you add in the panel are downloaded by the panel, checked against the checksum the platform published, and kept in its library, so the next server that needs the same file gets it at once.
+
+Files from 4 MB up come through [Mister Download Manager](https://github.com/anefzaoui/misterdownloadmanager), an open-source download manager by the same author that is part of the panel's Docker image. It opens several connections at once and goes on where a dropped connection stopped. In our own test a 140 MB mod took 31 to 36 seconds with it and 89 to 147 seconds over a single connection; how much you gain depends on your line and on the platform. **Settings → Downloads** shows the version in use.
+
+Smaller files, and everything when Mister Download Manager isn't there, go through the panel's own downloader, which also takes over if the other one ever gives up. There is nothing to set up either way. If you run the panel from its source code, get it with `pnpm run mdm` and restart the panel.
+
+A modpack's own mods are the exception: the server's container downloads those itself while it installs the pack.
+
 ## Popular modpacks
 
 Before a search, the **Modpacks** page lists the most downloaded modpacks below the installed ones: **Popular on Modrinth**, or **Popular on CurseForge** when that chip is picked and an API key is stored. Modrinth's list leaves out packs made only for the player's game. The order is the site's own download count, not a recommendation, and the panel keeps each list for three hours. When the site can't be reached, the page shows only your installed packs.

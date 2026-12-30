@@ -78,7 +78,7 @@
 
   {{! ---- Health & stability ---- }}
   <div class="mt-4 grid gap-4 lg:grid-cols-2">
-    <div class="card p-4">
+    <div class="card min-w-0 p-4">
       <h3 class="mb-3 font-semibold">Health &amp; Stability</h3>
       <dl class="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
         <div><dt class="text-xs text-ink-faint">Container Health</dt><dd class="font-medium">{{#if health.health}}{{capitalize health.health}}{{else}}Unknown{{/if}}</dd></div>
@@ -90,8 +90,8 @@
       </dl>
       {{#if lastCrash}}
         <div class="mt-3 border-t border-line pt-3 text-sm">
-          <span class="text-xs text-ink-faint">Most recent crash</span>
-          <p class="mt-0.5"><a class="text-link hover:underline" href="/servers/{{server.id}}/history">{{default lastCrash.summary lastCrash.exception}}</a> <span class="text-xs text-ink-faint" data-ts="{{lastCrash.file_mtime}}">{{lastCrash.file_mtime}}</span></p>
+          <span class="text-xs text-ink-faint">Latest crash report</span>
+          <p class="mt-0.5 [overflow-wrap:anywhere]"><a class="text-link hover:underline" href="/servers/{{server.id}}/crashes?report={{lastCrash.id}}">{{default lastCrash.summary lastCrash.exception}}</a> <span class="text-xs text-ink-faint" data-ts="{{lastCrash.file_mtime}}">{{lastCrash.file_mtime}}</span></p>
         </div>
       {{/if}}
       {{#if health.containerId}}
@@ -100,7 +100,7 @@
     </div>
 
     {{! ---- Recent activity ---- }}
-    <div class="card p-4">
+    <div class="card min-w-0 p-4">
       <div class="mb-3 flex items-center justify-between gap-2">
         <h3 class="font-semibold">Recent Activity</h3>
         <a class="text-xs text-link hover:underline" href="/servers/{{server.id}}/history">Full History →</a>
@@ -109,7 +109,7 @@
         <ul class="space-y-2 text-sm">
           {{#each recentEvents}}
             <li class="flex items-baseline justify-between gap-3">
-              <span class="min-w-0"><span class="truncate">{{summary}}</span> <span class="text-xs text-ink-faint">· {{actor}}</span></span>
+              <span class="min-w-0 [overflow-wrap:anywhere]">{{summary}} <span class="text-xs text-ink-faint">· {{actor}}</span></span>
               <span class="shrink-0 text-xs text-ink-faint" data-ts="{{ts}}">{{ts}}</span>
             </li>
           {{/each}}
@@ -118,7 +118,7 @@
         <p class="text-sm text-ink-faint">Nothing logged for this server yet.</p>
       {{/if}}
       {{#if server.crashesUnread}}
-        <p class="mt-3 border-t border-line pt-3 text-sm text-danger">{{server.crashesUnread}} unread {{plural server.crashesUnread 'crash report' 'crash reports'}}. See the History tab.</p>
+        <p class="mt-3 border-t border-line pt-3 text-sm text-danger">{{server.crashesUnread}} unread {{plural server.crashesUnread 'crash report' 'crash reports'}}. See the <a class="text-link hover:underline" href="/servers/{{server.id}}/crashes">Crashes tab</a>.</p>
       {{/if}}
     </div>
   </div>

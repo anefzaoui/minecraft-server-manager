@@ -22,7 +22,7 @@
           </span>
           <span class="badge badge-warn {{#unless server.statusDetail}}hidden{{/unless}}" data-status-detail="{{server.id}}">{{server.statusDetail}}</span>
           {{#if (and server.updateAvailable (ne server.updatePolicy 'manual'))}}<span class="badge badge-warn">update available</span>{{/if}}
-          {{#if server.crashesUnread}}<span class="badge badge-danger">{{server.crashesUnread}} new {{plural server.crashesUnread 'crash' 'crashes'}}</span>{{/if}}
+          {{#if server.crashesUnread}}<a class="badge badge-danger hover:underline" href="/servers/{{server.id}}/crashes" data-crash-badge data-one="unread crash" data-many="unread crashes">{{server.crashesUnread}} {{plural server.crashesUnread 'unread crash' 'unread crashes'}}</a>{{/if}}
         </div>
         <p class="mt-1 flex flex-wrap gap-x-3 text-xs text-ink-faint">
           <span><b class="font-semibold text-ink-soft">{{server.flavor}}</b> {{server.mcVersion}}</span>
@@ -46,7 +46,7 @@
         <button class="btn btn-ghost" data-server-action="kill" data-server-id="{{server.id}}" data-server-name="{{server.name}}" data-tip="Force stop. Skips the world save; use only if the server is frozen.">{{{icon 'zap' 'size-4'}}}</button>
       {{else}}
         <button class="btn btn-primary" data-server-action="start" data-server-id="{{server.id}}" data-server-name="{{server.name}}">{{{icon 'play' 'size-4'}}} Start</button>
-        {{#if (eq server.status 'crashed')}}<a class="btn" href="/servers/{{server.id}}/history">{{{icon 'flame' 'size-4'}}} Latest Crash</a>{{/if}}
+        {{#if (eq server.status 'crashed')}}<a class="btn" href="/servers/{{server.id}}/crashes">{{{icon 'flame' 'size-4'}}} Latest Crash</a>{{/if}}
       {{/if}}
       {{#if server.pendingRecreate}}
         <button class="btn" data-server-action="recreate" data-server-id="{{server.id}}" data-server-name="{{server.name}}" data-tip="Settings changed. Rebuild the container to apply them.">{{{icon 'wrench' 'size-4'}}} Apply Changes</button>
@@ -63,7 +63,7 @@
          class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium transition
            {{#if active}}border-grass-500 text-ink{{else}}border-transparent text-ink-faint hover:text-ink{{/if}}">
         {{{icon icon 'size-4'}}} {{label}}
-        {{#if badge}}<span class="badge badge-danger">{{badge}}</span>{{/if}}
+        {{#if badge}}<span class="badge badge-danger" data-crash-badge>{{badge}}</span>{{/if}}
       </a>
     {{/each}}
   </nav>
@@ -72,7 +72,7 @@
     <div class="flex flex-nowrap items-center gap-1 overflow-x-auto border-t border-line bg-inset/40 px-3 py-1.5">
       {{#each nav.sub}}
         <a href="{{href}}" class="subtab shrink-0 {{#if active}}active{{/if}}">
-          {{label}}{{#if badge}} <span class="badge badge-danger">{{badge}}</span>{{/if}}
+          {{label}}{{#if badge}} <span class="badge badge-danger" data-crash-badge>{{badge}}</span>{{/if}}
         </a>
       {{/each}}
     </div>

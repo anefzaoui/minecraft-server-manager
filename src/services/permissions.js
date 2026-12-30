@@ -189,7 +189,7 @@ const CAPABILITY_INFO = {
       'Open the Files tab: browse, read, edit, upload, rename, and delete anything in the server folder, server.properties included.',
       'Open the Configs tab to edit detected mod configs.',
       'Download archived and game logs and the log bundle; export the history as a file.',
-      'Share, delete, and mark crash reports.',
+      'Mark crash reports as read, share them, and delete them.',
       'Export this server as a blueprint.',
     ],
     excludes: "The panel-wide data folder (admin-only) and other servers' files.",

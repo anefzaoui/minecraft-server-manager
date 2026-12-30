@@ -273,4 +273,4 @@ async function safeFetch(rawUrl, options = {}) {
   throw httpError(502, `Too many redirects (more than ${maxRedirects}).`);
 }
 
-module.exports = { safeFetch, assertPublicUrl, isBlockedIp, isAmbiguousNumericHost };
+module.exports = { safeFetch, assertPublicUrl, resolveValidated, isBlockedIp, isAmbiguousNumericHost };
