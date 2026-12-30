@@ -31,7 +31,7 @@ export function openCollection(options) {
     <p class="help">Paste the link of a public Modrinth collection. You see what's in it first, and choose what to ${options.serverId ? 'install' : 'add'}.</p>`;
   const input = content.querySelector('input');
   const modal = openModal({
-    title: 'Add from a Collection',
+    title: 'Add Collection',
     content,
     actions: [
       { label: 'Cancel', kind: 'ghost' },
@@ -135,7 +135,11 @@ function renderCollection(options, preview) {
   const byState = (...states) => items.filter((i) => states.includes(i.state));
   const ready = byState('ready');
   const installed = byState('installed');
-  const left = byState('blocked', 'unchecked');
+  /** What isn't coming along. One left out by itself does come when a picked one needs it. */
+  const left = () => {
+    const coming = new Set(needed().map((n) => n.item.projectId));
+    return byState('blocked', 'unchecked').filter((i) => !coming.has(i.projectId));
+  };
   // A needed one wins over the same project listed as "only for the player's game".
   const known = new Map([...items.map((i) => [i.projectId, i]), ...deps.map((d) => [d.projectId, d])]);
   const paged = collection.total > pageSize;
@@ -177,12 +181,17 @@ function renderCollection(options, preview) {
         : `<p class="notice notice-info text-sm">Nothing ${paged ? 'in this part ' : ''}is left to ${serverId ? 'install on this server' : 'add for this loader and version'}.</p>`
     }
     <div data-needed></div>
-    ${left.length ? section(serverId ? "Can't Be Installed" : "Can't Be Added", reasonsHtml(left)) : ''}
+    <div data-left></div>
     ${
       installed.length
         ? section(
             'Already Installed',
-            installed.map((i) => rowHtml(i, { trail: '<span class="badge badge-ok shrink-0">Installed</span>' }))
+            installed.map((i) =>
+              rowHtml(i, {
+                sub: i.off ? 'Turned off on this server.' : '',
+                trail: '<span class="badge badge-ok shrink-0">Installed</span>',
+              })
+            )
           )
         : ''
     }`;
@@ -228,9 +237,10 @@ function renderCollection(options, preview) {
               }
               if (onPick)
                 return onPick({ items: projects.map((id) => known.get(id)), deps: needed().map((n) => n.item) });
+              const notComing = left();
               modal.close();
               install({ ...options, collection: collection.id }, projects, {
-                left,
+                left: notComing,
                 next: last < collection.total ? last : null,
               });
             },
@@ -240,6 +250,7 @@ function renderCollection(options, preview) {
   });
 
   const neededEl = content.querySelector('[data-needed]');
+  const leftEl = content.querySelector('[data-left]');
   const allBtn = content.querySelector('[data-all]');
   function refresh() {
     const extra = needed();
@@ -255,6 +266,9 @@ function renderCollection(options, preview) {
           )
         )
       : '';
+    const out = left();
+    leftEl.classList.toggle('hidden', !out.length);
+    leftEl.innerHTML = out.length ? section(serverId ? "Can't Be Installed" : "Can't Be Added", reasonsHtml(out)) : '';
     if (allBtn) allBtn.textContent = chosen.length ? 'Untick All' : 'Tick All';
     const go = ready.length && modal.el.querySelector('.btn-primary');
     if (!go) return;
