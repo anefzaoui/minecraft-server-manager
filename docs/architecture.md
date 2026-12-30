@@ -159,7 +159,15 @@ Cross-cutting:
   `servers.changeGamePort` pick ports through one serialization chain that covers only the pick
   and its claim (the row write for a create, the in-memory reservation for a port change);
   BlueMap's port picker and the extra-port overrides are not in it and do
-  not consult Docker. A port change on an existing server (`servers.changeGamePort`, under the
+  not consult Docker.
+  Docker binds the ports only when the container starts, so a checked port can still be busy then
+  (an outgoing connection on it: Linux hands those 32768-60999; or a host program the panel's
+  container can't see). `servers.startOnFreePorts` reads that from Docker's own error
+  (`ports.clashingPort`), which is about the right machine wherever the panel runs, so the panel
+  never reads `ip_local_port_range`: its container's copy may differ from the host's. It moves a
+  server to the next free ports only on the first start and only if the panel picked them
+  (`pickedPorts`, in memory: after a panel restart they count as chosen).
+  A port change on an existing server (`servers.changeGamePort`, under the
   server's op lock) is applied at once, because Docker fixes port bindings at container creation:
   the new pair (RCON always game + `PORT_RCON_OFFSET`) is checked and reserved in memory
   (`ports.reserve`, both the old and the new pair, honored by every other pick) under the port
