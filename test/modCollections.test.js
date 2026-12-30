@@ -313,7 +313,16 @@ test('private, empty, missing and mistyped collections each get a sentence, not 
   assert.match(typo.json.error, /Paste a Modrinth collection link/);
   collection = { id: 'AbCd1234', name: 'x', projects: 'soon' };
   const changed = await app.req('POST', url, { cookie, body: { collection: LINK } });
-  assert.equal(changed.status, 502);
+  assert.equal(changed.status, 424);
+  assert.match(changed.json.error, /does not understand/);
+  const stub = globalThis.fetch;
+  globalThis.fetch = (input, init) =>
+    String(input).includes('api.modrinth.com') ? Promise.reject(new TypeError('fetch failed')) : stub(input, init);
+  db.run('DELETE FROM api_cache');
+  const offline = await app.req('POST', url, { cookie, body: { collection: LINK } });
+  globalThis.fetch = stub;
+  assert.equal(offline.status, 424);
+  assert.match(offline.json.error, /can't be reached/);
 });
 
 async function finished(taskId) {

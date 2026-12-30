@@ -35,13 +35,35 @@ function parseCollectionRef(input) {
   return /^[0-9A-Za-z]{8}$/.test(text) ? text : null;
 }
 
+/**
+ * A Modrinth call that fails says so, instead of reading as a fault of the panel.
+ * 424 (a service this needs has failed) and not 502: the JSON error handler hides
+ * the text of every 5xx.
+ */
+async function reach(promise) {
+  try {
+    return await promise;
+  } catch (err) {
+    if (err.status && err.status < 500) throw err;
+    logger.debug('Modrinth could not be reached for a collection.', {
+      err: serializeError(err, { includeStack: false }),
+    });
+    throw httpError(
+      424,
+      err.status
+        ? err.message
+        : "Modrinth can't be reached right now. Check the panel's internet connection and try again in a minute."
+    );
+  }
+}
+
 async function readCollection(input) {
   const id = parseCollectionRef(input);
   if (!id) {
     throw httpError(400, 'Paste a Modrinth collection link, like https://modrinth.com/collection/AbCd1234.');
   }
   try {
-    return await modrinth.getCollection(id);
+    return await reach(modrinth.getCollection(id));
   } catch (err) {
     if (err.status !== 404) throw err;
     throw httpError(
@@ -255,7 +277,7 @@ async function judge(projectId, project, target, { needed = false, builds = fals
  *   order asked for; deps holds the needed projects that aren't among them.
  */
 async function judgeAll(ids, target, { builds = false } = {}) {
-  const projects = await modrinth.getProjectsBulk(ids);
+  const projects = await reach(modrinth.getProjectsBulk(ids));
   const items = await mapLimit(ids, LOOKUPS_AT_ONCE, (id) => judge(id, projects[id], target, { builds }));
   const byId = new Map(items.map((i) => [i.projectId, i]));
   const deps = new Map();
