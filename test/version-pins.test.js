@@ -248,6 +248,7 @@ test('a blueprint keeps its pin, unless it is imported with another Minecraft ve
   const ports = require('../src/services/ports');
   t.mock.method(ports, 'probe', async () => true);
   t.mock.method(images, 'ensureImage', async () => {});
+  t.mock.method(images, 'ensureRecentImage', async () => {});
   t.mock.method(containers, 'createContainer', async () => 'cid-test');
   t.mock.method(containers, 'removeContainer', async () => {});
   const zip = await tempZip('forge.mcserver.zip', {
