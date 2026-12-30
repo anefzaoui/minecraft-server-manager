@@ -58,15 +58,25 @@ function safeParse(json) {
   }
 }
 
-/** The indexed crash report written closest to a crash event, if any. */
+/** Event times are SQLite's UTC "YYYY-MM-DD HH:MM:SS". */
+const eventTime = (createdAt) => Date.parse(`${createdAt.replace(' ', 'T')}Z`);
+
+/**
+ * The indexed crash report written closest to a crash event, if any. A report
+ * that another crash is closer to belongs to that crash: in a crash loop, an
+ * alert whose own report was deleted must not point at its neighbour's.
+ */
 function reportNear(serverId, createdAt) {
-  const eventMs = Date.parse(`${createdAt.replace(' ', 'T')}Z`);
+  const eventMs = eventTime(createdAt);
   if (Number.isNaN(eventMs)) return null;
   let best = null;
   let bestGap = REPORT_MATCH_MS;
   for (const r of db.all(
-    'SELECT id, filename, file_mtime, exception, summary, suspected_json FROM crash_reports WHERE server_id = ?',
-    serverId
+    `SELECT id, filename, file_mtime, exception, summary, suspected_json, viewed FROM crash_reports
+      WHERE server_id = ? AND file_mtime BETWEEN ? AND ?`,
+    serverId,
+    new Date(eventMs - REPORT_MATCH_MS).toISOString(),
+    new Date(eventMs + REPORT_MATCH_MS).toISOString()
   )) {
     const gap = Math.abs(Date.parse(r.file_mtime) - eventMs);
     if (gap <= bestGap) {
@@ -75,12 +85,33 @@ function reportNear(serverId, createdAt) {
     }
   }
   if (!best) return null;
+  const writtenAt = Date.parse(best.file_mtime);
+  const ofAnotherCrash = db
+    .all(
+      `SELECT created_at FROM events
+        WHERE server_id = ? AND type = 'crashed' AND created_at BETWEEN datetime(?, '-5 minutes') AND datetime(?, '+5 minutes')`,
+      serverId,
+      best.file_mtime,
+      best.file_mtime
+    )
+    .some((e) => Math.abs(eventTime(e.created_at) - writtenAt) < bestGap);
+  if (ofAnotherCrash) return null;
   return {
     id: best.id,
+    unread: !best.viewed,
     filename: best.filename,
     exception: best.exception || best.summary || '',
     suspects: parseList(best.suspected_json),
   };
+}
+
+/** True when the server's last recorded crash has no report on the list (never written, or deleted). */
+function lastCrashHasNoReport(serverId) {
+  const last = db.get(
+    "SELECT created_at FROM events WHERE server_id = ? AND type = 'crashed' ORDER BY id DESC LIMIT 1",
+    serverId
+  );
+  return Boolean(last && !reportNear(serverId, last.created_at));
 }
 
 function parseList(json) {
@@ -131,15 +162,54 @@ function dismiss(user, visibleIds, eventId) {
   db.run('INSERT OR IGNORE INTO alert_dismissals (user_id, event_id) VALUES (?, ?)', user.id, eventId);
 }
 
+function hide(user, eventIds) {
+  db.transaction(() => {
+    for (const id of eventIds) {
+      db.run('INSERT OR IGNORE INTO alert_dismissals (user_id, event_id) VALUES (?, ?)', user.id, id);
+    }
+  });
+}
+
+/**
+ * This user's alerts on one server that belong to a crash report. Take it before
+ * deleting reports: afterwards nothing ties an alert to the report it had.
+ * @param {{ id: string }} user
+ * @param {string} serverId
+ * @returns {Map<string, number[]>} report id -> event ids
+ */
+function byReport(user, serverId) {
+  const out = new Map();
+  for (const r of activeRows(user, new Set([serverId]))) {
+    if (r.type !== 'crashed' || r.server_id !== serverId) continue;
+    const report = reportNear(serverId, r.created_at);
+    if (report) out.set(report.id, [...(out.get(report.id) || []), r.id]);
+  }
+  return out;
+}
+
+/**
+ * This user read or deleted these reports: hide the alerts of those crashes for
+ * them, so the Health page and the dashboard say the same as the Crashes tab.
+ * Everyone else keeps their alerts until they act themselves.
+ * @param {{ id: string }} user
+ * @param {Map<string, number[]>} alerts  from byReport()
+ * @param {string[]} reportIds
+ */
+function settleReports(user, alerts, reportIds) {
+  hide(
+    user,
+    reportIds.flatMap((id) => alerts.get(id) || [])
+  );
+}
+
 /** Hide every alert this user can currently see. Returns how many were cleared. */
 function clearAll(user, visibleIds) {
   const rows = activeRows(user, visibleIds);
-  db.transaction(() => {
-    for (const r of rows) {
-      db.run('INSERT OR IGNORE INTO alert_dismissals (user_id, event_id) VALUES (?, ?)', user.id, r.id);
-    }
-  });
+  hide(
+    user,
+    rows.map((r) => r.id)
+  );
   return rows.length;
 }
 
-module.exports = { HEALTH_TYPES, counts, list, dismiss, clearAll };
+module.exports = { HEALTH_TYPES, counts, list, dismiss, clearAll, byReport, settleReports, lastCrashHasNoReport };
