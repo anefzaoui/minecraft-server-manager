@@ -30,9 +30,18 @@ const SEARCH_SKIP_DIRS = new Set(['.git', 'node_modules', 'cache', '.cache', 'li
 // signing key). Any other top-level dotfile is treated the same, defensively.
 const PROTECTED_GLOBAL = new Set(['panel.db', 'panel.db-wal', 'panel.db-shm', 'panel.db-journal', '.session-secret']);
 
-/** True for a DATA_DIR-root path that must be hidden/blocked in the global manager. */
+/**
+ * True for a DATA_DIR-root path that must be hidden/blocked in the global manager, and
+ * for anything inside a hidden folder there. Windows and macOS open "PANEL.DB" as
+ * panel.db, and Windows also "panel.db.", so those count too.
+ */
 function isProtectedGlobal(rel) {
-  return PROTECTED_GLOBAL.has(rel) || /^\.[^/\\]+$/.test(rel);
+  const top = rel
+    .split('/')[0]
+    .split(':')[0]
+    .replace(/[. ]+$/, '')
+    .toLowerCase();
+  return PROTECTED_GLOBAL.has(top) || top.startsWith('.');
 }
 
 /** Resolve a scope-relative path to {base, abs, rel}. Throws 400 on escape. */
@@ -55,6 +64,7 @@ function guardProtected(serverId, rel) {
 /** List a directory: entries {name, dir, size, mtime, mtimeMs, path}, dirs first. */
 async function list(serverId, relPath = '') {
   const { abs, rel } = resolvePath(serverId, relPath);
+  guardProtected(serverId, rel);
   const st = await fsp.stat(abs).catch(() => null);
   if (!st) throw httpError(404, 'Folder not found');
   if (!st.isDirectory()) throw httpError(400, 'Not a folder');
@@ -172,6 +182,7 @@ async function writeText(serverId, relPath, content, { actor = 'system' } = {}) 
 async function mkdir(serverId, relPath, { actor = 'system' } = {}) {
   const { abs, rel } = resolvePath(serverId, relPath);
   if (!rel) throw httpError(400, 'Folder name cannot be empty');
+  guardProtected(serverId, rel);
   if (fs.existsSync(abs)) throw httpError(409, 'That name already exists');
   await fsp.mkdir(abs, { recursive: true });
   recordEvent({
@@ -192,8 +203,9 @@ async function rename(serverId, relPath, newName, { actor = 'system' } = {}) {
   const clean = sanitizeName(newName);
   if (!fs.existsSync(abs)) throw httpError(404, 'Not found');
   const target = path.join(path.dirname(abs), clean);
-  // Re-check containment (sanitizeName guarantees it, but stay paranoid).
-  resolvePath(serverId, path.posix.join(path.posix.dirname(rel), clean));
+  // Re-check containment (sanitizeName guarantees it, but stay paranoid), and
+  // refuse to rename anything onto a protected panel file name either.
+  guardProtected(serverId, resolvePath(serverId, path.posix.join(path.posix.dirname(rel), clean)).rel);
   if (fs.existsSync(target) && path.resolve(target) !== path.resolve(abs)) {
     throw httpError(409, `"${clean}" already exists here`);
   }
@@ -220,6 +232,7 @@ async function move(serverId, relPath, destRel, { actor = 'system' } = {}) {
   if ((dest.abs + path.sep).startsWith(abs + path.sep)) throw httpError(400, 'Cannot move a folder into itself');
 
   const target = path.join(dest.abs, path.basename(abs));
+  guardProtected(serverId, dest.rel ? `${dest.rel}/${path.basename(abs)}` : path.basename(abs));
   if (fs.existsSync(target)) throw httpError(409, `"${path.basename(abs)}" already exists in the destination`);
   await moveEntry(abs, target);
   const toRel = dest.rel ? `${dest.rel}/${path.basename(abs)}` : path.basename(abs);
@@ -236,6 +249,8 @@ async function move(serverId, relPath, destRel, { actor = 'system' } = {}) {
 /** Copy into a destination directory (recursive; quota-checked). */
 async function copy(serverId, relPath, destRel, { actor = 'system' } = {}) {
   const { abs, rel } = resolvePath(serverId, relPath);
+  // A copy of panel.db or .session-secret in any folder could be downloaded from there.
+  guardProtected(serverId, rel);
   if (!rel) throw httpError(400, 'Cannot copy the root');
   const dest = resolvePath(serverId, destRel);
   const st = await fsp.stat(abs).catch(() => null);
@@ -249,6 +264,7 @@ async function copy(serverId, relPath, destRel, { actor = 'system' } = {}) {
   await assertDiskFree(bytes);
 
   const target = path.join(dest.abs, path.basename(abs));
+  guardProtected(serverId, dest.rel ? `${dest.rel}/${path.basename(abs)}` : path.basename(abs));
   if (fs.existsSync(target)) throw httpError(409, `"${path.basename(abs)}" already exists in the destination`);
   await fsp.cp(abs, target, { recursive: true });
   const toRel = dest.rel ? `${dest.rel}/${path.basename(abs)}` : path.basename(abs);
@@ -289,6 +305,9 @@ async function acceptUpload(serverId, destRel, tmpAbs, originalName, { actor = '
   const dst = await fsp.stat(dest.abs).catch(() => null);
   if (!dst || !dst.isDirectory()) throw httpError(400, 'Destination folder not found');
   const filename = sanitizeName(originalName || 'upload.bin');
+  // An upload overwrites: one named panel.db-wal or .session-secret at the data root
+  // would corrupt the database or replace the secrets key.
+  guardProtected(serverId, dest.rel ? `${dest.rel}/${filename}` : filename);
   const size = (await fsp.stat(tmpAbs)).size;
   assertRoom(serverId, size);
 
@@ -395,6 +414,7 @@ async function searchFiles(serverId, query, { caseSensitive = false, subdir = ''
   if (needle.length < 2) throw httpError(400, 'Enter at least 2 characters to search for.');
   if (needle.length > 200) throw httpError(400, 'Search text is too long.');
   const { abs: rootAbs, rel: rootRel } = resolvePath(serverId, subdir);
+  guardProtected(serverId, rootRel);
   const rootStat = await fsp.stat(rootAbs).catch(() => null);
   if (!rootStat || !rootStat.isDirectory()) throw httpError(404, 'Folder not found');
 
@@ -414,7 +434,7 @@ async function searchFiles(serverId, query, { caseSensitive = false, subdir = ''
     for (const e of dirents) {
       if (truncated) return;
       const childRel = dirRel ? `${dirRel}/${e.name}` : e.name;
-      if (!serverId && isProtectedGlobal(childRel)) continue;
+      if (!serverId && !rootRel && isProtectedGlobal(childRel)) continue;
       const childAbs = path.join(dirAbs, e.name);
       if (e.isDirectory()) {
         if (SEARCH_SKIP_DIRS.has(e.name)) continue;

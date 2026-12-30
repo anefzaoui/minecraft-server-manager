@@ -23,6 +23,23 @@ test('isBlockedIp blocks private, loopback, and link-local IPv4', () => {
   }
 });
 
+test('isBlockedIp judges IPv6 spellings by the IPv4 address inside them', () => {
+  assert.equal(isBlockedIp('::127.0.0.1'), true, 'IPv4-compatible');
+  assert.equal(isBlockedIp('::7f00:1'), true, 'IPv4-compatible, hex');
+  assert.equal(isBlockedIp('64:ff9b::a9fe:a9fe'), true, 'NAT64 to cloud metadata');
+  assert.equal(isBlockedIp('2002:c0a8:0101::1'), true, '6to4 of 192.168.1.1');
+  assert.equal(isBlockedIp('192.0.0.8'), true, 'protocol assignments');
+  assert.equal(isBlockedIp('2606:4700:4700::1111'), false, 'a public IPv6 address');
+  assert.equal(isBlockedIp('64:ff9b::808:808'), false, 'NAT64 of a public address');
+  assert.equal(isBlockedIp('64:ff9b::a9fe:a9fe', { allowPrivate: true }), true, 'metadata, even for a LAN caller');
+  assert.equal(isBlockedIp('64:ff9b::c0a8:101', { allowPrivate: true }), false, 'a LAN address for a LAN caller');
+});
+
+test('isBlockedIp allows 198.18.0.0/15, which fake-IP proxies hand out for public sites', () => {
+  assert.equal(isBlockedIp('198.18.0.1'), false);
+  assert.equal(isBlockedIp('198.19.255.1'), false);
+});
+
 test('isBlockedIp allows public IPv4', () => {
   for (const ip of ['8.8.8.8', '1.1.1.1', '93.184.216.34', '172.15.0.1', '172.32.0.1']) {
     assert.equal(isBlockedIp(ip), false, `${ip} should be allowed`);

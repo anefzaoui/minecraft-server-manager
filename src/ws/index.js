@@ -43,21 +43,22 @@ function attachWebSockets(httpServer) {
       socket.destroy();
       return;
     }
-    const user = sessionUser(req);
-    if (!user) {
+    const auth = sessionAuth(req);
+    if (!auth) {
       logger.warn('Rejected a WebSocket upgrade with no valid session.', { path: req.url.split('?')[0] });
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
       socket.destroy();
       return;
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
+      const { sid, user } = auth;
       const [, kind, serverId] = match;
       // A server the user may not view closes exactly like a missing one.
       if (!getServer(serverId) || !permissions.can(user, serverId, 'view')) {
         ws.close(4404, 'unknown server');
         return;
       }
-      if (kind === 'console') handleConsole(ws, serverId, user);
+      if (kind === 'console') handleConsole(ws, serverId, sid);
       else handleStats(ws, serverId);
     });
   });
@@ -66,7 +67,7 @@ function attachWebSockets(httpServer) {
   return wss;
 }
 
-async function handleConsole(ws, serverId, user) {
+async function handleConsole(ws, serverId, sid) {
   const send = (obj) => {
     if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(obj));
   };
@@ -95,6 +96,20 @@ async function handleConsole(ws, serverId, user) {
       return; // intentional: ignore a malformed inbound frame
     }
     if (msg.kind !== 'cmd' || typeof msg.command !== 'string') return;
+    // The socket outlives the handshake, so read the session and the account again for
+    // every command: someone signed out, deleted, or demoted since this tab connected
+    // must not keep running commands with the role they had then.
+    const user = userForSession(sid);
+    if (!user) {
+      send({
+        kind: 'cmd-result',
+        command: msg.command,
+        output: '',
+        error: 'You are signed out. Reload the page and sign in again.',
+      });
+      ws.close(4401, 'signed out');
+      return;
+    }
     // Watching logs needs `view`; running commands needs `console` on this server.
     if (!permissions.can(user, serverId, 'console')) {
       send({
@@ -361,8 +376,8 @@ function originAllowed(req) {
   }
 }
 
-/** Authenticate a WS upgrade from the express-session cookie → {id, username, role} | null. */
-function sessionUser(req) {
+/** Authenticate a WS upgrade from the express-session cookie → {sid, user} | null. */
+function sessionAuth(req) {
   try {
     const cookies = Object.fromEntries(
       (req.headers.cookie || '').split(';').map((c) => {
@@ -375,14 +390,19 @@ function sessionUser(req) {
     if (!raw || !raw.startsWith('s:')) return null;
     const sid = signature.unsign(raw.slice(2), config.sessionSecret);
     if (!sid) return null;
-    const row = db.get('SELECT data_json, expires_at FROM sessions WHERE sid = ?', sid);
-    if (!row || Date.parse(row.expires_at) < Date.now()) return null;
-    const data = JSON.parse(row.data_json);
-    if (!data.userId) return null;
-    return require('../services/auth').getUser(data.userId);
+    const user = userForSession(sid);
+    return user ? { sid, user } : null;
   } catch {
     return null;
   }
+}
+
+/** The account a live session belongs to right now, or null once it expired, was signed out, or was deleted. */
+function userForSession(sid) {
+  const row = db.get('SELECT data_json, expires_at FROM sessions WHERE sid = ?', sid);
+  if (!row || Date.parse(row.expires_at) < Date.now()) return null;
+  const data = JSON.parse(row.data_json);
+  return data.userId ? require('../services/auth').getUser(data.userId) || null : null;
 }
 
 /** Redact sensitive args (op passwords don't exist, but be safe with obvious keys). */
