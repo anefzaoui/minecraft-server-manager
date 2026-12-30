@@ -69,24 +69,28 @@ mkdir -p ~/msm/data
 # 3. Pull the published image (the same one Docker users get).
 podman pull ghcr.io/anefzaoui/minecraft-server-manager:latest
 
-# 4. Install the unit (edit deploy/msm.container to taste first).
+# 4. Install the unit (edit deploy/msm.container to taste first) and start it.
+mkdir -p ~/.config/containers/systemd
 cp deploy/msm.container ~/.config/containers/systemd/msm.container
 systemctl --user daemon-reload
-systemctl --user enable --now msm.service
+systemctl --user start msm.service
 ```
 
 Step 1 matters: `podman.socket` creates the Docker-compatible socket the panel
 mounts, and linger keeps your user services running after you log out. Without
 linger, closing your SSH session stops the panel and every Minecraft server.
 
+There is no `enable` for the panel itself. Podman generates `msm.service` from
+the unit file, and its `[Install]` section already starts it at boot.
+`systemctl --user enable msm.service` answers `Unit ... is transient or
+generated`: that is expected, and `start` is enough.
+
 Prefer to build the image yourself? From a clone of this repository:
 `podman build -t localhost/minecraft-server-manager:latest .`, then set
 `Image=localhost/minecraft-server-manager:latest` in the unit.
 
-> If `systemctl --user enable` fails with `Unit ... is transient or generated`
-> (a newer systemd refusing to symlink generated quadlet units), skip the
-> quadlet and use an explicit user service instead. It runs the exact same
-> `podman run` flags and enables cleanly:
+> No quadlet support on your system? Use an explicit user service instead. It
+> runs the same `podman run` flags, and this one you do enable:
 
 ```ini
 # ~/.config/systemd/user/msm.service

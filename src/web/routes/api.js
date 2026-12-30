@@ -26,6 +26,7 @@ const { fetchLogs } = require('../../docker/logs');
 const { statsOnce } = require('../../docker/stats');
 const dockerNetworks = require('../../docker/networks');
 const dockerSpec = require('../../services/dockerSpec');
+const consoleCommands = require('../../services/consoleCommands');
 const { dockerOverridesSchema, requireAdminForOverrides } = require('./dockerOverridesSchema');
 const crypto = require('node:crypto');
 const { matchesImageType, imageDimensions } = require('../../utils/sniffImage');
@@ -35,6 +36,7 @@ const logger = require('../../logger')('api');
 const { serializeError } = require('../../utils/logSanitize');
 
 const router = express.Router();
+const modConfigJsonParser = express.json({ limit: '3mb' });
 
 // Valid server TYPE values, derived from the field catalog so this stays in sync
 // with the wizard. An unknown type would create a container that only fails later
@@ -278,6 +280,18 @@ router.put(
     requireServer(req.params.id);
     const { label } = z.object({ label: z.string().max(48).optional() }).parse(req.body);
     res.json({ ok: true, label: servers.setConsoleLabel(req.params.id, label) });
+  })
+);
+
+router.get(
+  '/servers/:id/console-suggestions',
+  requireCap('console'),
+  asyncHandler((req, res) => {
+    const server = requireServer(req.params.id);
+    const { input } = z.object({ input: z.string().max(500).default('') }).parse(req.query);
+    const live = require('../../services/liveCache').get(server.id);
+    const players = live.players ? live.players.names : [];
+    res.json({ ok: true, ...consoleCommands.suggest(server.mc_version, input, players) });
   })
 );
 
@@ -2003,6 +2017,36 @@ router.use('/servers/:id/items', requireCapForWrites('content'), require('./item
 
 // ---- Mods manager ----
 const mods = require('../../services/mods');
+const modConfigs = require('../../services/modConfigs');
+
+router.get(
+  '/servers/:id/configs',
+  requireCap('files'),
+  asyncHandler(async (req, res) => {
+    res.json({ ok: true, ...(await modConfigs.list(req.params.id)) });
+  })
+);
+
+router.get(
+  '/servers/:id/configs/file',
+  requireCap('files'),
+  asyncHandler(async (req, res) => {
+    const { path: filePath } = z.object({ path: z.string().min(1).max(1024) }).parse(req.query);
+    res.json({ ok: true, ...(await modConfigs.read(req.params.id, filePath)) });
+  })
+);
+
+router.put(
+  '/servers/:id/configs/file',
+  requireCap('files'),
+  modConfigJsonParser,
+  asyncHandler(async (req, res) => {
+    const { path: filePath, content } = z
+      .object({ path: z.string().min(1).max(1024), content: z.string().max(2 * 1024 * 1024) })
+      .parse(req.body);
+    res.json({ ok: true, ...(await modConfigs.write(req.params.id, filePath, content, { actor: req.user.username })) });
+  })
+);
 
 // Applying a mod update only swaps the jar on disk; the running JVM keeps the
 // old classes until the server restarts. Restart only when it's actually up -

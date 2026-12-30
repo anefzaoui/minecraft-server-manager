@@ -112,7 +112,7 @@ by host path).
 ### 🐳 Option 1: Docker (Linux hosts, Portainer, Dockge, compose)
 
 A pre-built multi-arch image (amd64 + arm64) is published to GHCR on every release:
-`ghcr.io/anefzaoui/minecraft-server-manager:latest` (or pin a version tag, e.g. `:v0.14.1`).
+`ghcr.io/anefzaoui/minecraft-server-manager:latest` (or pin a version tag, e.g. `:v0.15.0`).
 
 On a fresh Linux server, the installer does the whole thing: installs Docker if it's missing, writes
 `/opt/msm`, starts the panel, and waits until it answers.
@@ -123,7 +123,7 @@ curl -fsSL https://raw.githubusercontent.com/anefzaoui/minecraft-server-manager/
 
 Run it again any time to upgrade; it keeps your data, your `.env`, and any edits you made to the
 compose file. `--help` lists the rest: `--dir`, `--port`, `--bind 127.0.0.1` for a reverse-proxy
-setup, `--tag v0.14.1` to pin a version, and `--uninstall`.
+setup, `--tag v0.15.0` to pin a version, and `--uninstall`.
 
 Prefer to drive it yourself, or using Portainer/Dockge? Grab the
 [docker-compose.yml](docker-compose.yml) from the repo root, set **one** variable, and start:
@@ -337,9 +337,9 @@ Not affiliated with any of them.
 - **Crash analysis via mclo.gs**: one click shares a crash report as an mclo.gs paste (always behind
   an explicit confirm, since it's public) and runs mclo.gs's automated insights: known problems with
   suggested fixes, rendered right in the History tab.
-- **Console, logs & RCON**: live console over WebSocket, ANSI rendering, search/level filters, a
-  command bar with history, and a player list with quick actions. Every server gets a generated,
-  encrypted RCON password injected automatically.
+- **Console, logs & RCON**: live console over WebSocket, ANSI rendering, search/level filters,
+  command history, built-in command autocomplete with syntax help, and a player list with quick
+  actions. Every server gets a generated, encrypted RCON password injected automatically.
 - **Player moderation**: whitelist, ops (levels 1 to 4), bans, IP bans; via RCON while running and via
   direct JSON edits while stopped ("applies on start"). Teleport by coordinates, to a player, or to
   the nearest biome.

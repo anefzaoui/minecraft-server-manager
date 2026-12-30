@@ -12,9 +12,11 @@ Above the log you can filter lines by text (or a `/regex/`) and by level (INFO, 
 
 The console is also where the panel reads the server's state: it watches the log to classify the boot phase ("Loading mods", "Generating world", "Finishing startup") and calls `list` to track who's online, so the dashboard and server cards always reflect reality.
 
-That polling opens a short-lived RCON connection every cycle, which the server logs as a `Thread RCON Client … started` / `shutting down` pair every ~20 seconds, and (on servers whose core or plugins echo it) a `Rcon issued server command: …` line for each read-only poll (`list` for player counts, plus `time query …` and `gamerule <name>` reads while World Controls is open). The **Hide Console Noise** toggle above the log filters those lines out (along with the RCON listener startup lines). It's on by default and remembered per browser; turn it off to see the raw stream.
+That polling opens a short-lived RCON connection every cycle, which the server logs as a `Thread RCON Client … started` / `shutting down` pair every ~20 seconds (or a single `Rcon connection from: /…` line on Minecraft 1.12.2 and older), and (on servers whose core or plugins echo it) a `Rcon issued server command: …` line for each read-only poll (`list` for player counts, plus `time query …` and `gamerule <name>` reads while World Controls is open). The **Hide Console Noise** toggle above the log filters those lines out (along with the RCON listener startup lines). It's on by default and remembered per browser; turn it off to see the raw stream.
 
 Commands sent from the panel can be announced in-game under a per-server label (the **Announce as…** box), so players know an operator acted rather than a mystery console.
+
+The command box offers built-in Minecraft command suggestions as you type. Use **Tab** to complete the highlighted option, the arrow keys to browse suggestions, and **Enter** to run the command. The help area shows a short description and syntax from the server's Minecraft-version catalog. Where the panel has a recent live player list, player names and selectors are suggested for player arguments. This catalog covers vanilla commands; mod and plugin commands are not included.
 
 ## Chat
 

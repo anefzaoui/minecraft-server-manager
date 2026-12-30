@@ -1,6 +1,6 @@
 {
   "name": "minecraft-server-manager",
-  "version": "0.14.1",
+  "version": "0.15.0",
   "description": "Minecraft Server Manager - a complete control panel for itzg/docker-minecraft-server",
   "private": true,
   "license": "MIT",
@@ -38,6 +38,9 @@
     "db:migrate": "node scripts/migrate.js",
     "seed:servers": "node scripts/seed-fake-servers.js",
     "seed:players": "node scripts/seed-players.js",
+    "check": "bash scripts/check.sh",
+    "pr:check": "node scripts/ci/pr-body.js --body-file",
+    "ai-rules": "node scripts/ai-rules.js",
     "contributors": "node scripts/contributors-svg.js",
     "test:deploy": "docker run --rm -v \"$PWD:/repo\" -w /repo ubuntu:24.04 bash test/deploy/install-scenarios.sh",
     "test:deploy:real": "bash test/deploy/e2e-real.sh",
