@@ -8,6 +8,7 @@ const path = require('node:path');
 const config = require('../config');
 const logger = require('../logger')(path.basename(__filename));
 const { recoverInterruptedRestores } = require('./restoreSwap');
+const { recoverInterruptedInstalls } = require('./worldSwap');
 
 const LAYOUT = [
   'servers',
@@ -21,7 +22,7 @@ const LAYOUT = [
   'tmp',
 ];
 
-/** Returns what recovering cut-off restores did, for recordRecoveries() once the database is open. */
+/** Returns what recovering cut-off restores and world installs did, for recordRecoveries() once the database is open. */
 function ensureDataRoot() {
   try {
     for (const dir of LAYOUT) {
@@ -37,7 +38,7 @@ function ensureDataRoot() {
     );
   }
   cleanTmp();
-  return recoverInterruptedRestores();
+  return [...recoverInterruptedRestores(), ...recoverInterruptedInstalls()];
 }
 
 /**

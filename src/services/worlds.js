@@ -28,6 +28,7 @@ const { execCapture, inspectStatus } = require('../docker/containers');
 const { serializeError } = require('../utils/logSanitize');
 const { dirSize } = require('../utils/statSizes');
 const indexer = require('../storage/indexer');
+const worldSwap = require('../storage/worldSwap');
 const library = require('./library');
 const { withSaveLock } = require('./serverLocks');
 const { guardOp } = require('./opLock');
@@ -466,14 +467,14 @@ async function installToServerImpl(libraryId, serverId, { mode = 'replace', newN
   if (!libZipStat) throw httpError(404, `Library world archive is missing on disk: ${lib.filename}`);
   const uncompressedBytes = await zipUncompressedBytes(libZipPath).catch(() => libZipStat.size * 4);
   indexer.assertUnderQuota(server, uncompressedBytes);
-  // 'replace' extracts the complete new world into tmpDir BEFORE touching the
-  // live one (see below) - the old world's bytes are still on disk the whole
-  // time, so the preflight must budget for both copies coexisting, same as
-  // restoreBackupImpl's safetyBytes in backups.js.
+  // The new world is extracted whole before the live one is touched, so the old
+  // world's bytes stay on disk the whole time, next to the safety backup: budget
+  // for both, same as restoreBackupImpl's safetyBytes in backups.js.
   const existingBytes = mode === 'replace' ? indexer.sizeOf(`servers/${serverId}`) || 0 : 0;
   const neededBytes = uncompressedBytes + existingBytes;
   const { free } = await indexer.diskFree();
-  if (free < neededBytes * 1.1) {
+  const { free: serversFree } = await indexer.diskFree('servers');
+  if (free < neededBytes * 1.1 || serversFree < uncompressedBytes * 1.1) {
     throw httpError(507, `Not enough disk space to install this world (~${humanBytes(neededBytes * 1.1)} needed).`);
   }
 
@@ -495,84 +496,46 @@ async function installToServerImpl(libraryId, serverId, { mode = 'replace', newN
     });
   } else {
     targetLevel = sanitizeWorldName(newName || lib.name);
-    if (fs.existsSync(dataPath('servers', serverId, targetLevel))) {
+    if (['', ...DIM_SUFFIXES].some((suffix) => fs.existsSync(dataPath('servers', serverId, targetLevel + suffix)))) {
       throw httpError(409, `A world named "${targetLevel}" already exists on this server. Pick another name.`);
     }
   }
 
-  const tmpDir = dataPath('tmp', `world-install-${nanoid(6)}`);
-  await fsp.mkdir(tmpDir, { recursive: true });
-  let replacedBytes = 0;
+  // Extracted next to the live world, never in data/tmp: that can be another disk,
+  // and a copy between disks can be cut off halfway (see worldSwap.js).
+  fs.mkdirSync(dataPath('servers', serverId), { recursive: true });
+  const { dir: installDir, fresh, old } = worldSwap.openInstall(dataPath('servers', serverId));
+  let replacedBytes;
   // Reserved for the same reason as backups.js's createBackup/restoreBackup:
   // stop a second concurrent disk-growing op from passing its own preflight
   // against the same real free bytes this extraction is about to consume.
   const releaseReservation = indexer.reserveDiskSpace(uncompressedBytes);
   try {
+    const unpacked = path.join(installDir, 'unpacked');
+    await fsp.mkdir(unpacked);
     // Lift the extractor's default decompression-bomb cap to the archive's own
     // real total (already known above) - same reasoning as backups.js's
     // restoreBackupImpl for a self-generated archive that legitimately exceeds it.
-    await extractZip(libZipPath, tmpDir, { maxBytes: Math.max(MAX_EXTRACT_BYTES, uncompressedBytes) });
+    await extractZip(libZipPath, unpacked, { maxBytes: Math.max(MAX_EXTRACT_BYTES, uncompressedBytes) });
 
-    const tops = await fsp.readdir(tmpDir, { withFileTypes: true });
-    const dimTops = tops.filter((e) => e.isDirectory() && isDimName(e.name));
-    const mainTops = tops.filter((e) => !dimTops.includes(e));
-
-    if (mode === 'replace') {
-      // Build the COMPLETE new tree under a staging name inside tmpDir first,
-      // then swap each live dir into place name-by-name: rename the old away
-      // to a tombstone, rename the new in (atomic), and only delete the
-      // tombstones once every target sits. Nothing live is touched before all
-      // of the new world is extracted, so a failure mid-swap rolls the old
-      // dirs straight back - the active world is never left partially missing.
-      const mainStage = path.join(tmpDir, `__main-${nanoid(4)}`);
-      await fsp.mkdir(mainStage, { recursive: true });
-      for (const e of mainTops) await moveEntry(path.join(tmpDir, e.name), path.join(mainStage, e.name));
-      const targets = [{ stage: mainStage, target: dataPath('servers', serverId, targetLevel) }];
-      for (const e of dimTops) {
-        const suffix = e.name.endsWith('_the_end') ? '_the_end' : '_nether';
-        targets.push({ stage: path.join(tmpDir, e.name), target: dataPath('servers', serverId, targetLevel + suffix) });
-      }
-      const tombstones = [];
-      try {
-        for (const { stage, target } of targets) {
-          if (fs.existsSync(target)) {
-            replacedBytes += await dirSize(target);
-            const tomb = `${target}.old-${Date.now().toString(36)}-${nanoid(4)}`;
-            await fsp.rename(target, tomb);
-            tombstones.push({ tomb, target });
-          }
-          await moveEntry(stage, target);
-        }
-      } catch (err) {
-        // Put every displaced dir back - any target already swapped (even
-        // partially, if a cross-device copy was interrupted) is replaced with
-        // its tombstone so the server is exactly as it was before the install.
-        for (const { tomb, target } of tombstones) {
-          await fsp.rm(target, { recursive: true, force: true }).catch(() => {});
-          await fsp.rename(tomb, target).catch((renameErr) => {
-            logger.error(
-              'Could not roll a previous world back into place after a failed install; its content is preserved under the .old-* tombstone.',
-              { serverId, target, err: serializeError(renameErr, { includeStack: false }) }
-            );
-          });
-        }
-        throw err;
-      }
-      for (const { tomb } of tombstones) await fsp.rm(tomb, { recursive: true, force: true }).catch(() => {});
-    } else {
-      const mainDir = dataPath('servers', serverId, targetLevel);
-      await fsp.mkdir(mainDir, { recursive: true });
-      for (const e of mainTops) {
-        await moveEntry(path.join(tmpDir, e.name), path.join(mainDir, e.name));
-      }
-      for (const e of dimTops) {
-        const suffix = e.name.endsWith('_the_end') ? '_the_end' : '_nether';
-        await moveEntry(path.join(tmpDir, e.name), dataPath('servers', serverId, targetLevel + suffix));
-      }
+    await fsp.mkdir(path.join(fresh, targetLevel));
+    for (const e of await fsp.readdir(unpacked, { withFileTypes: true })) {
+      const dim = e.isDirectory() && DIM_SUFFIXES.find((suffix) => isDimName(e.name) && e.name.endsWith(suffix));
+      await fsp.rename(
+        path.join(unpacked, e.name),
+        dim ? path.join(fresh, targetLevel + dim) : path.join(fresh, targetLevel, e.name)
+      );
     }
+
+    // The old Nether and End go too, even when the new world comes without them:
+    // they belong to the world that is being replaced.
+    const names =
+      mode === 'replace' ? ['', ...DIM_SUFFIXES].map((suffix) => targetLevel + suffix) : await fsp.readdir(fresh);
+    worldSwap.swapIn(installDir, names);
+    replacedBytes = await dirSize(old);
   } finally {
     releaseReservation();
-    await fsp.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+    await worldSwap.closeInstall(installDir);
   }
 
   const sizeBytes = await dirsSize(serverWorldDims(serverId, targetLevel));
