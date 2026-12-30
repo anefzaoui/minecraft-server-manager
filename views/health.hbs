@@ -29,7 +29,7 @@
                 {{#if report}}
                   {{#if report.exception}}<dt class="text-ink-faint">Error</dt><dd class="break-words">{{report.exception}}</dd>{{/if}}
                   {{#if report.suspects.length}}<dt class="text-ink-faint">Suspected Mods</dt><dd class="break-words">{{#each report.suspects}}{{this}}{{#unless @last}}, {{/unless}}{{/each}}</dd>{{/if}}
-                  <dt class="text-ink-faint">Crash Report</dt><dd class="break-all"><a class="text-link hover:underline" href="/servers/{{../serverId}}/history#crash-{{report.id}}">{{report.filename}}</a></dd>
+                  <dt class="text-ink-faint">Crash Report</dt><dd class="break-all"><a class="text-link hover:underline" href="/servers/{{serverId}}/history#crash-{{report.id}}">{{report.filename}}</a></dd>
                 {{/if}}
               </dl>
             {{/if}}
