@@ -9,6 +9,7 @@
 // 'fell-behind' is the first message to a console tab that comes back after it was
 // dropped for not keeping up; the tab names itself with ?tab=<random id>.
 
+const { StringDecoder } = require('node:string_decoder');
 const { WebSocketServer } = require('ws');
 const signature = require('cookie-signature');
 const config = require('../config');
@@ -276,8 +277,14 @@ function subscribeConsole(serverId, sub) {
           for (const s of broker.subs) if (!s.dropped) s.onLog(text);
           dropSlowConsoleSubs(broker);
         };
+        // A multi-byte UTF-8 character (accented names, CJK chat, box-drawing
+        // in mod banners) can straddle two upstream chunks; decoding each chunk
+        // on its own turns both halves into U+FFFD. The decoder carries the
+        // partial bytes over to the next chunk.
+        const decoder = new StringDecoder('utf8');
         follower.stream.on('data', (chunk) => {
-          const text = chunk.toString('utf8');
+          const text = typeof chunk === 'string' ? chunk : decoder.write(chunk);
+          if (!text) return;
           broker.buffer.push(text);
           broker.bufferBytes += Buffer.byteLength(text);
           while (broker.bufferBytes > CONSOLE_REPLAY_BYTES && broker.buffer.length > 1) {
@@ -354,19 +361,32 @@ function subscribeConsole(serverId, sub) {
 // to each open an independent Docker stats stream and demux pipeline - real,
 // avoidable load on the Docker daemon and the panel process that scales with
 // concurrent VIEWERS rather than with server count.
-const statsBrokers = new Map(); // serverId -> { subscribers, errorSubscribers, stop }
+const statsBrokers = new Map(); // serverId -> { subscribers, errorSubscribers, endSubscribers, stop }
 // A tab with this much unread skips samples until it catches up: each one replaces
 // the last, so there is nothing to queue and no reason to drop the tab.
 const STATS_MAX_SOCKET_BYTES = 64 * 1024;
 
-function subscribeStats(serverId, onSample, onError) {
+function subscribeStats(serverId, onSample, onError, onEnd = () => {}) {
   let broker = statsBrokers.get(serverId);
   if (!broker) {
-    broker = { subscribers: new Set(), errorSubscribers: new Set(), stop: null };
+    broker = { subscribers: new Set(), errorSubscribers: new Set(), endSubscribers: new Set(), stop: null };
     statsBrokers.set(serverId, broker);
-    statsStream(serverId, (sample) => {
-      for (const fn of broker.subscribers) fn(sample);
-    })
+    statsStream(
+      serverId,
+      (sample) => {
+        for (const fn of broker.subscribers) fn(sample);
+      },
+      {
+        // The upstream finished on its own (container stopped or restarted).
+        // Drop the broker so the next tab opens a fresh stream, and tell the
+        // tabs on this one so their sockets close and reconnect, instead of
+        // staying attached to a stream that will never send another sample.
+        onEnd: () => {
+          if (statsBrokers.get(serverId) === broker) statsBrokers.delete(serverId);
+          for (const fn of broker.endSubscribers) fn();
+        },
+      }
+    )
       .then((stopFn) => {
         if (statsBrokers.get(serverId) === broker) broker.stop = stopFn;
         else stopFn(); // every subscriber left before the stream finished connecting
@@ -378,9 +398,11 @@ function subscribeStats(serverId, onSample, onError) {
   }
   broker.subscribers.add(onSample);
   broker.errorSubscribers.add(onError);
+  broker.endSubscribers.add(onEnd);
   return () => {
     broker.subscribers.delete(onSample);
     broker.errorSubscribers.delete(onError);
+    broker.endSubscribers.delete(onEnd);
     if (broker.subscribers.size === 0 && statsBrokers.get(serverId) === broker) {
       statsBrokers.delete(serverId);
       if (broker.stop) broker.stop(); // else the .then() above stops it once connected
@@ -421,7 +443,14 @@ async function handleStats(ws, serverId) {
       );
     },
     (err) => {
-      if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ kind: 'error', message: err.message }));
+      if (ws.readyState !== ws.OPEN) return;
+      ws.send(JSON.stringify({ kind: 'error', message: err.message }));
+      // The broker is gone; a socket left open here would never get a sample.
+      ws.close(1011, 'stats stream unavailable');
+    },
+    () => {
+      // Upstream over: close so the page's reconnect/backoff opens a fresh stream.
+      if (ws.readyState === ws.OPEN) ws.close(1011, 'stats stream ended');
     }
   );
   if (closed) unsubscribe(); // client left synchronously before subscribing even returned

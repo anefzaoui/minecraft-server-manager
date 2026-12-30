@@ -1305,7 +1305,13 @@ async function deleteServerImpl(id, { actor = 'system', keepWorld = true, keepBa
     // Added: these were previously leaked on delete (no FK cascade).
     db.run('DELETE FROM chat_commands WHERE server_id = ?', id);
     db.run('DELETE FROM chat_command_settings WHERE server_id = ?', id);
-    db.run('DELETE FROM storage_index WHERE rel_path = ? OR rel_path LIKE ?', `servers/${id}`, `servers/${id}/%`);
+    // Escaped: server ids can contain `_`, a LIKE wildcard, so an unescaped
+    // pattern could also drop another server's cached sizes.
+    db.run(
+      "DELETE FROM storage_index WHERE rel_path = ? OR rel_path LIKE ? ESCAPE '\\'",
+      `servers/${id}`,
+      `servers/${require('../events').escapeLike(id)}/%`
+    );
     // Keep the soft-deleted server row itself (history retains context).
     db.run("UPDATE servers SET deleted_at = datetime('now'), status = 'stopped' WHERE id = ?", id);
   });
@@ -1341,7 +1347,8 @@ const deleteServer = guardOp('delete', deleteServerImpl);
 // the ceiling only exists for the "no progress being shown at all" case.
 const STARTUP_STALL_MS = 10 * 60_000;
 
-let refreshing = false;
+/** @type {{ since: number } | null} */
+let refreshing = null;
 // Hard ceiling on one refresh pass. dockerode has no request timeout (a global
 // one would kill the console follow stream), so a hung - not failed - Docker API
 // call inside the loop would otherwise leave `refreshing` true forever and wedge
@@ -1349,6 +1356,9 @@ let refreshing = false;
 // the truly-hung daemon is harmless and settles when it recovers. 90s > the 60s
 // poll interval so a big-but-healthy fleet never trips it.
 const REFRESH_MAX_MS = 90_000;
+// A pass that hasn't come back after this long never will (a socket that went
+// silent), so the next tick starts a new one instead of waiting for it forever.
+const REFRESH_STUCK_MS = 10 * 60_000;
 
 /**
  * Refresh cached status for all servers from Docker.
@@ -1361,12 +1371,19 @@ const REFRESH_MAX_MS = 90_000;
 async function refreshStatuses({ boot = false } = {}) {
   // The 60s poll and an on-demand call can otherwise overlap and stack their
   // per-server inspect + log-fetch round trips when the daemon is slow.
-  if (refreshing) return;
-  refreshing = true;
+  if (refreshing && Date.now() - refreshing.since < REFRESH_STUCK_MS) return;
+  const pass = { since: Date.now() };
+  refreshing = pass;
   let timer;
+  // The lock follows the real pass, not the race below: when the timeout wins,
+  // the inner pass keeps running against a slow daemon, and releasing the lock
+  // then let the next tick stack a second pass on top of it.
+  const inner = refreshStatusesInner({ boot }).finally(() => {
+    if (refreshing === pass) refreshing = null;
+  });
   try {
     await Promise.race([
-      refreshStatusesInner({ boot }),
+      inner,
       new Promise((_, reject) => {
         timer = setTimeout(
           () =>
@@ -1378,7 +1395,6 @@ async function refreshStatuses({ boot = false } = {}) {
     ]);
   } finally {
     clearTimeout(timer);
-    refreshing = false;
   }
 }
 

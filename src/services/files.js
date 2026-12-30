@@ -8,6 +8,7 @@
 
 const httpError = require('../utils/httpError');
 const { dirSize, STAT_BATCH } = require('../utils/statSizes');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
@@ -167,9 +168,17 @@ async function writeText(serverId, relPath, content, { actor = 'system' } = {}) 
     return { path: rel, size: bytes, rebuildNeeded: result.rebuildNeeded, unlocked: result.unlocked };
   }
 
-  const tmp = path.join(parent, `.msm-write-${Date.now()}.tmp`);
-  await fsp.writeFile(tmp, content, 'utf8');
-  await fsp.rename(tmp, abs);
+  // Random suffix: two saves in the same millisecond (two tabs, a double
+  // click) must not share one temp file. Clean it up if the write or the
+  // rename fails, or it lingers in the user's folder.
+  const tmp = path.join(parent, `.msm-write-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.tmp`);
+  try {
+    await fsp.writeFile(tmp, content, 'utf8');
+    await fsp.rename(tmp, abs);
+  } catch (err) {
+    await fsp.rm(tmp, { force: true }).catch(() => {});
+    throw err;
+  }
 
   recordEvent({
     serverId: serverId || null,
