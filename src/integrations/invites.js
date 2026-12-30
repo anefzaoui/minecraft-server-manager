@@ -218,6 +218,7 @@ async function generateMrpack(serverId, { host } = {}) {
     const out = fs.createWriteStream(absPath);
     const archive = archiver('zip', { zlib: { level: 9 } });
     out.on('close', resolve);
+    out.on('error', reject);
     archive.on('error', reject);
     archive.pipe(out);
     archive.append(JSON.stringify(index, null, 2), { name: 'modrinth.index.json' });

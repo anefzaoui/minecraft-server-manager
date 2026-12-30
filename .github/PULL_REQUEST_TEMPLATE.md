@@ -1,13 +1,16 @@
 <!--
 Thanks for the pull request. One topic per pull request, please. Before you open it:
-- the gates in CONTRIBUTING.md pass (lint, format:check, typecheck, test, build);
+- the gates pass (`pnpm run check`), and so does this description (`pnpm run pr:check <this text in a file>`);
 - you ran the change the way a server owner would, as the verify skill says (.claude/skills/verify/SKILL.md);
 - you looked at the items REVIEW.md lists for what your diff touches (a reviewer reads them from main).
+AI assistants: read AGENTS.md first. A pull request without before and after screenshots of every visible change, or a
+new feature without its issue, is not merged, and only the contributor can supply them.
 -->
 
 ## What changed
 
-<!-- What a server owner will notice, and why. Link the issue: "Closes #123". -->
+<!-- What a server owner will notice, and why. Name the issue: "Refs #123" (a new
+feature needs one, where its design was agreed). -->
 
 ## How it was checked
 
@@ -20,7 +23,19 @@ Not verified: <!-- what wasn't: a host, a loader, a role, a phone ("nothing left
 ## Screenshots
 
 <!-- Every visible change, before and after: dark and light, desktop and phone width. Test servers and made-up names
-only. Nothing visible changed? Show the proof (logs, test output) instead and say so. -->
+only. A new message or a changed label counts. Nothing on screen at all? Replace the table with
+"Screenshots: none (why)" and show the proof (logs, test output). How: CONTRIBUTING.md#screenshots -->
+
+| Before | After |
+| ------ | ----- |
+|        |       |
+
+## AI
+
+<!-- Which AI Rulebook row it followed (https://github.com/anefzaoui/ai-rulebook/tree/main/agents/roles), read fresh
+from there: feature-builder, bug-fixer, docs-writer, ... or "none (no AI used)". -->
+
+Rulebook:
 
 ## Checklist
 

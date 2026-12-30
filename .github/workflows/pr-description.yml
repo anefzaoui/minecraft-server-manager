@@ -1,0 +1,43 @@
+# A pull request's description against what review kept asking for (scripts/ci/pr-body.js): how it was
+# verified, screenshots for a change people see, an issue behind an outside author's new feature.
+#
+# It runs at once on every pull request, forks included, without waiting for a maintainer to approve
+# the fork's runs. Why that is safe on `pull_request_target`, whose token can write:
+#   * Nothing of the pull request is checked out or run. The checkout is the base branch's own commit,
+#     and only scripts/ci from it; never `ref: <the pull request's head>`.
+#   * The pull request reaches the job as data, through GitHub's API. No `${{ github.event... }}` text
+#     is ever put into a `run:` line.
+#   * No secrets: only the job's own token, with `contents: read` and `pull-requests: write` (one
+#     comment, one label, the draft). The checkout keeps no credentials.
+#   * The base branch's copy judges, so a pull request can't loosen the check that judges it.
+name: PR description
+
+on:
+  pull_request_target:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+
+permissions: {}
+
+concurrency:
+  group: pr-description-${{ github.event.pull_request.number }}
+  # A run that has started finishes its comment, label and draft; the newest event waits.
+  cancel-in-progress: false
+
+jobs:
+  description:
+    name: description and screenshots
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+
+      - name: Check the description
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/pr-gate.js --apply

@@ -1,0 +1,27 @@
+{
+  "protected": [
+    "scripts/check.sh",
+    "scripts/ci/**",
+    ".claude/hooks/**",
+    ".claude/settings*.json",
+    ".claude/guard.json",
+    ".claude/skills/verify/**",
+    ".github/workflows/**",
+    ".github/CODEOWNERS",
+    "REVIEW.md"
+  ],
+  "secrets": [
+    ".env",
+    ".env.local",
+    "**/.env",
+    "**/.session-secret",
+    "**/.secret-key",
+    "data/panel.db*",
+    "~/.ssh/**",
+    "~/.aws/**",
+    "~/.config/gh/hosts.yml",
+    "~/.netrc",
+    "~/.git-credentials"
+  ],
+  "allow": []
+}
