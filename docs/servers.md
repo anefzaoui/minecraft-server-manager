@@ -46,7 +46,7 @@ Opening a server gives you a tabbed workspace:
 - **Mods**: the installed mod list, the [mod browser](modpacks.md), and content updates. On a modded server, its **Versions** sub-tab checks which future Minecraft versions your mods have builds for ([updates](updates.md#minecraft-version-compatibility)).
 - **World**: [worlds, the live map, and the file manager](worlds-and-files.md).
 - **Backups**: [snapshots and restore](backups.md) for this server.
-- **Monitoring**: per-server history and live metrics, including crash reports (see below).
+- **Monitoring**: the server's history, its [crash reports](#crash-reports--mclogs-analysis), and live metrics.
 - **Settings**: **Configuration** (everything about how the server runs), plus the [integrations](integrations.md) (Discord, Status Page, Invites, and, for admins, Chatbot).
 
 The start, stop, and restart controls sit in the header above every tab. What you can do on each tab depends on your [permissions on that server](users-and-roles.md#per-server-permissions): for example, the **Files** sub-tab needs the Files permission, and sending console commands needs Console.
@@ -87,11 +87,11 @@ The **Game Port** card on **Settings → Configuration** moves a server to anoth
 
 ## Crash reports & mclo.gs analysis
 
-Crash reports (`crash-reports/*.txt` and JVM `hs_err_pid*.log` files) are picked up automatically, parsed into a one-line summary with the exception and suspected mods, and listed under **Monitoring → History**:
+Crash reports (`crash-reports/*.txt` and JVM `hs_err_pid*.log` files) are picked up automatically, parsed into a one-line summary with the exception and suspected mods, and listed under **Monitoring → Crashes**. The newest report is opened up at the top, and the older ones are short rows below it. While a server has unread reports, their number shows on its card, in its header, and on the **Monitoring** tab, which then opens on **Crashes**:
 
 ![Crash report card](images/crash-mclogs-card.png)
 
-Each report card offers a built-in viewer (with collapsible sections and highlighted exceptions), copy-stack-trace, and download, plus two [mclo.gs](https://mclo.gs) actions:
+The opened report offers a built-in viewer (with collapsible sections and highlighted exceptions), copy-stack-trace, and download, plus two [mclo.gs](https://mclo.gs) actions (these need the Files permission):
 
 - **Share to mclo.gs** publishes the report as a public paste and copies the link: the exact thing mod authors and support Discords ask for. The link is remembered on the report, so nothing is ever uploaded twice.
 - **Analyze** runs mclo.gs's automated insights over the paste: known problems with suggested fixes (missing dependencies, version mismatches, common mod conflicts), rendered right in the panel.
@@ -103,3 +103,13 @@ Both actions sit behind an explicit confirmation, because a paste is public: cra
 ## Deleting a server
 
 **Delete Server** (Settings → Configuration, or the menu on a server card) takes the server out of the panel. Two checkboxes decide what goes with it: its **files** and its **backups**. Leave both off and everything stays on disk; backups you keep can be restored [onto another server](backups.md#restoring).
+
+## Keeping crash reports tidy
+
+Everything here is on **Monitoring → Crashes**. Marking and deleting need the [Files permission](users-and-roles.md#per-server-permissions) on that server; anyone who can see the server can read, download, and export its reports.
+
+- **Read and unread.** Opening, copying, or downloading a report marks it as read, and so do **Mark as Read** and **Mark All Read**. The read state is shared by everyone who uses the panel. It also dismisses the [Health](dashboard.md) alert of that crash, but only for you.
+- **Deleting.** Delete one report, tick several and use **Delete Selected**, or use **Delete Reports** for everything older than 7, 30, or 90 days, or all of them. The panel asks first, then removes the files from the server folder for good. It refuses while a backup, a restore, or another action is busy with the server.
+- **Export All** downloads every report of the server as one zip.
+- **File Gone** means the report's file was removed outside the panel, for example by a restore. What the panel noted about the crash stays on the list until you clear it.
+- A crash that comes in while the page is open is never marked or deleted by **Mark All Read** or **All Reports**: they stop at the newest report you were shown.
