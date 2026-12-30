@@ -40,6 +40,18 @@ request for it is reviewed, verified on a real panel and merged.
   ([#122](https://github.com/anefzaoui/minecraft-server-manager/issues/122))
 - ✅ An open console tab follows its account's permissions at once, and the file manager keeps the panel's own files
   closed ([#152](https://github.com/anefzaoui/minecraft-server-manager/pull/152))
+- ✅ Backups can be checked for damage, on demand and on a schedule; one schedule can cover every server; a scheduled
+  backup of a stopped server is skipped while nothing changed; server cards show the age of the last backup
+  ([#74](https://github.com/anefzaoui/minecraft-server-manager/pull/74), [#75](https://github.com/anefzaoui/minecraft-server-manager/pull/75), [#81](https://github.com/anefzaoui/minecraft-server-manager/pull/81))
+- ✅ A Health page with crashes, out-of-memory stops and auto-restarts, and a tray for running tasks on every page
+  ([#76](https://github.com/anefzaoui/minecraft-server-manager/pull/76), [#77](https://github.com/anefzaoui/minecraft-server-manager/pull/77))
+- ✅ The wizard and the update offers only show Minecraft versions the server type really has a build for, and saving
+  settings that need a rebuild shows what changes first ([#78](https://github.com/anefzaoui/minecraft-server-manager/pull/78))
+- ✅ Docker networks can be picked from a list or made in the panel; backups and players in the public API; logs as a zip
+  ([#73](https://github.com/anefzaoui/minecraft-server-manager/pull/73), [#80](https://github.com/anefzaoui/minecraft-server-manager/pull/80))
+- ✅ The panel connects by itself when Docker starts after it, and a real crash is told apart from a stop right away
+  ([#73](https://github.com/anefzaoui/minecraft-server-manager/pull/73), [#89](https://github.com/anefzaoui/minecraft-server-manager/pull/89))
+- ✅ One written style for every text in the panel, checked by a test ([#83](https://github.com/anefzaoui/minecraft-server-manager/pull/83))
 
 ## Released
 
