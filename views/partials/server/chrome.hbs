@@ -21,14 +21,14 @@
             {{statusLabel server.status}}
           </span>
           <span class="badge badge-warn {{#unless server.statusDetail}}hidden{{/unless}}" data-status-detail="{{server.id}}">{{server.statusDetail}}</span>
-          {{#if server.updateAvailable}}<span class="badge badge-warn">update available</span>{{/if}}
+          {{#if (and server.updateAvailable (ne server.updatePolicy 'manual'))}}<span class="badge badge-warn">update available</span>{{/if}}
           {{#if server.crashesUnread}}<span class="badge badge-danger">{{server.crashesUnread}} new {{plural server.crashesUnread 'crash' 'crashes'}}</span>{{/if}}
         </div>
         <p class="mt-1 flex flex-wrap gap-x-3 text-xs text-ink-faint">
           <span><b class="font-semibold text-ink-soft">{{server.flavor}}</b> {{server.mcVersion}}</span>
           <span>Java: {{server.javaTag}}</span>
           <span>Port {{server.ports.game}}</span>
-          {{#if server.pack}}<span>{{platformName server.pack.platform}}: {{server.pack.name}} @ {{server.pack.version}} (pinned)</span>{{/if}}
+          {{#if server.pack}}<span>{{server.pack.name}} {{server.pack.version}}</span>{{/if}}
           {{#if server.stats.uptime}}<span>Up {{server.stats.uptime}}</span>{{/if}}
         </p>
         {{#if server.tags.length}}

@@ -63,7 +63,7 @@ Any backup can be **verified** on demand (the shield button on each row, or `POS
 
 A **scheduled backup of a stopped server is skipped** when it would only repeat the last one: the server hasn't run since that backup, nothing about it was changed in the panel, and the archive is still there and undamaged. The server's history says so each time. A backup you start yourself is always made. Files changed outside the panel while the server is stopped don't count, so make a backup by hand after such a change.
 
-Backups can be **renamed** from the backup list (the rename button on each row). The archive on disk and the panel's record move together, so download, restore, and retention keep working with the new name.
+Backups can be **renamed** from the backup list (the rename button on each row). The archive on disk and the panel's record move together, so download, restore, and retention keep working with the new name. The same dialog holds a **note** ("before the big update"), shown under the name.
 
 ![Rename a backup](images/backup-rename.png)
 
@@ -72,6 +72,8 @@ Backups can be **renamed** from the backup list (the rename button on each row).
 ## Restoring
 
 Restoring a backup stops the server (verifying the container really stopped before touching any files), takes a `pre-restore` safety backup, replaces the **whole server directory** with the snapshot, and leaves it stopped for you to start again. The archive is unpacked next to the server's folder first and swapped in only once it has fully extracted, so a restore that fails partway leaves the current files untouched. That needs free space for the unpacked backup on the disk that holds the `servers` folder. Because pack upgrades always take a `pre-update` backup first, you can always roll back a bad upgrade.
+
+Backups you kept from a **deleted server** stay on the **Backups** page. **Restore** there asks which server the files go onto; you need the Backups permission on that server, and its own files are saved as a `pre-restore` backup first.
 
 ## The panel's own database
 

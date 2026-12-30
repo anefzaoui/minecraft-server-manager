@@ -1,78 +1,126 @@
 <div class="grid gap-4 lg:grid-cols-2" data-settings-server="{{server.id}}" data-settings-icon="{{server.icon}}" data-settings-accent="{{server.accent}}" data-settings-tags="{{jsonAttr server.tags}}" data-settings-env="{{settingsEnv}}" data-settings-docker-name="{{server.containerName}}" data-settings-docker-network="{{server.networkName}}" data-settings-docker-ports="{{jsonAttr server.extraPorts}}" data-settings-docker-binds="{{jsonAttr server.extraBinds}}">
-  <div class="card p-4">
-    <h3 class="mb-4 font-semibold">Identity</h3>
-    <div class="space-y-4">
-      <div>
-        <label class="label" for="st-name">Display name</label>
-        <input class="input" id="st-name" value="{{server.name}}" autocomplete="off">
-        <p class="help">Rename it freely. Folders, container names, and history all stay keyed to the internal ID.</p>
-      </div>
-      <div>
-        <label class="label" for="st-desc">Description</label>
-        <textarea class="input" id="st-desc" rows="3" autocomplete="off">{{server.description}}</textarea>
-        <p class="help">Markdown supported; shown on the Overview tab.</p>
-      </div>
-      <div>
-        <label class="label" for="st-motd">MOTD <span class="text-xs font-normal text-ink-faint">(shown in every player's server list)</span></label>
-        <input class="input font-mono" id="st-motd" value="{{motd}}" autocomplete="off">
-        <div class="console mt-2 py-2 text-sm" id="st-motd-preview"></div>
-        <p class="help">Applies on the next restart.</p>
-      </div>
-      {{! Both pickers use ONE selection language: aria-pressed + the theme-aware
-          .swatch ring (the old white ring was invisible on the light theme, and
-          the icon picker used a different green-border treatment one row over).
-          The current stock icon is marked in place - no duplicate "current" tile. }}
-      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+  <div class="space-y-4">
+    <div class="card p-4">
+      <h3 class="mb-4 font-semibold">Identity</h3>
+      <div class="space-y-4">
         <div>
-          <span class="label">Icon</span>
-          <div class="flex flex-wrap gap-1.5" id="st-icon-picker">
-            {{#if (startsWith server.icon 'custom:')}}
-              <button class="swatch grid size-9 place-items-center p-1" style="background: {{server.accent}}" data-pick-icon="{{server.icon}}" data-tip="Current custom icon." aria-pressed="true"><img src="{{iconSrc server.icon}}" alt="" class="size-full rounded-sm" data-fallback-icon="/icons/servers/grass.svg"></button>
-            {{/if}}
-            <button class="swatch grid size-9 place-items-center p-1" style="background: {{server.accent}}" data-pick-icon="grass" aria-pressed="{{eq server.icon 'grass'}}"><img src="/icons/servers/grass.svg" alt="Grass block" class="size-full rounded-sm"></button>
-            <button class="swatch grid size-9 place-items-center p-1" style="background: {{server.accent}}" data-pick-icon="creeper" aria-pressed="{{eq server.icon 'creeper'}}"><img src="/icons/servers/creeper.svg" alt="Creeper" class="size-full rounded-sm"></button>
-            <button class="swatch grid size-9 place-items-center p-1" style="background: {{server.accent}}" data-pick-icon="diamond" aria-pressed="{{eq server.icon 'diamond'}}"><img src="/icons/servers/diamond.svg" alt="Diamond" class="size-full rounded-sm"></button>
-            <button class="swatch grid size-9 place-items-center p-1" style="background: {{server.accent}}" data-pick-icon="portal" aria-pressed="{{eq server.icon 'portal'}}"><img src="/icons/servers/portal.svg" alt="Nether portal" class="size-full rounded-sm"></button>
-            <button class="swatch grid size-9 place-items-center p-1" style="background: {{server.accent}}" data-pick-icon="chest" aria-pressed="{{eq server.icon 'chest'}}"><img src="/icons/servers/chest.svg" alt="Chest" class="size-full rounded-sm"></button>
-            <button class="swatch grid size-9 place-items-center p-1" style="background: {{server.accent}}" data-pick-icon="sword" aria-pressed="{{eq server.icon 'sword'}}"><img src="/icons/servers/sword.svg" alt="Sword" class="size-full rounded-sm"></button>
-            <button class="swatch grid size-9 place-items-center p-1" style="background: {{server.accent}}" data-pick-icon="potion" aria-pressed="{{eq server.icon 'potion'}}"><img src="/icons/servers/potion.svg" alt="Potion" class="size-full rounded-sm"></button>
-            <button class="swatch grid size-9 place-items-center p-1" style="background: {{server.accent}}" data-pick-icon="tnt" aria-pressed="{{eq server.icon 'tnt'}}"><img src="/icons/servers/tnt.svg" alt="TNT" class="size-full rounded-sm"></button>
-            <button class="grid size-9 place-items-center rounded-sm border border-dashed border-line-strong text-ink-faint transition hover:border-stone-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-diamond-400" id="st-icon-upload" data-tip="Upload a custom icon (PNG/SVG).">{{{icon 'upload' 'size-4'}}}</button>
+          <label class="label" for="st-name">Display name</label>
+          <input class="input" id="st-name" value="{{server.name}}" autocomplete="off">
+          <p class="help">Rename it freely. Folders, container names, and history all stay keyed to the internal ID.</p>
+        </div>
+        <div>
+          <label class="label" for="st-desc">Description</label>
+          <textarea class="input" id="st-desc" rows="3" autocomplete="off">{{server.description}}</textarea>
+          <p class="help">Markdown supported; shown on the Overview tab.</p>
+        </div>
+        <div>
+          <label class="label" for="st-motd">MOTD <span class="text-xs font-normal text-ink-faint">(shown in every player's server list)</span></label>
+          <input class="input font-mono" id="st-motd" value="{{motd}}" autocomplete="off">
+          <div class="console mt-2 py-2 text-sm" id="st-motd-preview"></div>
+          <p class="help">Applies on the next restart.</p>
+        </div>
+        {{! Both pickers use ONE selection language: aria-pressed + the theme-aware
+            .swatch ring (the old white ring was invisible on the light theme, and
+            the icon picker used a different green-border treatment one row over).
+            The current stock icon is marked in place - no duplicate "current" tile. }}
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <span class="label">Icon</span>
+            <div class="flex flex-wrap gap-1.5" id="st-icon-picker">
+              {{#if (startsWith server.icon 'custom:')}}
+                <button class="swatch grid size-9 place-items-center p-1" style="background: {{server.accent}}" data-pick-icon="{{server.icon}}" data-tip="Current custom icon." aria-pressed="true"><img src="{{iconSrc server.icon}}" alt="" class="size-full rounded-sm" data-fallback-icon="/icons/servers/grass.svg"></button>
+              {{/if}}
+              <button class="swatch grid size-9 place-items-center p-1" style="background: {{server.accent}}" data-pick-icon="grass" aria-pressed="{{eq server.icon 'grass'}}"><img src="/icons/servers/grass.svg" alt="Grass block" class="size-full rounded-sm"></button>
+              <button class="swatch grid size-9 place-items-center p-1" style="background: {{server.accent}}" data-pick-icon="creeper" aria-pressed="{{eq server.icon 'creeper'}}"><img src="/icons/servers/creeper.svg" alt="Creeper" class="size-full rounded-sm"></button>
+              <button class="swatch grid size-9 place-items-center p-1" style="background: {{server.accent}}" data-pick-icon="diamond" aria-pressed="{{eq server.icon 'diamond'}}"><img src="/icons/servers/diamond.svg" alt="Diamond" class="size-full rounded-sm"></button>
+              <button class="swatch grid size-9 place-items-center p-1" style="background: {{server.accent}}" data-pick-icon="portal" aria-pressed="{{eq server.icon 'portal'}}"><img src="/icons/servers/portal.svg" alt="Nether portal" class="size-full rounded-sm"></button>
+              <button class="swatch grid size-9 place-items-center p-1" style="background: {{server.accent}}" data-pick-icon="chest" aria-pressed="{{eq server.icon 'chest'}}"><img src="/icons/servers/chest.svg" alt="Chest" class="size-full rounded-sm"></button>
+              <button class="swatch grid size-9 place-items-center p-1" style="background: {{server.accent}}" data-pick-icon="sword" aria-pressed="{{eq server.icon 'sword'}}"><img src="/icons/servers/sword.svg" alt="Sword" class="size-full rounded-sm"></button>
+              <button class="swatch grid size-9 place-items-center p-1" style="background: {{server.accent}}" data-pick-icon="potion" aria-pressed="{{eq server.icon 'potion'}}"><img src="/icons/servers/potion.svg" alt="Potion" class="size-full rounded-sm"></button>
+              <button class="swatch grid size-9 place-items-center p-1" style="background: {{server.accent}}" data-pick-icon="tnt" aria-pressed="{{eq server.icon 'tnt'}}"><img src="/icons/servers/tnt.svg" alt="TNT" class="size-full rounded-sm"></button>
+              <button class="grid size-9 place-items-center rounded-sm border border-dashed border-line-strong text-ink-faint transition hover:border-stone-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-diamond-400" id="st-icon-upload" data-tip="Upload a custom icon (PNG/SVG).">{{{icon 'upload' 'size-4'}}}</button>
+            </div>
+          </div>
+          <div>
+            <span class="label">Accent color</span>
+            {{! Amethyst is a deliberate off-ramp from the four semantic ramps -
+                it's identity decoration from Minecraft source material, not meaning. }}
+            <div class="flex flex-wrap items-center gap-1.5" id="st-accent-picker">
+              <button class="swatch size-9" style="background: #3fa62b" data-pick-accent="#3fa62b" data-tip="Grass" aria-pressed="false"></button>
+              <button class="swatch size-9" style="background: #21a7ab" data-pick-accent="#21a7ab" data-tip="Diamond" aria-pressed="false"></button>
+              <button class="swatch size-9" style="background: #e5484d" data-pick-accent="#e5484d" data-tip="Redstone" aria-pressed="false"></button>
+              <button class="swatch size-9" style="background: #e99417" data-pick-accent="#e99417" data-tip="Gold" aria-pressed="false"></button>
+              <button class="swatch size-9" style="background: #9a5cc6" data-pick-accent="#9a5cc6" data-tip="Amethyst" aria-pressed="false"></button>
+            </div>
           </div>
         </div>
         <div>
-          <span class="label">Accent color</span>
-          {{! Amethyst is a deliberate off-ramp from the four semantic ramps -
-              it's identity decoration from Minecraft source material, not meaning. }}
-          <div class="flex flex-wrap items-center gap-1.5" id="st-accent-picker">
-            <button class="swatch size-9" style="background: #3fa62b" data-pick-accent="#3fa62b" data-tip="Grass" aria-pressed="false"></button>
-            <button class="swatch size-9" style="background: #21a7ab" data-pick-accent="#21a7ab" data-tip="Diamond" aria-pressed="false"></button>
-            <button class="swatch size-9" style="background: #e5484d" data-pick-accent="#e5484d" data-tip="Redstone" aria-pressed="false"></button>
-            <button class="swatch size-9" style="background: #e99417" data-pick-accent="#e99417" data-tip="Gold" aria-pressed="false"></button>
-            <button class="swatch size-9" style="background: #9a5cc6" data-pick-accent="#9a5cc6" data-tip="Amethyst" aria-pressed="false"></button>
+          <label class="label" for="st-tag-input">Tags</label>
+          {{! Chips are rendered by server-settings.js from data-settings-tags - no server copy, or they double up. }}
+          <div class="flex flex-wrap items-center gap-1.5" id="st-tags">
+            <input class="input w-28" id="st-tag-input" placeholder="add tag…" autocomplete="off">
           </div>
         </div>
-      </div>
-      <div>
-        <label class="label" for="st-tag-input">Tags</label>
-        {{! Chips are rendered by server-settings.js from data-settings-tags - no server copy, or they double up. }}
-        <div class="flex flex-wrap items-center gap-1.5" id="st-tags">
-          <input class="input w-28" id="st-tag-input" placeholder="add tag…" autocomplete="off">
+        <div>
+          <label class="label" for="st-notes">Private notes <span class="badge ml-1">admin only</span></label>
+          <textarea class="input font-mono text-xs" id="st-notes" rows="2" autocomplete="off" placeholder="Scratchpad, never shown to viewers">{{server.notes}}</textarea>
+        </div>
+        <div class="space-y-2.5 border-t border-line pt-3">
+          <label class="flex items-center justify-between gap-3 text-sm">
+            <span>Start on Panel Boot</span>
+            <span class="msm-toggle"><input type="checkbox" id="st-autostart" autocomplete="off" {{#if server.autoStart}}checked{{/if}}><span></span></span>
+          </label>
+          <label class="flex items-center justify-between gap-3 text-sm">
+            <span>Auto-restart on Crash <span class="block text-xs text-ink-faint">Waits longer between each try, and gives up after 3 rapid crashes.</span></span>
+            <span class="msm-toggle"><input type="checkbox" id="st-autorestart" autocomplete="off" {{#if server.autoRestart}}checked{{/if}}><span></span></span>
+          </label>
         </div>
       </div>
-      <div>
-        <label class="label" for="st-notes">Private notes <span class="badge ml-1">admin only</span></label>
-        <textarea class="input font-mono text-xs" id="st-notes" rows="2" autocomplete="off" placeholder="Scratchpad, never shown to viewers">{{server.notes}}</textarea>
+    </div>
+
+    {{! Its own Save: a port change restarts a running server, so it never rides
+        along with the tab-wide Save. It applies at once: a running server is
+        restarted on the new port, a stopped one gets a new container on it. }}
+    {{#if perms.settings}}
+    <div class="card scroll-mt-20 p-4" id="port" data-port-card data-port-current="{{server.ports.game}}"{{#if (or (eq server.status 'running') (eq server.status 'starting') (eq server.status 'unhealthy') (eq server.status 'stalled'))}} data-port-running{{/if}}>
+      <h3 class="mb-4 font-semibold">Game Port</h3>
+      <div class="space-y-3">
+        <div>
+          <label class="label" for="st-port">Port players connect to</label>
+          <div class="flex flex-wrap items-center gap-2">
+            <input class="input w-32 font-mono" id="st-port" value="{{server.ports.game}}" inputmode="numeric" autocomplete="off" aria-describedby="st-port-help st-port-applies{{#if portRconCustom}} st-port-rcon{{/if}}">
+            <button type="button" class="btn" id="st-port-next">{{{icon 'sparkles' 'size-4'}}} Use Next Free Port</button>
+          </div>
+          <p class="help" id="st-port-help" aria-live="polite">Each server needs its own port. The remote console (RCON) uses the port {{rconOffset}} higher, currently {{server.ports.rcon}}.</p>
+          <p class="help" id="st-port-applies">Saving applies it right away: a running server restarts on the new port, and players reconnect on it.</p>
+          {{#if portRconCustom}}
+          <p class="help text-warn" id="st-port-rcon">This server's RCON port was set by hand. A new game port puts RCON back at {{rconOffset}} above it.</p>
+          {{/if}}
+        </div>
+        <div class="flex justify-end">
+          <button type="button" class="btn btn-primary" id="st-port-save">{{{icon 'save' 'size-4'}}} Save Port</button>
+        </div>
       </div>
-      <div class="space-y-2.5 border-t border-line pt-3">
-        <label class="flex items-center justify-between gap-3 text-sm">
-          <span>Start on Panel Boot</span>
-          <span class="msm-toggle"><input type="checkbox" id="st-autostart" autocomplete="off" {{#if server.autoStart}}checked{{/if}}><span></span></span>
-        </label>
-        <label class="flex items-center justify-between gap-3 text-sm">
-          <span>Auto-restart on Crash <span class="block text-xs text-ink-faint">Waits longer between each try, and gives up after 3 rapid crashes.</span></span>
-          <span class="msm-toggle"><input type="checkbox" id="st-autorestart" autocomplete="off" {{#if server.autoRestart}}checked{{/if}}><span></span></span>
-        </label>
+    </div>
+    {{/if}}
+
+    {{#if server.packUnpinned}}
+    <div class="notice notice-warn max-w-prose text-sm">
+      <p><b>This modpack has no pinned version.</b> The server downloads the newest pack version every time it
+      starts. That can silently change your mods and even your world's Minecraft version.
+      {{#if server.packPickable}}Pick the version you're running to lock it in.{{else}}Pinning this pack's version isn't supported from the panel yet.{{/if}}</p>
+      {{#if (and server.packPickable perms.content)}}
+        <button class="btn btn-sm mt-2" data-pack-change="{{server.id}}" data-server-name="{{server.name}}">{{{icon 'arrow-up-down' 'size-3.5'}}} Pick a Version…</button>
+      {{/if}}
+    </div>
+    {{/if}}
+
+    <div class="card scroll-mt-20 p-4" id="update-policy">
+      <h3 class="mb-3 font-semibold">Update Policy</h3>
+      <div class="space-y-2 text-sm">
+        <label class="flex items-start gap-2.5"><input type="radio" name="up" autocomplete="off" value="manual" class="msm-radio mt-0.5 shrink-0" {{#if (eq server.updatePolicy 'manual')}}checked{{/if}}><span><span class="block font-medium">Manual Only</span><span class="block text-xs text-ink-faint">No badges, and not on the Updates page, apart from critical Java fixes; you can still change versions by hand.</span></span></label>
+        <label class="flex items-start gap-2.5"><input type="radio" name="up" autocomplete="off" value="notify" class="msm-radio mt-0.5 shrink-0" {{#if (eq server.updatePolicy 'notify')}}checked{{/if}}><span><span class="block font-medium">Notify Me</span><span class="block text-xs text-ink-faint">Shows a badge when there is an update; you apply it.</span></span></label>
+        <label class="flex items-start gap-2.5"><input type="radio" name="up" autocomplete="off" value="auto" class="msm-radio mt-0.5 shrink-0" {{#if (eq server.updatePolicy 'auto')}}checked{{/if}}><span><span class="block font-medium">Auto-Update</span><span class="block text-xs text-ink-faint">Installs modpack updates after the daily check, with a backup first and an automatic way back if the server doesn't start; never to another Minecraft version.</span></span></label>
       </div>
     </div>
   </div>
@@ -123,52 +171,6 @@
           <p class="help">The panel enforces this quota itself, since Docker can't limit disk use for this kind of storage. Over quota, actions that would grow the disk, like installing mods, adding worlds, or uploading files, are blocked. Backups don't count toward it.</p>
         </div>
         {{> settings/toggle-row label="Stop the Server When Over Quota" help="Strict mode: when the server's folder grows more than 10% past the quota, the panel stops the server and notes it in history. Has no effect while the quota is off." inputId="st-quota-strict" checked=server.resources.quotaStrict}}
-      </div>
-    </div>
-
-    {{! Its own Save: a port change restarts a running server, so it never rides
-        along with the tab-wide Save. It applies at once: a running server is
-        restarted on the new port, a stopped one gets a new container on it. }}
-    {{#if perms.settings}}
-    <div class="card scroll-mt-20 p-4" id="port" data-port-card data-port-current="{{server.ports.game}}"{{#if (or (eq server.status 'running') (eq server.status 'starting') (eq server.status 'unhealthy') (eq server.status 'stalled'))}} data-port-running{{/if}}>
-      <h3 class="mb-4 font-semibold">Game Port</h3>
-      <div class="space-y-3">
-        <div>
-          <label class="label" for="st-port">Port players connect to</label>
-          <div class="flex flex-wrap items-center gap-2">
-            <input class="input w-32 font-mono" id="st-port" value="{{server.ports.game}}" inputmode="numeric" autocomplete="off" aria-describedby="st-port-help st-port-applies{{#if portRconCustom}} st-port-rcon{{/if}}">
-            <button type="button" class="btn" id="st-port-next">{{{icon 'sparkles' 'size-4'}}} Use Next Free Port</button>
-          </div>
-          <p class="help" id="st-port-help" aria-live="polite">Each server needs its own port. The remote console (RCON) uses the port {{rconOffset}} higher, currently {{server.ports.rcon}}.</p>
-          <p class="help" id="st-port-applies">Saving applies it right away: a running server restarts on the new port, and players reconnect on it.</p>
-          {{#if portRconCustom}}
-          <p class="help text-warn" id="st-port-rcon">This server's RCON port was set by hand. A new game port puts RCON back at {{rconOffset}} above it.</p>
-          {{/if}}
-        </div>
-        <div class="flex justify-end">
-          <button type="button" class="btn btn-primary" id="st-port-save">{{{icon 'save' 'size-4'}}} Save Port</button>
-        </div>
-      </div>
-    </div>
-    {{/if}}
-
-    {{#if server.packUnpinned}}
-    <div class="notice notice-warn max-w-prose text-sm">
-      <p><b>This modpack has no pinned version.</b> The server downloads the newest pack version every time it
-      starts. That can silently change your mods and even your world's Minecraft version.
-      {{#if server.packPickable}}Pick the version you're running to lock it in.{{else}}Pinning this pack's version isn't supported from the panel yet.{{/if}}</p>
-      {{#if (and server.packPickable perms.content)}}
-        <button class="btn btn-sm mt-2" data-pack-change="{{server.id}}" data-server-name="{{server.name}}">{{{icon 'arrow-up-down' 'size-3.5'}}} Pick a Version…</button>
-      {{/if}}
-    </div>
-    {{/if}}
-
-    <div class="card p-4">
-      <h3 class="mb-3 font-semibold">Update Policy</h3>
-      <div class="space-y-2 text-sm">
-        <label class="flex items-center gap-2.5"><input type="radio" name="up" autocomplete="off" value="manual" class="msm-radio" {{#if (eq server.updatePolicy 'manual')}}checked{{/if}}> Manual Only <span class="text-xs text-ink-faint">(never checks or offers updates, and no update badges for this server; pick Notify Me to update by hand)</span></label>
-        <label class="flex items-center gap-2.5"><input type="radio" name="up" autocomplete="off" value="notify" class="msm-radio" {{#if (eq server.updatePolicy 'notify')}}checked{{/if}}> Notify Me <span class="text-xs text-ink-faint">(show a badge when updates exist; you apply them)</span></label>
-        <label class="flex items-center gap-2.5"><input type="radio" name="up" autocomplete="off" value="auto" class="msm-radio" {{#if (eq server.updatePolicy 'auto')}}checked{{/if}}> Auto-Update <span class="text-xs text-ink-faint">(applies pack updates after the daily check: pre-update backup, health check, automatic rollback on failure, but never across Minecraft versions)</span></label>
       </div>
     </div>
 
@@ -226,7 +228,7 @@
       {{! Destruction lives behind its own divider, never one accidental click
           from the safe maintenance actions above. }}
       <div class="mt-3 flex items-center justify-between gap-3 border-t border-line pt-3{{#unless perms.delete}} hidden{{/unless}}">
-        <p class="text-xs text-ink-faint">Removes the server from the panel. Files and backups are kept on disk by default; tick &quot;also delete files and backups&quot; in the confirmation to remove them.</p>
+        <p class="text-xs text-ink-faint">Removes the server from the panel. You choose whether its files and its backups go too.</p>
         <button class="btn btn-danger shrink-0" data-server-action="delete" data-server-id="{{server.id}}" data-server-name="{{server.name}}">{{{icon 'trash-2' 'size-4'}}} Delete Server</button>
       </div>
     </div>
@@ -256,7 +258,8 @@
   {{/if}}
 </div>
 
-<div class="mt-4 flex justify-end gap-2">
+{{! Stays in reach while scrolling: this page is long. }}
+<div class="sticky bottom-0 z-10 -mx-1 mt-4 flex justify-end gap-2 border-t border-line bg-surface px-1 py-3">
   <button class="btn" id="st-discard">Discard</button>
   <button class="btn btn-primary" id="st-save">Save Changes</button>
 </div>

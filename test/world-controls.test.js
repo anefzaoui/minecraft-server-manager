@@ -92,10 +92,10 @@ test('offlineStateFromLevelData maps the Difficulty byte to a name', () => {
 
 test('offlineStateFromLevelData reads gamerules in either casing', () => {
   const s = offlineStateFromLevelData({
-    GameRules: { keepInventory: 'true', do_mob_spawning: 'false', doDaylightCycle: 'true' },
+    GameRules: { keepInventory: 'true', 'minecraft:spawn_mobs': 0, doDaylightCycle: 'true' },
   });
-  assert.equal(s.keepInventory, true); // camelCase (<=1.21)
-  assert.equal(s.doMobSpawning, false); // snake_case (26.x) mapped back
+  assert.equal(s.keepInventory, true); // the name before
+  assert.equal(s.doMobSpawning, false); // its name since 1.21.11
   assert.equal(s.doDaylightCycle, true);
 });
 

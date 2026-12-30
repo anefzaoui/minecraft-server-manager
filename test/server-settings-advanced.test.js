@@ -113,8 +113,12 @@ test('bare numbers in size fields reach the container as megabytes (#25 follow-u
 
 test('the overview explains a heap given up front and marks it on the memory meter', async () => {
   await app.req('PATCH', '/api/servers/srv_adv01', { cookie, body: { env: {} } });
+  // Only next to live numbers: a stopped server uses no memory to explain.
   let page = await app.req('GET', '/servers/srv_adv01', { cookie, headers: { Accept: 'text/html' } });
   assert.equal(page.status, 200);
+  assert.doesNotMatch(page.text, /heap up front/);
+  db.run("UPDATE servers SET status = 'running' WHERE id = 'srv_adv01'");
+  page = await app.req('GET', '/servers/srv_adv01', { cookie, headers: { Accept: 'text/html' } });
   assert.match(page.text, /whole 1024 MB heap up front/);
   assert.match(page.text, /class="meter-mark\b/);
   await app.req('PATCH', '/api/servers/srv_adv01', { cookie, body: { env: { INIT_MEMORY: '512' } } });

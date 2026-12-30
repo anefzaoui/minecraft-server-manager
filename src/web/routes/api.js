@@ -1620,12 +1620,18 @@ router.post(
     const server = requireServer(req.params.id);
     const actor = req.user.username;
     const backupId = req.params.backupId;
+    // Another server's backup, above all one kept from a deleted server: allowed
+    // to whoever manages the backups of both.
+    const owner = db.get('SELECT server_id FROM backups WHERE id = ?', backupId);
+    if (!owner || !permissions.can(req.user, owner.server_id, 'backups')) {
+      throw httpError(404, 'Backup not found.');
+    }
     const taskId = tasks.run(
       `Restoring backup on ${server.display_name}…`,
       { serverId: server.id, actor },
       async (t) => {
         t.step('Stopping server & taking a safety backup…');
-        await backups.restoreBackup(server.id, backupId, { actor });
+        await backups.restoreBackup(server.id, backupId, { actor, fromAnyServer: true });
         return { ok: true };
       }
     );
@@ -1677,8 +1683,10 @@ router.patch(
   '/backups/:backupId',
   requireCap('backups', { resolve: backupServerId }),
   asyncHandler(async (req, res, next) => {
-    const { filename } = z.object({ filename: z.string().trim().max(120) }).parse(req.body);
-    const updated = await backups.renameBackup(req.params.backupId, filename, { actor: req.user.username });
+    const { filename, note } = z
+      .object({ filename: z.string().trim().max(120), note: z.string().trim().max(200).optional() })
+      .parse(req.body);
+    const updated = await backups.renameBackup(req.params.backupId, filename, { actor: req.user.username, note });
     res.json({
       ok: true,
       backup: {
@@ -1686,6 +1694,7 @@ router.patch(
         filename: updated.filename,
         size_bytes: updated.size_bytes,
         reason: updated.reason,
+        note: updated.note,
         created_at: updated.created_at,
       },
     });
@@ -1926,6 +1935,21 @@ router.post(
     const { action } = z.object({ action: z.enum(Object.keys(worldControls.QUICK_ACTIONS)) }).parse(req.body);
     const result = await worldControls.runQuick(req.params.id, action, { actor: req.user.username });
     res.json({ ok: true, ...result });
+  })
+);
+
+router.post(
+  '/servers/:id/world/rule',
+  requireCap('console'),
+  asyncHandler(async (req, res) => {
+    requireServer(req.params.id);
+    const { rule, value } = z
+      .object({ rule: z.enum(worldControls.NUMBER_RULES), value: z.number().int() })
+      .parse(req.body);
+    res.json({
+      ok: true,
+      ...(await worldControls.setNumberRule(req.params.id, rule, value, { actor: req.user.username })),
+    });
   })
 );
 
@@ -2310,6 +2334,16 @@ router.post(
   asyncHandler(async (req, res, next) => {
     const { file, enabled } = z.object({ file: z.string().min(1).max(200), enabled: z.boolean() }).parse(req.body);
     res.json({ ok: true, ...(await mods.setEnabled(req.params.id, file, enabled, { actor: req.user.username })) });
+  })
+);
+
+// A pack mod that was left out has no file and so no row to toggle: put it back by name.
+router.post(
+  '/servers/:id/mods/include',
+  requireCap('content'),
+  asyncHandler(async (req, res, next) => {
+    const { token } = z.object({ token: z.string().min(1).max(300) }).parse(req.body);
+    res.json({ ok: true, ...mods.includePackMod(req.params.id, token, { actor: req.user.username }) });
   })
 );
 

@@ -91,7 +91,7 @@ async function sendChat(serverId, opts = {}) {
         ])
       : [cmd];
   for (const command of commands) {
-    const out = cleanText(await execCapture(serverId, ['rcon-cli', ...command]));
+    const out = cleanText(await execCapture(serverId, ['rcon-cli', '--', ...command]));
     if (out.trim() && /Unknown or incomplete|Incorrect argument|Expected|No player was found|<--\[HERE\]/i.test(out)) {
       throw httpError(502, 'The server rejected the message. Check the console for details.');
     }

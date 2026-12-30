@@ -202,3 +202,24 @@ test('both backup pages render the rename affordance', async () => {
   assert.equal(server.status, 200);
   assert.match(server.text, /data-backup-rename/);
 });
+
+test('a note is saved with the name, on its own, and can be cleared', async () => {
+  seedServer();
+  const id = 'bk_ren_note';
+  await touch(seedBackup(id, 'noted.zip'));
+  const patch = (body, who = cookie) => app.req('PATCH', `/api/backups/${id}`, { cookie: who, body });
+
+  assert.equal((await patch({ filename: 'noted.zip', note: 'Before the big update' })).status, 200);
+  assert.equal(row(id).note, 'Before the big update');
+  assert.equal(row(id).filename, 'noted.zip');
+
+  assert.equal((await patch({ filename: 'renamed.zip' })).status, 200);
+  assert.equal(row(id).note, 'Before the big update', 'a rename alone leaves the note');
+
+  assert.equal((await patch({ filename: 'renamed.zip', note: 'x'.repeat(201) })).status, 400);
+  assert.equal((await patch({ filename: 'renamed.zip', note: 'mine now' }, viewerCookie)).status, 403);
+  assert.equal(row(id).note, 'Before the big update');
+
+  assert.equal((await patch({ filename: 'renamed.zip', note: '' })).status, 200);
+  assert.equal(row(id).note, '');
+});

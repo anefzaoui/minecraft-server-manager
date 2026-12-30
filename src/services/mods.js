@@ -397,7 +397,6 @@ async function listContent(serverId) {
         version: row ? row.version : (adoptedLib && adoptedLib.version) || null,
         size: stat ? stat.size : 0,
         enabled: !isDisabled,
-        disabledVia: row && row.managed_by === 'pack' && !isDisabled ? null : undefined,
         sharedWith: lib ? usageCounts.get(lib.id) || 0 : null,
         iconUrl:
           lib && lib.icon_rel_path ? `/${lib.icon_rel_path}` : (lib && lib.icon_url) || (row && row.icon_url) || null,
@@ -433,7 +432,92 @@ async function listContent(serverId) {
       });
     }
   }
+
+  // Which pack mods can be left out, and which are being left out but still on
+  // disk until the server starts the next time.
+  const variable = excludeVariable(server);
+  const tokens = new Set(excludedTokens(server));
+  const index = tokens.size ? packManifestIndex(serverId) : new Map();
+  for (const item of items) {
+    if (item.source !== 'pack') continue;
+    item.fixed = !variable;
+    if (tokens.has(excludeTokenFor(item.file, byFile.get(item.file), index))) item.leavingOut = true;
+  }
   return items.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** The setting that keeps single mods of this server's pack out, or null when its installer has none. */
+function excludeVariable(server) {
+  if (server.type === 'AUTO_CURSEFORGE') return 'CF_EXCLUDE_MODS';
+  if (server.type === 'MODRINTH') return 'MODRINTH_EXCLUDE_FILES';
+  return null;
+}
+
+/** What is being kept out of this server's pack, as the installer reads it. */
+function excludedTokens(server) {
+  const variable = excludeVariable(server);
+  if (!variable) return [];
+  return String((server.env || {})[variable] || '')
+    .split(/[\n,]/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+/**
+ * How a pack mod is named in that setting. The real CurseForge slug or id from the
+ * pack's manifest comes first: one made from the name misses renamed and unofficial
+ * mods (shown as "cc tweaked", known as "unofficial-cc-tweaked-…").
+ */
+function excludeTokenFor(file, row, index) {
+  const known = index.get(file.replace(/\.disabled$/, ''));
+  if (known && (known.slug || known.projectId)) return known.slug || known.projectId;
+  if (row && row.icon_url && row.name) return row.name.toLowerCase().replace(/\s+/g, '-');
+  return file.replace(/(-[\d.]+.*)?\.jar$/, '');
+}
+
+/** Mods kept out of the pack that have no file any more, so no row to switch them back on from. */
+function leftOutOfPack(serverId) {
+  const server = serversService.getServer(serverId);
+  const tokens = server ? excludedTokens(server) : [];
+  if (!tokens.length) return [];
+  let files = [];
+  try {
+    files = fs.readdirSync(dataPath('servers', serverId, contentDir(server, contentKindOf(server))));
+  } catch {
+    /* nothing installed yet */
+  }
+  const index = packManifestIndex(serverId);
+  const rows = new Map(
+    db.all('SELECT * FROM server_content WHERE server_id = ?', serverId).map((row) => [row.filename, row])
+  );
+  const present = new Set(files.map((f) => excludeTokenFor(f, rows.get(f), index)));
+  return tokens.filter((t) => !present.has(t));
+}
+
+/** Put a mod that was kept out of the pack back in. It returns when the server starts the next time. */
+function includePackMod(serverId, token, { actor = 'system' } = {}) {
+  const server = serversService.getServer(serverId);
+  if (!server) throw httpError(404, 'Server not found.');
+  const tokens = excludedTokens(server);
+  if (!tokens.includes(token)) throw httpError(404, 'That mod is not being left out of the pack.');
+  setExcludedTokens(
+    server,
+    tokens.filter((t) => t !== token),
+    { actor }
+  );
+  recordEvent({
+    serverId,
+    actor,
+    type: 'mod-enabled',
+    summary: `${token} is part of the pack again. Applies on the next restart.`,
+  });
+  return { included: token };
+}
+
+function setExcludedTokens(server, tokens, { actor }) {
+  const env = { ...server.env, [excludeVariable(server)]: [...new Set(tokens)].join('\n') };
+  env[server.type === 'AUTO_CURSEFORGE' ? 'CF_FORCE_SYNCHRONIZE' : 'MODRINTH_FORCE_SYNCHRONIZE'] = 'true';
+  serversService.updateServer(server.id, { env }, { actor });
 }
 
 function isPackServer(server) {
@@ -872,27 +956,16 @@ async function setEnabled(serverId, file, enabled, { actor = 'system' } = {}) {
     return { applied: 'instant' };
   }
 
-  // Pack-managed: manipulate the exclusion env var. Prefer the real CF project
-  // slug/ID from the pack manifest - a name-derived token misses renamed/unofficial
-  // mods (e.g. display name "cc tweaked" vs slug "unofficial-cc-tweaked-…"), which
-  // silently fails to exclude anything.
-  const env = { ...server.env };
-  const isCF = server.type === 'AUTO_CURSEFORGE';
-  const varName = isCF ? 'CF_EXCLUDE_MODS' : 'MODRINTH_EXCLUDE_FILES';
-  const fromManifest = packManifestIndex(serverId).get(file.replace(/\.disabled$/, ''));
-  const token =
-    (fromManifest && (fromManifest.slug || fromManifest.projectId)) ||
-    (row && row.icon_url && row.name
-      ? row.name.toLowerCase().replace(/\s+/g, '-')
-      : file.replace(/(-[\d.]+.*)?\.jar$/, ''));
-  const list = (env[varName] || '')
-    .split(/[\n,]/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-  const next = enabled ? list.filter((t) => t !== token) : [...new Set([...list, token])];
-  env[varName] = next.join('\n');
-  env[isCF ? 'CF_FORCE_SYNCHRONIZE' : 'MODRINTH_FORCE_SYNCHRONIZE'] = 'true';
-  serversService.updateServer(serverId, { env }, { actor });
+  // Pack-managed: the pack's installer has to leave it out, and puts it back otherwise.
+  if (!excludeVariable(server)) {
+    throw httpError(
+      409,
+      'This kind of modpack is installed as a whole, so single mods of it cannot be turned off here.'
+    );
+  }
+  const token = excludeTokenFor(file, row, packManifestIndex(serverId));
+  const list = excludedTokens(server);
+  setExcludedTokens(server, enabled ? list.filter((t) => t !== token) : [...list, token], { actor });
   recordEvent({
     serverId,
     actor,
@@ -1240,17 +1313,8 @@ function excludePackMod(serverId, token, { actor = 'system' } = {}) {
   const server = serversService.getServer(serverId);
   if (!server) throw httpError(404, 'Server not found.');
   if (!token) throw httpError(400, 'Nothing to exclude.');
-  const isCF = server.type === 'AUTO_CURSEFORGE';
-  const varName = isCF ? 'CF_EXCLUDE_MODS' : 'MODRINTH_EXCLUDE_FILES';
-  const env = { ...server.env };
-  const list = (env[varName] || '')
-    .split(/[\n,]/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-  if (!list.includes(token)) list.push(token);
-  env[varName] = list.join('\n');
-  env[isCF ? 'CF_FORCE_SYNCHRONIZE' : 'MODRINTH_FORCE_SYNCHRONIZE'] = 'true';
-  serversService.updateServer(serverId, { env }, { actor });
+  if (!excludeVariable(server)) throw httpError(409, 'Single mods cannot be left out of this kind of modpack.');
+  setExcludedTokens(server, [...excludedTokens(server), token], { actor });
   recordEvent({
     serverId,
     actor,
@@ -1366,6 +1430,8 @@ module.exports = {
   pendingDownloads,
   pendingExcludeToken,
   excludePackMod,
+  includePackMod,
+  leftOutOfPack,
   clearPendingLine,
   importUploadedMod,
   installLocalContent,

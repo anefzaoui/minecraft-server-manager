@@ -174,7 +174,7 @@ async function writeText(serverId, relPath, content, { actor = 'system' } = {}) 
   const tmp = path.join(parent, `.msm-write-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.tmp`);
   try {
     await fsp.writeFile(tmp, content, 'utf8');
-    await fsp.rename(tmp, abs);
+    await replaceFile(tmp, abs);
   } catch (err) {
     await fsp.rm(tmp, { force: true }).catch(() => {});
     throw err;
@@ -188,6 +188,24 @@ async function writeText(serverId, relPath, content, { actor = 'system' } = {}) 
     details: { path: rel, sizeBytes: bytes, created: !existing },
   });
   return { path: rel, size: bytes };
+}
+
+/**
+ * Move `from` over `to`. Windows refuses that for the moment another program (a virus
+ * scanner, a second save) has the target open, so there it waits up to a second.
+ * @param {string} from
+ * @param {string} to
+ */
+async function replaceFile(from, to) {
+  for (let left = 10; ; left--) {
+    try {
+      return await fsp.rename(from, to);
+    } catch (err) {
+      const held = process.platform === 'win32' && ['EPERM', 'EACCES', 'EBUSY'].includes(err.code);
+      if (!held || left === 0) throw err;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
 }
 
 async function mkdir(serverId, relPath, { actor = 'system' } = {}) {

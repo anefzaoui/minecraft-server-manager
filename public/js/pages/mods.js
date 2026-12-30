@@ -4,6 +4,7 @@ import { toast } from '../lib/toast.js';
 import { openModal } from '../lib/modal.js';
 import { confirmDialog } from '../lib/confirm.js';
 import { setBusy, withBusy } from '../lib/loading.js';
+import { friendlyError } from '../lib/errors.js';
 import { runTask } from '../lib/progress.js';
 import { showZipImportReport } from '../lib/zipImport.js';
 
@@ -114,7 +115,7 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
         toast(
           res.applied === 'instant'
             ? `${file} ${enable ? 'enabled' : 'disabled'}.`
-            : `${file} ${enable ? 're-included' : 'excluded'}: applies on next restart.`,
+            : `${file} ${enable ? 'stays on' : 'is off'} from the next restart.`,
           { kind: 'success' }
         );
         setTimeout(() => location.reload(), 600);
@@ -240,6 +241,49 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
     } finally {
       restore();
     }
+  });
+
+  // ---- Upload Jar: files from this computer, one after the other ----
+  const jarInput = document.createElement('input');
+  jarInput.type = 'file';
+  jarInput.accept = '.jar';
+  jarInput.multiple = true;
+  const uploadBtn = document.getElementById('mods-upload-jar');
+  uploadBtn?.addEventListener('click', () => jarInput.click());
+  jarInput.addEventListener('change', async () => {
+    const files = [...jarInput.files];
+    jarInput.value = '';
+    if (!files.length) return;
+    const restore = setBusy(uploadBtn, 'Uploading…');
+    let done = 0;
+    for (const file of files) {
+      const fd = new FormData();
+      fd.append('file', file);
+      try {
+        const res = await fetch(`/api/servers/${serverId}/mods/upload`, { method: 'POST', body: fd });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) throw new Error(data.error || friendlyError(res, { action: `upload ${file.name}` }));
+        done += 1;
+      } catch (err) {
+        toast(err.message, { kind: 'error', timeout: 9000 });
+      }
+    }
+    restore();
+    if (!done) return;
+    toast(
+      `Added ${done === 1 ? (files.length === 1 ? files[0].name : '1 file') : `${done} files`}. Restart the server to load ${done === 1 ? 'it' : 'them'}.`
+    );
+    setTimeout(() => location.reload(), 900);
+  });
+
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-mod-include]');
+    if (!btn) return;
+    const token = btn.dataset.modInclude;
+    const res = await withBusy(btn, () => post(`/api/servers/${serverId}/mods/include`, { token }));
+    if (!res) return;
+    toast(`${token} comes back the next time the server starts.`);
+    setTimeout(() => location.reload(), 700);
   });
 
   const verdictBadge = (v) => {

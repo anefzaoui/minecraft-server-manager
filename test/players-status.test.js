@@ -1,7 +1,7 @@
 'use strict';
 
 // Regression coverage for Bug 7's roster-status half: offline players' "Status"
-// column now distinguishes Joined (never whitelisted) vs Whitelisted vs Banned,
+// column now distinguishes Offline (never whitelisted) vs Whitelisted vs Banned,
 // and shows a "join blocked" hint for un-whitelisted names while enforcement is on.
 
 // First, before any src/ module: the harness points DATA_DIR at a throwaway
@@ -66,7 +66,7 @@ function seed(id) {
   return id;
 }
 
-test('roster status column renders Joined / Whitelisted / Banned with enforcement off', async () => {
+test('roster status column renders Offline / Whitelisted / Banned with enforcement off', async () => {
   const id = seed('srv_roster_off');
 
   const r = await app.req('GET', `/servers/${id}/players`, { cookie });
@@ -74,7 +74,7 @@ test('roster status column renders Joined / Whitelisted / Banned with enforcemen
 
   // Each offline status state appears exactly once among the seeded players
   // (the "Online" row needs a live RCON list, so it is not exercised headless).
-  assert.match(r.text, /status-dot bg-stone-500[^>]*><\/span> Joined<\/span>/);
+  assert.match(r.text, /status-dot bg-stone-500[^>]*><\/span> Offline<\/span>/);
   assert.match(r.text, /status-dot bg-grass-700[^>]*><\/span> Whitelisted<\/span>/);
   assert.match(r.text, /status-dot bg-redstone-500[^>]*><\/span> Banned<\/span>/);
 
@@ -84,8 +84,8 @@ test('roster status column renders Joined / Whitelisted / Banned with enforcemen
   assert.doesNotMatch(r.text, /join blocked/i);
 
   // The seen line and last-seen attribute survive for the joined-but-not-whitelisted player.
-  assert.match(r.text, /data-last-seen="2027-01-01"/);
-  assert.match(r.text, /seen ~2027-01-01/);
+  assert.match(r.text, /data-last-seen="2026-12-01T00:00:00.000Z"/);
+  assert.match(r.text, /Last seen <span data-ts-ago="2026-12-01T00:00:00\.000Z">/);
 });
 
 test('enforced whitelist turns un-whitelisted players into "Not whitelisted, join blocked"', async () => {
@@ -95,7 +95,7 @@ test('enforced whitelist turns un-whitelisted players into "Not whitelisted, joi
   const r = await app.req('GET', `/servers/${id}/players`, { cookie });
   assert.equal(r.status, 200);
 
-  assert.match(r.text, /> Joined<\/span>/);
+  assert.match(r.text, /> Offline<\/span>/);
   assert.match(r.text, />Not whitelisted, join blocked<\/div>/);
   assert.match(r.text, /id="players-wl-enforce" checked/);
   // Whitelisted and banned players keep their own statuses.

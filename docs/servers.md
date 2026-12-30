@@ -55,7 +55,7 @@ The **Configs** tab groups discovered text configuration files by their detected
 
 ![Server overview](images/server-overview.png)
 
-The **World Controls** rail rides along on every tab: the in-game clock, weather, the common gamerules as toggle chips, and "Show all world rules" for the rest.
+The **World Controls** rail rides along on every tab: the in-game clock, weather, the common gamerules as toggle chips, and "Show all world rules" for the rest. It speaks the names the server's Minecraft version uses: older versions write `keepInventory`, newer ones `keep_inventory`, and from 1.21.9 on PvP is a game rule that changes at once instead of on the next restart.
 
 ![World controls](images/world-controls.png)
 
@@ -99,3 +99,7 @@ Each report card offers a built-in viewer (with collapsible sections and highlig
 ![mclo.gs insights](images/crash-insights.png)
 
 Both actions sit behind an explicit confirmation, because a paste is public: crash reports can include player names and your full mod list. The panel never uploads anything on its own.
+
+## Deleting a server
+
+**Delete Server** (Settings → Configuration, or the menu on a server card) takes the server out of the panel. Two checkboxes decide what goes with it: its **files** and its **backups**. Leave both off and everything stays on disk; backups you keep can be restored [onto another server](backups.md#restoring).

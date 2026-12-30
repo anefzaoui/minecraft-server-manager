@@ -303,6 +303,8 @@ if (page) {
     if (e.target.closest('[data-world-install]')) {
       if (!serverOptions().length) return toast('No servers yet. Create one first.', { kind: 'info' });
       installWorldModal(id, name, { onDone: () => setTimeout(() => location.reload(), 700) });
+    } else if (e.target.closest('[data-world-rename]')) {
+      renameLibraryWorld(id, name);
     } else if (e.target.closest('[data-world-delete]')) {
       const btn = e.target.closest('[data-world-delete]');
       const ok = await confirmDialog({
@@ -328,4 +330,53 @@ if (page) {
       }
     }
   });
+}
+
+function renameLibraryWorld(id, name) {
+  const content = document.createElement('div');
+  const label = document.createElement('label');
+  label.className = 'label';
+  label.htmlFor = 'world-rename';
+  label.textContent = 'Name';
+  const input = document.createElement('input');
+  input.className = 'input';
+  input.id = 'world-rename';
+  input.maxLength = 120;
+  input.value = name;
+  const help = document.createElement('p');
+  help.className = 'help';
+  help.textContent = 'Only the name in the library. Worlds already installed on servers keep theirs.';
+  content.append(label, input, help);
+  openModal({
+    title: 'Rename World',
+    content,
+    size: 'sm',
+    actions: [
+      { label: 'Cancel', kind: 'ghost' },
+      {
+        label: 'Rename',
+        kind: 'primary',
+        busyLabel: 'Renaming…',
+        onClick: async () => {
+          const next = input.value.trim();
+          if (!next) {
+            toast('Give the world a name.', { kind: 'error' });
+            return false;
+          }
+          const res = await fetch(`/api/worlds/${id}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: next }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.ok) {
+            toast(data.error || friendlyError(res, { action: 'rename that world' }), { kind: 'error' });
+            return false;
+          }
+          location.reload();
+        },
+      },
+    ],
+  });
+  input.select();
 }

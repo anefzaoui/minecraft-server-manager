@@ -89,13 +89,20 @@ function pickVersion(list) {
       opt.disabled = v.mcRelation === 'older';
       sel.appendChild(opt);
     }
-    // Preselect the newest version that keeps the world's Minecraft version;
-    // a world-converting one is never the default, only a deliberate pick.
-    const first =
-      list.versions.find((v) => !v.current && (v.mcRelation === 'same' || v.mcRelation === 'unknown')) ||
-      list.versions.find((v) => v.current) ||
-      list.versions.find((v) => v.mcRelation !== 'older');
-    sel.value = (first || {}).id || '';
+    // Preselect the newest version that keeps the world's Minecraft version, but only
+    // when it is newer than the one installed (the list is newest first). Going back,
+    // or converting the world, is never the default, only a deliberate pick.
+    const at = list.versions.findIndex((v) => v.current);
+    const newer = (at === -1 ? list.versions : list.versions.slice(0, at)).find(
+      (v) => v.mcRelation === 'same' || v.mcRelation === 'unknown'
+    );
+    if (!newer) {
+      const none = document.createElement('option');
+      none.value = '';
+      none.textContent = 'Choose a Version…';
+      sel.prepend(none);
+    }
+    sel.value = newer ? newer.id : '';
 
     openModal({
       title: `Change ${list.projectName || 'Pack'} Version`,
@@ -108,7 +115,11 @@ function pickVersion(list) {
           kind: 'primary',
           onClick: () => {
             const v = list.versions.find((x) => x.id === sel.value);
-            if (!v || v.current) {
+            if (!v) {
+              toast('Choose a version first.', { kind: 'warn' });
+              return false;
+            }
+            if (v.current) {
               toast('Pick a version other than the one installed now.', { kind: 'warn' });
               return false;
             }

@@ -50,11 +50,13 @@ function init(serverId, running) {
     const seen = new Set();
     root.querySelectorAll('[data-wc-toggle]').forEach((chip) => {
       const rule = chip.dataset.rule;
-      if (!rule || rule === 'pvp') return;
+      if (!rule) return;
       const box = chip.closest('details');
       if (box && !box.open) return;
       seen.add(rule);
     });
+    if (root.querySelector('[data-wc-all]')?.open)
+      root.querySelectorAll('[data-wc-number]').forEach((el) => seen.add(el.dataset.wcNumber));
     return [...seen];
   }
 
@@ -104,6 +106,8 @@ function init(serverId, running) {
         stateLine.textContent = 'Connected. This server version does not report the world clock.';
       }
       applyChips(s);
+      applyNumbers(s);
+      applyPvpKind(s, true);
       applyDifficulty(s);
       // Rules this Minecraft version does not have: hide their chips outright
       // (they are neither on, off, nor unread) so the rail only shows what the
@@ -111,6 +115,9 @@ function init(serverId, running) {
       const unsupported = new Set(Array.isArray(data.unsupported) ? data.unsupported : []);
       root.querySelectorAll('[data-wc-toggle]').forEach((chip) => {
         chip.hidden = unsupported.has(chip.dataset.rule);
+      });
+      root.querySelectorAll('[data-wc-number]').forEach((el) => {
+        el.closest('[data-wc-number-row]').classList.toggle('hidden', unsupported.has(el.dataset.wcNumber));
       });
       // Some rules could not be read this cycle - say so instead of leaving
       // their chips looking authoritative. This holds on a running server too:
@@ -143,7 +150,7 @@ function init(serverId, running) {
       delete chip.dataset.wcUnknown;
       chip.dataset.on = value ? '1' : '0';
       chip.setAttribute('aria-pressed', String(value === true));
-      if (chip.dataset.rule === 'pvp') {
+      if (chip.dataset.rule === 'pvp' && !s.pvpLive) {
         chip.dataset.tip = value
           ? 'On. Click to turn off (applies on the next restart).'
           : 'Off. Click to turn on (applies on the next restart).';
@@ -157,6 +164,24 @@ function init(serverId, running) {
             : 'Off. Click to turn on.';
       }
     });
+  }
+
+  // The number rules: show what the server has, but never over what is being typed.
+  function applyNumbers(s) {
+    root.querySelectorAll('[data-wc-number]').forEach((el) => {
+      const value = s[el.dataset.wcNumber];
+      if (typeof value !== 'number' || el === document.activeElement) return;
+      el.value = String(value);
+      el.dataset.saved = String(value);
+    });
+  }
+
+  // PvP is a game rule on newer versions: then it is live, and like every other rule
+  // it needs a running server. On older ones it is read from a file at the next start.
+  function applyPvpKind(s, isLive) {
+    root.querySelectorAll('[data-wc-pvp-later]').forEach((el) => el.classList.toggle('hidden', s.pvpLive !== false));
+    const chip = root.querySelector('[data-rule="pvp"]');
+    if (chip) chip.disabled = s.pvpLive === true && !isLive;
   }
 
   // Difficulty is a pick-one row of plain [data-wc] buttons (not toggles), so
@@ -179,9 +204,12 @@ function init(serverId, running) {
       phaseEl.textContent = `${phaseOf(s.timeTicks)} · last saved`;
     }
     applyChips(s, { readonly: true });
+    applyNumbers(s);
+    applyPvpKind(s, false);
     applyDifficulty(s);
     stateLine.classList.remove('hidden');
-    stateLine.textContent = 'Server offline, showing the last saved world settings. Start the server to change them.';
+    stateLine.textContent =
+      'Server offline, showing the last saved world settings. Difficulty can be changed now, the rest once it runs.';
   }
 
   async function quick(action, el) {
@@ -197,11 +225,8 @@ function init(serverId, running) {
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) throw new Error(data.error || 'That command could not be run. Please try again.');
       toast(data.label);
-      // PvP is a server.properties write, not a live command - flag that a
-      // restart is needed before it actually changes anything in-game.
-      if (action.startsWith('pvp-')) {
-        root.querySelector('[data-wc-pvp-pending]')?.classList.remove('hidden');
-      }
+      // Written to a file the game reads when it starts: say that it waits for that.
+      if (data.needsRestart) root.querySelector('[data-wc-pvp-pending]')?.classList.remove('hidden');
       // Interventions change the clock/pause state - resync right away and
       // reset freeze inference so the next sync doesn't misread a /time set.
       if (action === 'daycycle-on') frozen = false;
@@ -214,6 +239,28 @@ function init(serverId, running) {
       restore();
     }
   }
+
+  root.addEventListener('change', async (e) => {
+    const input = e.target.closest('[data-wc-number]');
+    if (!input || input.value === input.dataset.saved) return;
+    input.disabled = true;
+    try {
+      const res = await fetch(`/api/servers/${serverId}/world/rule`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rule: input.dataset.wcNumber, value: Number(input.value) }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || 'That rule could not be changed. Please try again.');
+      input.dataset.saved = input.value;
+      toast(data.label);
+    } catch (err) {
+      if (input.dataset.saved !== undefined) input.value = input.dataset.saved;
+      toast(err.message, { kind: 'error' });
+    } finally {
+      input.disabled = false;
+    }
+  });
 
   root.addEventListener('click', (e) => {
     const direct = e.target.closest('[data-wc]');

@@ -23,10 +23,10 @@ const mojang = require('../services/mojang');
 const loaderVersions = require('../services/loaderVersions');
 
 const CONTENT_KIND_LABEL = {
-  mod: 'Mod (overlay)',
-  datapack: 'Datapack (overlay)',
-  resourcepack: 'Resource pack (overlay)',
-  plugin: 'Plugin (overlay)',
+  mod: 'Custom Mod',
+  datapack: 'Datapack',
+  resourcepack: 'Resource Pack',
+  plugin: 'Plugin',
 };
 
 // itzg env var that pins a build for a server NOT tracking latest - only these
@@ -524,7 +524,7 @@ function listOutdated() {
         rows.push({
           serverId: row.sid,
           server: row.display_name,
-          kind: CONTENT_KIND_LABEL[row.kind] || 'Mod (overlay)',
+          kind: CONTENT_KIND_LABEL[row.kind] || 'Custom Mod',
           subjectType: 'content',
           subject: row.name,
           current: c.current_version,

@@ -258,7 +258,7 @@ function listPlayers(serverId, onlineNames = []) {
   };
 
   for (const e of readJson(serverId, 'usercache.json')) {
-    upsert(e.name, e.uuid, { lastSeen: e.expiresOn || null });
+    upsert(e.name, e.uuid, { lastSeen: seenOn(e.expiresOn) });
   }
   for (const e of readJson(serverId, 'whitelist.json')) {
     upsert(e.name, e.uuid, { whitelisted: true });
@@ -1334,6 +1334,27 @@ async function tpToBiome(serverId, player, biomeId, { running = false, actor = '
     details: { player, mode: 'biome', biome: biomeId, x, z, surface: true, dimension: searchDim },
   });
   return { player, biome: biomeId, x, z, dimension: searchDim, output: out };
+}
+
+/**
+ * When Minecraft last looked a player up, as an ISO date. usercache.json only holds
+ * the entry's expiry ("2026-07-27 12:34:56 +0000"), which Minecraft sets one month
+ * after that. Null when the file holds no readable date.
+ * @param {string | null | undefined} expiresOn
+ * @returns {string | null}
+ */
+function seenOn(expiresOn) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}):(\d{2}) ?([+-]\d{2}):?(\d{2}))?/.exec(expiresOn || '');
+  if (!m) return null;
+  const at = new Date(
+    m[4] ? `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}${m[7]}:${m[8]}` : `${m[1]}-${m[2]}-${m[3]}T00:00:00Z`
+  );
+  if (Number.isNaN(at.getTime())) return null;
+  const day = at.getUTCDate();
+  at.setUTCMonth(at.getUTCMonth() - 1);
+  // 31 March minus a month is the end of February, not 3 March.
+  if (at.getUTCDate() !== day) at.setUTCDate(0);
+  return at.toISOString();
 }
 
 module.exports = {

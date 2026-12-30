@@ -1,74 +1,24 @@
 'use strict';
 
-// World quick-controls (time/weather/gamerules/difficulty) - version-tolerant:
-// MC 26.x renamed gamerules to snake_case (keep_inventory) and moved /time to
-// timelines ("time query day"); ≤1.21 uses camelCase + "time query daytime".
-// Every op tries the modern form first and falls back to legacy.
+// World quick controls (time, weather, game rules, difficulty) for every Minecraft
+// version. What a rule is called in which version is in gameRules.js. 26.x also moved
+// /time to timelines ("time query day" instead of "time query daytime").
 
 const fs = require('node:fs');
 const nbt = require('prismarine-nbt');
 const { execCapture } = require('../docker/containers');
 const { cleanText } = require('../utils/ansi');
+const httpError = require('../utils/httpError');
 const { recordEvent } = require('../events');
 const { dataPath } = require('../storage/pathGuard');
 const servers = require('./servers');
-
-// camelCase (≤1.21) -> snake_case (26.x). Every op tries the snake_case form
-// first and falls back to camelCase, so this map just needs both spellings.
-// snake_case = the camelCase key with an underscore before each capital.
-const GAMERULES = {
-  // World rules
-  keepInventory: 'keep_inventory',
-  doDaylightCycle: 'do_daylight_cycle',
-  doWeatherCycle: 'do_weather_cycle',
-  doImmediateRespawn: 'do_immediate_respawn',
-  doLimitedCrafting: 'do_limited_crafting',
-  doTileDrops: 'do_tile_drops',
-  doEntityDrops: 'do_entity_drops',
-  doFireTick: 'do_fire_tick',
-  allowFireTicksAwayFromPlayer: 'allow_fire_ticks_away_from_player',
-  doVinesSpread: 'do_vines_spread',
-  waterSourceConversion: 'water_source_conversion',
-  lavaSourceConversion: 'lava_source_conversion',
-  tntExplodes: 'tnt_explodes',
-  projectilesCanBreakBlocks: 'projectiles_can_break_blocks',
-  blockExplosionDropDecay: 'block_explosion_drop_decay',
-  mobExplosionDropDecay: 'mob_explosion_drop_decay',
-  tntExplosionDropDecay: 'tnt_explosion_drop_decay',
-  enderPearlsVanishOnDeath: 'ender_pearls_vanish_on_death',
-  globalSoundEvents: 'global_sound_events',
-  spectatorsGenerateChunks: 'spectators_generate_chunks',
-  reducedDebugInfo: 'reduced_debug_info',
-  disableElytraMovementCheck: 'disable_elytra_movement_check',
-  // Mobs & damage
-  doMobSpawning: 'do_mob_spawning',
-  mobGriefing: 'mob_griefing',
-  doInsomnia: 'do_insomnia',
-  doMobLoot: 'do_mob_loot',
-  doPatrolSpawning: 'do_patrol_spawning',
-  doTraderSpawning: 'do_trader_spawning',
-  doWardenSpawning: 'do_warden_spawning',
-  disableRaids: 'disable_raids',
-  forgiveDeadPlayers: 'forgive_dead_players',
-  universalAnger: 'universal_anger',
-  naturalRegeneration: 'natural_regeneration',
-  fallDamage: 'fall_damage',
-  fireDamage: 'fire_damage',
-  drowningDamage: 'drowning_damage',
-  freezeDamage: 'freeze_damage',
-  // Chat & messages
-  showDeathMessages: 'show_death_messages',
-  announceAdvancements: 'announce_advancements',
-  sendCommandFeedback: 'send_command_feedback',
-  commandBlockOutput: 'command_block_output',
-  logAdminCommands: 'log_admin_commands',
-};
+const { RULES, NUMBER_RULES, nameOf, encode, decode, valueInReply, fromSaved } = require('./gameRules');
 
 // gamerule toggle -> { slug for the -on/-off QUICK_ACTIONS, on/off toast text }.
 // The chip in world-controls.hbs carries data-wc-toggle="<slug>" data-rule="<key>".
 const RULE_TOGGLES = {
   keepInventory: ['keepinv', 'Keep inventory'],
-  doDaylightCycle: ['daycycle', 'Day/night cycle'], // also handled via /time resume|pause below
+  doDaylightCycle: ['daycycle', 'Day/night cycle'],
   doWeatherCycle: ['weathercycle', 'Weather cycle'],
   doImmediateRespawn: ['instantrespawn', 'Instant respawn'],
   doLimitedCrafting: ['limitedcraft', 'Limited crafting'],
@@ -88,15 +38,20 @@ const RULE_TOGGLES = {
   globalSoundEvents: ['globalsound', 'Global sound events'],
   spectatorsGenerateChunks: ['specchunks', 'Spectators generate chunks'],
   reducedDebugInfo: ['reduceddebug', 'Reduced debug info'],
-  disableElytraMovementCheck: ['noelytracheck', 'Elytra movement check'],
+  elytraMovementCheck: ['elytracheck', 'Elytra movement check'],
+  allowEnteringNetherUsingPortals: ['netherportals', 'Nether portals'],
+  commandBlocksEnabled: ['cmdblocks', 'Command blocks'],
+  spawnerBlocksEnabled: ['spawners', 'Spawner blocks'],
+  locatorBar: ['locatorbar', 'Locator bar'],
   doMobSpawning: ['mobspawn', 'Mob spawning'],
+  spawnMonsters: ['monsters', 'Monster spawning'],
   mobGriefing: ['mobgrief', 'Mob griefing'],
   doInsomnia: ['phantoms', 'Phantoms'],
   doMobLoot: ['mobloot', 'Mob loot'],
   doPatrolSpawning: ['patrols', 'Pillager patrols'],
   doTraderSpawning: ['traders', 'Wandering traders'],
   doWardenSpawning: ['wardens', 'Warden spawning'],
-  disableRaids: ['noraids', 'Raids'],
+  raids: ['raids', 'Raids'],
   forgiveDeadPlayers: ['forgivedead', 'Forgive dead players'],
   universalAnger: ['universalanger', 'Universal anger'],
   naturalRegeneration: ['naturalregen', 'Natural regeneration'],
@@ -111,22 +66,12 @@ const RULE_TOGGLES = {
   logAdminCommands: ['logadmin', 'Admin command logging'],
 };
 
-// A few rules read as a negation ("disable…"): the chip is labelled by the
-// negation (data-rule value maps straight through), so ON = rule true = the
-// thing is off. Word the toast for the effect, not the flag.
-const INVERTED_RULES = new Set(['disableRaids', 'disableElytraMovementCheck']);
-
-/** Build the '<slug>-on' / '<slug>-off' gamerule entries for QUICK_ACTIONS. */
+/** Build the '<slug>-on' / '<slug>-off' game rule entries for QUICK_ACTIONS. */
 function ruleToggleActions() {
   const out = {};
   for (const [rule, [slug, name]] of Object.entries(RULE_TOGGLES)) {
-    if (INVERTED_RULES.has(rule)) {
-      out[`${slug}-on`] = { rule, value: 'true', label: `${name} disabled` };
-      out[`${slug}-off`] = { rule, value: 'false', label: `${name} enabled` };
-    } else {
-      out[`${slug}-on`] = { rule, value: 'true', label: `${name} ON` };
-      out[`${slug}-off`] = { rule, value: 'false', label: `${name} OFF` };
-    }
+    out[`${slug}-on`] = { rule, value: true, label: `${name} ON` };
+    out[`${slug}-off`] = { rule, value: false, label: `${name} OFF` };
   }
   return out;
 }
@@ -141,29 +86,20 @@ const QUICK_ACTIONS = {
   'weather-thunder': { cmd: ['weather', 'thunder'], label: 'Thunderstorm started' },
   // Every boolean gamerule from RULE_TOGGLES as a '<slug>-on' / '<slug>-off' pair.
   ...ruleToggleActions(),
-  // Overrides for the toggles that need a friendlier or non-gamerule form. These
-  // must come after the spread so they win.
-  // 26.x moved the day/night cycle out of gamerules into /time resume|pause.
-  'daycycle-on': {
-    variants: [
-      ['time', 'resume'],
-      ['gamerule', 'doDaylightCycle', 'true'],
-    ],
-    label: 'Day/night cycle ON',
-  },
-  'daycycle-off': {
-    variants: [
-      ['time', 'pause'],
-      ['gamerule', 'doDaylightCycle', 'false'],
-    ],
-    label: 'Day/night cycle FROZEN',
-  },
-  'weathercycle-off': { rule: 'doWeatherCycle', value: 'false', label: 'Weather cycle FROZEN' },
-  'mobgrief-off': { rule: 'mobGriefing', value: 'false', label: 'Mob griefing OFF (no creeper holes)' },
-  'phantoms-off': { rule: 'doInsomnia', value: 'false', label: 'Phantoms OFF (no insomnia)' },
-  // PvP has no gamerule - it's the server.properties `pvp` value (see below).
-  'pvp-on': { prop: 'pvp', value: true, label: 'PvP enabled. Applies on the next restart.' },
-  'pvp-off': { prop: 'pvp', value: false, label: 'PvP disabled. Applies on the next restart.' },
+  // Overrides for the toggles that need a friendlier label or one more command.
+  // These must come after the spread so they win.
+  // The day stands still by its rule and not by 26.x's /time pause, which no command can
+  // read back: the chip would go on saying the day runs. Turned on, it also resumes a clock
+  // that was paused (by hand, or by this panel up to 0.15).
+  'daycycle-on': { rule: 'doDaylightCycle', value: true, label: 'Day/night cycle ON', then: ['time', 'resume'] },
+  'daycycle-off': { rule: 'doDaylightCycle', value: false, label: 'Day/night cycle FROZEN' },
+  'weathercycle-off': { rule: 'doWeatherCycle', value: false, label: 'Weather cycle FROZEN' },
+  'mobgrief-off': { rule: 'mobGriefing', value: false, label: 'Mob griefing OFF (no creeper holes)' },
+  'phantoms-off': { rule: 'doInsomnia', value: false, label: 'Phantoms OFF (no insomnia)' },
+  // PvP is a game rule since 1.21.9. Before that it is the `pvp` line in
+  // server.properties, read when the server starts (see setPvp).
+  'pvp-on': { rule: 'pvp', value: true, label: 'PvP ON' },
+  'pvp-off': { rule: 'pvp', value: false, label: 'PvP OFF' },
   // Difficulty: the live command changes the running world, but a dedicated
   // server re-applies the server.properties `difficulty` on every boot, so the
   // property is written too (`persist`), which also un-sets the DIFFICULTY env.
@@ -180,7 +116,8 @@ const looksLikeError = (out) =>
   );
 
 async function rcon(serverId, args) {
-  return cleanText(await execCapture(serverId, ['rcon-cli', ...args]));
+  // '--': rcon-cli would take a value like -1 for one of its own options.
+  return cleanText(await execCapture(serverId, ['rcon-cli', '--', ...args]));
 }
 
 /** Run modern args; fall back to legacy args when the syntax is rejected. */
@@ -193,26 +130,14 @@ async function tryVariants(serverId, variants) {
   return out;
 }
 
-function parseGameruleBool(out) {
-  const m = /(?:is currently set to|is):?\s*(true|false)/i.exec(out) || /\b(true|false)\s*$/i.exec(out.trim());
-  return m ? m[1].toLowerCase() === 'true' : null;
-}
+const ERAS = /** @type {const} */ (['new', 'old']);
 
-// spelling: 'snake' | 'camel' to force one form (getState, once it knows the
-// server's era), or undefined to try snake_case then camelCase.
-async function queryGamerule(serverId, rule, spelling) {
-  return (await queryGameruleRaw(serverId, rule, spelling)).value;
-}
-
-// Same read, but keep the reply so the caller can tell "this server version has
-// no such rule" (an error reply for BOTH spellings) apart from a flaked read.
-async function queryGameruleRaw(serverId, rule, spelling) {
-  const snake = ['gamerule', GAMERULES[rule]];
-  const camel = ['gamerule', rule];
-  const out = spelling
-    ? await rcon(serverId, spelling === 'snake' ? snake : camel)
-    : await tryVariants(serverId, [snake, camel]);
-  return { value: parseGameruleBool(out), rejected: looksLikeError(out) };
+// One read of a rule under one era's name. `rejected` tells "this server version has no
+// such rule" (both names get an error) apart from a read that merely flaked.
+async function readRule(serverId, rule, era) {
+  const out = await rcon(serverId, ['gamerule', nameOf(rule, era)]);
+  const rejected = looksLikeError(out);
+  return { value: rejected ? null : decode(rule, era, valueInReply(out)), rejected };
 }
 
 /** Run fn over items at most `limit` at a time; resolves to the results array. */
@@ -229,11 +154,18 @@ async function mapLimit(items, limit, fn) {
   return results;
 }
 
-async function setGamerule(serverId, rule, value) {
-  return tryVariants(serverId, [
-    ['gamerule', GAMERULES[rule], value],
-    ['gamerule', rule, value],
-  ]);
+/** Set a rule under its current name, or its old one, and read it back. */
+async function writeRule(serverId, rule, value) {
+  let reply = '';
+  for (const era of ERAS) {
+    reply = await rcon(serverId, ['gamerule', nameOf(rule, era), encode(rule, era, value)]);
+    if (looksLikeError(reply)) continue;
+    // The reply is translated on a server in another language, so an error can slip
+    // through here. The value read back is the proof, and no value means: other name.
+    const { value: readBack } = await readRule(serverId, rule, era);
+    if (readBack !== null) return { reply, readBack };
+  }
+  return { reply, readBack: null };
 }
 
 // Decide whether a gamerule write took, from the value read back afterwards
@@ -296,22 +228,21 @@ async function queryDifficulty(serverId) {
   return m ? m[1].toLowerCase() : null;
 }
 
-// PvP isn't a gamerule - it's the server.properties `pvp` value, applied at
-// (re)start and then in force for everyone, including players who join later.
-// We edit the file through servers.setServerProperty (like the whitelist
-// toggle): the itzg image would re-assert an env-backed PVP on the next start,
-// so the choke point un-sets the env var the first time it toggles and the
-// file edit sticks. Vanilla default is on (pvp=true). There is no vanilla live+
-// permanent global switch - that needs a server mod/plugin (e.g. Essential)
-// with engine access.
-function readPvp(serverId) {
+// Before 1.21.9 PvP is the `pvp` line in server.properties, read when the server
+// starts. It is edited through servers.setServerProperty (like the whitelist
+// toggle): the image would re-assert an env-backed PVP on the next start, so the
+// choke point un-sets the env var and the edit sticks. The default is on.
+function readProperties(serverId) {
   try {
-    const text = fs.readFileSync(dataPath('servers', serverId, 'server.properties'), 'utf8');
-    const m = /^pvp=(.*)$/m.exec(text);
-    return m ? m[1].trim() !== 'false' : true;
+    return fs.readFileSync(dataPath('servers', serverId, 'server.properties'), 'utf8');
   } catch {
-    return true; // fresh server - vanilla default
+    return ''; // fresh server
   }
+}
+
+function readPvp(serverId) {
+  const m = /^pvp=(.*)$/m.exec(readProperties(serverId));
+  return m ? m[1].trim() !== 'false' : true;
 }
 
 function writePvp(serverId, on, { actor = 'system' } = {}) {
@@ -361,52 +292,41 @@ async function readStateLive(serverId, opts = {}) {
       /* clock still works without a day count */
     }
   }
-  // ~40 gamerules would be ~80 sequential RCON round trips per poll if every one
-  // tried both spellings. Probe the first rule with both, learn the server's era,
-  // then fan the rest out concurrently (small pool - don't flood the daemon).
+  // Asking for ~50 rules under both names would be ~100 RCON round trips per poll.
+  // The first rule is asked under both, which tells the server's era, and the rest
+  // follow in a small pool under the right name.
   const wanted =
-    Array.isArray(opts.rules) && opts.rules.length ? opts.rules.filter((r) => Object.hasOwn(GAMERULES, r)) : null;
-  const rules = wanted && wanted.length ? wanted : Object.keys(GAMERULES);
-  const first = rules[0];
-  const firstSnake = await rcon(serverId, ['gamerule', GAMERULES[first]]);
-  const spelling = looksLikeError(firstSnake) ? 'camel' : 'snake';
-  const other = spelling === 'snake' ? 'camel' : 'snake';
-  const firstVal = spelling === 'snake' ? parseGameruleBool(firstSnake) : await queryGamerule(serverId, first, 'camel');
-  if (firstVal !== null) state[first] = firstVal;
-  else if (spelling === 'camel') {
-    // The probe already fetched the snake_case reply - reuse it, no extra round trip.
-    const alt = parseGameruleBool(firstSnake);
-    if (alt !== null) state[first] = alt;
-  }
-  const rest = rules.slice(1);
-  const rejected = new Set();
-  if (spelling === 'camel' ? looksLikeError(firstSnake) && !Object.hasOwn(state, first) : false) rejected.add(first);
-  const values = await mapLimit(rest, 6, (rule) => queryGameruleRaw(serverId, rule, spelling));
-  rest.forEach((rule, i) => {
-    if (values[i].value !== null) state[rule] = values[i].value;
-    else if (values[i].rejected) rejected.add(rule);
-  });
-  // A rule reads back null either because the era probe guessed the wrong casing
-  // (its probe rule happened to be missing on this version) or because one RCON
-  // round trip flaked. Retry just the misses once with the other spelling -
-  // otherwise their chips read as "off" when they were only unread. Cost is
-  // bounded to the failures, which is normally zero.
+    Array.isArray(opts.rules) && opts.rules.length ? opts.rules.filter((r) => Object.hasOwn(RULES, r)) : null;
+  const rules = wanted && wanted.length ? wanted : Object.keys(RULES);
+  const first = await readRule(serverId, rules[0], 'new');
+  const era = first.rejected ? 'old' : 'new';
+  const rejected = new Map(); // rule -> how many names got an error
+  const take = (rule, answer) => {
+    if (answer.value !== null) state[rule] = answer.value;
+    else if (answer.rejected) rejected.set(rule, (rejected.get(rule) || 0) + 1);
+  };
+  take(rules[0], first);
+  await mapLimit(rules.slice(era === 'new' ? 1 : 0), 6, async (rule) =>
+    take(rule, await readRule(serverId, rule, era))
+  );
+  // Ask once more for what is missing, under the other name: the era guess was wrong
+  // (the first rule doesn't exist on this version) or a single round trip flaked.
+  // Without this, their chips read as "off" when they were only unread.
   const missed = rules.filter((rule) => !Object.hasOwn(state, rule));
-  const unsupported = [];
-  if (missed.length) {
-    const retry = await mapLimit(missed, 6, (rule) => queryGameruleRaw(serverId, rule, other));
-    missed.forEach((rule, i) => {
-      if (retry[i].value !== null) state[rule] = retry[i].value;
-      // Both spellings answered with an error: this Minecraft version simply
-      // does not have the rule (e.g. tntExplodes before 1.21.5). That is not a
-      // failed read - report it so the UI can hide the chip instead of warning.
-      else if (retry[i].rejected && (rejected.has(rule) || rule === first)) unsupported.push(rule);
-    });
+  await mapLimit(missed, 6, async (rule) => {
+    if (rejected.get(rule) !== 2) take(rule, await readRule(serverId, rule, era === 'new' ? 'old' : 'new'));
+  });
+  // An error for both names means this version doesn't have the rule (tntExplodes
+  // before 1.21.5). That is not a failed read: the page hides its chip.
+  const unsupported = missed.filter((rule) => !Object.hasOwn(state, rule) && rejected.get(rule) === 2);
+  if (rules.includes('pvp')) {
+    state.pvpLive = Object.hasOwn(state, 'pvp');
+    if (!state.pvpLive) state.pvp = readPvp(serverId); // decided by the file, from the next start
   }
-  if (unsupported.length) state.unsupported = unsupported;
+  const missing = unsupported.filter((rule) => rule !== 'pvp');
+  if (missing.length) state.unsupported = missing;
   const difficulty = await queryDifficulty(serverId).catch(() => null);
   if (difficulty) state.difficulty = difficulty;
-  state.pvp = readPvp(serverId); // from server.properties - the pending/effective value
   return state;
 }
 
@@ -417,19 +337,32 @@ function longToNum(v) {
   return Number(v);
 }
 
+const readNbt = async (file) => nbt.simplify((await nbt.parse(await fs.promises.readFile(file))).parsed);
+
 /** The `Data` compound of the active world's level.dat, or null. */
 async function readActiveLevelData(serverId) {
   const server = require('./servers').getServer(serverId);
   if (!server) return null;
   const level = require('./worlds').activeLevelName(server);
-  const file = dataPath('servers', serverId, level, 'level.dat');
+  let data;
   try {
-    const { parsed } = await nbt.parse(await fs.promises.readFile(file));
-    const s = nbt.simplify(parsed);
-    return s.Data || s;
+    const s = await readNbt(dataPath('servers', serverId, level, 'level.dat'));
+    data = s.Data || s;
   } catch {
     return null; // no world generated yet, or unreadable
   }
+  // 26.x keeps the rules and the clocks in files of their own.
+  const extra = async (name) => {
+    const s = await readNbt(dataPath('servers', serverId, level, 'data', 'minecraft', name)).catch(() => null);
+    return s && (s.data || s.Data || s);
+  };
+  if (!data.GameRules && !data.game_rules) data.game_rules = (await extra('game_rules.dat')) || undefined;
+  if (data.DayTime === undefined) {
+    const clocks = await extra('world_clocks.dat');
+    const ticks = clocks?.['minecraft:overworld']?.total_ticks;
+    if (ticks !== undefined) data.DayTime = ticks;
+  }
+  return data;
 }
 
 // Pure: derive the getState() shape from a simplified level.dat `Data` compound.
@@ -457,26 +390,21 @@ function offlineStateFromLevelData(data, opts = {}) {
   const gameTime = longToNum(data.Time);
   if (Number.isFinite(gameTime)) state.day = Math.floor(gameTime / 24000) + 1;
 
-  // level.dat stores Difficulty as a 0-3 byte (peaceful..hard).
+  // A 0-3 byte (peaceful..hard) in older worlds, a word in 26.x.
+  const word = String(data.difficulty_settings?.difficulty || '').toLowerCase();
+  if (DIFFICULTIES.includes(word)) state.difficulty = word;
   const diff = longToNum(data.Difficulty);
   if (Number.isFinite(diff) && DIFFICULTIES[diff]) state.difficulty = DIFFICULTIES[diff];
 
-  // level.dat GameRules keys are camelCase on <=1.21 and snake_case on 26.x -
-  // GAMERULES maps one to the other, so try both spellings per rule.
-  const gr = data.GameRules || {};
-  const asBool = (raw) => (raw === 'true' ? true : raw === 'false' ? false : null);
+  const saved = data.GameRules || data.game_rules || {};
   const wanted =
     Array.isArray(opts.rules) && opts.rules.length
-      ? opts.rules.filter((r) => Object.hasOwn(GAMERULES, r))
-      : Object.keys(GAMERULES);
-  for (const rule of wanted) {
-    const v = asBool(gr[rule]) ?? asBool(gr[GAMERULES[rule]]);
-    if (v !== null) state[rule] = v;
-  }
-  // level.dat lists every gamerule the version knows, so a rule absent from a
-  // populated GameRules compound is one this version does not have.
-  if (Object.keys(gr).length) {
-    const unsupported = wanted.filter((rule) => !Object.hasOwn(state, rule));
+      ? opts.rules.filter((r) => Object.hasOwn(RULES, r))
+      : Object.keys(RULES);
+  Object.assign(state, fromSaved(saved, wanted));
+  // A world saves every rule its version knows, so one that is absent doesn't exist there.
+  if (Object.keys(saved).length) {
+    const unsupported = wanted.filter((rule) => rule !== 'pvp' && !Object.hasOwn(state, rule));
     if (unsupported.length) state.unsupported = unsupported;
   }
   return state;
@@ -487,27 +415,43 @@ function offlineStateFromLevelData(data, opts = {}) {
 // on-disk values. The World Controls rail stays a read-only display offline
 // (the <fieldset> is disabled), so this never writes.
 async function getStateOffline(serverId, opts = {}) {
-  const data = await readActiveLevelData(serverId);
-  return { ...offlineStateFromLevelData(data, opts), pvp: readPvp(serverId) };
+  const state = offlineStateFromLevelData(await readActiveLevelData(serverId), opts);
+  // Difficulty (and PvP before 1.21.9) come from server.properties at every start, so
+  // the file knows better than the world what the next start brings.
+  const text = readProperties(serverId);
+  const next = /^difficulty=(\w+)/m.exec(text)?.[1].toLowerCase();
+  if (DIFFICULTIES.includes(next)) state.difficulty = next;
+  state.pvpLive = Object.hasOwn(state, 'pvp');
+  if (!state.pvpLive) state.pvp = readPvp(serverId);
+  return state;
 }
+
+const NOT_ACCEPTED =
+  "Minecraft didn't accept that change. Your server's version may not have this option, or it may need a plugin.";
+
+const NUMBER_LABELS = {
+  playersSleepingPercentage: 'Players who must sleep (%)',
+  randomTickSpeed: 'Random tick speed',
+  spawnRadius: 'Spawn radius',
+  maxEntityCramming: 'Entity cramming limit',
+};
+
+const LIVE = new Set(['running', 'unhealthy']);
+const isLive = (serverId) => LIVE.has(servers.getServer(serverId)?.status);
 
 async function runQuick(serverId, action, { actor = 'system' } = {}) {
   const quick = QUICK_ACTIONS[action];
-  if (!quick) {
-    const err = new Error(`Unknown quick action: ${action}`);
-    err.status = 400;
-    throw err;
-  }
-  const ok = (out) => {
+  if (!quick) throw httpError(400, `Unknown quick action: ${action}`);
+  const ok = (out, label = quick.label) => {
     recordEvent({
       serverId,
       actor,
       type: 'rcon',
-      summary: `Quick action: ${quick.label}.`,
+      summary: `Quick action: ${label}.`,
       details: { action, output: (out || '').slice(0, 300) },
     });
     invalidateState(serverId); // the next /world/state read must see this change
-    return { label: quick.label, output: (out || '').trim() };
+    return { label, output: (out || '').trim() };
   };
   const fail = (detail) => {
     // Record the failure too - the History tab is where an operator looks, and
@@ -523,37 +467,38 @@ async function runQuick(serverId, action, { actor = 'system' } = {}) {
     // 4xx, not 5xx: the JSON error handler passes a sub-500 err.message straight
     // through to the browser, so the user sees this sentence instead of the
     // generic "unexpected server error - check the panel logs".
-    const err = new Error(
-      "Minecraft didn't accept that change. Your server's version may not have this option, or it may need a plugin."
-    );
-    err.status = 422;
-    throw err;
+    throw httpError(422, NOT_ACCEPTED);
   };
 
-  // server.properties edit - not an RCON command, nothing to verify.
-  if (quick.prop === 'pvp') {
-    writePvp(serverId, quick.value, { actor }); // also un-sets the PVP env var
-    return ok('');
+  // A stopped server still takes what it reads from server.properties when it starts.
+  if (!isLive(serverId)) {
+    if (quick.persist) {
+      servers.setServerProperty(serverId, quick.persist, quick.cmd[1], { actor });
+      return ok('', `${quick.label}, from the next start`);
+    }
+    throw httpError(409, 'Start the server first. This can only be changed while it runs.');
   }
 
-  // Gamerule toggles (the bulk of the actions): don't trust the console reply.
-  // rcon-cli exits 0 even when Minecraft rejects a command, and the human-
-  // readable reply looksLikeError() inspects is translated on a non-English
-  // server - so a successful set there was misread as a rejection, and a real
-  // rejection there could slip through. Set it, then read it back: the value
-  // the server reports is the ground truth, regardless of locale.
+  // Game rules: the console's answer isn't proof. rcon-cli exits 0 even when Minecraft
+  // rejects a command, and the answer is translated on a server in another language.
+  // So the rule is read back: that value is the truth.
   if (quick.rule) {
-    const out = await setGamerule(serverId, quick.rule, quick.value);
-    const want = quick.value === 'true';
-    const readBack = await queryGamerule(serverId, quick.rule);
-    if (resolveRuleWrite(readBack, want, out).ok) return ok(out);
-    return fail(readBack === null ? out.split('\n')[0] : `read back ${readBack}, expected ${want}`);
+    const { reply, readBack } = await writeRule(serverId, quick.rule, quick.value);
+    if (resolveRuleWrite(readBack, quick.value, reply).ok) {
+      if (quick.then) await rcon(serverId, quick.then).catch(() => {}); // older versions don't know it
+      return ok(reply);
+    }
+    if (quick.rule === 'pvp') {
+      writePvp(serverId, quick.value, { actor }); // no such rule here: also un-sets the PVP env var
+      return { ...ok('', `${quick.label}, from the next restart`), needsRestart: true };
+    }
+    return fail(readBack === null ? reply.split('\n')[0] : `read back ${readBack}, expected ${quick.value}`);
   }
 
-  // Remaining actions (time / weather / difficulty / save / daycycle variants)
+  // Remaining actions (time / weather / difficulty / save)
   // are vanilla commands present on every version; there is no single clean
   // read-back, so fall back to the reply heuristic.
-  const out = quick.variants ? await tryVariants(serverId, quick.variants) : await rcon(serverId, quick.cmd);
+  const out = await rcon(serverId, quick.cmd);
   if (looksLikeError(out)) return fail(out.split('\n')[0]);
   // Persist the value to server.properties as well (difficulty actions carry
   // `persist`): the command only changes the running world, and a dedicated
@@ -563,11 +508,36 @@ async function runQuick(serverId, action, { actor = 'system' } = {}) {
   return ok(out);
 }
 
+/** Set one of the rules that are a number. */
+async function setNumberRule(serverId, rule, value, { actor = 'system' } = {}) {
+  const range = RULES[rule]?.number;
+  if (!range) throw httpError(400, 'That rule is not a number.');
+  if (!Number.isInteger(value) || value < range.min || value > range.max) {
+    throw httpError(400, `Enter a whole number from ${range.min} to ${range.max}.`);
+  }
+  if (!isLive(serverId)) throw httpError(409, 'Start the server first. This can only be changed while it runs.');
+  const { reply, readBack } = await writeRule(serverId, rule, value);
+  if (readBack !== value) throw httpError(422, NOT_ACCEPTED);
+  const label = `${NUMBER_LABELS[rule]} set to ${value}`;
+  recordEvent({
+    serverId,
+    actor,
+    type: 'rcon',
+    summary: `Quick action: ${label}.`,
+    details: { rule, value, output: reply.slice(0, 300) },
+  });
+  invalidateState(serverId);
+  return { label };
+}
+
 module.exports = {
   getState,
   getStateOffline,
   offlineStateFromLevelData,
   runQuick,
+  setNumberRule,
+  NUMBER_RULES,
+  RULE_TOGGLES,
   resolveRuleWrite,
   invalidateState,
   QUICK_ACTIONS,
