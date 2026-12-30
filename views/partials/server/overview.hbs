@@ -1,3 +1,12 @@
+{{#if javaFix}}
+  <div class="notice notice-warn mb-4 items-center">
+    {{{icon 'triangle-alert' 'size-4 mt-0.5 shrink-0 text-warn'}}}
+    <div class="flex min-w-0 flex-1 flex-col items-start gap-3 sm:flex-row sm:items-center">
+      <div class="min-w-0 flex-1">This server runs on a Java from before a critical security fix ({{javaFix.id}}). Updating its server image brings the fixed one. Your world and files stay as they are.</div>
+      <button class="btn btn-sm" data-java-fix="{{server.id}}" data-server-name="{{server.name}}">{{{icon 'circle-arrow-up' 'size-3.5'}}} Update Server Image…</button>
+    </div>
+  </div>
+{{/if}}
 <div class="grid gap-4 lg:grid-cols-3">
   <div class="card p-4 lg:col-span-2">
     {{#if addresses.length}}

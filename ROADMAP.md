@@ -30,6 +30,16 @@ request for it is reviewed, verified on a real panel and merged.
   ([#62](https://github.com/anefzaoui/minecraft-server-manager/issues/62))
 - ✅ In step with the server image 2026.12.2: three new Minecraft 26.4 server settings, plugins from Hangar by name, and a new
   server first refreshes a copy of the image that is more than a week old
+- ✅ A server whose image still has a Java from before a critical security fix says so, with a button that updates it
+  ([#144](https://github.com/anefzaoui/minecraft-server-manager/issues/144))
+- ✅ Rootless Podman support ([#97](https://github.com/anefzaoui/minecraft-server-manager/pull/97))
+- ✅ A config edited in the Configs tab survives a Modrinth pack update ([#118](https://github.com/anefzaoui/minecraft-server-manager/issues/118)), and the tab lists a server's own
+  configs first and says when its list is cut short ([#120](https://github.com/anefzaoui/minecraft-server-manager/issues/120))
+- ✅ A port taken in the last moment no longer stops a new server from starting ([#117](https://github.com/anefzaoui/minecraft-server-manager/issues/117))
+- ✅ A browser tab that can't keep up with the console no longer grows the panel's memory, and catches up in seconds
+  ([#122](https://github.com/anefzaoui/minecraft-server-manager/issues/122))
+- ✅ An open console tab follows its account's permissions at once, and the file manager keeps the panel's own files
+  closed ([#152](https://github.com/anefzaoui/minecraft-server-manager/pull/152))
 
 ## Released
 
@@ -70,22 +80,16 @@ The full notes for each release are in [CHANGELOG.md](CHANGELOG.md).
 
 ### Bugs
 
-- 🔍 Servers disappear after the container restarts on one NAS setup; looks like the data folder isn't kept there
-  ([#58](https://github.com/anefzaoui/minecraft-server-manager/issues/58))
 - 🔍 Tests: a request to the in-process test server is reset under heavy load on Linux
   ([#102](https://github.com/anefzaoui/minecraft-server-manager/issues/102))
-- 📋 Move the Minecraft version and loader build upgrade into a service
-  ([#62](https://github.com/anefzaoui/minecraft-server-manager/issues/62))
-- 🔍 Tests on Windows leave temporary folders behind
-  ([#103](https://github.com/anefzaoui/minecraft-server-manager/issues/103))
-- 🔍 A migration test writes into the real migrations folder
-  ([#63](https://github.com/anefzaoui/minecraft-server-manager/issues/63))
+- 📋 Say so when the panel's data folder isn't kept across restarts ([#145](https://github.com/anefzaoui/minecraft-server-manager/issues/145))
+- 📋 Installing a world when the panel's data is spread over two disks ([#146](https://github.com/anefzaoui/minecraft-server-manager/issues/146))
+- 📋 A clearer message when a port is busy while installing mods or a modpack ([#147](https://github.com/anefzaoui/minecraft-server-manager/issues/147))
 
 ### Pull requests in review
 
 Contributions waiting for review. Each is reviewed line by line and run on a real panel before it can merge.
 
-- 🔄 Rootless Podman support ([#97](https://github.com/anefzaoui/minecraft-server-manager/pull/97))
 - 🔄 Interface translations ([#66](https://github.com/anefzaoui/minecraft-server-manager/pull/66))
 - 🔄 Native Bedrock runtime ([#65](https://github.com/anefzaoui/minecraft-server-manager/pull/65), see
   [#19](https://github.com/anefzaoui/minecraft-server-manager/issues/19))
@@ -98,8 +102,8 @@ Contributions waiting for review. Each is reviewed line by line and run on a rea
 
 ## Asked for
 
-- 📋 More control over backups, including turning scheduled backups off
-  ([#90](https://github.com/anefzaoui/minecraft-server-manager/issues/90)); per-kind retention landed in #68
+- 📋 Change a server's Bedrock port from the panel ([#153](https://github.com/anefzaoui/minecraft-server-manager/issues/153))
+- 📋 Cleanroom servers ([#143](https://github.com/anefzaoui/minecraft-server-manager/issues/143))
 - 📋 A crash report list that stays short: a table, old reports out of the way
   ([#91](https://github.com/anefzaoui/minecraft-server-manager/issues/91))
 

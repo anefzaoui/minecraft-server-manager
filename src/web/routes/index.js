@@ -520,6 +520,7 @@ router.get(
       }
       addrs.push(`localhost:${row.port_game}`);
       context.addresses = [...new Set(addrs)];
+      context.javaFix = perms.settings ? require('../../updates/checker').pendingJavaFix(row.id) : null;
     } else if (tab === 'chat') {
       const live = require('../../services/liveCache').get(row.id);
       context.onlinePlayers = (live && live.players && live.players.names) || [];

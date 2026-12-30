@@ -104,4 +104,22 @@ async function imageId(ref) {
   }
 }
 
-module.exports = { IMAGE_REPO, imageRef, imageExists, pullImage, ensureImage, ensureRecentImage, imageId };
+/** When an image was built, in ms; NaN when it isn't there or doesn't say. */
+async function imageBuiltAt(ref) {
+  try {
+    return Date.parse((await getDocker().getImage(ref).inspect()).Created);
+  } catch {
+    return NaN;
+  }
+}
+
+module.exports = {
+  imageBuiltAt,
+  IMAGE_REPO,
+  imageRef,
+  imageExists,
+  pullImage,
+  ensureImage,
+  ensureRecentImage,
+  imageId,
+};
