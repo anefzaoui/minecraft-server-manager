@@ -67,7 +67,6 @@ request for it is reviewed, verified on a real panel and merged.
 - ✅ Tests no longer lose a connection on a busy machine ([#102](https://github.com/anefzaoui/minecraft-server-manager/issues/102))
 - ✅ A reverse proxy guide for the panel and for the game's own traffic
   ([#162](https://github.com/anefzaoui/minecraft-server-manager/issues/162))
-
 - ✅ Crash reports have a tab of their own: read and unread, the newest one opened up, old ones in a short table, and
   deleting one, several or everything older than a date
   ([#91](https://github.com/anefzaoui/minecraft-server-manager/issues/91))
