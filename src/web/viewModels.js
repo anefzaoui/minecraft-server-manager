@@ -4,6 +4,7 @@
 
 const { getVersionManifest } = require('../services/mojang');
 const db = require('../db');
+const { describeBackupAge } = require('../utils/backupAge');
 
 /**
  * UX rule (user-mandated): LATEST/SNAPSHOT are never shown bare - always
@@ -117,6 +118,28 @@ function packServerVMs() {
   });
 }
 
+/** Newest backup per server, and when a schedule last found nothing new to back up. */
+function lastBackups(ids) {
+  const list = JSON.stringify(ids);
+  const out = new Map(
+    db
+      .all(
+        `SELECT server_id, MAX(created_at) AS at FROM backups
+          WHERE server_id IN (SELECT value FROM json_each(?)) GROUP BY server_id`,
+        list
+      )
+      .map((r) => [r.server_id, { at: r.at, unchangedAt: null }])
+  );
+  for (const r of db.all(
+    `SELECT server_id, MAX(created_at) AS at FROM events
+      WHERE type = 'backup-skipped' AND server_id IN (SELECT value FROM json_each(?)) GROUP BY server_id`,
+    list
+  )) {
+    if (out.has(r.server_id)) out.get(r.server_id).unchangedAt = r.at;
+  }
+  return out;
+}
+
 async function serverVM(s, { withLive = true, ctx = null } = {}) {
   // ctx (optional) carries pre-fetched per-server DB reads batched across the
   // whole list (see serverVMs) so a dashboard with N servers issues ~O(N)
@@ -134,6 +157,7 @@ async function serverVM(s, { withLive = true, ctx = null } = {}) {
   } else {
     ({ pack, updateAvailable } = packInfo(s.id));
   }
+  const backup = ctx ? ctx.lastBackup(s.id) : lastBackups([s.id]).get(s.id);
   const vm = {
     id: s.id,
     name: s.display_name,
@@ -170,6 +194,7 @@ async function serverVM(s, { withLive = true, ctx = null } = {}) {
     pack,
     updateAvailable,
     crashesUnread: crashesFor(s.id),
+    backup: describeBackupAge(backup?.at, { createdAt: s.created_at, unchangedAt: backup?.unchangedAt }),
     autoStart: Boolean(s.auto_start),
     autoRestart: Boolean(s.auto_restart),
     notes: s.notes,
@@ -243,6 +268,8 @@ function buildServerContext(rows) {
   ))
     disk.set(r.rel_path.slice('servers/'.length), r.size_bytes);
 
+  const newestBackups = lastBackups(ids);
+
   // crash-unread counts.
   const crashes = new Map();
   for (const r of db.all(
@@ -262,6 +289,7 @@ function buildServerContext(rows) {
       return Boolean(c && c.latest_version && c.latest_version !== p.pinned_version_id);
     },
     crashes: (id) => crashes.get(id) || 0,
+    lastBackup: (id) => newestBackups.get(id),
   };
 }
 

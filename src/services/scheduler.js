@@ -25,6 +25,11 @@ const TASK_TYPES = {
   stop: { label: 'Stop server', serverScoped: true, capability: 'power' },
   start: { label: 'Start server', serverScoped: true, capability: 'power' },
   rcon: { label: 'Run command', serverScoped: true, capability: 'console' },
+  // Fleet tasks: act on every server, so they are admin-only (a per-server
+  // grant cannot cover "all"). Each server is handled on its own - one failure
+  // does not stop the rest - and any failure fails the run at the end.
+  'backup-all': { label: 'Back up all servers', serverScoped: false, adminOnly: true },
+  'restart-all': { label: 'Restart all running servers', serverScoped: false, adminOnly: true },
   'update-check': { label: 'Update check', serverScoped: false },
   'storage-scan': { label: 'Storage re-scan', serverScoped: false },
   'tmp-clean': { label: 'Clear temporary files', serverScoped: false },
@@ -142,6 +147,85 @@ async function fireJob(job, retry) {
   }
 }
 
+// Servers a fleet restart acts on. Mid-boot servers (starting, stalled) are left
+// alone: restarting one only restarts the boot it is already in.
+const FLEET_RESTART_STATUSES = new Set(['running', 'unhealthy']);
+
+/**
+ * Run `fn` for each server in turn (backups and restarts are heavy, so never in
+ * parallel). One failure doesn't stop the rest: it goes into that server's own
+ * history, and the run fails at the end with a count. Everyone signed in can see
+ * a panel-wide task and its history line, so neither names a server.
+ * @param {{ doing: string, noun: string }} words e.g. "Backing up", "backup"
+ * @param {Array<{id: string, display_name: string}>} list
+ * @param {(server: any) => Promise<void>} fn
+ * @param {{ step: (label: string) => void } | null} task
+ */
+async function forEachServer({ doing, noun }, list, fn, task) {
+  let failed = 0;
+  for (const [i, server] of list.entries()) {
+    if (task) task.step(`${doing} server ${i + 1} of ${list.length}…`);
+    try {
+      await fn(server);
+    } catch (err) {
+      failed += 1;
+      recordEvent({
+        serverId: server.id,
+        actor: 'scheduler',
+        type: 'schedule-failed',
+        summary: `Scheduled ${noun} failed: ${String(err.message).replace(/\.$/, '')}.`,
+      });
+      logger.warn('A fleet task failed for one server.', {
+        serverId: server.id,
+        task: noun,
+        err: serializeError(err, { includeStack: false }),
+      });
+    }
+  }
+  if (failed) throw new Error(`the ${noun} failed on ${failed} of ${list.length} servers`);
+}
+
+/** Back up one server on a schedule, or say in its history why there was no need to. */
+async function scheduledBackup(serverId, { actor, task, shrink }) {
+  const backups = require('./backups');
+  if (await backups.isScheduledBackupRedundant(serverId)) {
+    recordEvent({
+      serverId,
+      actor,
+      type: 'backup-skipped',
+      summary: 'Scheduled backup skipped because the server is stopped and nothing changed since its last backup.',
+    });
+    logger.info('Skipped a scheduled backup because the server is stopped and already backed up.', { serverId });
+    return;
+  }
+  // shrinkAfter is opt-in per schedule: it trims rarely-visited chunks after the
+  // archive is written, and only when the server is stopped (see createBackupImpl).
+  const backup = await backups.createBackup(serverId, { reason: 'scheduled', actor, task, shrinkAfter: shrink });
+  // Read the fresh archive back end to end. A damaged one throws, so the run is
+  // marked failed and the operator hears about it now, not at restore time.
+  await backups.verifyBackup(backup.id, { actor, task });
+}
+
+async function backupAllServers({ actor, task, shrink = false }) {
+  await forEachServer(
+    { doing: 'Backing up', noun: 'backup' },
+    require('./servers').listServers(),
+    // Its own steps name files, so only the count above is shown.
+    (server) => scheduledBackup(server.id, { actor, task: null, shrink }),
+    task
+  );
+}
+
+async function restartRunningServers({ actor, task }) {
+  const servers = require('./servers');
+  await forEachServer(
+    { doing: 'Restarting', noun: 'restart' },
+    servers.listServers().filter((s) => FLEET_RESTART_STATUSES.has(s.status)),
+    (server) => servers.restartServer(server.id, { actor }),
+    task
+  );
+}
+
 async function runTask(schedule, task = null) {
   const payload = JSON.parse(schedule.payload_json || '{}');
   const actor = 'scheduler';
@@ -156,33 +240,15 @@ async function runTask(schedule, task = null) {
     case 'start':
       await servers.startServer(schedule.server_id, { actor });
       break;
-    case 'backup': {
-      const backups = require('./backups');
-      if (await backups.isScheduledBackupRedundant(schedule.server_id)) {
-        recordEvent({
-          serverId: schedule.server_id,
-          actor,
-          type: 'backup-skipped',
-          summary: 'Scheduled backup skipped because the server is stopped and nothing changed since its last backup.',
-        });
-        logger.info('Skipped a scheduled backup because the server is stopped and already backed up.', {
-          serverId: schedule.server_id,
-        });
-        break;
-      }
-      const backup = await backups.createBackup(schedule.server_id, {
-        reason: 'scheduled',
-        actor,
-        task,
-        // Opt-in per schedule: trim rarely-visited chunks after the archive is
-        // written. Only runs when the server is stopped (see createBackupImpl).
-        shrinkAfter: Boolean(payload.shrink),
-      });
-      // Read the fresh archive back end to end. A damaged one throws, so the
-      // run is marked failed and the operator hears about it now, not at restore time.
-      await backups.verifyBackup(backup.id, { actor });
+    case 'backup':
+      await scheduledBackup(schedule.server_id, { actor, task, shrink: Boolean(payload.shrink) });
       break;
-    }
+    case 'backup-all':
+      await backupAllServers({ actor, task, shrink: Boolean(payload.shrink) });
+      break;
+    case 'restart-all':
+      await restartRunningServers({ actor, task });
+      break;
     case 'rcon': {
       const { execCapture } = require('../docker/containers');
       // '--' stops rcon-cli parsing command words that start with '-' as flags.
@@ -235,7 +301,12 @@ async function runTask(schedule, task = null) {
 // once-a-minute housekeeping jobs (temp files, ban sweep, metadata backfill,
 // rcon) stay out of it so the tray does not flicker all day.
 const TRAY_VERBS = { restart: 'Restarting', stop: 'Stopping', start: 'Starting', backup: 'Backing up' };
-const TRAY_TITLES = { 'update-check': 'Checking for updates…', 'storage-scan': 'Scanning storage…' };
+const TRAY_TITLES = {
+  'update-check': 'Checking for updates…',
+  'storage-scan': 'Scanning storage…',
+  'backup-all': 'Backing up all servers (scheduled)…',
+  'restart-all': 'Restarting all running servers (scheduled)…',
+};
 
 /**
  * @param {{ id: string, task_type: string, server_id?: string | null, payload_json?: string }} job a schedules row
@@ -428,5 +499,6 @@ module.exports = {
   rearmAll,
   runTaskWithRetry,
   fireJob,
+  runTask,
   TASK_TYPES,
 };
