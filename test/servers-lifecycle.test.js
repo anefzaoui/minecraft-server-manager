@@ -309,7 +309,7 @@ test('recreate of a running server stops it gracefully (marking it requested), r
     calls.filter((c) => ['stopContainer', 'remove', 'create', 'startContainer'].includes(c)),
     ['stopContainer', 'remove', 'create', 'startContainer']
   );
-  assert.ok(events(s.id, 'stop-requested').some((e) => /Rebuild requested/.test(e.summary)));
+  assert.ok(events(s.id, 'stop-requested').some((e) => /Stop requested before rebuilding/.test(e.summary)));
   assert.equal(events(s.id, 'recreated').length, 1);
 });
 
