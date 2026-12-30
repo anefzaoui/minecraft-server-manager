@@ -905,17 +905,17 @@ router.get('/backups', (req, res) => {
   // rendered every backup row the table held and derived the totals from that
   // in-memory array - a fleet with months of retention materialized the whole
   // table on every page load just to show the newest entries.
-  const visible = [...res.locals.visibleServerIds];
-  const ph = visible.map(() => '?').join(',') || 'NULL';
+  const visible = JSON.stringify([...res.locals.visibleServerIds]);
   const totals = db.get(
-    `SELECT COUNT(*) AS n, COALESCE(SUM(size_bytes), 0) AS s FROM backups WHERE server_id IN (${ph})`,
-    ...visible
+    `SELECT COUNT(*) AS n, COALESCE(SUM(size_bytes), 0) AS s FROM backups
+      WHERE server_id IN (SELECT value FROM json_each(?))`,
+    visible
   );
   const backups = db
     .all(
       `SELECT b.*, s.display_name FROM backups b JOIN servers s ON s.id = b.server_id
-        WHERE b.server_id IN (${ph}) ORDER BY b.created_at DESC LIMIT 200`,
-      ...visible
+        WHERE b.server_id IN (SELECT value FROM json_each(?)) ORDER BY b.created_at DESC LIMIT 200`,
+      visible
     )
     .map((b) => ({
       id: b.id,
