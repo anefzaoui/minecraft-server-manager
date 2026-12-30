@@ -284,6 +284,12 @@ const host = process.env.PANEL_HOST || '127.0.0.1';
  * DATA_DIR is resolved to an absolute path once, here - all storage code must
  * import it from this module and never re-derive it.
  */
+function resolveMdmPath() {
+  const set = (process.env.MDM_PATH || '').trim();
+  if (set.toLowerCase() === 'off') return '';
+  return set ? path.resolve(root, set) : path.join(root, 'vendor', 'mdm');
+}
+
 const config = {
   root,
   dataDir,
@@ -311,6 +317,11 @@ const config = {
   // Docker image repository for Minecraft servers. Override for a private mirror
   // or air-gapped registry; the panel is otherwise an itzg/minecraft-server front-end.
   mcImageRepo: (process.env.MC_IMAGE_REPO || 'itzg/minecraft-server').trim(),
+
+  // The folder with Mister Download Manager's programs, which large downloads go through
+  // (services/mdm.js). The panel's image sets it; a checkout gets its own with `pnpm run mdm`.
+  // `off` leaves every download to the panel itself.
+  mdmPath: resolveMdmPath(),
 
   // Port allocation scheme: game ports first-free from PORT_GAME_START,
   // RCON host port = game + PORT_RCON_OFFSET, Bedrock/Geyser UDP from PORT_BEDROCK_START.

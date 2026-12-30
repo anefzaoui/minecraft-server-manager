@@ -112,6 +112,12 @@ database directly, so `DATA_DIR` must be the panel's own.
 Write down what you ran and what you saw: commands, server types and versions, log lines, before
 and after.
 
+**A change to downloads, or a newer Mister Download Manager** (`scripts/fetch-mdm.js`): build the image and, in it and
+in a checkout after `pnpm run mdm`, install a mod of 20 MB or more from the panel. The log says that large downloads
+go through it, and the file's checksum passed. Then cut the network for ten seconds during a download (it goes on),
+start the panel with `MDM_PATH=off` (the panel downloads by itself), and paste a direct link to a private address
+(refused both ways).
+
 ## 3. Screenshots
 
 Every visible change: before (`main`) and after, dark and light, desktop and phone width. Neutral

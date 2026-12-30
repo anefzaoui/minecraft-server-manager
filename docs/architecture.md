@@ -118,6 +118,12 @@ Cross-cutting:
   panel resolves "latest" to a concrete version id at install time and pins it. Upgrades are an
   explicit orchestrated flow (`updates/`): preview → pre-update backup → graceful stop → re-pin →
   rebuild → health-monitor → one-click rollback.
+- **Downloads** go through `services/downloader.js`: one request finds the size (disk and quota checks happen there),
+  then a file of 4 MB or more goes to Mister Download Manager (`services/mdm.js`, one short-lived process per file,
+  in a folder of its own), anything else to the panel's own downloader, which resumes with `Range` and `If-Range`.
+  `utils/guardProxy.js` is the only way out Mister Download Manager gets: a loopback proxy with a password per
+  download that resolves, checks and pins every address the way `utils/urlGuard.js` does. The pinned version and its
+  checksums are in `scripts/fetch-mdm.js`; the Docker image carries it in `/opt/mdm` with the glibc files it needs.
 - **The custom-mod overlay** is panel-managed: user-added mods land in the deduplicated library and
   are hard-linked into the server so they survive pack updates. Disabling is class-aware. Because
   the library keeps every build it has downloaded, an update records the build it replaced

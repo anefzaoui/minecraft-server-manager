@@ -75,6 +75,7 @@ designed, reviewed and tested by a human. The details are in [AI-DECLARATION.md]
 - 🔗 **Add by link**: paste any project page, GitHub repo, slug, or direct jar URL
 - 🗜️ **Import anything**: Modrinth `.mrpack`, CurseForge exports, or your own zip of jars, with every jar identified and compatibility-checked
 - 🔒 **Checksum-verified downloads** (sha512 → sha256 → sha1 → md5), so a mismatch never reaches the server
+- ⚡ **Fast downloads that finish**: large mods, packs and worlds come through [Mister Download Manager](https://github.com/anefzaoui/misterdownloadmanager), built in: several connections at once, and a dropped one goes on where it stopped
 - 📚 Shared **sha256-deduplicated mod library**, hard-linked into servers; custom mods survive pack updates
 - 🖥️ **Live console** over WebSocket, RCON command bar, log filters, player quick-actions
 - 👮 **Player moderation**: whitelist, ops, bans, IP bans, teleports, online via RCON and offline via JSON edits
@@ -337,6 +338,10 @@ Not affiliated with any of them.
 - **Verified downloads**: every install from a registry is streamed through the strongest checksum
   the registry publishes (sha512 → sha256 → sha1 → md5); a mismatch aborts before anything lands on
   the server.
+- **Mister Download Manager inside**: files from 4 MB up are fetched by
+  [Mister Download Manager](https://github.com/anefzaoui/misterdownloadmanager) (same author, open source), which the
+  Docker image includes at a pinned version. Without it, or if it ever gives up, the panel's own
+  downloader takes over ([how downloads work](docs/modpacks.md#how-downloads-work)).
 - **Crash analysis via mclo.gs**: one click shares a crash report as an mclo.gs paste (always behind
   an explicit confirm, since it's public) and runs mclo.gs's automated insights: known problems with
   suggested fixes, rendered right in the History tab.
@@ -545,6 +550,7 @@ Exposing the raw panel port on the internet means logins travel over **plain HTT
 | `CF_API_KEY`                                                                             | -                          | Optional [CurseForge API key](https://console.curseforge.com/) to seed on first run (also settable in the UI). Wrap in single quotes; CF keys often contain `$`.                                                                                                                                                                                                                                                                                                                                                                   |
 | `GITHUB_TOKEN`                                                                           | -                          | Optional GitHub token to raise the unauthenticated API quota for the GitHub Releases content source (ETag caching keeps usage minimal either way).                                                                                                                                                                                                                                                                                                                                                                                 |
 | `MC_IMAGE_REPO`                                                                          | `itzg/minecraft-server`    | Docker image repo for servers; override for a private mirror / air-gapped registry.                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `MDM_PATH`                                                                               | `vendor/mdm`               | The folder with Mister Download Manager's programs. The Docker image sets it; from source, `pnpm run mdm` fills the default one. `off` leaves every download to the panel's own downloader.                                                                                                                                                                                                                                                                                                                                        |
 | `DEFAULT_HEAP_MB` / `DEFAULT_CONTAINER_MEMORY_MB` / `DEFAULT_DISK_QUOTA_GB`              | host-aware                 | Starting resource defaults for new servers. The memory pair adapts to the host's RAM when unset (heap ≈ 25% of RAM, container limit ≈ 1.5× that); the disk quota defaults to a flat `25` GB.                                                                                                                                                                                                                                                                                                                                       |
 | `MAX_CONFIG_FILES`                                                                       | `1500`                     | Most config files the Configs tab lists per server. The tab says when a large modpack goes past it; the Files tab always shows every file.                                                                                                                                                                                                                                                                                                                                                                                         |
 | `PORT_GAME_START` / `PORT_RCON_OFFSET` / `PORT_BEDROCK_START`                            | `25565` / `1000` / `19132` | Port allocation scheme. On Linux, keep every range below 32768 (see [Ports at a glance](#ports-at-a-glance)).                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -690,7 +696,8 @@ node scripts/reset-password.js <username>
 - Every file path is validated against escape from `./data` (including symlinks that resolve outside it);
   archive extraction is zip-slip-guarded, size-capped, and decompression-bomb-ceilinged, and backup
   zipping runs in a `worker_threads` worker. Server-side downloads (mods, icons) are SSRF-guarded
-  against private/internal addresses. The BlueMap proxy never forwards your session cookie to the map
+  against private/internal addresses, those of Mister Download Manager included: its only way out is a
+  proxy inside the panel that checks every address. The BlueMap proxy never forwards your session cookie to the map
   container.
 - **Health & monitoring endpoints**: `GET /healthz` (unauthenticated liveness; checks the DB,
   returns `503` on failure, deliberately no version) and `GET /api/status/summary` (authenticated:
