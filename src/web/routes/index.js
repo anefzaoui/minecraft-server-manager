@@ -56,6 +56,7 @@ const SERVER_TABS = [
   'worlds',
   'backups',
   'history',
+  'crashes',
   'metrics',
   'settings',
   'discord',
@@ -77,7 +78,7 @@ const TAB_GROUPS = [
   { key: 'mods', label: 'Mods', icon: 'puzzle', tabs: ['mods', 'configs', 'updates'] },
   { key: 'world', label: 'World', icon: 'earth', tabs: ['worlds', 'map', 'files'] },
   { key: 'backups', label: 'Backups', icon: 'archive', tabs: ['backups'] },
-  { key: 'monitoring', label: 'Monitoring', icon: 'activity', tabs: ['history', 'metrics'] },
+  { key: 'monitoring', label: 'Monitoring', icon: 'activity', tabs: ['history', 'crashes', 'metrics'] },
   {
     key: 'settings',
     label: 'Settings',
@@ -100,6 +101,7 @@ const SUB_LABELS = {
   files: 'Files',
   metrics: 'Live',
   history: 'History',
+  crashes: 'Crashes',
   settings: 'Configuration',
   discord: 'Discord',
   'status-page': 'Status Page',
@@ -117,15 +119,19 @@ const CAP_TABS = { files: 'files', configs: 'files' };
 const CONDITIONAL_TABS = { updates: (opts) => opts.modServer !== false };
 
 function buildNav(id, tab, server, { isAdmin = false, perms = null, modServer = true } = {}) {
-  const crashes = server && server.crashesUnread;
+  const unread = (server && server.crashesUnread) || null;
   const group = TAB_GROUPS.find((g) => g.tabs.includes(tab)) || TAB_GROUPS[0];
-  const groups = TAB_GROUPS.map((g) => ({
-    label: g.label,
-    icon: g.icon,
-    href: `/servers/${id}/${g.tabs[0]}`,
-    active: g.key === group.key,
-    badge: g.tabs.includes('history') && crashes ? crashes : null,
-  }));
+  const groups = TAB_GROUPS.map((g) => {
+    const badge = g.tabs.includes('crashes') ? unread : null;
+    return {
+      label: g.label,
+      icon: g.icon,
+      // A section with a badge opens on the tab the number is about.
+      href: `/servers/${id}/${badge ? 'crashes' : g.tabs[0]}`,
+      active: g.key === group.key,
+      badge,
+    };
+  });
   const visibleSubTabs = group.tabs.filter(
     (t) =>
       (isAdmin || !ADMIN_ONLY_TABS.has(t)) &&
@@ -138,7 +144,7 @@ function buildNav(id, tab, server, { isAdmin = false, perms = null, modServer = 
           label: SUB_LABELS[t] || t,
           href: `/servers/${id}/${t}`,
           active: t === tab,
-          badge: t === 'history' && crashes ? crashes : null,
+          badge: t === 'crashes' ? unread : null,
         }))
       : null;
   return { groups, sub };
@@ -488,6 +494,12 @@ router.get(
     const tab = req.params.tab || 'overview';
     if (!SERVER_TABS.includes(tab)) return next();
 
+    if (tab === 'crashes') {
+      // Before the badges are counted, so a crash from seconds ago is in both.
+      await require('../../crashes')
+        .scanServer(row.id)
+        .catch((err) => pageDegraded('crash report scan', err));
+    }
     const server = await serverVM(row);
     // Docker settings (container name, network, extra ports/binds - including
     // host filesystem paths) are added ONLY here, never in serverVM, since
@@ -516,7 +528,6 @@ router.get(
       worlds: [],
       consoleLines: [],
       events: [],
-      crashReports: [],
       quotaGb: Math.round((row.disk_quota_bytes || 0) / 1024 ** 3),
     };
 
@@ -684,7 +695,10 @@ router.get(
         'SELECT id, summary, exception, file_mtime FROM crash_reports WHERE server_id = ? ORDER BY file_mtime DESC LIMIT 1',
         row.id
       );
-      context.recentEvents = eventsVM(eventsService.listEvents({ serverId: row.id, limit: 8, forUser: req.user }));
+      // Crash reports have their own tab: a crash loop would fill this list with them.
+      context.recentEvents = eventsVM(
+        eventsService.listEvents({ serverId: row.id, exceptType: 'crash-report', limit: 8, forUser: req.user })
+      );
 
       // --- Per-world / per-dimension sizes + host disk free.
       try {
@@ -828,9 +842,19 @@ router.get(
       context.wsConsole = true;
     } else if (tab === 'history') {
       context.events = eventsVM(eventsService.listEvents({ serverId: row.id, limit: 100, forUser: req.user }));
-      context.crashReports = db
-        .all('SELECT * FROM crash_reports WHERE server_id = ? ORDER BY file_mtime DESC LIMIT 50', row.id)
-        .map(crashVM);
+    } else if (tab === 'crashes') {
+      const asked = String(req.query.report || '');
+      const data = await require('../../crashes').tabData(row.id, {
+        reportId: /^cr_[\w-]+$/.test(asked) ? asked : undefined,
+      });
+      context.crash = {
+        ...data,
+        focus: data.focus && crashVM(data.focus),
+        others: data.others.map(crashVM),
+        shown: data.others.length + 1,
+        lastHasNoReport: row.status === 'crashed' && healthAlerts.lastCrashHasNoReport(row.id),
+        anyFile: [data.focus, ...data.others].some((r) => r && !r.fileGone),
+      };
     } else if (tab === 'backups') {
       context.backups = db
         .all('SELECT * FROM backups WHERE server_id = ? ORDER BY created_at DESC LIMIT 50', row.id)

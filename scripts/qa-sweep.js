@@ -80,6 +80,7 @@ async function main() {
     'files',
     'backups',
     'history',
+    'crashes',
     'metrics',
     'settings',
     'discord',

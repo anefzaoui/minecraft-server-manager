@@ -435,12 +435,17 @@ function eventVMWithServer(e, server) {
 }
 
 function crashVM(c) {
+  // "Crash report" is what the parser stores when it found nothing to go by.
+  const cause = c.summary && c.summary !== 'Crash report' ? c.summary : c.exception || null;
   return {
     id: c.id,
     file: c.filename,
     ts: c.file_mtime,
     size: c.size_bytes,
-    summary: c.summary || c.exception,
+    cause,
+    // For a narrow column: "java.lang.OutOfMemoryError: …" without its package.
+    causeShort: cause && cause.replace(/^(?:[a-z_][\w$]*\.)+(?=[A-Z])/, ''),
+    fileGone: Boolean(c.fileGone),
     suspected: (() => {
       try {
         return JSON.parse(c.suspected_json || '[]');
