@@ -18,17 +18,17 @@
     "verify": "node scripts/verify-dist.js"
   },
   "dependencies": {
-    "@astrojs/sitemap": "^3.7.4",
-    "@astrojs/starlight": "^0.42.1",
-    "@tailwindcss/vite": "^4.3.3",
-    "astro": "^7.3.3",
-    "satori": "^0.63.2",
-    "sharp": "^0.35.4",
-    "tailwindcss": "^4.3.3"
+    "@astrojs/sitemap": "^3.7.8",
+    "@astrojs/starlight": "^0.43.4",
+    "@tailwindcss/vite": "^4.3.5",
+    "astro": "^7.5.3",
+    "satori": "^0.67.1",
+    "sharp": "^0.35.6",
+    "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
-    "@astrojs/check": "^0.9.6",
-    "simple-icons": "^16.31.0",
+    "@astrojs/check": "^0.9.12",
+    "simple-icons": "^16.42.0",
     "typescript": "^5.9.3"
   }
 }
