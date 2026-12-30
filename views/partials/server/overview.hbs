@@ -50,6 +50,9 @@
             {{#if (and perms.content (ne server.pack.platform 'ftb'))}}
               <button class="btn btn-sm" data-pack-change="{{server.id}}" data-server-name="{{server.name}}">{{{icon 'arrow-up-down' 'size-3.5'}}} Change Version…</button>
             {{/if}}
+            {{#if (and perms.content (ne server.pack.platform 'gtnh'))}}
+              <button class="btn btn-sm" data-pack-unlink="{{server.id}}" data-server-name="{{server.name}}" data-pack-name="{{server.pack.name}}">{{{icon 'unlink' 'size-3.5'}}} Unlink Modpack…</button>
+            {{/if}}
           </div>
         </div>
       </div>

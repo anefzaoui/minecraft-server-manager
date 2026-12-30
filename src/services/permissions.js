@@ -145,6 +145,7 @@ const CAPABILITY_INFO = {
       'GET /api/servers/:id/pack/versions',
       'POST /api/servers/:id/pack/upgrade',
       'POST /api/servers/:id/pack/rollback',
+      'POST /api/servers/:id/pack/unlink',
       'POST /api/servers/:id/updates/check',
       'POST /api/servers/:id/compat/scan',
       'POST /api/servers/:id/pending-downloads/exclude',
