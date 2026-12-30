@@ -31,3 +31,6 @@ website/.translation-batch.json
 
 # One person's Claude Code settings (their own permissions, GUARD_ALLOW)
 .claude/settings.local.json
+
+# Mister Download Manager, fetched by `pnpm run mdm`
+/vendor/

@@ -55,3 +55,13 @@ Each version is listed with the Minecraft version it runs, compared against the 
 A server can leave its pack, for example to move to a Minecraft version the pack doesn't have. **Unlink Modpack…** on the pack card of the server's **Overview** tab takes a backup, then turns the server into an ordinary Fabric, Quilt, Forge or NeoForge server on the exact versions the pack installed. The mods, configs and world stay as they are, and nothing changes on the next start. From then on the Minecraft version, the loader and every mod are yours to change, and there are no pack updates any more.
 
 The pack has to be installed once before it can be unlinked, so start a new server first. GT New Horizons can't be unlinked, because it runs on its own server files.
+
+## How downloads work
+
+Mods, plugins, modpack files and worlds you add in the panel are downloaded by the panel, checked against the checksum the platform published, and kept in its library, so the next server that needs the same file gets it at once.
+
+Files from 4 MB up come through [Mister Download Manager](https://github.com/anefzaoui/misterdownloadmanager), an open-source download manager by the same author that is part of the panel's Docker image. It opens several connections at once and goes on where a dropped connection stopped. In our own test a 140 MB mod took 31 to 36 seconds with it and 89 to 147 seconds over a single connection; how much you gain depends on your line and on the platform. **Settings → Downloads** shows the version in use.
+
+Smaller files, and everything when Mister Download Manager isn't there, go through the panel's own downloader, which also takes over if the other one ever gives up. There is nothing to set up either way. If you run the panel from its source code, get it with `pnpm run mdm` and restart the panel.
+
+A modpack's own mods are the exception: the server's container downloads those itself while it installs the pack.
