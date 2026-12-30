@@ -65,6 +65,8 @@ request for it is reviewed, verified on a real panel and merged.
   upload straight from the Mods tab, a deleted server's backups restore onto another server, backups carry notes, and
   World Controls speak every Minecraft version's rule names
 - ✅ Tests no longer lose a connection on a busy machine ([#102](https://github.com/anefzaoui/minecraft-server-manager/issues/102))
+- ✅ A reverse proxy guide for the panel and for the game's own traffic
+  ([#162](https://github.com/anefzaoui/minecraft-server-manager/issues/162))
 
 ## Released
 

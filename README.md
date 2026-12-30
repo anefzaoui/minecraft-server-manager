@@ -523,7 +523,9 @@ Exposing the raw panel port on the internet means logins travel over **plain HTT
   }
   ```
 
-  You then open only `80`/`443`, never `25564`.
+  You then open only `80`/`443`, never `25564`. The panel needs a (sub)domain of its own: a path like
+  `example.com/minecraft` doesn't work. NGINX, Traefik and Minecraft's own traffic:
+  [docs/reverse-proxy.md](docs/reverse-proxy.md).
 
 - **SSH tunnel**: no exposure, no firewall change, just for you:
 
