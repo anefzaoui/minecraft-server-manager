@@ -110,8 +110,10 @@ by host path).
 
 ### 🐳 Option 1: Docker (Linux hosts, Portainer, Dockge, compose)
 
-A pre-built multi-arch image (amd64 + arm64) is published to GHCR on every release:
-`ghcr.io/anefzaoui/minecraft-server-manager:latest` (or pin a version tag, e.g. `:v0.15.0`).
+A pre-built multi-arch image (amd64 + arm64) is published to GHCR:
+`ghcr.io/anefzaoui/minecraft-server-manager:latest`. `:latest` follows every change merged to `main`;
+to stay on one release, pin its version tag, e.g. `:v0.15.0`, which is published once and doesn't
+change afterwards.
 
 On a fresh Linux server, the installer does the whole thing: installs Docker if it's missing, writes
 `/opt/msm`, starts the panel, and waits until it answers.
