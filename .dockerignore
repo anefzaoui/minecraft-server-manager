@@ -6,6 +6,7 @@ node_modules
 data
 docs
 public/dist
+vendor
 test
 types
 .env

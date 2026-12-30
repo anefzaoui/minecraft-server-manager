@@ -1181,35 +1181,40 @@ router.get('/settings/permissions', requireRole('admin'), (req, res) => {
   });
 });
 
-router.get('/settings', requireRole('admin'), (req, res) => {
-  const apiKeys = require('../../services/apiKeys');
-  const config = require('../../config');
-  const settings = require('../../services/settings');
-  const publicHost = settings.getPublicHost();
-  res.render('settings', {
-    title: 'Settings',
-    active: 'settings',
-    cfKeyMasked: apiKeys.maskedKey('curseforge'),
-    publicHost,
-    cookieSecureWarning: Boolean(publicHost) && config.cookieSecure === false,
-    users: require('../../services/auth').listUsers(),
-    selfUserId: req.user.id,
-    panel: {
-      host: config.host,
-      port: config.port,
-      version: req.app.locals.appVersion,
-    },
-    defaults: settings.getDefaults(),
-    defaultsBase: config.defaults,
-    retention: backupRetention.globalConfig(),
-    retentionDefaults: backupRetention.DEFAULTS,
-    publicApiEnabled: settings.isPublicApiEnabled(),
-    apiTokens: require('../../services/apiTokens').listTokens(),
-    serverOptions: require('../../services/servers')
-      .listServers()
-      .map((s) => ({ id: s.id, name: s.display_name })),
-  });
-});
+router.get(
+  '/settings',
+  requireRole('admin'),
+  asyncHandler(async (req, res) => {
+    const apiKeys = require('../../services/apiKeys');
+    const config = require('../../config');
+    const settings = require('../../services/settings');
+    const publicHost = settings.getPublicHost();
+    res.render('settings', {
+      title: 'Settings',
+      active: 'settings',
+      cfKeyMasked: apiKeys.maskedKey('curseforge'),
+      publicHost,
+      cookieSecureWarning: Boolean(publicHost) && config.cookieSecure === false,
+      users: require('../../services/auth').listUsers(),
+      selfUserId: req.user.id,
+      panel: {
+        host: config.host,
+        port: config.port,
+        version: req.app.locals.appVersion,
+      },
+      downloader: await require('../../services/mdm').status(),
+      defaults: settings.getDefaults(),
+      defaultsBase: config.defaults,
+      retention: backupRetention.globalConfig(),
+      retentionDefaults: backupRetention.DEFAULTS,
+      publicApiEnabled: settings.isPublicApiEnabled(),
+      apiTokens: require('../../services/apiTokens').listTokens(),
+      serverOptions: require('../../services/servers')
+        .listServers()
+        .map((s) => ({ id: s.id, name: s.display_name })),
+    });
+  })
+);
 
 router.get('/login', (req, res) => {
   res.render('login', { title: 'Sign In', layout: 'bare' });

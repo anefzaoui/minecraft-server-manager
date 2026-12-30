@@ -81,6 +81,17 @@
       </div>
 
       <div class="border-t border-line pt-4">
+        <span class="label">Downloads</span>
+        {{#if downloader}}
+          <p class="text-sm">Large files come through <a class="text-link hover:underline" href="https://github.com/anefzaoui/misterdownloadmanager" target="_blank" rel="noopener">Mister Download Manager</a> <span class="font-mono">v{{downloader.version}}</span></p>
+          <p class="help">It uses several connections at once and goes on where a dropped one stopped. It's part of the panel, so there is nothing to set up.</p>
+        {{else}}
+          <p class="text-sm">Files come through the panel's own downloader.</p>
+          <p class="help">Large mods and worlds arrive faster through <a class="text-link hover:underline" href="https://github.com/anefzaoui/misterdownloadmanager" target="_blank" rel="noopener">Mister Download Manager</a>, which the panel's Docker image includes. Running from the source code? Get it with <span class="font-mono">pnpm run mdm</span>, then restart the panel.</p>
+        {{/if}}
+      </div>
+
+      <div class="border-t border-line pt-4">
         <span class="label">Defaults for new servers</span>
         <div class="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
           <div>

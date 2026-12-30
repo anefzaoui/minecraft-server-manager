@@ -17,6 +17,7 @@ const { dataPath } = require('../storage/pathGuard');
 const { recordEvent } = require('../events');
 const { safeFetch } = require('../utils/urlGuard');
 const contentHashes = require('../utils/contentHashes');
+const downloader = require('./downloader');
 const logger = require('../logger')(path.basename(__filename));
 
 const CATEGORY_DIR = {
@@ -44,69 +45,37 @@ const MAX_DOWNLOAD_BYTES = 8 * 1024 ** 3;
 async function downloadToLibrary(url, meta, { onProgress = () => {}, actor = 'system', serverId = null } = {}) {
   const category = meta.category || 'mod';
   const expected = contentHashes.strongest(meta.expectedHashes);
-  const tmpFile = dataPath('tmp', `dl-${nanoid(6)}`);
-  // SSRF-guarded: rejects private/loopback/link-local targets and re-checks every
-  // redirect hop, so a user-supplied "direct" URL can't reach internal services.
-  const res = await safeFetch(url, {
-    headers: { 'User-Agent': 'MinecraftServerManager/0.1' },
-    signal: AbortSignal.timeout(10 * 60 * 1000),
-  });
-  if (!res.ok) throw httpError(502, `Download failed: HTTP ${res.status} from ${new URL(url).host}.`);
-  const totalBytes = Number(res.headers.get('content-length')) || 0;
-
-  // Disk preflight when the server declares a size (tmp copy + final copy).
-  if (totalBytes > 0) {
-    if (totalBytes > MAX_DOWNLOAD_BYTES) {
-      throw httpError(
-        413,
-        `Download is ${humanBytes(totalBytes)}, which is over the ${humanBytes(MAX_DOWNLOAD_BYTES)} per-file limit.`
-      );
-    }
-    const indexer = require('../storage/indexer');
-    const { free } = await indexer.diskFree();
-    if (free < totalBytes * 1.2) {
-      throw httpError(507, `Not enough disk space for this download (~${humanBytes(totalBytes)} needed).`);
-    }
-    // Per-server quota must bite BEFORE any of this lands on disk - the library
-    // copy is shared, but it is the server that asked to pull the file in.
-    if (serverId) {
-      const server = db.get('SELECT * FROM servers WHERE id = ? AND deleted_at IS NULL', serverId);
-      if (server) indexer.assertUnderQuota(server, totalBytes);
-    }
-  }
-
-  const hash = crypto.createHash('sha256');
-  // sha256 is always computed for dedupe; when the registry published a
-  // different-algo digest, run a second hasher over the same stream.
-  const verifyHash = expected && expected.algo !== 'sha256' ? crypto.createHash(expected.algo) : null;
-  let receivedBytes = 0;
-  const counter = new (require('node:stream').Transform)({
-    transform(chunk, enc, cb) {
-      hash.update(chunk);
-      if (verifyHash) verifyHash.update(chunk);
-      receivedBytes += chunk.length;
-      if (receivedBytes > MAX_DOWNLOAD_BYTES) {
-        // Hard abort - content-length can lie or be absent entirely.
-        return cb(
-          httpError(413, `Download aborted: stream exceeded the ${humanBytes(MAX_DOWNLOAD_BYTES)} per-file limit.`)
-        );
-      }
-      onProgress({ receivedBytes, totalBytes });
-      cb(null, chunk);
-    },
-  });
+  const tmpDir = dataPath('tmp', `dl-${nanoid(6)}`);
+  await fsp.mkdir(tmpDir, { recursive: true });
   try {
-    await pipeline(res.body, counter, fs.createWriteStream(tmpFile));
-  } catch (err) {
-    await fsp.rm(tmpFile, { force: true }).catch(() => {});
-    throw err;
-  }
-
-  const sha256 = hash.digest('hex');
-  if (expected) {
-    const actual = expected.algo === 'sha256' ? sha256 : verifyHash.digest('hex');
-    if (actual !== expected.hex) {
-      await fsp.rm(tmpFile, { force: true }).catch(() => {});
+    const got = await downloader.fetchFile(url, tmpDir, {
+      maxBytes: MAX_DOWNLOAD_BYTES,
+      // sha256 is always taken for dedupe, beside the digest the registry published.
+      algorithms: [...new Set(['sha256', expected ? expected.algo : 'sha256'])],
+      onProgress,
+      // Disk preflight when the server declares a size (tmp copy + final copy).
+      checkSize: async (totalBytes) => {
+        if (totalBytes > MAX_DOWNLOAD_BYTES) {
+          throw httpError(
+            413,
+            `Download is ${humanBytes(totalBytes)}, which is over the ${humanBytes(MAX_DOWNLOAD_BYTES)} per-file limit.`
+          );
+        }
+        const indexer = require('../storage/indexer');
+        const { free } = await indexer.diskFree();
+        if (free < totalBytes * 1.2) {
+          throw httpError(507, `Not enough disk space for this download (~${humanBytes(totalBytes)} needed).`);
+        }
+        // Per-server quota must bite BEFORE any of this lands on disk - the library
+        // copy is shared, but it is the server that asked to pull the file in.
+        if (serverId) {
+          const server = db.get('SELECT * FROM servers WHERE id = ? AND deleted_at IS NULL', serverId);
+          if (server) indexer.assertUnderQuota(server, totalBytes);
+        }
+      },
+    });
+    const actual = expected ? got.digests[expected.algo] : '';
+    if (expected && actual !== expected.hex) {
       throw httpError(
         502,
         `Download failed integrity check: ${expected.algo} of the received file does not match what ` +
@@ -114,7 +83,15 @@ async function downloadToLibrary(url, meta, { onProgress = () => {}, actor = 'sy
           'Nothing was installed. Try again.'
       );
     }
+    return await addToLibrary(url, got.file, got.digests.sha256, { ...meta, category }, actor);
+  } finally {
+    await fsp.rm(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
   }
+}
+
+/** Move a finished download into the library, or drop it when the same file is there already. */
+async function addToLibrary(url, tmpFile, sha256, meta, actor) {
+  const { category } = meta;
   const existing = db.get('SELECT * FROM library_files WHERE sha256 = ? AND category = ?', sha256, category);
   if (existing) {
     await fsp.rm(tmpFile, { force: true });
