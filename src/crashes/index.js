@@ -9,11 +9,13 @@ const fs = require('node:fs');
 const fsp = fs.promises;
 const { nanoid } = require('nanoid');
 const db = require('../db');
-const { dataPath } = require('../storage/pathGuard');
+const { dataPath, PathEscapeError } = require('../storage/pathGuard');
 const { recordEvent } = require('../events');
 const logger = require('../logger')('crashes');
 const { serializeError } = require('../utils/logSanitize');
 const { makeFailureThrottle } = require('../logger');
+const { guardOp } = require('../services/opLock');
+const httpError = require('../utils/httpError');
 
 const scanAllThrottle = makeFailureThrottle();
 
@@ -209,8 +211,27 @@ function settledMtime(mtime) {
   return Date.now() - mtime < MTIME_SETTLE_MS ? undefined : mtime;
 }
 
-/** Scan one server for crash files not yet indexed; parse + insert + record event. */
-async function scanServer(serverId) {
+/** @type {Map<string, Promise<string[]>>} */
+const scansInFlight = new Map();
+
+/**
+ * Scan one server for crash files not yet indexed; parse + insert + record event.
+ * The watcher and the pages that show reports all call this, so a scan already
+ * running for the server is shared: two at once would index the same file twice.
+ * @param {string} serverId
+ * @returns {Promise<string[]>} ids of the reports it added
+ */
+function scanServer(serverId) {
+  let scan = scansInFlight.get(serverId);
+  if (!scan) {
+    scan = scanServerImpl(serverId).finally(() => scansInFlight.delete(serverId));
+    scansInFlight.set(serverId, scan);
+  }
+  return scan;
+}
+
+/** @param {string} serverId */
+async function scanServerImpl(serverId) {
   const inserted = [];
   const dirMtimes = {
     crash: dirMtimeOrNull(dataPath('servers', serverId, 'crash-reports')),
@@ -331,20 +352,110 @@ function getCrash(crashId) {
   return row ? { ...row, suspected: JSON.parse(row.suspected_json || '[]') } : null;
 }
 
+/** The file is not there (any more), or not inside the server's own folder. */
+function isGone(err) {
+  return err instanceof PathEscapeError || ['ENOENT', 'ENOTDIR'].includes(err && err.code);
+}
+
+/**
+ * Whether a report's file is no longer in the server's folder: cleaned out by
+ * hand, by a pack reinstall, or by a restore. Anything unclear counts as there.
+ * @param {{ server_id: string, filename: string }} row
+ */
+async function isFileGone(row) {
+  try {
+    await fsp.lstat(absPathFor(row.server_id, row.filename));
+    return false;
+  } catch (err) {
+    return isGone(err);
+  }
+}
+
+/** Read one report's text; 404 with a plain sentence when its file is gone. */
+async function readReport(row) {
+  try {
+    // Reports are 100KB+ - read async so a view never blocks the event loop.
+    return await fsp.readFile(absPathFor(row.server_id, row.filename), 'utf8');
+  } catch (err) {
+    if (!isGone(err)) throw err;
+    throw httpError(404, "This crash report's file is no longer in the server folder. Refresh the page to clear it.");
+  }
+}
+
 /** Read a report's full text. The filename MUST be one indexed for this server. */
 async function getCrashText(serverId, filename) {
-  const row = db.get('SELECT id FROM crash_reports WHERE server_id = ? AND filename = ?', serverId, filename);
-  if (!row) {
-    const err = new Error('Crash report not found');
-    err.status = 404;
-    throw err;
-  }
-  // Reports are 100KB+ - read async so a view never blocks the event loop.
-  return fsp.readFile(absPathFor(serverId, filename), 'utf8');
+  const row = db.get('SELECT * FROM crash_reports WHERE server_id = ? AND filename = ?', serverId, filename);
+  if (!row) throw httpError(404, 'Crash report not found.');
+  return readReport(row);
 }
 
 function markViewed(crashId) {
   db.run('UPDATE crash_reports SET viewed = 1 WHERE id = ?', crashId);
+}
+
+/** How many of a server's reports nobody has read yet: the number on every badge. */
+function unreadCount(serverId) {
+  return db.get('SELECT COUNT(*) AS n FROM crash_reports WHERE server_id = ? AND viewed = 0', serverId).n;
+}
+
+/**
+ * Mark every unread report as read, up to and including the one written at
+ * `through`, so a crash that came in after the page was opened stays unread.
+ * @param {string} serverId
+ * @param {string} through  file_mtime of the newest report the person was shown
+ * @returns {string[]} the ids that were unread
+ */
+function markAllViewed(serverId, through) {
+  const ids = db
+    .all('SELECT id FROM crash_reports WHERE server_id = ? AND viewed = 0 AND file_mtime <= ?', serverId, through)
+    .map((r) => r.id);
+  db.run('UPDATE crash_reports SET viewed = 1 WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(ids));
+  return ids;
+}
+
+const TAB_LIMIT = 100;
+const AGE_CHOICES = [7, 30, 90];
+
+/**
+ * What the Crashes tab shows: one report opened up (the newest, or `reportId`),
+ * the others for its table, and how many each "older than" choice would delete.
+ * @param {string} serverId
+ * @param {{ reportId?: string }} [opts]
+ */
+async function tabData(serverId, { reportId } = {}) {
+  const rows = listCrashes(serverId, { limit: TAB_LIMIT });
+  const newest = rows[0] || null;
+  const asked = reportId ? getCrash(reportId) : null;
+  const focus = asked && asked.server_id === serverId ? asked : newest;
+  const shown = focus && !rows.some((r) => r.id === focus.id) ? [focus, ...rows] : rows;
+  const all = await Promise.all(shown.map(async (r) => ({ ...r, fileGone: await isFileGone(r) })));
+  const olderThan = AGE_CHOICES.map((days) => ({
+    days,
+    count: db.get(
+      'SELECT COUNT(*) AS n FROM crash_reports WHERE server_id = ? AND file_mtime < ?',
+      serverId,
+      cutoffFor(days)
+    ).n,
+  })).filter((c) => c.count > 0);
+  return {
+    focus: all.find((r) => focus && r.id === focus.id) || null,
+    focusIsNewest: Boolean(focus && newest && focus.id === newest.id),
+    askedForMissing: Boolean(reportId && (!focus || focus.id !== reportId)),
+    others: all.filter((r) => !focus || r.id !== focus.id),
+    through: newest ? newest.file_mtime : null,
+    total: db.get('SELECT COUNT(*) AS n FROM crash_reports WHERE server_id = ?', serverId).n,
+    unread: unreadCount(serverId),
+    olderThan,
+  };
+}
+
+/** The report files that are still on disk, for the export archive. */
+async function reportFiles(serverId) {
+  const files = [];
+  for (const row of listCrashes(serverId)) {
+    if (!(await isFileGone(row))) files.push({ name: row.filename, abs: absPathFor(serverId, row.filename) });
+  }
+  return files;
 }
 
 /**
@@ -354,13 +465,9 @@ function markViewed(crashId) {
  */
 async function shareCrash(crashId, { actor = 'system' } = {}) {
   const row = getCrash(crashId);
-  if (!row) {
-    const err = new Error('Crash report not found');
-    err.status = 404;
-    throw err;
-  }
+  if (!row) throw httpError(404, 'Crash report not found.');
   if (row.mclogs_url) return { id: row.mclogs_id, url: row.mclogs_url, alreadyShared: true };
-  const text = await fsp.readFile(absPathFor(row.server_id, row.filename), 'utf8');
+  const text = await readReport(row);
   const paste = await require('../integrations/mclogs').uploadLog(text);
   db.run('UPDATE crash_reports SET mclogs_id = ?, mclogs_url = ? WHERE id = ?', paste.id, paste.url, crashId);
   recordEvent({
@@ -381,50 +488,107 @@ async function shareCrash(crashId, { actor = 'system' } = {}) {
  */
 async function crashInsights(crashId, { actor = 'system' } = {}) {
   const row = getCrash(crashId);
-  if (!row) {
-    const err = new Error('Crash report not found');
-    err.status = 404;
-    throw err;
-  }
+  if (!row) throw httpError(404, 'Crash report not found.');
   const share = row.mclogs_id ? { id: row.mclogs_id, url: row.mclogs_url } : await shareCrash(crashId, { actor });
   const insights = await require('../integrations/mclogs').getInsights(share.id);
   return { ...insights, url: share.url };
 }
 
-/** Delete a report: unlink the file + remove the row + record the event. */
-function deleteCrash(crashId, { actor = 'system' } = {}) {
-  const row = getCrash(crashId);
-  if (!row) {
-    const err = new Error('Crash report not found');
-    err.status = 404;
-    throw err;
-  }
-  try {
-    fs.unlinkSync(absPathFor(row.server_id, row.filename));
-  } catch {
-    /* file already gone - still drop the row */
-  }
-  db.run('DELETE FROM crash_reports WHERE id = ?', crashId);
-  recordEvent({
-    serverId: row.server_id,
-    type: 'crash-report-deleted',
-    actor,
-    summary: `Deleted crash report: ${row.filename}.`,
-    details: { crashId, filename: row.filename, freedBytes: row.size_bytes },
-  });
-  return { freedBytes: row.size_bytes };
+/** ISO cutoff for "older than N days". */
+function cutoffFor(days) {
+  return new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
 }
 
-/** Bulk cleanup: delete this server's reports older than `days`. */
-function deleteOlderThan(serverId, days, { actor = 'system' } = {}) {
-  const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
-  const rows = db.all('SELECT id FROM crash_reports WHERE server_id = ? AND file_mtime < ?', serverId, cutoff);
+const plural = (n) => `${n} crash ${n === 1 ? 'report' : 'reports'}`;
+
+/**
+ * Delete reports of one server: the files, then their rows, then ONE history
+ * event for the whole action. A report whose file was already gone is just
+ * cleared. When a file can't be removed its row stays: without the row, the
+ * next scan would list the report again as a brand-new unread crash.
+ */
+async function deleteRows(serverId, rows, actor) {
+  const removed = [];
+  let missing = 0;
+  let failed = 0;
   let freedBytes = 0;
-  for (const { id } of rows) {
-    freedBytes += deleteCrash(id, { actor }).freedBytes;
+  for (const row of rows) {
+    try {
+      await fsp.unlink(absPathFor(serverId, row.filename));
+      freedBytes += row.size_bytes;
+    } catch (err) {
+      if (!isGone(err)) {
+        failed += 1;
+        logger.warn('Could not delete a crash report file.', {
+          serverId,
+          crashId: row.id,
+          err: serializeError(err, { includeStack: false }),
+        });
+        continue;
+      }
+      missing += 1;
+    }
+    db.run('DELETE FROM crash_reports WHERE id = ?', row.id);
+    removed.push(row);
   }
-  return { deleted: rows.length, freedBytes };
+  if (removed.length) {
+    const only = removed.length === 1 ? removed[0] : null;
+    let summary = `Deleted ${plural(removed.length)}.`;
+    if (only) {
+      summary = missing
+        ? `Cleared crash report ${only.filename}, whose file was already gone.`
+        : `Deleted crash report: ${only.filename}.`;
+    }
+    recordEvent({
+      serverId,
+      type: 'crash-report-deleted',
+      actor,
+      summary,
+      details: only
+        ? { crashId: only.id, filename: only.filename, freedBytes }
+        : { deleted: removed.length, filenames: removed.slice(0, 50).map((r) => r.filename), freedBytes },
+    });
+    logger.info('Deleted crash reports.', { serverId, deleted: removed.length, missing, failed, actor });
+  }
+  if (failed && !removed.length) {
+    throw httpError(
+      409,
+      `The panel could not delete ${failed === 1 ? 'that crash report' : 'those crash reports'}. Check that it may change the files in the server folder, then try again.`
+    );
+  }
+  return { deleted: removed.length, failed, freedBytes, ids: removed.map((r) => r.id) };
 }
+
+/**
+ * Delete reports by id, or every report up to the one written at `through`.
+ * Holds the server's lock, so a backup or a restore never has files taken away
+ * under it. Ids of another server, or of a report already deleted, are skipped.
+ * @type {(serverId: string, which: { ids?: string[], through?: string }, opts?: { actor?: string }) =>
+ *   Promise<{ deleted: number, failed: number, freedBytes: number, ids: string[] }>}
+ */
+const deleteReports = guardOp('delete crash reports', async (serverId, { ids, through }, { actor = 'system' } = {}) => {
+  const rows = ids
+    ? db.all(
+        'SELECT * FROM crash_reports WHERE server_id = ? AND id IN (SELECT value FROM json_each(?))',
+        serverId,
+        JSON.stringify(ids)
+      )
+    : db.all('SELECT * FROM crash_reports WHERE server_id = ? AND file_mtime <= ?', serverId, through);
+  return deleteRows(serverId, rows, actor);
+});
+
+/**
+ * Bulk cleanup: delete this server's reports older than `days`.
+ * @type {(serverId: string, days: number, opts?: { actor?: string }) =>
+ *   Promise<{ deleted: number, failed: number, freedBytes: number, ids: string[] }>}
+ */
+const deleteOlderThan = guardOp('delete crash reports', async (serverId, days, { actor = 'system' } = {}) =>
+  deleteRows(
+    serverId,
+    db.all('SELECT * FROM crash_reports WHERE server_id = ? AND file_mtime < ?', serverId, cutoffFor(days)),
+    actor
+  )
+);
 
 module.exports = {
   scanServer,
@@ -435,8 +599,12 @@ module.exports = {
   getCrash,
   getCrashText,
   markViewed,
+  markAllViewed,
+  unreadCount,
+  tabData,
+  reportFiles,
   shareCrash,
   crashInsights,
-  deleteCrash,
+  deleteReports,
   deleteOlderThan,
 };

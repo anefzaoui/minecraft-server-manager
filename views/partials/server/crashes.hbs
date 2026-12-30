@@ -1,0 +1,131 @@
+<div data-crashes-server="{{server.id}}" data-crash-through="{{crash.through}}">
+{{#if crash.askedForMissing}}
+  <div class="notice mb-4">That crash report was deleted.{{#if crash.focus}} The newest one is shown instead.{{/if}}</div>
+{{/if}}
+{{#if crash.lastHasNoReport}}
+  <div class="notice notice-warn mb-4"><span>There is no report here for this server's last crash. <a class="text-link hover:underline" href="/servers/{{server.id}}/history">Open History</a> to see what the panel recorded about it.</span></div>
+{{/if}}
+{{#if crash.focus}}
+  <div class="mb-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+    <p class="text-sm text-ink-faint">{{crash.total}} {{plural crash.total 'crash report' 'crash reports'}}, <span data-crash-unread>{{crash.unread}}</span> unread.</p>
+    <div class="flex flex-wrap items-center gap-2 sm:ml-auto">
+      {{#if perms.files}}{{#if crash.unread}}
+        <button class="btn btn-sm" data-crash-read-all>{{{icon 'check-check' 'size-3.5'}}} Mark All Read</button>
+      {{/if}}{{/if}}
+      {{#if crash.anyFile}}
+        <a class="btn btn-sm" href="/api/servers/{{server.id}}/crashes/export.zip" data-tip="Every crash report of this server in one zip file.">{{{icon 'download' 'size-3.5'}}} Export All</a>
+      {{/if}}
+      {{#if perms.files}}
+        <button class="btn btn-sm" data-menu="crash-delete-menu">{{{icon 'trash-2' 'size-3.5'}}} Delete Reports</button>
+        <template id="crash-delete-menu">
+          {{#each crash.olderThan}}
+            <button type="button" data-crash-delete-days="{{days}}" data-count="{{count}}">Older Than {{days}} Days ({{count}})</button>
+          {{/each}}
+          <button type="button" class="text-danger" data-crash-delete-all data-count="{{crash.total}}">All Reports ({{crash.total}})</button>
+        </template>
+      {{/if}}
+    </div>
+  </div>
+
+  {{! ---- One report opened up: the newest, or the one a link asked for ---- }}
+  {{#with crash.focus}}
+    <section class="card {{#unless viewed}}border-danger/40{{/unless}}" data-crash-row data-crash-focus data-crash-id="{{id}}" data-crash-file="{{file}}"{{#unless viewed}} data-crash-new{{/unless}}{{#if mclogsUrl}} data-crash-mclogs="{{mclogsUrl}}"{{/if}}>
+      <div class="flex flex-wrap items-center gap-2 border-b border-line p-3 sm:px-4">
+        <h3 class="font-semibold">{{{icon 'flame' 'size-4 text-danger'}}} {{#if @root.crash.focusIsNewest}}Latest Crash Report{{else}}Crash Report{{/if}}</h3>
+        <span class="badge {{#unless viewed}}badge-danger{{/unless}}" data-crash-status>{{#if viewed}}Read{{else}}Unread{{/if}}</span>
+        {{#if fileGone}}<span class="badge badge-warn">File Gone</span>{{/if}}
+        {{#unless @root.crash.focusIsNewest}}
+          <a class="text-xs text-link hover:underline" href="/servers/{{@root.server.id}}/crashes">Show the Latest</a>
+        {{/unless}}
+        {{#if @root.perms.files}}
+          <div class="flex flex-wrap gap-1 sm:ml-auto">
+            {{#unless viewed}}<button class="btn btn-ghost btn-sm" data-crash-action="read">{{{icon 'check' 'size-3.5'}}} Mark as Read</button>{{/unless}}
+            <button class="btn btn-ghost btn-sm text-danger" data-crash-action="delete"{{#if fileGone}} data-crash-gone{{/if}}>{{{icon 'trash-2' 'size-3.5'}}} {{#if fileGone}}Clear{{else}}Delete{{/if}}</button>
+          </div>
+        {{/if}}
+      </div>
+      <div class="p-3 sm:p-4">
+        <dl class="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr] sm:gap-y-2">
+          <dt class="text-ink-faint">When</dt>
+          <dd class="mb-1 tabular-nums sm:mb-0" data-ts="{{ts}}">{{ts}}</dd>
+          <dt class="text-ink-faint">Likely Cause</dt>
+          <dd class="mb-1 min-w-0 sm:mb-0">{{#if cause}}<span class="font-mono text-xs [overflow-wrap:anywhere]">{{cause}}</span>{{else}}The report doesn't say. Open it to look for clues.{{/if}}</dd>
+          {{#if suspected.length}}
+            <dt class="text-ink-faint">Suspected Mods</dt>
+            <dd class="mb-1 flex flex-wrap gap-1.5 sm:mb-0">{{#each suspected}}<span class="badge badge-warn" data-tip="Named in the report's error trace. It's a hint, not proof.">{{this}}</span>{{/each}}</dd>
+          {{/if}}
+          <dt class="text-ink-faint">File</dt>
+          <dd class="min-w-0"><span class="font-mono text-xs [overflow-wrap:anywhere]">{{file}}</span> <span class="whitespace-nowrap text-xs text-ink-faint">{{bytes size}}</span></dd>
+        </dl>
+        {{#if fileGone}}
+          <div class="notice notice-warn mt-3">This report's file is no longer in the server folder, so it can't be opened or downloaded.{{#if @root.perms.files}} Clear it to take it off the list.{{/if}}</div>
+        {{/if}}
+        <div class="mt-3 flex flex-wrap items-center gap-2">
+          {{#unless fileGone}}
+            <button class="btn btn-sm" data-crash-action="view">{{{icon 'file-search' 'size-3.5'}}} Open Report</button>
+            <button class="btn btn-ghost btn-sm" data-crash-action="copy">{{{icon 'clipboard-copy' 'size-3.5'}}} Copy Stack Trace</button>
+            <button class="btn btn-ghost btn-sm" data-crash-action="download">{{{icon 'download' 'size-3.5'}}} Download</button>
+            {{#if @root.perms.files}}
+              <button class="btn btn-ghost btn-sm" data-crash-action="insights" data-tip="Automated analysis by mclo.gs: known problems with suggested fixes. Publishes the report as a public paste first.">{{{icon 'sparkles' 'size-3.5'}}} Analyze</button>
+              {{#unless mclogsUrl}}
+                <button class="btn btn-ghost btn-sm" data-crash-action="share" data-tip="Publish this report as a public mclo.gs paste, a link anyone can open (mod authors usually ask for one).">{{{icon 'share-2' 'size-3.5'}}} Share to mclo.gs</button>
+              {{/unless}}
+            {{/if}}
+          {{/unless}}
+          {{#if mclogsUrl}}
+            <a class="btn btn-ghost btn-sm" href="{{mclogsUrl}}" target="_blank" rel="noopener">{{{icon 'external-link' 'size-3.5'}}} mclo.gs Paste</a>
+          {{/if}}
+        </div>
+      </div>
+    </section>
+  {{/with}}
+
+  {{! ---- The rest, one short row each ---- }}
+  {{#if crash.others.length}}
+    <div class="mb-2 mt-6 flex min-h-9 flex-wrap items-center gap-x-4 gap-y-2">
+      <h3 class="font-semibold">{{#if crash.focusIsNewest}}Older Reports{{else}}Other Reports{{/if}}</h3>
+      {{#if perms.files}}
+        <label class="flex items-center gap-2 text-xs text-ink-faint"><input type="checkbox" class="msm-check" autocomplete="off" data-crash-pick-all> Select All</label>
+        <button class="btn btn-danger btn-sm ml-auto hidden" data-crash-delete-picked>{{{icon 'trash-2' 'size-3.5'}}} Delete Selected (<span data-picked-count>0</span>)</button>
+      {{/if}}
+    </div>
+    <div class="card overflow-x-auto">
+      <table class="table-base table-stack">
+        <thead><tr>{{#if perms.files}}<th><span class="sr-only">Selected</span></th>{{/if}}<th>When</th><th>Likely Cause</th><th>Status</th><th class="text-right">Actions</th></tr></thead>
+        <tbody>
+          {{#each crash.others}}
+            <tr data-crash-row data-crash-id="{{id}}" data-crash-file="{{file}}"{{#unless viewed}} data-crash-new{{/unless}}>
+              {{#if @root.perms.files}}<td data-th="Select" class="sm:w-0"><input type="checkbox" class="msm-check" autocomplete="off" data-crash-pick aria-label="Select {{file}}"></td>{{/if}}
+              <td data-th="When" class="whitespace-nowrap text-ink-faint" data-ts="{{ts}}">{{ts}}</td>
+              {{! w-full + max-w-0 (sm+ only): a long error truncates instead of pushing the actions out of view. }}
+              <td data-th="Likely Cause" class="sm:w-full sm:max-w-0">
+                <div class="min-w-0 text-right sm:text-left">
+                  <a class="line-clamp-2 font-mono text-xs text-link [overflow-wrap:anywhere] hover:underline" href="/servers/{{@root.server.id}}/crashes?report={{id}}" title="{{cause}}">{{default causeShort "Not found in the report"}}</a>
+                  <span class="mt-0.5 block break-all font-mono text-[11px] text-ink-faint sm:truncate" title="{{file}}">{{file}}</span>
+                </div>
+              </td>
+              <td data-th="Status"><span class="flex flex-wrap justify-end gap-1 sm:justify-start"><span class="badge {{#unless viewed}}badge-danger{{/unless}}" data-crash-status>{{#if viewed}}Read{{else}}Unread{{/if}}</span>{{#if fileGone}}<span class="badge badge-warn" data-tip="The file is no longer in the server folder.">File Gone</span>{{/if}}</span></td>
+              <td data-th="" class="text-right"><div class="flex flex-wrap gap-1 sm:inline-flex sm:flex-nowrap">
+                {{#unless fileGone}}
+                  <button class="btn btn-ghost btn-sm" data-crash-action="view" data-tip="Open the report." aria-label="Open {{file}}">{{{icon 'file-search' 'size-3.5'}}}</button>
+                  <button class="btn btn-ghost btn-sm" data-crash-action="download" data-tip="Download the report." aria-label="Download {{file}}">{{{icon 'download' 'size-3.5'}}}</button>
+                {{/unless}}
+                {{#if @root.perms.files}}
+                  {{#unless viewed}}<button class="btn btn-ghost btn-sm" data-crash-action="read" data-tip="Mark it as read." aria-label="Mark {{file}} as read">{{{icon 'check' 'size-3.5'}}}</button>{{/unless}}
+                  <button class="btn btn-ghost btn-sm text-danger" data-crash-action="delete"{{#if fileGone}} data-crash-gone data-tip="Clear it from the list." aria-label="Clear {{file}} from the list"{{else}} data-tip="Delete the report." aria-label="Delete {{file}}"{{/if}}>{{{icon 'trash-2' 'size-3.5'}}}</button>
+                {{/if}}
+              </div></td>
+            </tr>
+          {{/each}}
+        </tbody>
+      </table>
+    </div>
+    {{#if (gt crash.total crash.shown)}}
+      <p class="mt-3 text-xs text-ink-faint">Showing the newest {{crash.shown}} of {{crash.total}} reports. Delete some to see the rest.</p>
+    {{/if}}
+  {{/if}}
+{{else}}
+  {{> empty-state iconName='flame' title='No Crash Reports' message='When this server crashes and writes a report, it shows up here with its likely cause and the mods it points to.'}}
+{{/if}}
+</div>
+<script type="module" src="/js/pages/crashes.js"></script>

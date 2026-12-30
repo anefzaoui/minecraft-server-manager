@@ -116,7 +116,8 @@
       {{#each activity}}
         <li class="flex flex-wrap items-center gap-2 p-3 text-sm">
           <span class="badge shrink-0">{{type}}</span>
-          <span class="min-w-0 flex-1">{{summary}}</span>
+          {{! Phones: a line of its own under the badge and time, so long words have room to wrap. }}
+          <span class="order-last min-w-0 basis-full [overflow-wrap:anywhere] sm:order-none sm:flex-1">{{summary}}</span>
           {{! deleted-server names are plain faint text - link-styled dead spans read as broken. }}
           {{#if serverId}}<a href="/servers/{{serverId}}" class="shrink-0 text-xs text-link hover:underline">{{server}}</a>{{else}}<span class="shrink-0 text-xs text-ink-faint">{{server}}</span>{{/if}}
           <span class="shrink-0 text-xs text-ink-faint" data-ts-ago="{{ts}}">{{ts}}</span>

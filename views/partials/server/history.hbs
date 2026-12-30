@@ -12,39 +12,6 @@
 </div>
 {{/if}}
 
-{{#if crashReports.length}}
-  <div class="card mb-4 border-danger/40">
-    <div class="border-b border-line p-3 font-semibold text-danger">{{{icon 'flame' 'size-4'}}} Crash Reports</div>
-    <div class="divide-y divide-line">
-      {{#each crashReports}}
-        <div class="scroll-mt-20 p-3" id="crash-{{id}}" data-crash-card data-crash-id="{{id}}" data-crash-file="{{file}}" {{#if mclogsUrl}}data-crash-mclogs="{{mclogsUrl}}"{{/if}}>
-          <div class="flex flex-wrap items-center gap-2 text-sm">
-            {{#unless viewed}}<span class="badge badge-danger">new</span>{{/unless}}
-            <span class="font-mono text-xs text-ink-faint">{{file}}</span>
-            <span class="ml-auto text-xs tabular-nums text-ink-faint"><span data-ts="{{ts}}">{{ts}}</span> · {{bytes size}}</span>
-          </div>
-          <p class="mt-1.5 font-mono text-xs text-ink-soft">{{summary}}</p>
-          <div class="mt-2 flex flex-wrap items-center gap-2">
-            {{#each suspected}}
-              <span class="badge badge-warn" title="Suspected from the stack trace.">suspect: {{this}}</span>
-            {{/each}}
-            {{! One treatment (icon + label) for all three sibling actions. }}
-            <button class="btn btn-ghost btn-sm" data-crash-action="view">{{{icon 'file-search' 'size-3.5'}}} Open Viewer</button>
-            <button class="btn btn-ghost btn-sm" data-crash-action="copy">{{{icon 'clipboard-copy' 'size-3.5'}}} Copy Stack Trace</button>
-            <button class="btn btn-ghost btn-sm" data-crash-action="download">{{{icon 'download' 'size-3.5'}}} Download</button>
-            <button class="btn btn-ghost btn-sm" data-crash-action="insights" data-tip="Automated analysis by mclo.gs: known problems with suggested fixes. Publishes the report as a public paste first.">{{{icon 'sparkles' 'size-3.5'}}} Analyze</button>
-            {{#if mclogsUrl}}
-              <a class="btn btn-ghost btn-sm" data-role="mclogs-link" href="{{mclogsUrl}}" target="_blank" rel="noopener">{{{icon 'external-link' 'size-3.5'}}} mclo.gs Paste</a>
-            {{else}}
-              <button class="btn btn-ghost btn-sm" data-crash-action="share" data-tip="Publish this report as a public mclo.gs paste, a link anyone can open (mod authors usually ask for one).">{{{icon 'share-2' 'size-3.5'}}} Share to mclo.gs</button>
-            {{/if}}
-          </div>
-        </div>
-      {{/each}}
-    </div>
-  </div>
-{{/if}}
-
 {{#if events.length}}
 <div class="card">
   <ol class="divide-y divide-line" id="hist-events">
@@ -52,7 +19,8 @@
       <li class="p-3" data-event-row data-type="{{type}}" data-actor="{{actor}}">
         <div class="flex flex-wrap items-center gap-2 text-sm">
           <span class="badge">{{type}}</span>
-          <span class="min-w-0 flex-1">{{summary}}</span>
+          {{! Phones: a line of its own under the badge and time, so long words have room to wrap. }}
+          <span class="order-last min-w-0 basis-full [overflow-wrap:anywhere] sm:order-none sm:flex-1">{{summary}}</span>
           <span class="text-xs text-ink-faint">{{actor}} · <span data-ts="{{ts}}">{{ts}}</span></span>
         </div>
         {{#if diff}}

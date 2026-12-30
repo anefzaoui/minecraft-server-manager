@@ -123,7 +123,10 @@ async function runCleanup(action, { olderThanDays, dryRun = false, actor = 'syst
       const crashes = require('../../crashes');
       const owners = db.all('SELECT DISTINCT server_id FROM crash_reports WHERE file_mtime < ?', cutoffIso);
       for (const { server_id: sid } of owners) {
-        const result = crashes.deleteOlderThan(sid, days, { actor });
+        // A server busy with a backup or a restore keeps its reports for now, and
+        // files that can't be deleted are logged there: neither stops the rest.
+        const result = await crashes.deleteOlderThan(sid, days, { actor }).catch(onDeleteFailed(`servers/${sid}`));
+        if (!result) continue;
         removed += result.deleted;
         freedBytes += result.freedBytes;
       }
