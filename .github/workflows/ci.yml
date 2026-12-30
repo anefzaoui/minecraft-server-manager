@@ -3,7 +3,8 @@ name: CI
 # Quality + tests on every PR and push to main. On non-PR runs (push to main,
 # or manual workflow_dispatch) the production pipeline also runs: the panel
 # image is built for linux/amd64 + linux/arm64 and published to GHCR (:latest
-# plus an immutable :v<version> tag), then an idempotent GitHub Release per
+# follows main; :v<version> is written once, by the first publish after the
+# version changed, and never moves), then an idempotent GitHub Release per
 # version. The docker/merge/release jobs all `needs` checks + tests, so
 # untested code never ships - and since the checks run once per event and the
 # publish jobs reuse those results, there's no duplicated test run on main.
@@ -164,6 +165,9 @@ jobs:
           # `buildx imagetools create` then folds into the final list as
           # bogus unknown/unknown platform entries.
           provenance: false
+          # The commit this image was built from, readable from the published
+          # image: the release job needs it when it runs later than the publish.
+          labels: org.opencontainers.image.revision=${{ github.sha }}
           outputs: type=image,name=ghcr.io/${{ env.IMAGE_NAME }},push-by-digest=true,name-canonical=true,push=true
           # Scoped per arch - a shared gha cache key would have the two builds
           # overwriting each other's manifest. mode=max also exports the
@@ -191,6 +195,9 @@ jobs:
     permissions:
       contents: read
       packages: write
+    outputs:
+      # The commit :v<version> was built from: this one, or an earlier one.
+      version_commit: ${{ steps.version_tag.outputs.commit }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -216,11 +223,27 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Create manifest list and push
+      # :v<version> is written once. A push without a bump, a rerun and a manual
+      # run all find it there and leave it alone. When the registry can't say
+      # whether it exists, this step fails the run before anything is tagged.
+      # Runs on main queue up (see `concurrency`), so nothing can write the tag
+      # between this check and the step that does.
+      - name: Check whether this version is already published
+        id: version_tag
+        run: node scripts/image-version-tag.js "ghcr.io/${IMAGE_NAME}:v${{ steps.version.outputs.value }}" >> "$GITHUB_OUTPUT"
+
+      - name: Point :latest at this build
         working-directory: ${{ runner.temp }}/digests
         run: |
           docker buildx imagetools create \
             -t "ghcr.io/${IMAGE_NAME}:latest" \
+            $(printf "ghcr.io/${IMAGE_NAME}@sha256:%s " *)
+
+      - name: Publish this version's tag
+        if: steps.version_tag.outputs.write == 'true'
+        working-directory: ${{ runner.temp }}/digests
+        run: |
+          docker buildx imagetools create \
             -t "ghcr.io/${IMAGE_NAME}:v${{ steps.version.outputs.value }}" \
             $(printf "ghcr.io/${IMAGE_NAME}@sha256:%s " *)
 
@@ -241,7 +264,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Shallow clone is enough: the notes come from the working-tree
-      # CHANGELOG.md and the release targets $GITHUB_SHA directly.
+      # CHANGELOG.md and the release targets a commit by its SHA.
       - uses: actions/checkout@v4
 
       - id: version
@@ -265,8 +288,15 @@ jobs:
         if: steps.check.outputs.exists == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >
-          gh release create "v${{ steps.version.outputs.value }}"
-          --title "v${{ steps.version.outputs.value }}"
-          --notes-file release-notes.md
-          --target "$GITHUB_SHA"
+          # The commit the version's image was built from. It isn't this run's
+          # when an earlier run published the image and then failed right here.
+          COMMIT: ${{ needs.merge.outputs.version_commit }}
+        run: |
+          if [ -z "$COMMIT" ]; then
+            echo "::error::The image of v${{ steps.version.outputs.value }} is published but does not say which commit it was built from. Create this release by hand, for that commit."
+            exit 1
+          fi
+          gh release create "v${{ steps.version.outputs.value }}" \
+            --title "v${{ steps.version.outputs.value }}" \
+            --notes-file release-notes.md \
+            --target "$COMMIT"

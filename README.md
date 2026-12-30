@@ -111,8 +111,10 @@ by host path).
 
 ### 🐳 Option 1: Docker (Linux hosts, Portainer, Dockge, compose)
 
-A pre-built multi-arch image (amd64 + arm64) is published to GHCR on every release:
-`ghcr.io/anefzaoui/minecraft-server-manager:latest` (or pin a version tag, e.g. `:v0.15.0`).
+A pre-built multi-arch image (amd64 + arm64) is published to GHCR:
+`ghcr.io/anefzaoui/minecraft-server-manager:latest`. `:latest` follows every change merged to `main`;
+to stay on one release, pin its version tag, e.g. `:v0.15.0`, which is published once and doesn't
+change afterwards.
 
 On a fresh Linux server, the installer does the whole thing: installs Docker if it's missing, writes
 `/opt/msm`, starts the panel, and waits until it answers.
@@ -427,6 +429,12 @@ sees the panel's own container, so a program running directly on the host, or a 
 networking, can still hold a port the panel thinks is free; the server then reports the port as in
 use when it starts.
 
+Docker publishes these ports on its default address, which is every interface unless your Docker
+daemon says otherwise. If `/etc/docker/daemon.json` sets `"ip": "127.0.0.1"` (a common hardening step),
+players can't connect: `docker port` shows the game port on `127.0.0.1` only. Set `GAME_BIND_HOST=0.0.0.0`
+(or the one public address players should use) and rebuild each server (**Apply Changes**, or change and
+save any setting that rebuilds it). The game and Bedrock ports and the extra ports you add under Advanced Docker Settings move; RCON and the live map stay on the daemon's default.
+
 To move a server later, open its **Settings → Configuration** tab and use the **Game Port** card: type a port,
 or press **Use Next Free Port**, then **Save Port**. RCON moves with it, to the port 1000 higher. The
 change applies right away. A running server asks first, then restarts on the new port (the world is
@@ -530,6 +538,7 @@ Exposing the raw panel port on the internet means logins travel over **plain HTT
 | `MC_IMAGE_REPO`                                                                          | `itzg/minecraft-server`    | Docker image repo for servers; override for a private mirror / air-gapped registry.                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `DEFAULT_HEAP_MB` / `DEFAULT_CONTAINER_MEMORY_MB` / `DEFAULT_DISK_QUOTA_GB`              | host-aware                 | Starting resource defaults for new servers. The memory pair adapts to the host's RAM when unset (heap ≈ 25% of RAM, container limit ≈ 1.5× that); the disk quota defaults to a flat `25` GB.                                                                                                                                                                                                                                                                                                                                        |
 | `PORT_GAME_START` / `PORT_RCON_OFFSET` / `PORT_BEDROCK_START`                            | `25565` / `1000` / `19132` | Port allocation scheme.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `GAME_BIND_HOST`                                                                         | Docker default             | IP address the player ports (Java game TCP+UDP, Bedrock UDP, extra ports from Advanced Docker Settings) are published on. Blank uses the Docker daemon default (0.0.0.0, or `"ip"` from `daemon.json`); set `0.0.0.0` when the daemon defaults to `127.0.0.1`. RCON and the live map never use it. Takes effect when a server is rebuilt.                                                                                                                                                                                           |
 | `LOG_LEVEL`                                                                              | `info`                     | Log verbosity: `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`. Structured JSON to stdout.                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `LOG_PRETTY`                                                                             | auto (TTY in dev)          | `false` forces JSON output; ignored in production.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `SENTRY_DSN` (+ `SENTRY_ENVIRONMENT`, `SENTRY_TRACES_SAMPLE_RATE`)                       | -                          | Optional error-reporting seam. Inert unless a DSN is set; the wiring in `src/instrument.js` is a no-op stub for now.                                                                                                                                                                                                                                                                                                                                                                                                                |

@@ -8,6 +8,7 @@ const path = require('node:path');
 const connect = require('./connect');
 const { toHostPath } = require('./hostPath');
 const db = require('../db');
+const config = require('../config');
 
 const LABEL = 'msm.id';
 const GAME_PORT = '25565';
@@ -47,6 +48,33 @@ function serverBinds(hostDataDir, extraBinds, podman) {
 }
 
 /**
+ * Host port bindings for a server container. The player-facing ports (game TCP+UDP, Bedrock UDP,
+ * and extra ports marked `public` - the ones an admin added) are published on `gameBindHost` when
+ * one is set (GAME_BIND_HOST); RCON and BlueMap's port never are, so they keep the daemon's default
+ * address. Without a HostIp, Docker uses the daemon default: 0.0.0.0, or "ip" from daemon.json.
+ * @param {{game: number, rcon: number, bedrock?: number|null}} ports
+ * @param {Array<{container: string, host: number, public?: boolean}>} [extraPorts]
+ * @param {string} [gameBindHost]
+ */
+function portBindings(ports, extraPorts = [], gameBindHost = config.ports.gameBindHost) {
+  const player = (port) => [
+    gameBindHost ? { HostIp: gameBindHost, HostPort: String(port) } : { HostPort: String(port) },
+  ];
+  /** @type {Record<string, Array<{HostIp?: string, HostPort: string}>>} */
+  const bindings = {
+    [`${GAME_PORT}/tcp`]: player(ports.game),
+    [`${GAME_PORT}/udp`]: player(ports.game),
+    [`${RCON_PORT}/tcp`]: [{ HostPort: String(ports.rcon) }],
+  };
+  if (ports.bedrock) bindings[`${BEDROCK_PORT}/udp`] = player(ports.bedrock);
+  // BlueMap's web server + user-defined extras - [{container: '8100/tcp', host: 8123, public?: true}]
+  for (const extra of extraPorts || []) {
+    bindings[extra.container] = extra.public ? player(extra.host) : [{ HostPort: String(extra.host) }];
+  }
+  return bindings;
+}
+
+/**
  * Create (but do not start) a container for a server.
  * @param {object} spec
  * @param {string} spec.serverId
@@ -67,20 +95,9 @@ async function createContainer(spec) {
     [`${GAME_PORT}/udp`]: {}, // query protocol shares the game port
     [`${RCON_PORT}/tcp`]: {},
   };
-  const bindings = {
-    [`${GAME_PORT}/tcp`]: [{ HostPort: String(spec.ports.game) }],
-    [`${GAME_PORT}/udp`]: [{ HostPort: String(spec.ports.game) }],
-    [`${RCON_PORT}/tcp`]: [{ HostPort: String(spec.ports.rcon) }],
-  };
-  if (spec.ports.bedrock) {
-    exposed[`${BEDROCK_PORT}/udp`] = {};
-    bindings[`${BEDROCK_PORT}/udp`] = [{ HostPort: String(spec.ports.bedrock) }];
-  }
-  // Feature ports (e.g. BlueMap's web server) + user-defined extras - [{container: '8100/tcp', host: 8123}]
-  for (const extra of spec.extraPorts || []) {
-    exposed[extra.container] = {};
-    bindings[extra.container] = [{ HostPort: String(extra.host) }];
-  }
+  if (spec.ports.bedrock) exposed[`${BEDROCK_PORT}/udp`] = {};
+  for (const extra of spec.extraPorts || []) exposed[extra.container] = {};
+  const bindings = portBindings(spec.ports, spec.extraPorts);
 
   const memoryBytes = Math.round(spec.resources.memoryMb * 1024 * 1024);
   const swapBytes = memoryBytes + Math.round((spec.resources.swapMb || 0) * 1024 * 1024);
@@ -571,6 +588,7 @@ module.exports = {
   bindString,
   serverBinds,
   publishedHostPorts,
+  portBindings,
   containerName,
   containerRef,
   createContainer,
