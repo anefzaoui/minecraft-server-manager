@@ -58,3 +58,18 @@ A whole zip (`.mrpack` included) can also **create a server**: in the wizard's *
 ### Popular mods, before a search
 
 **Search Mods** opens with the most downloaded mods (or plugins) that fit the server's loader and Minecraft version, under the heading **Popular on Modrinth**, or **Popular on CurseForge** when that chip is picked. Modrinth's list leaves out mods that only run in the player's game. It's the site's own download count, not a recommendation. The panel keeps each list for three hours, and when the site can't be reached the window simply waits for a search. Clearing the search brings the list back.
+
+### Mods from a Modrinth collection
+
+**Add Collection** on the Mods tab takes the link of a **public** [Modrinth](https://modrinth.com) collection (**Add by URL** accepts the same link) and shows what's in it before anything is installed:
+
+- **Ready to Install**: everything with a version for this server's loader and Minecraft version, ticked. Untick what you don't want.
+- **Added Because Others Need Them**: the required dependencies of what is ticked. They are installed along with it.
+- **Can't Be Installed**: the rest, each with its reason, such as no version for this Minecraft version, a different loader, a mod that only runs in the player's game, a shader, or a modpack.
+- **Already Installed**: what the server has, from Modrinth or elsewhere.
+
+The install runs as one task with progress, through the same checks as any other install: checksums, the shared library, and the disk quota, which is checked for the whole set before the first download. A mod that fails is listed with the reason at the end, together with any mod that needs it. Restart the server to load the new mods.
+
+A big collection is shown 100 projects at a time, and one install takes one such part. Modrinth doesn't say whether a collection is private, empty, or deleted, so the panel can't either: set it to public and check the link.
+
+In the create wizard, **Add Collection** on the **From Mods** tab adds a collection's mods to your selection, matched to the loader and Minecraft version picked there. A new server starts with up to 50 picked mods; add more from its Mods tab later.

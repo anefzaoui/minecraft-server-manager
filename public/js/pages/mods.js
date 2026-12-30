@@ -8,6 +8,7 @@ import { friendlyError } from '../lib/errors.js';
 import { runTask } from '../lib/progress.js';
 import { showZipImportReport } from '../lib/zipImport.js';
 import { formatDownloads } from './modpacks.js';
+import { isCollectionLink, openCollection, showCollection } from '../lib/modCollection.js';
 import { capitalize } from '../lib/format.js';
 
 // Escape a value for safe interpolation into an HTML attribute (Modrinth icon
@@ -165,7 +166,7 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
     content.innerHTML = `
       <label class="label">Mod URL or Modrinth slug</label>
       <input class="input font-mono" id="mod-url" placeholder="https://modrinth.com/mod/sodium" autocomplete="off">
-      <p class="help">Paste almost any link: Modrinth, CurseForge, Hangar, or SpigotMC project pages, a GitHub repo or release ("owner/repo" works too), a Modrinth slug, or a direct .jar URL. The right build for this server's loader and MC version is picked automatically.</p>
+      <p class="help">Paste almost any link: Modrinth, CurseForge, Hangar, or SpigotMC project pages, a GitHub repo or release ("owner/repo" works too), a Modrinth slug or collection, or a direct .jar URL. The right build for this server's loader and MC version is picked automatically.</p>
       <label class="label mt-3">Content type</label>
       <select class="input" id="mod-url-kind" data-label="Content type">
         <option value="">Auto-detect</option>
@@ -196,6 +197,9 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
           onClick: async () => {
             const url = content.querySelector('#mod-url').value.trim();
             if (!url) return false;
+            // People paste a collection link here too: show what is in it instead.
+            if (isCollectionLink(url))
+              return showCollection({ serverId, collection: url, replaces: () => modal.close() });
             const kind = content.querySelector('#mod-url-kind').value;
             const ignoreVersion = Boolean(content.querySelector('#mod-url-ignore-version')?.checked);
             const progress = content.querySelector('#mod-url-progress');
@@ -217,6 +221,8 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
     });
     modal.body.querySelector('#mod-url').focus();
   });
+
+  document.getElementById('mods-collection')?.addEventListener('click', () => openCollection({ serverId }));
 
   // ---- Import zip: .mrpack / CurseForge modpack export / hand-assembled jar zip ----
   const zipInput = document.createElement('input');

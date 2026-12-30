@@ -350,4 +350,4 @@ function buildServersDat({ name, ip }) {
   ]);
 }
 
-module.exports = { inviteInfo, generateMrpack, detectPublicIps, portForwardGuidance, buildServersDat };
+module.exports = { inviteInfo, resolvedMcVersion, generateMrpack, detectPublicIps, portForwardGuidance, buildServersDat };

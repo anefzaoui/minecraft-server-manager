@@ -2563,6 +2563,55 @@ router.post(
   })
 );
 
+// ---- Mods from a public Modrinth collection ----
+const modCollections = require('../../services/modCollections');
+
+const collectionRef = z.string().trim().min(1, 'Paste a collection link first.').max(300);
+const collectionOffset = z.number().int().min(0).max(100000).default(0);
+
+// What is in it, and what of that fits this server. Changes nothing, but it tells
+// what is installed and asks Modrinth a lot, so it takes the capability of the install.
+router.post(
+  '/servers/:id/mods/collection/preview',
+  requireCap('content'),
+  asyncHandler(async (req, res) => {
+    requireServer(req.params.id);
+    const input = z.object({ collection: collectionRef, offset: collectionOffset }).parse(req.body);
+    res.json({ ok: true, preview: await modCollections.previewForServer(req.params.id, input) });
+  })
+);
+
+// Install the picked ones and what they need. Long operation - returns {ok, taskId};
+// the task result is { installed, failed }.
+router.post(
+  '/servers/:id/mods/collection',
+  requireCap('content'),
+  asyncHandler((req, res) => {
+    const server = requireServer(req.params.id);
+    const input = z
+      .object({
+        collection: collectionRef,
+        projects: z
+          .array(z.string().regex(/^[0-9A-Za-z]{1,16}$/))
+          .min(1, 'Tick at least one mod.')
+          .max(modCollections.PAGE_SIZE, `One install takes up to ${modCollections.PAGE_SIZE} mods.`),
+      })
+      .parse(req.body);
+    const actor = req.user.username;
+    const taskId = tasks.run(
+      `Installing a collection on ${server.display_name}…`,
+      { serverId: server.id, actor },
+      (t) =>
+        modCollections.installForServer(server.id, input, {
+          actor,
+          onStep: (s) => t.step(s),
+          onProgress: (done, total) => t.progress(done, total),
+        })
+    );
+    res.status(202).json({ ok: true, taskId });
+  })
+);
+
 // ---- Events: export, excerpts, retention ----
 
 function sendEventExport(req, res, serverId) {
@@ -3088,6 +3137,22 @@ router.get(
         mc: req.query.mc || undefined,
       });
     res.json({ ok: true, results: await popularContent.popular(what) });
+  })
+);
+
+// A Modrinth collection for the wizard: judged against the picked loader + version.
+router.post(
+  '/mods/collection/preview',
+  asyncHandler(async (req, res) => {
+    const input = z
+      .object({
+        collection: collectionRef,
+        offset: collectionOffset,
+        loader: z.enum(MOD_LOADERS),
+        mc: z.string().trim().min(1).max(32),
+      })
+      .parse(req.body);
+    res.json({ ok: true, preview: await modCollections.previewForWizard(input) });
   })
 );
 

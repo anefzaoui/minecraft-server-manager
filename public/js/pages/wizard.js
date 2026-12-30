@@ -18,6 +18,7 @@ import { initDockerSettings } from '../lib/dockerSettings.js';
 import { wireCatalogConflicts } from '../lib/catalogConflicts.js';
 import { escapeHtml } from '../lib/format.js';
 import { showZipImportReport } from '../lib/zipImport.js';
+import { openCollection } from '../lib/modCollection.js';
 import { chosenPort } from '../lib/portChoice.js';
 
 const root = document.getElementById('wizard');
@@ -852,6 +853,57 @@ function initModBrowser() {
       toast(err.message, { kind: 'error' });
     }
   }
+
+  // The dependency check takes 50 picked mods, and a new server up to 100 in all.
+  const MAX_PICKED = 50;
+  const MAX_TOTAL = 100;
+
+  /** Mods picked from a Modrinth collection, with what they need, already matched to loader + version. */
+  function addFromCollection({ items, deps: needs }) {
+    const entry = (m) => ({
+      platform: 'modrinth',
+      ref: m.slug,
+      projectId: m.projectId,
+      name: m.name,
+      description: m.description || '',
+      iconUrl: m.iconUrl,
+      versions: m.builds,
+      versionId: m.versionId,
+    });
+    const fresh = items.filter((m) => !picked.has(key('modrinth', m.slug)));
+    const extra = needs.filter((m) => !picked.has(key('modrinth', m.slug)));
+    if (picked.size + fresh.length > MAX_PICKED || picked.size + fresh.length + extra.length > MAX_TOTAL) {
+      toast(
+        `A new server starts with up to ${MAX_PICKED} picked mods. Untick some here, and add them from the server's Mods tab later.`,
+        { kind: 'error', timeout: 9000 }
+      );
+      return false;
+    }
+    for (const m of fresh) {
+      const k = key('modrinth', m.slug);
+      picked.set(k, entry(m));
+      deps.delete(k);
+      suppressed.delete(k);
+    }
+    for (const m of extra) {
+      const k = key('modrinth', m.slug);
+      if (!picked.has(k)) deps.set(k, { ...entry(m), dependency: true });
+      suppressed.delete(k);
+    }
+    renderSelected();
+    renderResults();
+    resolveDeps();
+    toast(
+      fresh.length
+        ? `Added ${fresh.length} ${fresh.length === 1 ? 'mod' : 'mods'} from the collection.`
+        : 'These mods are in your selection already.'
+    );
+    return true;
+  }
+
+  document
+    .getElementById('wz-mods-collection')
+    ?.addEventListener('click', () => openCollection({ target: { loader, mc: mc() }, onPick: addFromCollection }));
 
   function removeEntry(k) {
     if (picked.has(k)) {
