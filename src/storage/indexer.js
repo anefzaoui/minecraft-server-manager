@@ -196,8 +196,9 @@ function reserveDiskSpace(bytes) {
   };
 }
 
-async function diskFree() {
-  const st = await fs.statfs(config.dataDir);
+/** Free space under the data root, or under one of its folders (which may be a mount of its own). */
+async function diskFree(relPath = '') {
+  const st = await fs.statfs(path.join(config.dataDir, relPath));
   const free = st.bavail * st.bsize;
   return { free: Math.max(0, free - reservedBytes), total: st.blocks * st.bsize };
 }

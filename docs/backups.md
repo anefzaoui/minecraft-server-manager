@@ -67,7 +67,7 @@ Backups can be **renamed** from the backup list (the rename button on each row).
 
 ## Restoring
 
-Restoring a backup stops the server (verifying the container really stopped before touching any files), takes a `pre-restore` safety backup, replaces the **whole server directory** with the snapshot, and leaves it stopped for you to start again. The archive is unpacked to the side first and swapped in only once it has fully extracted, so a restore that fails partway leaves the current files untouched. Because pack upgrades always take a `pre-update` backup first, you can always roll back a bad upgrade.
+Restoring a backup stops the server (verifying the container really stopped before touching any files), takes a `pre-restore` safety backup, replaces the **whole server directory** with the snapshot, and leaves it stopped for you to start again. The archive is unpacked next to the server's folder first and swapped in only once it has fully extracted, so a restore that fails partway leaves the current files untouched. That needs free space for the unpacked backup on the disk that holds the `servers` folder. Because pack upgrades always take a `pre-update` backup first, you can always roll back a bad upgrade.
 
 ## The panel's own database
 

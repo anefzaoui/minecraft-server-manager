@@ -14,6 +14,6 @@ export const INSTALLER_OPTIONS = [
   { key: 'proxy', flags: `--bind 127.0.0.1`, cmd: `${PIPE} -s -- --bind 127.0.0.1` },
   { key: 'tag', flags: `--tag v${pkg.version}`, cmd: `${PIPE} -s -- --tag v${pkg.version}` },
   { key: 'dir', flags: `--dir /srv/msm`, cmd: `${PIPE} -s -- --dir /srv/msm` },
-  { key: 'uninstall', flags: `--uninstall --yes`, cmd: `${PIPE} -s -- --uninstall --yes` },
+  { key: 'uninstall', flags: `--uninstall`, cmd: `${PIPE} -s -- --uninstall` },
   { key: 'help', flags: `--help`, cmd: `${PIPE} -s -- --help` },
 ];
