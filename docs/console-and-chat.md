@@ -10,6 +10,8 @@ Above the log you can filter lines by text (or a `/regex/`) and by level (INFO, 
 
 ![Console](images/server-console.png)
 
+If the log grows faster than your browser or connection can take it, the panel drops that tab instead of holding an ever-longer backlog for it. The tab reconnects by itself, says that it fell behind, and shows the recent lines again. The lines in between are missing on that page only: they are still in the log files under **Download**. Other tabs and other people watching aren't affected.
+
 The console is also where the panel reads the server's state: it watches the log to classify the boot phase ("Loading mods", "Generating world", "Finishing startup") and calls `list` to track who's online, so the dashboard and server cards always reflect reality.
 
 That polling opens a short-lived RCON connection every cycle, which the server logs as a `Thread RCON Client … started` / `shutting down` pair every ~20 seconds (or a single `Rcon connection from: /…` line on Minecraft 1.12.2 and older), and (on servers whose core or plugins echo it) a `Rcon issued server command: …` line for each read-only poll (`list` for player counts, plus `time query …` and `gamerule <name>` reads while World Controls is open). The **Hide Console Noise** toggle above the log filters those lines out (along with the RCON listener startup lines). It's on by default and remembered per browser; turn it off to see the raw stream.

@@ -22,7 +22,9 @@ Docker daemon over its API (never by shelling out to the `docker` CLI).
   `docker logs --follow` (or `docker stats`) per server, demuxed once and fanned out to every
   connected tab, rather than one upstream per viewer. The console broker keeps a small replay
   buffer for late-joining tabs and drops a subscriber whose socket falls too far behind rather than
-  stalling the shared stream.
+  stalling the shared stream: at once above 16 MB waiting to be sent, or after 5 seconds above 4 MB,
+  checked after every chunk and once a second. The page reconnects by itself, is told why
+  (`fell-behind`), and gets the replay buffer again. A stats socket that is behind only skips samples.
 - **dockerode** is the only way the app talks to Docker. The endpoint is auto-detected per platform
   (Windows named pipe vs. unix socket).
 - **All persistent state lives under one directory** (`$DATA_DIR`, default `./data`). Copying that
