@@ -159,10 +159,10 @@ function parseHttpUrl(rawUrl) {
   try {
     u = new URL(rawUrl);
   } catch {
-    throw httpError(400, 'Invalid URL');
+    throw httpError(400, 'Invalid URL.');
   }
   if (u.protocol !== 'http:' && u.protocol !== 'https:') {
-    throw httpError(400, `Only http(s) URLs are allowed (got ${u.protocol})`);
+    throw httpError(400, `Only http(s) URLs are allowed (got ${u.protocol}).`);
   }
   return { u, host: u.hostname.replace(/^\[|\]$/g, '') };
 }
@@ -179,13 +179,13 @@ async function resolveValidated(host, { allowPrivate = false } = {}) {
   if (net.isIP(host)) {
     addrs = [host];
   } else if (isAmbiguousNumericHost(host)) {
-    throw httpError(400, `Refusing to resolve an ambiguous numeric host (${host})`);
+    throw httpError(400, `Refusing to resolve an ambiguous numeric host (${host}).`);
   } else {
     let results;
     try {
       results = await dns.lookup(host, { all: true });
     } catch {
-      throw httpError(502, `Could not resolve host ${host}`);
+      throw httpError(502, `Could not resolve host ${host}.`);
     }
     addrs = results.map((r) => r.address);
   }
@@ -193,8 +193,8 @@ async function resolveValidated(host, { allowPrivate = false } = {}) {
     throw httpError(
       400,
       allowPrivate
-        ? `Refusing to reach a link-local, multicast, or unspecified address (${host})`
-        : `Refusing to fetch a private or internal address (${host})`
+        ? `Refusing to reach a link-local, multicast, or unspecified address (${host}).`
+        : `Refusing to fetch a private or internal address (${host}).`
     );
   }
   return addrs;
@@ -270,7 +270,7 @@ async function safeFetch(rawUrl, options = {}) {
     if (!location) return res;
     current = new URL(location, current).toString();
   }
-  throw httpError(502, `Too many redirects (more than ${maxRedirects})`);
+  throw httpError(502, `Too many redirects (more than ${maxRedirects}).`);
 }
 
 module.exports = { safeFetch, assertPublicUrl, isBlockedIp, isAmbiguousNumericHost };

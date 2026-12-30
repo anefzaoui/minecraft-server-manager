@@ -51,7 +51,7 @@ async function downloadToLibrary(url, meta, { onProgress = () => {}, actor = 'sy
     headers: { 'User-Agent': 'MinecraftServerManager/0.1' },
     signal: AbortSignal.timeout(10 * 60 * 1000),
   });
-  if (!res.ok) throw httpError(502, `Download failed: HTTP ${res.status} from ${new URL(url).host}`);
+  if (!res.ok) throw httpError(502, `Download failed: HTTP ${res.status} from ${new URL(url).host}.`);
   const totalBytes = Number(res.headers.get('content-length')) || 0;
 
   // Disk preflight when the server declares a size (tmp copy + final copy).
@@ -65,7 +65,7 @@ async function downloadToLibrary(url, meta, { onProgress = () => {}, actor = 'sy
     const indexer = require('../storage/indexer');
     const { free } = await indexer.diskFree();
     if (free < totalBytes * 1.2) {
-      throw httpError(507, `Not enough disk space for this download (~${humanBytes(totalBytes)} needed)`);
+      throw httpError(507, `Not enough disk space for this download (~${humanBytes(totalBytes)} needed).`);
     }
     // Per-server quota must bite BEFORE any of this lands on disk - the library
     // copy is shared, but it is the server that asked to pull the file in.
@@ -88,7 +88,7 @@ async function downloadToLibrary(url, meta, { onProgress = () => {}, actor = 'sy
       if (receivedBytes > MAX_DOWNLOAD_BYTES) {
         // Hard abort - content-length can lie or be absent entirely.
         return cb(
-          httpError(413, `Download aborted: stream exceeded the ${humanBytes(MAX_DOWNLOAD_BYTES)} per-file limit`)
+          httpError(413, `Download aborted: stream exceeded the ${humanBytes(MAX_DOWNLOAD_BYTES)} per-file limit.`)
         );
       }
       onProgress({ receivedBytes, totalBytes });
@@ -111,7 +111,7 @@ async function downloadToLibrary(url, meta, { onProgress = () => {}, actor = 'sy
         502,
         `Download failed integrity check: ${expected.algo} of the received file does not match what ` +
           `${new URL(url).host} published (expected ${expected.hex.slice(0, 12)}…, got ${actual.slice(0, 12)}…). ` +
-          'Nothing was installed - try again.'
+          'Nothing was installed. Try again.'
       );
     }
   }
@@ -281,7 +281,7 @@ async function ensureContentMeta(libRow) {
     }
     if (iconUrl && !haveIcon) await cacheIcon(libRow.id, iconUrl);
   } catch (err) {
-    logger.debug('ensureContentMeta could not repair a library row.', {
+    logger.debug('Could not repair the metadata of a library row.', {
       libraryId: libRow.id,
       err: String(err && err.message),
     });
@@ -302,7 +302,7 @@ async function ensureContentMeta(libRow) {
  */
 async function installToServer(libraryId, serverId, destRel, { filename } = {}) {
   const lib = db.get('SELECT * FROM library_files WHERE id = ?', libraryId);
-  if (!lib) throw httpError(404, 'Library file not found');
+  if (!lib) throw httpError(404, 'Library file not found.');
   // The panel must own the server dir to write into it - a server created before
   // container-runs-as-panel-user has files owned by uid 1000. Lazy require breaks
   // the servers<->library cycle.
@@ -330,7 +330,7 @@ async function installToServer(libraryId, serverId, destRel, { filename } = {}) 
 async function importFile(localPath, meta, { actor = 'system' } = {}) {
   const category = meta.category || 'mod';
   const buf = await fsp.readFile(localPath);
-  if (buf.length > MAX_DOWNLOAD_BYTES) throw httpError(413, 'File is too large');
+  if (buf.length > MAX_DOWNLOAD_BYTES) throw httpError(413, 'File is too large.');
   const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
   const existing = db.get('SELECT * FROM library_files WHERE sha256 = ? AND category = ?', sha256, category);
   if (existing) {
@@ -388,7 +388,7 @@ async function deleteLibraryFile(libraryId, { actor = 'system', force = false } 
   const lib = db.get('SELECT * FROM library_files WHERE id = ?', libraryId);
   if (!lib) return { freedBytes: 0 };
   const used = usageCount(libraryId);
-  if (used > 0 && !force) throw httpError(409, `Still installed on ${used} server(s) - remove it there first`);
+  if (used > 0 && !force) throw httpError(409, `Still installed on ${used} server(s). Remove it there first.`);
   await fsp.rm(dataPath(lib.rel_path), { force: true });
   if (lib.icon_rel_path) await fsp.rm(dataPath(lib.icon_rel_path), { force: true });
   db.run('DELETE FROM library_files WHERE id = ?', libraryId);

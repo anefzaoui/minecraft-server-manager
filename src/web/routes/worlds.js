@@ -25,7 +25,7 @@ const httpError = require('../../utils/httpError');
 /** Writing a world into a server needs `content` there; a hidden server reads as missing. */
 function requireContentOn(req, serverId) {
   const perms = permissions.effective(req.user, serverId);
-  if (!perms.includes('view')) throw httpError(404, 'Server not found');
+  if (!perms.includes('view')) throw httpError(404, 'Server not found.');
   if (!perms.includes('content')) throw httpError(403, "You don't have the content permission on this server.");
 }
 const db = require('../../db');
@@ -145,7 +145,7 @@ router.get(
   '/:id/download',
   asyncHandler((req, res, next) => {
     const lib = db.get("SELECT * FROM library_files WHERE id = ? AND category = 'world'", req.params.id);
-    if (!lib) throw notFound('World not found in the library');
+    if (!lib) throw notFound('World not found in the library.');
     res.download(dataPath(lib.rel_path), lib.filename.endsWith('.zip') ? lib.filename : `${lib.filename}.zip`);
   })
 );
@@ -156,7 +156,7 @@ router.patch(
   asyncHandler((req, res, next) => {
     const { name } = z.object({ name: z.string().trim().min(1).max(120) }).parse(req.body);
     const lib = db.get("SELECT * FROM library_files WHERE id = ? AND category = 'world'", req.params.id);
-    if (!lib) throw notFound('World not found in the library');
+    if (!lib) throw notFound('World not found in the library.');
     db.run('UPDATE library_files SET name = ? WHERE id = ?', name, lib.id);
     require('../../events').recordEvent({
       actor: actorOf(req),

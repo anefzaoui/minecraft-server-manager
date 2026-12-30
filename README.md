@@ -167,10 +167,10 @@ the install, socket setup, and SELinux notes.
 - The container binds to `0.0.0.0` **inside its own network namespace**; publish `127.0.0.1:25564:25564`
   instead of `25564:25564` if a reverse proxy on the host fronts the panel (then set `TRUST_PROXY` +
   `COOKIE_SECURE`).
-- Features that reach a **sibling** container directly - currently just the live map (BlueMap) -
+- Features that reach a **sibling** container directly (currently just the live map (BlueMap))
   try, in order: every Docker-network IP the sibling container has (its own container port, no
   host-port involved), then the sibling's HOST-published port via `host.docker.internal` (not
-  `127.0.0.1` - that's the panel's own loopback, not the host's). Whichever answers first is
+  `127.0.0.1`, which is the panel's own loopback, not the host's). Whichever answers first is
   cached. The bundled `docker-compose.yml` maps `host.docker.internal` via `extra_hosts:
 host.docker.internal:host-gateway` (Docker Engine 20.10+) for the fallback path; a raw
   `docker run` or a stack tool that doesn't read `extra_hosts` from the compose file needs the
@@ -180,7 +180,7 @@ host.docker.internal:host-gateway` (Docker Engine 20.10+) for the fallback path;
   (Advanced Docker Settings) for the reverse proxy to reach it directly: put the **panel**
   container on that same network too (add a `networks:` block to the panel service in
   `docker-compose.yml`, referencing it as `external: true`) so the direct container-IP path above
-  actually has a route - without that, the panel falls back to the host-published-port path,
+  actually has a route. Without that, the panel falls back to the host-published-port path,
   which may not be reachable at all in a network topology built around bypassing host ports.
 
 </details>
@@ -409,13 +409,13 @@ it runs on. This section covers how to reach it from elsewhere and exactly which
 
 ### Ports at a glance
 
-| What                     | Port(s)                                      | Protocol  | Open to the internet?                     |
-| ------------------------ | -------------------------------------------- | --------- | ----------------------------------------- |
-| **Admin panel (web UI)** | `PANEL_PORT` - default **25564**             | TCP       | Only behind TLS (reverse proxy), not raw  |
-| **Game server (Java)**   | from `PORT_GAME_START` (**25565**) upward    | TCP + UDP | **Yes** - this is how players connect     |
-| **RCON**                 | game port **+ 1000** (from **26565**)        | TCP       | **No - never.** Panel-internal management |
-| **Bedrock / Geyser**     | from `PORT_BEDROCK_START` (**19132**) upward | UDP       | Only if you run Bedrock                   |
-| **Live map (BlueMap)**   | auto-allocated                               | TCP       | **No** - served through the panel's proxy |
+| What                     | Port(s)                                      | Protocol  | Open to the internet?                    |
+| ------------------------ | -------------------------------------------- | --------- | ---------------------------------------- |
+| **Admin panel (web UI)** | `PANEL_PORT`, default **25564**              | TCP       | Only behind TLS (reverse proxy), not raw |
+| **Game server (Java)**   | from `PORT_GAME_START` (**25565**) upward    | TCP + UDP | **Yes**: this is how players connect     |
+| **RCON**                 | game port **+ 1000** (from **26565**)        | TCP       | **No, never.** Panel-internal management |
+| **Bedrock / Geyser**     | from `PORT_BEDROCK_START` (**19132**) upward | UDP       | Only if you run Bedrock                  |
+| **Live map (BlueMap)**   | auto-allocated                               | TCP       | **No**: served through the panel's proxy |
 
 The panel itself sits at **25564**, one below the game runway, so game instances count cleanly
 upward from 25565 with nothing interrupting the sequence. Game ports are then assigned **first-free**,
@@ -590,7 +590,8 @@ world. Every file operation is contained to this root (path-guard enforced).
 ### Two memory limits
 
 - **Java heap** (`MEMORY`): what Minecraft may use.
-- **Container limit** (Docker `HostConfig.Memory`): the hard cap; hitting it OOM-kills the server.
+- **Container limit** (Docker `HostConfig.Memory`): the hard cap; hitting it runs the server out of
+  memory and stops it.
 
 Keep the container limit 25-50% above the heap, and at least 2 GB above it for a modpack. The
 wizard does this automatically; the Settings form validates it.
@@ -674,7 +675,7 @@ node scripts/reset-password.js <username>
 - **Two-factor authentication (TOTP)**: opt-in per account (any role), with one-time backup codes and an
   admin reset path; the login rate-limit is shared across the password and code steps so a correct
   password can't reset the counter before code-guessing.
-- Roles: **admin / operator / viewer**, enforced on every mutating request - including side-effecting
+- Roles: **admin / operator / viewer**, enforced on every mutating request, including side-effecting
   GETs (event export, world download, `.mrpack`). Per-server permissions refine the role for one
   server (see the [Users & roles guide](docs/users-and-roles.md)); a server a user may not view answers
   "not found" on every page, API call, and socket, and a structural test fails the build if a
@@ -683,7 +684,7 @@ node scripts/reset-password.js <username>
   state-changing requests; with `COOKIE_SAMESITE=none`, writes with no `Origin`/`Referer` are also
   rejected. WebSocket upgrades check `Origin` and authenticate the session cookie. Per-request CSP
   nonces (no `unsafe-inline` in `script-src`), `X-Frame-Options`, `nosniff` on every response.
-- Secrets encrypted at rest (AES-256-GCM, dedicated key - see above), never readable through the file
+- Secrets encrypted at rest (AES-256-GCM, dedicated key; see the `SESSION_SECRET` row above), never readable through the file
   manager. Blueprints strip secrets on export. Uploaded images are verified by magic bytes, not the
   declared content type.
 - Every file path is validated against escape from `./data` (including symlinks that resolve outside it);
@@ -691,7 +692,7 @@ node scripts/reset-password.js <username>
   zipping runs in a `worker_threads` worker. Server-side downloads (mods, icons) are SSRF-guarded
   against private/internal addresses. The BlueMap proxy never forwards your session cookie to the map
   container.
-- **Health & monitoring endpoints**: `GET /healthz` (unauthenticated liveness - checks the DB,
+- **Health & monitoring endpoints**: `GET /healthz` (unauthenticated liveness; checks the DB,
   returns `503` on failure, deliberately no version) and `GET /api/status/summary` (authenticated:
   current problems, recent alerts, disk free) for operators and external monitors.
 

@@ -38,13 +38,13 @@ async function createBackupImpl(
   { reason = 'manual', actor = 'system', note = '', task = null, shrinkAfter = false, shrinkMinTicks } = {}
 ) {
   const server = db.get('SELECT * FROM servers WHERE id = ? AND deleted_at IS NULL', serverId);
-  if (!server) throw httpError(404, 'Server not found');
+  if (!server) throw httpError(404, 'Server not found.');
 
   // Free-space preflight: need roughly the server dir size.
   const needed = indexer.sizeOf(`servers/${serverId}`) || 0;
   const { free } = await indexer.diskFree();
   if (needed && free < needed * 1.1) {
-    throw httpError(507, `Not enough disk space for a backup (~${(needed / 1024 ** 3).toFixed(1)} GB needed)`);
+    throw httpError(507, `Not enough disk space for a backup (~${(needed / 1024 ** 3).toFixed(1)} GB needed).`);
   }
 
   const startedAt = new Date().toISOString(); // before the status check: see isScheduledBackupRedundant
@@ -104,7 +104,7 @@ async function createBackupImpl(
           try {
             await execCapture(serverId, ['rcon-cli', 'save-on']);
           } catch (err) {
-            logger.error('Re-enabling world saves after a backup failed: the server may still have saves paused.', {
+            logger.error('Re-enabling world saves after a backup failed, so the server may still have saves paused.', {
               serverId,
               err: serializeError(err, { includeStack: false }),
             });
@@ -136,9 +136,9 @@ async function createBackupImpl(
   let entryCount;
   try {
     entryCount = await zipEntryCount(absPath);
-  } catch (err) {
+  } catch {
     await fsp.rm(absPath, { force: true }).catch(() => {});
-    throw httpError(500, `Backup archive failed its integrity check and was discarded: ${err.message}`);
+    throw httpError(500, 'Backup archive failed its integrity check and was discarded.');
   }
   const empty = entryCount === 0; // e.g. a server that has never started - nothing on disk yet
 
@@ -224,7 +224,7 @@ async function createBackupImpl(
  */
 async function restoreBackupCore(serverId, backupId, { actor = 'system', skipSafety = false, task = null } = {}) {
   const backup = db.get('SELECT * FROM backups WHERE id = ? AND server_id = ?', backupId, serverId);
-  if (!backup) throw httpError(404, 'Backup not found');
+  if (!backup) throw httpError(404, 'Backup not found.');
 
   // Disk preflight: safety backup (~current world size) + extracted content
   // (its real uncompressed size, not a guess from the compressed zip size -
@@ -232,7 +232,7 @@ async function restoreBackupCore(serverId, backupId, { actor = 'system', skipSaf
   // let this check pass right before the extraction fills the disk).
   const zipPath = dataPath(backup.rel_path);
   const zipStat = await fsp.stat(zipPath).catch(() => null);
-  if (!zipStat) throw httpError(404, `Backup archive is missing on disk: ${backup.filename}`);
+  if (!zipStat) throw httpError(404, `Backup archive is missing on disk: ${backup.filename}.`);
   const uncompressedBytes = await zipUncompressedSize(zipPath).catch(() => zipStat.size * 4);
   // The archive's real entry count, used below to lift the extractor's hard
   // caps for this archive. Fall back to 0 (defaults apply) if unreadable -
@@ -244,7 +244,7 @@ async function restoreBackupCore(serverId, backupId, { actor = 'system', skipSaf
   // The extraction lands in servers/, which can be a smaller mount of its own.
   const { free: serversFree } = await indexer.diskFree('servers');
   if (free < needed * 1.1 || serversFree < uncompressedBytes * 1.1) {
-    throw httpError(507, `Not enough disk space to restore (~${(needed / 1024 ** 3).toFixed(1)} GB needed)`);
+    throw httpError(507, `Not enough disk space to restore (~${(needed / 1024 ** 3).toFixed(1)} GB needed).`);
   }
 
   if (task) task.step('Stopping server…');
@@ -433,15 +433,15 @@ function cleanBackupName(raw) {
  */
 async function renameBackup(backupId, newName, { actor = 'system' } = {}) {
   const backup = db.get('SELECT * FROM backups WHERE id = ?', backupId);
-  if (!backup) throw httpError(404, 'Backup not found');
+  if (!backup) throw httpError(404, 'Backup not found.');
   const name = cleanBackupName(newName);
   if (name === backup.filename) return backup;
 
   const abs = dataPath(backup.rel_path);
-  if (!fs.existsSync(abs)) throw httpError(404, 'Backup archive is missing on disk');
+  if (!fs.existsSync(abs)) throw httpError(404, 'Backup archive is missing on disk.');
   const targetRel = `backups/${backup.server_id}/${name}`;
   const target = dataPath(targetRel);
-  if (fs.existsSync(target)) throw httpError(409, `A backup named "${name}" already exists here`);
+  if (fs.existsSync(target)) throw httpError(409, `A backup named "${name}" already exists here.`);
 
   await fsp.rename(abs, target);
   try {

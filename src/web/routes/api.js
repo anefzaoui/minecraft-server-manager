@@ -89,7 +89,7 @@ const createSchema = z
       .trim()
       .min(1)
       .max(32)
-      .refine((v) => SERVER_TYPES.includes(v), { message: 'Unknown server type' }),
+      .refine((v) => SERVER_TYPES.includes(v), { message: 'Unknown server type.' }),
     mcVersion: z.string().trim().max(32).optional(),
     javaTag: z.string().max(16).optional(),
     env: z.record(z.string(), z.string()).optional(),
@@ -463,7 +463,7 @@ router.get(
       }))
       .catch(() => ({ freeBytes: null, totalBytes: null, freePct: null }));
     if (disk.freePct != null && disk.freePct < 5) {
-      problems.push({ serverId: null, server: null, kind: 'disk-low', detail: `Only ${disk.freePct}% disk free` });
+      problems.push({ serverId: null, server: null, kind: 'disk-low', detail: `Only ${disk.freePct}% disk free.` });
     }
 
     res.json({
@@ -1088,7 +1088,7 @@ router.get(
     let installed = null;
     if (query.serverId) {
       const server = requireServer(query.serverId);
-      if (!permissions.can(req.user, server.id, 'view')) throw httpError(404, 'Server not found');
+      if (!permissions.can(req.user, server.id, 'view')) throw httpError(404, 'Server not found.');
       const pin = packs.getPack(server.id);
       if (!pin) throw Object.assign(new Error('This server has no managed modpack'), { status: 404 });
       if (pin.platform === 'ftb')
@@ -1274,7 +1274,7 @@ router.post(
     // Ignoring an update is a content decision on that server.
     if (serverId) {
       const perms = permissions.effective(req.user, serverId);
-      if (!perms.includes('view')) throw httpError(404, 'Server not found');
+      if (!perms.includes('view')) throw httpError(404, 'Server not found.');
       if (!perms.includes('content')) throw httpError(403, "You don't have the content permission on this server.");
     }
     if (subjectType === 'content') {
@@ -1327,7 +1327,7 @@ router.post(
       `Updating container image on ${server.display_name}…`,
       { serverId: server.id, actor },
       async (t) => {
-        t.step('Recreating container with the newer image…');
+        t.step('Rebuilding the server with the newer image…');
         await servers.recreateServer(server.id, { actor });
         return { ok: true };
       }
@@ -1470,7 +1470,7 @@ function requireScheduleAccess(req, serverId, taskType) {
   if (!serverId) return;
   const cap = meta.capability;
   const perms = permissions.effective(req.user, serverId);
-  if (!perms.includes('view')) throw httpError(404, 'Server not found');
+  if (!perms.includes('view')) throw httpError(404, 'Server not found.');
   if (!perms.includes(cap)) {
     const label = permissions.CAPABILITY_INFO[cap].label.toLowerCase();
     throw httpError(403, `You don't have the ${label} permission on this server.`);
@@ -2279,7 +2279,7 @@ router.post(
       }
       let restarted = false;
       if (updated.length) {
-        t.step('Restarting server');
+        t.step('Restarting server…');
         restarted = await restartAfterModUpdate(server.id, actor);
       }
       return { updated, failed, restarted };
@@ -2439,7 +2439,7 @@ const zipImportUpload = multer({
   }),
   limits: { fileSize: 8 * 1024 ** 3, files: 1 },
 });
-const zipTokenSchema = z.string().regex(/^modzip-[A-Za-z0-9_-]{10}\.zip$/, 'Invalid upload token');
+const zipTokenSchema = z.string().regex(/^modzip-[A-Za-z0-9_-]{10}\.zip$/, 'Invalid upload token.');
 const zipImportBodySchema = z.object({
   uploadToken: zipTokenSchema,
   // pack zips select by fileId (number), jar zips by entry name (string)
@@ -2568,7 +2568,7 @@ router.post(
 // top of safeJoin's containment check - require the .log suffix the panel uses
 // and keep the character class tight (word chars, dots, parens/brackets, dashes)
 // while excluding whitespace and anything a path separator could hide behind.
-const archivedFileSchema = z.string().regex(/^[\w.,()[\]-]+\.log$/, 'Invalid archived log name');
+const archivedFileSchema = z.string().regex(/^[\w.,()[\]-]+\.log$/, 'Invalid archived log name.');
 
 router.get(
   '/servers/:id/logs/archived',
@@ -2605,7 +2605,7 @@ router.get(
 // The /logs endpoint above is a small in-memory docker tail (capped 2000 lines);
 // these serve the complete files Minecraft itself rotates: logs/latest.log and
 // the gzipped history next to it.
-const gameLogFileSchema = z.string().regex(/^[\w.-]+\.log(\.gz)?$/, 'Invalid log file name');
+const gameLogFileSchema = z.string().regex(/^[\w.-]+\.log(\.gz)?$/, 'Invalid log file name.');
 
 async function listGameLogs(serverId) {
   const dir = dataPath('servers', serverId, 'logs');
@@ -2763,7 +2763,7 @@ router.get(
   asyncHandler((req, res, next) => {
     const file = z
       .string()
-      .regex(/^srv_[\w-]+\.(png|svg|jpg|webp)$/, 'Invalid icon file')
+      .regex(/^srv_[\w-]+\.(png|svg|jpg|webp)$/, 'Invalid icon file.')
       .parse(req.params.file);
     const abs = dataPath('library', 'icons', 'custom', file);
     if (!fs.existsSync(abs)) throw Object.assign(new Error('Icon not found'), { status: 404 });
@@ -2784,7 +2784,7 @@ router.get(
   asyncHandler((req, res, next) => {
     const file = z
       .string()
-      .regex(/^usr_[\w-]+\.(png|svg|jpg|webp)$/, 'Invalid avatar file')
+      .regex(/^usr_[\w-]+\.(png|svg|jpg|webp)$/, 'Invalid avatar file.')
       .parse(req.params.file);
     const abs = dataPath('library', 'icons', 'users', file);
     if (!fs.existsSync(abs)) throw Object.assign(new Error('Avatar not found'), { status: 404 });

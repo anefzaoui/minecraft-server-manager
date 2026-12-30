@@ -444,7 +444,7 @@ async function createServerImpl(input, { actor = 'system', start = false, onProg
       /* best effort */
     }
     if (err.statusCode === 409 && input.containerName) {
-      throw httpError(409, `Container name "${input.containerName}" is already in use by another Docker container`);
+      throw httpError(409, `Container name "${input.containerName}" is already in use by another Docker container.`);
     }
     throw err;
   }
@@ -634,7 +634,7 @@ async function stopServerImpl(id, { actor = 'system' } = {}) {
       type: 'stop-failed',
       summary: `The graceful stop did not take effect, and the server is still running. Try Force Stop.`,
     });
-    throw httpError(502, 'The server did not stop. Try Force stop, or check that Docker is running.');
+    throw httpError(502, 'The server did not stop. Try Force Stop, or check that Docker is running.');
   }
   db.run("UPDATE servers SET status = 'stopped' WHERE id = ?", id);
   const excerpt = await fetchLogs(id, { tail: 100 }).catch(() => '');
@@ -691,7 +691,7 @@ async function recreateServerImpl(id, { actor = 'system', quiet = false } = {}) 
       summary: 'Stop requested before rebuilding the server.',
     });
     await containers.stopContainer(id).catch((err) => {
-      logger.warn('A graceful stop failed while recreating a server; forcing removal.', {
+      logger.warn('A graceful stop failed while rebuilding a server, so removal is being forced.', {
         serverId: id,
         err: serializeError(err, { includeStack: false }),
       });
@@ -750,7 +750,7 @@ async function buildContainer(server, ports) {
     const removedOrphan = await containers.removeStaleNameConflict(targetName, id).catch(() => false);
     if (!removedOrphan) {
       if (server.containerName) {
-        throw httpError(409, `Container name "${server.containerName}" is already in use by another Docker container`);
+        throw httpError(409, `Container name "${server.containerName}" is already in use by another Docker container.`);
       }
       throw err;
     }
@@ -1494,7 +1494,7 @@ async function refreshStatusesInner({ boot }) {
 
 function mustGet(id) {
   const server = getServer(id);
-  if (!server) throw httpError(404, 'Server not found');
+  if (!server) throw httpError(404, 'Server not found.');
   return server;
 }
 
@@ -1521,7 +1521,7 @@ function parseProperties(text) {
  */
 function unsetEnvKeys(serverId, envKeys, { actor = 'system' } = {}) {
   const server = getServer(serverId);
-  if (!server) throw httpError(404, 'Server not found');
+  if (!server) throw httpError(404, 'Server not found.');
   const removed = [];
   for (const key of envKeys) {
     if (key && Object.prototype.hasOwnProperty.call(server.env, key)) {
@@ -1562,7 +1562,7 @@ function unlockPropertyEnv(serverId, propKeys, { actor = 'system' } = {}) {
  * @returns {{ rebuildNeeded: boolean, unlocked: string[] }}
  */
 function writeServerProperties(serverId, content, { actor = 'system' } = {}) {
-  if (!getServer(serverId)) throw httpError(404, 'Server not found');
+  if (!getServer(serverId)) throw httpError(404, 'Server not found.');
   let oldText = '';
   try {
     oldText = fs.readFileSync(dataPath('servers', serverId, 'server.properties'), 'utf8');
@@ -1622,7 +1622,7 @@ function removeServerProperties(serverId, keys, { actor = 'system' } = {}) {
  * @returns {{ rebuildNeeded: boolean, unlocked: string[] }}
  */
 function setServerProperty(serverId, key, value, { actor = 'system', baseText } = {}) {
-  if (!getServer(serverId)) throw httpError(404, 'Server not found');
+  if (!getServer(serverId)) throw httpError(404, 'Server not found.');
   let text = '';
   try {
     text = baseText ?? fs.readFileSync(dataPath('servers', serverId, 'server.properties'), 'utf8');
