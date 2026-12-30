@@ -264,13 +264,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Shallow clone is enough: the notes come from the working-tree
-<<<<<<< HEAD
       # CHANGELOG.md and the release targets a commit by its SHA.
       - uses: actions/checkout@v7
-=======
-      # CHANGELOG.md and the release targets $GITHUB_SHA directly.
-      - uses: actions/checkout@v7
->>>>>>> refs/tmp/pr84
 
       - id: version
         run: echo "value=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
