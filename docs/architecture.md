@@ -216,7 +216,13 @@ Cross-cutting:
 1. `require('./instrument')` (the Sentry seam) before anything else, then `require('./preflight')`
    to fail clearly on an unsupported Node version.
 2. Load config; ensure/generate `.session-secret` **and** `.secret-key`.
-3. `ensureDataRoot()` - create the `./data` layout, wipe `tmp/`.
+3. `ensureDataRoot()` - create the `./data` layout, wipe `tmp/`, and settle restores that were cut
+   off (`src/storage/restoreSwap.js`). A restore extracts into `servers/.restore-incoming-*`, marks
+   that folder complete, then swaps it in with two renames on one filesystem, parking the old folder
+   as `servers/.restore-displaced-*`. Boot deletes a parked folder only when the server's folder
+   carries that restore's marker. It puts the parked folder back when the server's folder is missing
+   or empty, and otherwise keeps both (`servers/.restore-kept-*`). What it did goes into the
+   server's history after the migrations.
 4. Run DB migrations, then `PRAGMA integrity_check` (logs loudly, points at `data/backups/_panel`
    on failure).
 5. Re-encrypt any legacy `SESSION_SECRET`-keyed secrets under `.secret-key` (`secretsMigration`).

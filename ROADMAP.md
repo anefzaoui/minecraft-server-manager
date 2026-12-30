@@ -12,6 +12,11 @@ request for it is reviewed, verified on a real panel and merged.
 
 ✅ done · 🔄 being worked on · 📋 asked for · 🔍 looking into it
 
+## Done since 0.15.0 (not released yet)
+
+- ✅ A restore cut off partway no longer costs a server its old world: the next start puts it back, or keeps both copies
+  when it can't tell ([#100](https://github.com/anefzaoui/minecraft-server-manager/issues/100))
+
 ## Released
 
 The full notes for each release are in [CHANGELOG.md](CHANGELOG.md).
@@ -51,8 +56,6 @@ The full notes for each release are in [CHANGELOG.md](CHANGELOG.md).
 
 ### Bugs
 
-- 🔍 Boot recovery can delete the pre-restore world when a cross-device restore died during the copy
-  ([#100](https://github.com/anefzaoui/minecraft-server-manager/issues/100))
 - 🔍 Servers disappear after the container restarts on one NAS setup; looks like the data folder isn't kept there
   ([#58](https://github.com/anefzaoui/minecraft-server-manager/issues/58))
 - 🔍 Loader build pins survive Minecraft version changes made outside the Updates page
