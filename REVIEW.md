@@ -57,9 +57,13 @@ These don't need a reviewer's eye; the review judges whether what was written is
         grant allows works, a hidden server answers not found.
 - **Triggered by:** a route mounted before `requireAuth` (`routes/status.js`, `routes/apiV1.js`)
   or the WebSocket upgrade.
-  - [ ] It stays read-only and off until enabled (a status page per server, `/api/v1` in
-        Settings), shows only what that page or token was made to show, and `/api/v1` keeps its
-        own rate limits; a socket checks the session and the `Origin`.
+  - [ ] It is off until enabled (a status page per server, `/api/v1` in Settings), shows only what
+        that page or token was made to show, and `/api/v1` keeps its own rate limits; a socket
+        checks the session and the `Origin`.
+  - [ ] It only reads. The one exception is starting, stopping and restarting a server through
+        `/api/v1`, with a key an admin gave that right on servers picked one by one, under a
+        lower limit of its own, and with the key named in the history. Anything more that writes
+        needs the maintainer's decision first.
 
 ## Files and paths
 
