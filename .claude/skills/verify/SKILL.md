@@ -46,6 +46,8 @@ pnpm test                        # node:test, no Docker; node --test test/<file>
 pnpm run build                   # Tailwind CSS + the esbuild bundle
 ```
 
+`pnpm run check` runs all five and names the ones that failed.
+
 Use the pnpm version that `packageManager` in package.json names (`npx pnpm@<version> <command>` if
 yours can't switch). CI runs on Linux: on Windows a few tests can fail on `main` as well, so compare a
 red local run with `origin/main` on the same machine before blaming your change.
@@ -127,6 +129,8 @@ The PR body ends its verification part with two lines:
 Verified: <how: panel from source / PR image via compose, Docker Desktop or Linux, server types and versions, browser and widths, roles; or "CI gates only">
 Not verified: <what wasn't: a loader, a platform, arm64, a real pack update, a reverse proxy> (or "nothing left")
 ```
+
+Then check the description the way CI will, from your branch: `pnpm run pr:check <description.md>`.
 
 ## 5. Three strikes
 
