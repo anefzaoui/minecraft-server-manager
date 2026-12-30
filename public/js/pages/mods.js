@@ -588,6 +588,8 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
       const siteName = { modrinth: 'Modrinth', curseforge: 'CurseForge' }[platform];
       if (!siteName) return; // Hangar and SpigotMC have no such list here
       const isDatapack = searchKind === 'datapack';
+      // Vanilla, or a pack whose loader isn't known yet: no mod to suggest that would run.
+      if (contentKind === 'mod' && !loader && !isDatapack) return;
       const everything = Boolean(anyVersion?.checked);
       const params = new URLSearchParams({ platform, kind: isDatapack ? 'datapack' : contentKind });
       if (loader && !everything && !isDatapack) params.set('loader', loader);
