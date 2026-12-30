@@ -8,6 +8,16 @@ The **Storage** page shows where your disk is going: usage by category, each ser
 
 ![Storage](images/storage.png)
 
+## Keeping the panel's data
+
+Everything the panel knows lives in one folder: accounts, settings, worlds, and backups. When the panel runs in a container, that folder is `/data` inside it, and `/data` has to be mapped to a folder on the machine (or a named volume). Without a mapping, Docker keeps it in a throwaway volume. The panel works, but it starts empty when its container is replaced: after an update, or in some setups (TrueNAS apps among them) after every restart.
+
+The panel notices this and warns admins on every page. To fix it:
+
+1. Download what you want to keep first, such as the backups of your servers. The new container starts with an empty panel.
+2. Add a mapping from an absolute folder on the machine, for example `/opt/msm/data`, to `/data`, and set `DATA_DIR_HOST` to that same folder. The [compose file](https://github.com/anefzaoui/minecraft-server-manager/blob/main/docker-compose.yml) does both.
+3. Start the panel again. The warning is gone, and from then on replacing the container changes nothing.
+
 ## Disk quotas are panel-enforced
 
 Docker can't cap the disk usage of a bind mount, so the panel does it. A background size-indexer walks the data folder (every 15 minutes, after changes, or when you press **Re-Scan Now**), caches each server's footprint, and enforces the disk quota you set per server. An action that would take a server's folder (world, mods, configs, logs, and everything else in it) over its quota, such as installing a mod or a world or uploading files, is blocked until space is freed or the quota is raised, rather than letting one server fill your host.

@@ -233,11 +233,14 @@
         <div>
           <label class="label" for="ig-addr">Address to share</label>
           <select class="input" id="ig-addr" data-label="Address to share">
-            {{#each integrations.invite.candidates}}
-              <option value="{{this}}" data-desc="Local network (LAN)">{{this}}</option>
+            {{#each integrations.invite.addresses}}
+              <option value="{{address}}" data-desc="{{#if (eq kind 'domain')}}Your public domain{{else if (eq kind 'seen')}}The address you opened the panel with{{else if (eq kind 'ipv6')}}IPv6 (local network, or the internet once your router allows it){{else}}Local network (LAN){{/if}}">{{address}}</option>
             {{/each}}
             {{#if integrations.invite.publicAddress}}
               <option value="{{integrations.invite.publicAddress}}" data-desc="Public IP address (needs port forwarding)">{{integrations.invite.publicAddress}}</option>
+            {{/if}}
+            {{#if integrations.invite.publicAddressV6}}
+              <option value="{{integrations.invite.publicAddressV6}}" data-desc="Public IPv6 address (your router has to allow it in)">{{integrations.invite.publicAddressV6}}</option>
             {{/if}}
             <option value="__custom" data-desc="Domain or address you set up yourself">Custom Address…</option>
           </select>
@@ -245,17 +248,28 @@
         </div>
         <div>
           <span class="label">Invite text</span>
-          <pre class="max-h-44 overflow-auto whitespace-pre-wrap rounded-md border border-line bg-inset p-3 font-mono text-xs text-ink-soft" id="ig-invite-text">{{integrations.invite.inviteText}}</pre>
+          <pre class="max-h-44 overflow-auto whitespace-pre-wrap wrap-anywhere rounded-md border border-line bg-inset p-3 font-mono text-xs text-ink-soft" id="ig-invite-text">{{integrations.invite.inviteText}}</pre>
         </div>
         <div class="flex flex-col sm:flex-row sm:flex-wrap gap-2">
           <button class="btn btn-primary" id="ig-copy-invite">{{{icon 'copy' 'size-4'}}} Copy Invite Text</button>
-          {{#if integrations.invite.modded}}
+          {{#if (and integrations.invite.modded (not integrations.invite.pack))}}
             <button class="btn" id="ig-mrpack">{{{icon 'download' 'size-4'}}} Download Client Modpack (.mrpack)</button>
           {{/if}}
         </div>
       </div>
       <div class="space-y-3 text-sm">
-        {{#if integrations.invite.modded}}
+        {{#if integrations.invite.pack}}
+          <div class="rounded-md border border-line bg-raised p-3">
+            <p class="font-medium">{{{icon 'shield' 'size-3.5'}}} What friends need.</p>
+            <p class="mt-1 text-xs text-ink-soft">The same modpack: {{#if integrations.invite.pack.url}}<a class="text-link hover:underline" href="{{integrations.invite.pack.url}}" target="_blank" rel="noopener noreferrer">{{integrations.invite.pack.label}}</a>{{else}}<b>{{integrations.invite.pack.label}}</b>{{/if}}. They install it in their own launcher, then add this server to their multiplayer list.</p>
+            {{#if integrations.invite.pack.added.length}}
+              <p class="mt-2 text-xs text-ink-soft">You added these mods on top. Friends add them to the pack too, unless a mod says it only runs on the server:</p>
+              <ul class="mt-1 list-inside list-disc text-xs text-ink-soft">
+                {{#each integrations.invite.pack.added}}<li>{{#if url}}<a class="text-link hover:underline" href="{{url}}" target="_blank" rel="noopener noreferrer">{{name}}</a>{{else}}{{name}}{{/if}}</li>{{/each}}
+              </ul>
+            {{/if}}
+          </div>
+        {{else if integrations.invite.modded}}
           <div class="rounded-md border border-line bg-raised p-3">
             <p class="font-medium">{{{icon 'shield' 'size-3.5'}}} What friends need.</p>
             <p class="mt-1 text-xs text-ink-soft">Import the .mrpack into Prism Launcher or the Modrinth App. It installs the right Minecraft version and the mods, and adds this server to their multiplayer list.</p>
@@ -279,10 +293,15 @@
           <summary class="cursor-pointer font-medium text-sm">Playing over the Internet (port forwarding)</summary>
           <p class="mt-2 text-ink-soft">{{integrations.invite.portForwardGuidance}}</p>
           {{#if integrations.invite.publicIp}}
-            <p class="mt-2">Detected public IP: <code class="code-inline">{{integrations.invite.publicIp}}</code></p>
-          {{else}}
-            <p class="mt-2 text-ink-faint">Your public IP address could not be detected right now. The panel may be offline.</p>
+            <p class="mt-2">Detected public IPv4: <code class="code-inline">{{integrations.invite.publicIp}}</code></p>
           {{/if}}
+          {{#if integrations.invite.publicIpv6}}
+            <p class="mt-2">Detected public IPv6: <code class="code-inline break-all">{{integrations.invite.publicIpv6}}</code></p>
+          {{/if}}
+          <p class="mt-2 text-ink-soft">{{integrations.invite.sharedAddressGuidance}}</p>
+          {{#unless (or integrations.invite.publicIp integrations.invite.publicIpv6)}}
+            <p class="mt-2 text-ink-faint">Your public IP address could not be detected right now. The panel may be offline.</p>
+          {{/unless}}
         </details>
       </div>
     </div>

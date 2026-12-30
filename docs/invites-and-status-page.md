@@ -10,7 +10,7 @@ Two tabs under a server's **Settings** group help players find and join it: **In
 
 **Settings → Invites** has an **Invite Friends** card:
 
-- **Address to share** lists the machine's addresses on your local network with the server's game port, your public address when the panel could detect it (players outside your network reach it only through port forwarding), and **Custom address…** for a domain or address you set up yourself, such as `play.example.com:25565`.
+- **Address to share** lists your public domain when you set one, the address you opened the panel with, the machine's addresses on your local network, and its public IPv4 and IPv6 addresses when the panel could detect them (players outside your network reach those only once your router lets them in), each with the server's game port. Pick **Custom address…** for a domain or address you set up yourself, such as `play.example.com:25565`.
 - **Invite text** is a ready-to-paste message with the server's name, the address you picked, and its Minecraft version and type. **Copy Invite Text** puts it on the clipboard. When the whitelist is on, the text asks friends for their Minecraft username, and the card reminds you to add each friend on the **Players** tab before they join.
 - **What friends need** says what goes on the player's side: nothing but the right Minecraft version for a vanilla or plugin server (Paper and the like), or the server's mods for a modded one.
 
@@ -18,11 +18,11 @@ Two tabs under a server's **Settings** group help players find and join it: **In
 
 On a modded server the card also offers **Download Client Modpack (.mrpack)**. Friends import it into Prism Launcher or the Modrinth App, which installs the server's Minecraft version and mod loader, downloads the mods, and adds the server to their multiplayer list with the address you picked.
 
-The file is built from the mods you added to the server yourself (the custom-mod overlay) that come from Modrinth. Mods from elsewhere are listed on the card instead, so friends can add those files to their `mods` folder by hand. On a server created from a modpack, friends should install that pack, at the version the server runs, in their launcher; the **Overview** tab shows the version.
+The file is built from the mods you added to the server yourself (the custom-mod overlay) that come from Modrinth. Mods from elsewhere are listed on the card instead, so friends can add those files to their `mods` folder by hand. On a server created from a modpack there is no such file. Friends install the pack itself, and the invite text names it with its version and a link, along with any mods you added on top.
 
 ### Playing over the internet
 
-**Playing over the internet (port forwarding)** at the bottom of the card explains the router side: forward the server's game port (TCP and UDP) to the machine that runs the panel, then share your public address with the port. If your internet provider uses CGNAT, port forwarding cannot work, and a tunnel service (for example playit.gg) is the way in. The panel does not open router ports by itself. Only game ports belong on the internet; keep the panel's own port and the RCON ports closed ([ports at a glance](https://github.com/anefzaoui/minecraft-server-manager#ports-at-a-glance)).
+**Playing over the internet (port forwarding)** at the bottom of the card explains the router side: forward the server's game port (TCP and UDP) to the machine that runs the panel, then share your public address with the port. If your internet provider shares one IPv4 address between customers (CGNAT or DS-Lite), port forwarding cannot work. You can tell when the WAN address in your router differs from the public IPv4 the card shows. Friends who have IPv6 can still join: allow incoming connections to the game port of this machine in your router's IPv6 firewall, and share the IPv6 address (`[2001:db8::1]:25565`), or better a DynDNS name with an AAAA record. For everyone else, a tunnel service (for example playit.gg) is the way in. The panel does not open router ports by itself. Only game ports belong on the internet; keep the panel's own port and the RCON ports closed ([ports at a glance](https://github.com/anefzaoui/minecraft-server-manager#ports-at-a-glance)).
 
 ## Status page
 

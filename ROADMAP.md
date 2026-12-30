@@ -52,6 +52,13 @@ request for it is reviewed, verified on a real panel and merged.
 - ✅ The panel connects by itself when Docker starts after it, and a real crash is told apart from a stop right away
   ([#73](https://github.com/anefzaoui/minecraft-server-manager/pull/73), [#89](https://github.com/anefzaoui/minecraft-server-manager/pull/89))
 - ✅ One written style for every text in the panel, checked by a test ([#83](https://github.com/anefzaoui/minecraft-server-manager/pull/83))
+- ✅ A server can be unlinked from its modpack and keeps everything installed ([#130](https://github.com/anefzaoui/minecraft-server-manager/issues/130)), and the invite of a modpack
+  server names the pack to install ([#107](https://github.com/anefzaoui/minecraft-server-manager/issues/107))
+- ✅ The panel warns when its data folder isn't kept ([#145](https://github.com/anefzaoui/minecraft-server-manager/issues/145)), and offers IPv6 addresses ([#112](https://github.com/anefzaoui/minecraft-server-manager/issues/112))
+- ✅ A world install cut off halfway is finished at the next start ([#146](https://github.com/anefzaoui/minecraft-server-manager/issues/146)), and a taken port is named wherever a server
+  starts ([#147](https://github.com/anefzaoui/minecraft-server-manager/issues/147))
+- ✅ TPS is read correctly on NeoForge 1.20.5 and newer
+- ✅ Tests no longer lose a connection on a busy machine ([#102](https://github.com/anefzaoui/minecraft-server-manager/issues/102))
 
 ## Released
 
@@ -90,14 +97,6 @@ The full notes for each release are in [CHANGELOG.md](CHANGELOG.md).
 
 ## Being worked on
 
-### Bugs
-
-- 🔍 Tests: a request to the in-process test server is reset under heavy load on Linux
-  ([#102](https://github.com/anefzaoui/minecraft-server-manager/issues/102))
-- 📋 Say so when the panel's data folder isn't kept across restarts ([#145](https://github.com/anefzaoui/minecraft-server-manager/issues/145))
-- 📋 Installing a world when the panel's data is spread over two disks ([#146](https://github.com/anefzaoui/minecraft-server-manager/issues/146))
-- 📋 A clearer message when a port is busy while installing mods or a modpack ([#147](https://github.com/anefzaoui/minecraft-server-manager/issues/147))
-
 ### Pull requests in review
 
 Contributions waiting for review. Each is reviewed line by line and run on a real panel before it can merge.
@@ -105,12 +104,6 @@ Contributions waiting for review. Each is reviewed line by line and run on a rea
 - 🔄 Interface translations ([#66](https://github.com/anefzaoui/minecraft-server-manager/pull/66))
 - 🔄 Native Bedrock runtime ([#65](https://github.com/anefzaoui/minecraft-server-manager/pull/65), see
   [#19](https://github.com/anefzaoui/minecraft-server-manager/issues/19))
-- 🔄 Software and version changes on the Overview, with a downgrade guard
-  ([#55](https://github.com/anefzaoui/minecraft-server-manager/pull/55))
-- 🔄 A series from one contributor (#73 to #89): backup verification and skipping backups of stopped servers, a Health
-  page with crash details, a task tray for slow operations, fleet-wide schedules, more `/api/v1` routes, loader-aware
-  version offers, watcher fixes, performance work, mobile layout, dependency and CI updates, more tests, and fixes from
-  a full review ([open pull requests](https://github.com/anefzaoui/minecraft-server-manager/pulls))
 
 ## Asked for
 
