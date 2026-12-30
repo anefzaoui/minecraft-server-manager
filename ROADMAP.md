@@ -14,6 +14,12 @@ request for it is reviewed, verified on a real panel and merged.
 
 ## Done since 0.15.0 (not released yet)
 
+- ✅ Tests no longer write into the real migrations folder, which broke other test files running at the same time
+  ([#63](https://github.com/anefzaoui/minecraft-server-manager/issues/63))
+- ✅ Tests on Windows clean up their temporary folders
+  ([#103](https://github.com/anefzaoui/minecraft-server-manager/issues/103))
+- ✅ No test can reach the Docker daemon of the machine it runs on
+  ([#109](https://github.com/anefzaoui/minecraft-server-manager/issues/109))
 - ✅ A restore cut off partway no longer costs a server its old world: the next start puts it back, or keeps both copies
   when it can't tell ([#100](https://github.com/anefzaoui/minecraft-server-manager/issues/100))
 - ✅ A pinned Forge, NeoForge, Paper or Purpur build is cleared whenever the server's Minecraft version changes, not
@@ -64,6 +70,8 @@ The full notes for each release are in [CHANGELOG.md](CHANGELOG.md).
   ([#58](https://github.com/anefzaoui/minecraft-server-manager/issues/58))
 - 🔍 Tests: a request to the in-process test server is reset under heavy load on Linux
   ([#102](https://github.com/anefzaoui/minecraft-server-manager/issues/102))
+- 📋 Move the Minecraft version and loader build upgrade into a service
+  ([#62](https://github.com/anefzaoui/minecraft-server-manager/issues/62))
 - 🔍 Tests on Windows leave temporary folders behind
   ([#103](https://github.com/anefzaoui/minecraft-server-manager/issues/103))
 - 🔍 A migration test writes into the real migrations folder
