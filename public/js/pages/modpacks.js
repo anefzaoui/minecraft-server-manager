@@ -314,6 +314,11 @@ function initPage() {
     if (!card) return;
     const { serverId, serverName, packName, current, latest, versionId } = card.dataset;
 
+    if (e.target.closest('[data-pack-versions]')) {
+      changePackVersion({ serverId, serverName });
+      return;
+    }
+
     if (e.target.closest('[data-pack-check]')) {
       try {
         const result = await runTask({

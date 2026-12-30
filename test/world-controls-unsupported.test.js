@@ -20,7 +20,7 @@ const MISSING = new Set([
 ]);
 let flaky = null; // rule name that answers garbage once
 containers.execCapture = async (serverId, cmd) => {
-  const [, sub, rule, value] = cmd; // ['rcon-cli', 'gamerule', <rule>, <value?>]
+  const [, , sub, rule, value] = cmd; // ['rcon-cli', '--', 'gamerule', <rule>, <value?>]
   if (sub === 'time') return 'The time is 6000';
   if (sub === 'difficulty') return 'The difficulty is Easy';
   if (sub !== 'gamerule') return '';

@@ -34,10 +34,10 @@
     <thead><tr><th>Archive</th><th>Reason</th><th class="text-right">Size</th><th class="text-right">Created</th><th class="text-right">Actions</th></tr></thead>
     <tbody>
       {{#each backups}}
-        <tr data-backup-row data-backup-id="{{id}}" data-file="{{file}}" data-size="{{size}}">
+        <tr data-backup-row data-backup-id="{{id}}" data-file="{{file}}" data-size="{{size}}" data-note="{{note}}">
           {{! w-full + max-w-0 (sm+ only) so long archive names truncate instead of pushing
               the Actions column into horizontal scroll. }}
-          <td data-th="Archive" class="sm:w-full sm:max-w-0"><span class="block min-w-0 text-right font-mono text-xs break-all sm:truncate sm:text-left" title="{{file}}">{{file}}</span></td>
+          <td data-th="Archive" class="sm:w-full sm:max-w-0"><div class="min-w-0"><span class="block min-w-0 text-right font-mono text-xs break-all sm:truncate sm:text-left" title="{{file}}">{{file}}</span>{{#if note}}<span class="block min-w-0 text-right text-xs text-ink-faint sm:truncate sm:text-left" title="{{note}}">{{note}}</span>{{/if}}</div></td>
           <td data-th="Reason"><span class="badge {{#if (eq reason 'pre-update')}}badge-warn{{/if}}">{{reason}}</span></td>
           <td data-th="Size" class="whitespace-nowrap text-right text-ink-faint">{{bytes size}}</td>
           <td data-th="Created" class="whitespace-nowrap text-right text-ink-faint" data-ts="{{ts}}">{{ts}}</td>
@@ -46,7 +46,7 @@
                 identically to the harmless Download beside it. }}
             <button class="btn btn-ghost btn-sm text-warn" data-backup-restore data-tip="Stops the server and restores this archive. Start it again when the restore finishes.">{{{icon 'undo-2' 'size-3.5'}}} Restore</button>
             <a class="btn btn-ghost btn-sm" href="/api/backups/{{id}}/download" data-tip="Download archive" aria-label="Download {{file}}">{{{icon 'download' 'size-3.5'}}}</a>
-            <button class="btn btn-ghost btn-sm" data-backup-rename data-tip="Rename archive" aria-label="Rename {{file}}">{{{icon 'square-pen' 'size-3.5'}}}</button>
+            <button class="btn btn-ghost btn-sm" data-backup-rename data-tip="Change the name or the note." aria-label="Rename {{file}}">{{{icon 'square-pen' 'size-3.5'}}}</button>
             <button class="btn btn-ghost btn-sm text-danger" data-backup-delete data-tip="Delete ({{bytes size}} freed)." aria-label="Delete {{file}}">{{{icon 'trash-2' 'size-3.5'}}}</button>
           </div></td>
         </tr>

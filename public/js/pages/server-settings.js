@@ -618,6 +618,8 @@ function init(serverId) {
     return data;
   }
 
+  const UNITS = { heapMb: ' MB', containerMemoryMb: ' MB', diskQuotaGb: ' GB' };
+
   // One labelled before → after row per change, then confirm/cancel. Built with
   // DOM nodes (never innerHTML) so a field value can't smuggle markup in.
   function confirmSummary(preview) {
@@ -643,7 +645,7 @@ function init(serverId) {
         } else {
           const human = (v) => {
             if (typeof v === 'boolean') return v ? 'On' : 'Off';
-            return v === null || v === undefined || v === '' ? 'not set' : String(v);
+            return v === null || v === undefined || v === '' ? 'not set' : `${v}${UNITS[c.key] || ''}`;
           };
           value.textContent = `${human(c.before)} → ${human(c.after)}`;
         }
@@ -708,6 +710,11 @@ function init(serverId) {
     // its container settings. The card is admin-only markup: when absent,
     // collectOverrides would read every field as cleared and an unrelated save
     // would wipe (well, 403 on) the server's stored overrides - skip entirely.
+    const half = document.getElementById('st-docker-name') && dockerSettings.halfFilled();
+    if (half) {
+      toast(half, { kind: 'error', timeout: 8000 });
+      return;
+    }
     if (document.getElementById('st-docker-name')) {
       const nowDocker = dockerSettings.collectOverrides({ forUpdate: true });
       if (nowDocker.containerName !== initialDocker.containerName) body.containerName = nowDocker.containerName;

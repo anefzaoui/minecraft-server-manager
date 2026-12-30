@@ -30,8 +30,8 @@ Servers created on very old panel versions (before 0.9.7) could be left _unpinne
 
 Each server has an **Update Policy** card on its **Settings → Configuration** tab, and all three options mean what they say:
 
-- **Manual Only** (default): nothing ever changes on its own, and the server is left out of the update badge and Updates page entirely. The "leave me alone" mode: ideal for a hand-tuned or imported pack you never want touched. It doesn't lock the version: [**Change Version…**](#changing-the-pack-version) works under every policy. To be told about new versions and apply them with one click, pick **Notify Me**.
-- **Notify Me**: the daily check surfaces available updates as a badge and on the Updates page; applying them is always your click.
+- **Manual Only**: nothing ever changes on its own, and the server gets no update badge; the Updates page only names it as one it leaves alone. The "leave me alone" mode: ideal for a hand-tuned or imported pack you never want touched. It doesn't lock the version: [**Change Version…**](#changing-the-pack-version) works under every policy. To be told about new versions and apply them with one click, pick **Notify Me**.
+- **Notify Me** (default for new servers): the daily check surfaces available updates as a badge and on the Updates page; applying them is always your click.
 - **Auto-Update**: after the scheduled daily check, pending **pack** updates are applied through the same guarded path as a manual upgrade: pre-update backup, health monitoring, and an automatic rollback if the new version fails to boot. Updates that would move the server to a different Minecraft version are always skipped with an event instead: converting a world permanently is a decision the panel refuses to make for you. The manual **Check Now** buttons only check; they never trigger auto-updates.
 
 ## Upgrading a pack

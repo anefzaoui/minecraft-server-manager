@@ -21,18 +21,18 @@
     <thead><tr><th>Server</th><th>Archive</th><th>Reason</th><th class="text-right">Size</th><th class="text-right">Created</th><th class="text-right">Actions</th></tr></thead>
     <tbody>
       {{#each backups}}
-        <tr data-backup-row data-backup-id="{{id}}" data-server-id="{{serverId}}" data-server-name="{{server}}" data-file="{{file}}" data-size="{{size}}" data-reason="{{reason}}">
-          <td data-th="Server" class="whitespace-nowrap"><a class="text-link hover:underline" href="/servers/{{serverId}}/backups">{{server}}</a></td>
+        <tr data-backup-row data-backup-id="{{id}}" data-server-id="{{serverId}}" data-server-name="{{server}}" {{#if deleted}}data-server-deleted="true"{{/if}} data-file="{{file}}" data-size="{{size}}" data-note="{{note}}" data-reason="{{reason}}">
+          <td data-th="Server" class="whitespace-nowrap"><div>{{#if deleted}}{{server}} <span class="badge ml-1" data-tip="This server was deleted and its backups were kept. You can restore them onto another server.">deleted</span>{{else}}<a class="text-link hover:underline" href="/servers/{{serverId}}/backups">{{server}}</a>{{/if}}</div></td>
           {{! w-full + max-w-0 (sm+ only) so long archive names truncate instead of pushing Actions off-screen. }}
-          <td data-th="Archive" class="sm:w-full sm:max-w-0"><span class="block min-w-0 text-right font-mono text-xs break-all sm:truncate sm:text-left" title="{{file}}">{{file}}</span></td>
+          <td data-th="Archive" class="sm:w-full sm:max-w-0"><div class="min-w-0"><span class="block min-w-0 text-right font-mono text-xs break-all sm:truncate sm:text-left" title="{{file}}">{{file}}</span>{{#if note}}<span class="block min-w-0 text-right text-xs text-ink-faint sm:truncate sm:text-left" title="{{note}}">{{note}}</span>{{/if}}</div></td>
           <td data-th="Reason"><span class="badge {{#if (eq reason 'pre-update')}}badge-warn{{/if}}">{{reason}}</span></td>
           <td data-th="Size" class="whitespace-nowrap text-right text-ink-faint">{{bytes size}}</td>
           <td data-th="Created" class="whitespace-nowrap text-right text-ink-faint" data-ts="{{ts}}">{{ts}}</td>
           <td data-th="" class="text-right"><div class="flex flex-wrap gap-1 sm:inline-flex sm:flex-nowrap">
-            <button class="btn btn-ghost btn-sm text-warn" data-backup-action="restore" data-tip="Restore (stops the server, safety backup taken first).">{{{icon 'undo-2' 'size-3.5'}}}</button>
+            <button class="btn btn-ghost btn-sm text-warn" data-backup-action="restore" data-tip="{{#if deleted}}Restore onto another server.{{else}}Restore (stops the server, safety backup taken first).{{/if}}" aria-label="Restore {{file}}">{{{icon 'undo-2' 'size-3.5'}}}</button>
             <button class="btn btn-ghost btn-sm" data-backup-action="verify" data-tip="Check that the archive is readable and undamaged." aria-label="Verify {{file}}">{{{icon 'shield-check' 'size-3.5'}}}</button>
             <button class="btn btn-ghost btn-sm" data-backup-action="download" data-tip="Download archive">{{{icon 'download' 'size-3.5'}}}</button>
-            <button class="btn btn-ghost btn-sm" data-backup-action="rename" data-tip="Rename archive" aria-label="Rename {{file}}">{{{icon 'square-pen' 'size-3.5'}}}</button>
+            <button class="btn btn-ghost btn-sm" data-backup-action="rename" data-tip="Change the name or the note." aria-label="Rename {{file}}">{{{icon 'square-pen' 'size-3.5'}}}</button>
             <button class="btn btn-ghost btn-sm text-danger" data-backup-action="delete" data-tip="Delete ({{bytes size}} freed)." aria-label="Delete {{file}}">{{{icon 'trash-2' 'size-3.5'}}}</button>
           </div></td>
         </tr>
@@ -44,4 +44,5 @@
 {{else}}
   {{> empty-state iconName='archive' title='No Backups Yet' message="Create one from a server's Backups tab. Scheduled and pre-update backups also collect here, with their reason and retention tracked."}}
 {{/if}}
+<script type="application/json" id="backups-targets">{{jsonScript restoreTargets}}</script>
 <script type="module" src="/js/pages/backups.js"></script>

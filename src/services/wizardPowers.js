@@ -340,7 +340,7 @@ async function assertRunning(serverId) {
 
 async function fixedRcon(serverId, args, player) {
   await assertRunning(serverId);
-  const out = cleanText(await execCapture(serverId, ['rcon-cli', ...args])).trim();
+  const out = cleanText(await execCapture(serverId, ['rcon-cli', '--', ...args])).trim();
   if (/No player was found|No entity was found/i.test(out)) throw httpError(404, `${player} is not online.`);
   if (/Unknown or incomplete command|Incorrect argument|Expected |<--\[HERE\]/i.test(out)) {
     throw httpError(502, 'The server rejected that power. Check the console for details.');

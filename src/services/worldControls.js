@@ -18,7 +18,7 @@ const { RULES, NUMBER_RULES, nameOf, encode, decode, valueInReply, fromSaved } =
 // The chip in world-controls.hbs carries data-wc-toggle="<slug>" data-rule="<key>".
 const RULE_TOGGLES = {
   keepInventory: ['keepinv', 'Keep inventory'],
-  doDaylightCycle: ['daycycle', 'Day/night cycle'], // also handled via /time resume|pause below
+  doDaylightCycle: ['daycycle', 'Day/night cycle'],
   doWeatherCycle: ['weathercycle', 'Weather cycle'],
   doImmediateRespawn: ['instantrespawn', 'Instant respawn'],
   doLimitedCrafting: ['limitedcraft', 'Limited crafting'],
@@ -86,23 +86,13 @@ const QUICK_ACTIONS = {
   'weather-thunder': { cmd: ['weather', 'thunder'], label: 'Thunderstorm started' },
   // Every boolean gamerule from RULE_TOGGLES as a '<slug>-on' / '<slug>-off' pair.
   ...ruleToggleActions(),
-  // Overrides for the toggles that need a friendlier or non-gamerule form. These
-  // must come after the spread so they win.
-  // 26.x moved the day/night cycle out of gamerules into /time resume|pause.
-  'daycycle-on': {
-    variants: [
-      ['time', 'resume'],
-      ['gamerule', 'doDaylightCycle', 'true'],
-    ],
-    label: 'Day/night cycle ON',
-  },
-  'daycycle-off': {
-    variants: [
-      ['time', 'pause'],
-      ['gamerule', 'doDaylightCycle', 'false'],
-    ],
-    label: 'Day/night cycle FROZEN',
-  },
+  // Overrides for the toggles that need a friendlier label or one more command.
+  // These must come after the spread so they win.
+  // The day stands still by its rule and not by 26.x's /time pause, which no command can
+  // read back: the chip would go on saying the day runs. Turned on, it also resumes a clock
+  // that was paused (by hand, or by this panel up to 0.15).
+  'daycycle-on': { rule: 'doDaylightCycle', value: true, label: 'Day/night cycle ON', then: ['time', 'resume'] },
+  'daycycle-off': { rule: 'doDaylightCycle', value: false, label: 'Day/night cycle FROZEN' },
   'weathercycle-off': { rule: 'doWeatherCycle', value: false, label: 'Weather cycle FROZEN' },
   'mobgrief-off': { rule: 'mobGriefing', value: false, label: 'Mob griefing OFF (no creeper holes)' },
   'phantoms-off': { rule: 'doInsomnia', value: false, label: 'Phantoms OFF (no insomnia)' },
@@ -126,7 +116,8 @@ const looksLikeError = (out) =>
   );
 
 async function rcon(serverId, args) {
-  return cleanText(await execCapture(serverId, ['rcon-cli', ...args]));
+  // '--': rcon-cli would take a value like -1 for one of its own options.
+  return cleanText(await execCapture(serverId, ['rcon-cli', '--', ...args]));
 }
 
 /** Run modern args; fall back to legacy args when the syntax is rejected. */
@@ -493,7 +484,10 @@ async function runQuick(serverId, action, { actor = 'system' } = {}) {
   // So the rule is read back: that value is the truth.
   if (quick.rule) {
     const { reply, readBack } = await writeRule(serverId, quick.rule, quick.value);
-    if (resolveRuleWrite(readBack, quick.value, reply).ok) return ok(reply);
+    if (resolveRuleWrite(readBack, quick.value, reply).ok) {
+      if (quick.then) await rcon(serverId, quick.then).catch(() => {}); // older versions don't know it
+      return ok(reply);
+    }
     if (quick.rule === 'pvp') {
       writePvp(serverId, quick.value, { actor }); // no such rule here: also un-sets the PVP env var
       return { ...ok('', `${quick.label}, from the next restart`), needsRestart: true };
@@ -501,10 +495,10 @@ async function runQuick(serverId, action, { actor = 'system' } = {}) {
     return fail(readBack === null ? reply.split('\n')[0] : `read back ${readBack}, expected ${quick.value}`);
   }
 
-  // Remaining actions (time / weather / difficulty / save / daycycle variants)
+  // Remaining actions (time / weather / difficulty / save)
   // are vanilla commands present on every version; there is no single clean
   // read-back, so fall back to the reply heuristic.
-  const out = quick.variants ? await tryVariants(serverId, quick.variants) : await rcon(serverId, quick.cmd);
+  const out = await rcon(serverId, quick.cmd);
   if (looksLikeError(out)) return fail(out.split('\n')[0]);
   // Persist the value to server.properties as well (difficulty actions carry
   // `persist`): the command only changes the running world, and a dedicated

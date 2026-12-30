@@ -382,7 +382,7 @@ async function createServerImpl(input, { actor = 'system', start = false, onProg
       input.cpus ?? defaults.cpus,
       (input.diskQuotaGb ?? defaults.diskQuotaGb) * 1024 ** 3,
       input.quotaStrict ? 1 : 0,
-      input.updatePolicy || 'manual',
+      input.updatePolicy || 'notify', // a badge when there's an update; nothing installs by itself
       input.autoStart ? 1 : 0,
       input.autoRestart === false ? 0 : 1,
       input.containerName || null,
@@ -973,8 +973,14 @@ function summarizeServerChanges(id, changes) {
     'extraBinds',
   ]);
 
-  const push = (label, beforeVal, afterVal, requiresRebuild) => {
-    rows.push({ label, before: beforeVal ?? null, after: afterVal ?? null, requiresRebuild: Boolean(requiresRebuild) });
+  const push = (label, beforeVal, afterVal, requiresRebuild, key = null) => {
+    rows.push({
+      key,
+      label,
+      before: beforeVal ?? null,
+      after: afterVal ?? null,
+      requiresRebuild: Boolean(requiresRebuild),
+    });
   };
 
   for (const [key, [beforeVal, afterVal]] of Object.entries(diff)) {
@@ -995,7 +1001,7 @@ function summarizeServerChanges(id, changes) {
           : (m) => `${m.hostPath} → ${m.containerPath} (${m.mode === 'ro' ? 'read-only' : 'read and write'})`;
       push(DIRECT_LABELS[key], (before[key] || []).map(describe), changes[key].map(describe), true);
     } else {
-      push(DIRECT_LABELS[key] ?? key, beforeVal, afterVal, RECREATE_KEYS.has(key));
+      push(DIRECT_LABELS[key] ?? key, beforeVal, afterVal, RECREATE_KEYS.has(key), key);
     }
   }
   rows.sort((a, b) => Number(b.requiresRebuild) - Number(a.requiresRebuild));

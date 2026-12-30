@@ -228,9 +228,13 @@ async function createBackupImpl(
  * what the next start does after a crash at any point, are in
  * storage/restoreSwap.js.
  */
-async function restoreBackupCore(serverId, backupId, { actor = 'system', skipSafety = false, task = null } = {}) {
-  const backup = db.get('SELECT * FROM backups WHERE id = ? AND server_id = ?', backupId, serverId);
-  if (!backup) throw httpError(404, 'Backup not found.');
+async function restoreBackupCore(
+  serverId,
+  backupId,
+  { actor = 'system', skipSafety = false, task = null, fromAnyServer = false } = {}
+) {
+  const backup = db.get('SELECT * FROM backups WHERE id = ?', backupId);
+  if (!backup || (backup.server_id !== serverId && !fromAnyServer)) throw httpError(404, 'Backup not found.');
 
   // Disk preflight: safety backup (~current world size) + extracted content
   // (its real uncompressed size, not a guess from the compressed zip size -
@@ -363,7 +367,16 @@ async function restoreBackupCore(serverId, backupId, { actor = 'system', skipSaf
     releaseReservation();
   }
 
-  recordEvent({ serverId, actor, type: 'backup-restored', summary: `Restored backup ${backup.filename}.` });
+  const from =
+    backup.server_id === serverId
+      ? null
+      : db.get('SELECT display_name FROM servers WHERE id = ?', backup.server_id)?.display_name;
+  recordEvent({
+    serverId,
+    actor,
+    type: 'backup-restored',
+    summary: `Restored backup ${backup.filename}${from ? ` of ${from}` : ''}.`,
+  });
   indexer.scheduleScan();
   return { ok: true };
 }
@@ -435,13 +448,16 @@ function cleanBackupName(raw) {
 /**
  * Rename a backup's archive: the on-disk file AND its filename/rel_path DB
  * row move together, so restore/download/retention keep working untouched.
- * Returns the updated row (id, filename, size_bytes, reason, created_at, …).
+ * A `note` is saved along with it. Returns the updated row (id, filename, size_bytes, reason, created_at, …).
  */
-async function renameBackup(backupId, newName, { actor = 'system' } = {}) {
+async function renameBackup(backupId, newName, { actor = 'system', note } = {}) {
   const backup = db.get('SELECT * FROM backups WHERE id = ?', backupId);
   if (!backup) throw httpError(404, 'Backup not found.');
   const name = cleanBackupName(newName);
-  if (name === backup.filename) return backup;
+  if (name === backup.filename) {
+    if (note !== undefined) db.run('UPDATE backups SET note = ? WHERE id = ?', note, backupId);
+    return db.get('SELECT * FROM backups WHERE id = ?', backupId);
+  }
 
   const abs = dataPath(backup.rel_path);
   if (!fs.existsSync(abs)) throw httpError(404, 'Backup archive is missing on disk.');
@@ -458,6 +474,7 @@ async function renameBackup(backupId, newName, { actor = 'system' } = {}) {
     await fsp.rename(target, abs).catch(() => {});
     throw err;
   }
+  if (note !== undefined) db.run('UPDATE backups SET note = ? WHERE id = ?', note, backupId);
   const updated = db.get('SELECT * FROM backups WHERE id = ?', backupId);
   recordEvent({
     serverId: backup.server_id,

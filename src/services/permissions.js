@@ -141,6 +141,7 @@ const CAPABILITY_INFO = {
       'POST /api/servers/:id/mods/revert',
       'POST /api/servers/:id/mods/ignore-update',
       'POST /api/servers/:id/mods/toggle',
+      'POST /api/servers/:id/mods/include',
       'DELETE /api/servers/:id/mods/:file',
       'POST /api/servers/:id/pack',
       'GET /api/servers/:id/pack/versions',

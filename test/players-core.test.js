@@ -67,6 +67,25 @@ test('listPlayers merges all role files and flags online players', () => {
   assert.equal(p.banReason, 'bye');
 });
 
+test('last seen is one month before the cache entry expires, never the expiry itself', () => {
+  const id = app.seedServer('pl_seen');
+  seedFiles(id, {
+    'usercache.json': [
+      { name: 'Winter', uuid: UUID, expiresOn: '2027-01-15 08:30:00 +0100' },
+      { name: 'March', uuid: UUID.replace(/1$/, '2'), expiresOn: '2027-03-31 10:00:00 +0000' },
+      { name: 'Broken', uuid: UUID.replace(/1$/, '3'), expiresOn: 'soon' },
+      { name: 'Missing', uuid: UUID.replace(/1$/, '4') },
+    ],
+  });
+  const seen = Object.fromEntries(players.listPlayers(id, []).map((p) => [p.name, p.lastSeen]));
+  assert.deepEqual(seen, {
+    Winter: '2026-12-15T07:30:00.000Z',
+    March: '2027-02-28T10:00:00.000Z',
+    Broken: null,
+    Missing: null,
+  });
+});
+
 test('listPlayers reflects an expired ban as pardoned', () => {
   const id = app.seedServer('pl_exp');
   seedFiles(id, {

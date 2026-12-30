@@ -25,9 +25,13 @@ const NEW =
 
 // A server of one version: only its own names work.
 let game = {};
+let resumed = 0;
 const files = {};
 containers.execCapture = async (_id, cmd) => {
-  const [, sub, rule, value] = cmd;
+  // Without '--' the real rcon-cli takes a value like -1 for one of its own options.
+  if (cmd[1] !== '--' && cmd.some((word) => /^-\d/.test(word))) return `Error: unknown shorthand flag in ${cmd.at(-1)}`;
+  const [, sub, rule, value] = cmd.filter((word) => word !== '--');
+  if (sub === 'time' && rule === 'resume') resumed++;
   if (sub === 'time') return 'The time is 6000';
   if (sub === 'difficulty') return 'The difficulty is Easy';
   if (sub !== 'gamerule') return '';
@@ -91,7 +95,6 @@ test('every rule is read and nothing is hidden, on an old and on a new version',
 test('a toggle does the same thing on both, turned-around names included', async () => {
   for (const make of [oldGame, newGame]) {
     for (const [rule, [slug]] of Object.entries(wc.RULE_TOGGLES)) {
-      if (rule === 'doDaylightCycle') continue; // goes through /time
       for (const on of [true, false]) {
         game = make();
         await wc.runQuick(ID, `${slug}-${on ? 'on' : 'off'}`);
@@ -109,6 +112,23 @@ test('a toggle does the same thing on both, turned-around names included', async
   game = newGame();
   await wc.runQuick(ID, 'firetick-off');
   assert.equal(game.fire_spread_radius_around_player, '0');
+});
+
+test('a frozen day shows as frozen, and unfreezing it also resumes a paused clock', async () => {
+  for (const [make, rule] of [
+    [oldGame, 'doDaylightCycle'],
+    [newGame, 'advance_time'],
+  ]) {
+    game = make();
+    resumed = 0;
+    await wc.runQuick(ID, 'daycycle-off');
+    assert.equal(game[rule], 'false');
+    assert.equal((await wc.getState(ID, { rules: ['doDaylightCycle'] })).doDaylightCycle, false);
+    assert.equal(resumed, 0);
+    await wc.runQuick(ID, 'daycycle-on');
+    assert.equal(game[rule], 'true');
+    assert.equal(resumed, 1);
+  }
 });
 
 test('PvP: live where it is a rule, from the next restart where it is not', async () => {

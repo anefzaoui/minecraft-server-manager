@@ -35,8 +35,8 @@
         <div class="mt-1 text-lg font-bold tabular-nums" data-metric="tps">{{server.stats.perf.tps1}}</div>
         <div class="text-xs text-ink-faint" data-metric="mspt">{{#if server.stats.perf.mspt}}{{server.stats.perf.mspt}} ms/tick{{else}}last 1&nbsp;min{{/if}}</div>
       {{else if server.stats.perfSupported}}
-        <div class="mt-1 text-lg font-bold tabular-nums text-ink-faint" data-metric="tps">…</div>
-        <div class="text-xs text-ink-faint">reading…</div>
+        <div class="mt-1 text-lg font-bold tabular-nums text-ink-faint" data-metric="tps">{{#if (or (eq server.status 'stopped') (eq server.status 'crashed'))}}-{{else}}…{{/if}}</div>
+        <div class="text-xs text-ink-faint" data-metric="mspt">{{#if (or (eq server.status 'stopped') (eq server.status 'crashed'))}}while running{{else}}reading…{{/if}}</div>
       {{else}}
         <div class="mt-1 text-sm font-semibold text-ink-faint" data-metric="tps">Not reported</div>
         <div class="text-xs text-ink-faint">needs Paper, Spark, or Forge</div>

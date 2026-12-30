@@ -317,6 +317,11 @@ function init() {
       document.getElementById('wz-name').focus();
       return;
     }
+    const half = advPanel && !advPanel.classList.contains('hidden') ? dockerSettings.halfFilled() : null;
+    if (half) {
+      toast(half, { kind: 'error', timeout: 8000 });
+      return;
+    }
     // Busy for the WHOLE flow: dismissing a progress modal used to leave this
     // button clickable while the create still ran - duplicate servers.
     const restore = setBusy(btn, 'Creating…');
@@ -616,6 +621,22 @@ function initPortCheck() {
   input.addEventListener('input', () => {
     clearTimeout(timer);
     timer = setTimeout(check, 400);
+  });
+  const next = document.getElementById('wz-port-next');
+  next?.addEventListener('click', async () => {
+    const restore = setBusy(next);
+    try {
+      const res = await fetch('/api/ports/suggest');
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error();
+      // The suggestion again: the server may take a later one if this gets busy.
+      input.value = input.defaultValue = String(data.ports.game);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    } catch {
+      setHelp('Could not look for a free port right now.', 'text-danger');
+    } finally {
+      restore();
+    }
   });
   async function check() {
     const port = Number(input.value);

@@ -253,7 +253,10 @@ document.addEventListener('click', async (e) => {
     const ok = await confirmDelete({ name, id });
     if (!ok) return;
     const restore = setBusy(btn, 'Deleting…');
-    const res = await api(`/api/servers/${id}${ok.deleteData ? '?deleteFiles=true&deleteBackups=true' : ''}`, 'DELETE');
+    const res = await api(
+      `/api/servers/${id}?deleteFiles=${ok.deleteFiles}&deleteBackups=${ok.deleteBackups}`,
+      'DELETE'
+    );
     if (res.ok) {
       toast('Server deleted.');
       location.href = '/';
@@ -331,7 +334,7 @@ window.CD.api = api;
 
 // ---- Delete confirmation: requires typing the server name. Files and backups
 // are KEPT on disk by default; a danger checkbox opts in to permanently
-// deleting them. Resolves to falsy when cancelled, or { deleteData: boolean }. ----
+// deleting them. Resolves to falsy when cancelled, or { deleteFiles, deleteBackups }. ----
 function confirmDelete({ name }) {
   return new Promise((resolve) => {
     let settled = false;
@@ -346,19 +349,24 @@ function confirmDelete({ name }) {
 
     const p = document.createElement('p');
     p.textContent =
-      'This removes the server from the panel but keeps its files and backups on disk. Tick the box below only if you want to permanently delete those files and backups too.';
+      'This removes the server from the panel. Its files and backups stay on disk, unless you tick them here.';
     content.appendChild(p);
 
-    const delWrap = document.createElement('label');
-    delWrap.className = 'flex cursor-pointer items-start gap-2 rounded-md border border-danger/40 bg-red-500/10 p-2.5';
-    const delInput = document.createElement('input');
-    delInput.type = 'checkbox';
-    delInput.className = 'msm-check mt-0.5 shrink-0';
-    delInput.checked = false;
-    const delText = document.createElement('span');
-    delText.textContent = 'Also permanently delete the server files and backups from disk.';
-    delWrap.append(delInput, delText);
-    content.appendChild(delWrap);
+    // Two separate choices: keeping the backups of a server whose files go is common.
+    const tick = (text) => {
+      const box = document.createElement('label');
+      box.className = 'flex cursor-pointer items-start gap-2 rounded-md border border-danger/40 bg-red-500/10 p-2.5';
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.className = 'msm-check mt-0.5 shrink-0';
+      const span = document.createElement('span');
+      span.textContent = text;
+      box.append(input, span);
+      content.appendChild(box);
+      return input;
+    };
+    const delFiles = tick('Also delete its files (world, mods, and configs) for good.');
+    const delBackups = tick('Also delete its backups for good.');
 
     const wrap = document.createElement('div');
     const label = document.createElement('label');
@@ -382,7 +390,7 @@ function confirmDelete({ name }) {
       actions: [
         { label: 'Cancel', kind: 'ghost', onClick: () => settle(null) },
         {
-          label: 'Delete Forever',
+          label: 'Delete Server',
           kind: 'danger',
           onClick: () => {
             if (input.value !== name) {
@@ -391,7 +399,7 @@ function confirmDelete({ name }) {
               input.focus();
               return false;
             }
-            settle({ deleteData: delInput.checked });
+            settle({ deleteFiles: delFiles.checked, deleteBackups: delBackups.checked });
           },
         },
       ],

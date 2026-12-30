@@ -262,8 +262,20 @@ function buildDashboardOverview(servers, { user, visibleIds }) {
     /* check store unavailable - show zeroes */
   }
 
+  // What needs a look, for the "Servers online" card: running and stopped are normal.
+  const trouble = [
+    [byStatus.crashed, 'crashed'],
+    [byStatus.stalled, 'stalled'],
+    [byStatus.unhealthy, 'unhealthy'],
+    [byStatus['over-quota'], 'over its disk quota'],
+  ]
+    .filter(([n]) => n)
+    .map(([n, label]) => `${n} ${label}`)
+    .join(', ');
+
   return {
     byStatus,
+    trouble,
     mem: { allottedMb: Math.round(memAllottedMb), usedMb: Math.round(memUsedMb) },
     disk: { usedBytes: diskUsedBytes },
     players: { online: playersOnline, max: playersMax },
@@ -526,6 +538,7 @@ router.get(
       context.mods = await require('../../services/mods')
         .listContent(row.id)
         .catch(() => []);
+      context.leftOut = require('../../services/mods').leftOutOfPack(row.id);
       // Toggles the "Update all" toolbar button (ignored updates don't count).
       context.hasModUpdates = context.mods.some((m) => m.updateAvailable);
       // Same gate as the wizard: CurseForge search/import needs the stored key.
@@ -821,7 +834,14 @@ router.get(
     } else if (tab === 'backups') {
       context.backups = db
         .all('SELECT * FROM backups WHERE server_id = ? ORDER BY created_at DESC LIMIT 50', row.id)
-        .map((b) => ({ id: b.id, file: b.filename, size: b.size_bytes, reason: b.reason, ts: b.created_at }));
+        .map((b) => ({
+          id: b.id,
+          file: b.filename,
+          size: b.size_bytes,
+          reason: b.reason,
+          note: b.note,
+          ts: b.created_at,
+        }));
       const rc = backupRetention.effective(row.id);
       context.retention = {
         keepScheduled: rc.keepScheduled,
@@ -908,6 +928,11 @@ router.get('/updates', (req, res) => {
         changelog: /^https?:\/\//i.test(u.changelog || '') ? u.changelog : null,
       })),
     lastChecked: checker.lastCheckedAt() || null,
+    manualServers: db
+      .all(
+        "SELECT id, display_name AS name FROM servers WHERE deleted_at IS NULL AND update_policy = 'manual' ORDER BY display_name COLLATE NOCASE"
+      )
+      .filter((s) => res.locals.visibleServerIds.has(s.id)),
   });
 });
 
@@ -924,7 +949,7 @@ router.get('/backups', (req, res) => {
   );
   const backups = db
     .all(
-      `SELECT b.*, s.display_name FROM backups b JOIN servers s ON s.id = b.server_id
+      `SELECT b.*, s.display_name, s.deleted_at FROM backups b JOIN servers s ON s.id = b.server_id
         WHERE b.server_id IN (SELECT value FROM json_each(?)) ORDER BY b.created_at DESC LIMIT 200`,
       visible
     )
@@ -932,9 +957,11 @@ router.get('/backups', (req, res) => {
       id: b.id,
       serverId: b.server_id,
       server: b.display_name,
+      deleted: Boolean(b.deleted_at),
       file: b.filename,
       size: b.size_bytes,
       reason: b.reason,
+      note: b.note,
       ts: b.created_at,
     }));
   res.render('backups', {
@@ -942,6 +969,10 @@ router.get('/backups', (req, res) => {
     active: 'backups',
     backups,
     totals: { count: totals.n, bytes: totals.s },
+    // Where a deleted server's backup could go.
+    restoreTargets: db
+      .all('SELECT id, display_name AS name FROM servers WHERE deleted_at IS NULL ORDER BY display_name COLLATE NOCASE')
+      .filter((s) => require('../../services/permissions').can(req.user, s.id, 'backups')),
   });
 });
 

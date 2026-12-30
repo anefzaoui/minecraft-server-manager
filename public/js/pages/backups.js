@@ -16,6 +16,51 @@ import { fmtBytes } from '../lib/format.js';
 import { runTask } from '../lib/progress.js';
 import { setBusy } from '../lib/loading.js';
 
+/**
+ * Which server should get a backup whose own server is gone. Resolves to
+ * { id, name }, or null when cancelled.
+ */
+function pickServer(from) {
+  const servers = JSON.parse(document.getElementById('backups-targets')?.textContent || '[]');
+  if (!servers.length) {
+    toast(`Create a server like ${from} first, then restore this backup onto it.`, { kind: 'warn', timeout: 9000 });
+    return Promise.resolve(null);
+  }
+  return new Promise((resolve) => {
+    const content = document.createElement('div');
+    const label = document.createElement('label');
+    label.className = 'label';
+    label.htmlFor = 'bk-target';
+    label.textContent = 'Server';
+    const select = document.createElement('select');
+    select.className = 'input';
+    select.id = 'bk-target';
+    select.dataset.label = 'Server';
+    for (const s of servers) select.append(new Option(s.name, s.id));
+    const help = document.createElement('p');
+    help.className = 'help';
+    help.textContent = `${from} was deleted. Pick a server with the same server type and Minecraft version, or create one first.`;
+    content.append(label, select, help);
+    let picked = null;
+    openModal({
+      title: 'Restore Onto Which Server?',
+      content,
+      size: 'sm',
+      onClose: () => resolve(picked),
+      actions: [
+        { label: 'Cancel', kind: 'ghost' },
+        {
+          label: 'Continue',
+          kind: 'primary',
+          onClick: () => {
+            picked = { id: select.value, name: select.selectedOptions[0].textContent };
+          },
+        },
+      ],
+    });
+  });
+}
+
 document.addEventListener('click', async (e) => {
   const createBtn = e.target.closest('[data-backup-create]');
   if (createBtn) {
@@ -66,9 +111,19 @@ document.addEventListener('click', async (e) => {
     const help = document.createElement('p');
     help.className = 'help';
     help.textContent = 'Changes the displayed name and the file you download. Restore and retention are unaffected.';
-    content.append(label, input, help);
+    const noteLabel = document.createElement('label');
+    noteLabel.className = 'label mt-3';
+    noteLabel.htmlFor = 'bk-rename-note';
+    noteLabel.textContent = 'Note';
+    const noteInput = document.createElement('input');
+    noteInput.className = 'input';
+    noteInput.id = 'bk-rename-note';
+    noteInput.maxLength = 200;
+    noteInput.placeholder = 'e.g. Before the nether reset';
+    noteInput.value = row.dataset.note || '';
+    content.append(label, input, help, noteLabel, noteInput);
     openModal({
-      title: 'Rename Backup',
+      title: 'Backup Name and Note',
       content,
       actions: [
         { label: 'Cancel', kind: 'ghost' },
@@ -83,7 +138,15 @@ document.addEventListener('click', async (e) => {
               return false;
             }
             try {
-              const res = await talk(`/api/backups/${encodeURIComponent(backupId)}`, 'PATCH', { filename: name });
+              const res = await talk(`/api/backups/${encodeURIComponent(backupId)}`, 'PATCH', {
+                filename: name,
+                note: noteInput.value.trim(),
+              });
+              if ((row.dataset.note || '') !== res.backup.note) {
+                toast('Saved.');
+                setTimeout(() => location.reload(), 500);
+                return;
+              }
               row.dataset.file = res.backup.filename;
               const text = row.querySelector('.truncate.font-mono');
               if (text) {
@@ -103,9 +166,15 @@ document.addEventListener('click', async (e) => {
   }
 
   if (action === 'restore') {
+    let target = { id: serverId, name: serverName || 'The server' };
+    if (row.dataset.serverDeleted) {
+      target = await pickServer(serverName);
+      if (!target) return;
+    }
+    const other = target.id !== serverId;
     const ok = await confirmDialog({
-      title: `Restore this backup?`,
-      message: `${serverName || 'The server'} is stopped first, a safety backup of the current state is taken, then the server's files are replaced with this archive.`,
+      title: other ? `Restore onto ${target.name}?` : 'Restore this backup?',
+      message: `${target.name} is stopped first, a safety backup of the current state is taken, then the server's files are replaced with this archive.${other ? ' Its name, server type, Minecraft version and memory stay as they are, so they should match the server this backup came from.' : ''}`,
       detail: `${file}\n${fmtBytes(size)} · ${reason || 'manual'}`,
       confirmLabel: 'Restore Backup',
       danger: true,
@@ -115,7 +184,7 @@ document.addEventListener('click', async (e) => {
       await runTask({
         title: `Restoring ${file}…`,
         start: async () => {
-          const res = await postJSON(`/api/servers/${serverId}/backups/${backupId}/restore`, {});
+          const res = await postJSON(`/api/servers/${target.id}/backups/${backupId}/restore`, {});
           return res.taskId;
         },
       });

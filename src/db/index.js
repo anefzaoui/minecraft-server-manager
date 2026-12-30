@@ -93,13 +93,18 @@ function backupTo(destPath) {
     const worker = new Worker(path.join(__dirname, 'vacuum-worker.js'), {
       workerData: { dbPath: path.join(config.dataDir, 'panel.db'), destPath },
     });
-    worker.once('message', (msg) => {
+    const onMessage = (msg) => {
+      // Under `node --watch` (pnpm run dev), Node itself posts the files the
+      // worker loaded on this same channel, before the worker's answer.
+      if (!msg || typeof msg.ok !== 'boolean') return;
+      worker.off('message', onMessage);
       try {
         worker.terminate();
       } catch {}
-      if (msg && msg.ok) resolve(msg.blockedMs);
-      else reject(new Error((msg && msg.error) || 'Panel DB backup failed'));
-    });
+      if (msg.ok) resolve(msg.blockedMs);
+      else reject(new Error(msg.error || 'Panel DB backup failed'));
+    };
+    worker.on('message', onMessage);
     worker.once('error', (err) => reject(err));
     worker.once('exit', (code) => {
       if (code !== 0) reject(new Error(`Panel DB backup worker exited with code ${code}`));

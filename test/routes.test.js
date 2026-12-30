@@ -169,15 +169,12 @@ test('dashboard renders the combined resource overview', async () => {
   app.seedServer('srv_dashcombined');
   const r = await app.req('GET', '/', { cookie, headers: { Accept: 'text/html' } });
   assert.equal(r.status, 200);
-  // Section wrapper and heading always render once servers exist.
-  assert.match(r.text, /Resource Overview/);
-  assert.match(r.text, /id="combined-overview"/);
-  // The "At a glance" band (memory, storage, health, updates) renders.
+  // The summary cards (memory, storage, health) come first, then the servers.
   assert.match(r.text, /Memory allotted/);
   assert.match(r.text, /Storage used/);
-  assert.match(r.text, /Servers by Status/);
-  // A stopped server produces no live breakdown, so the fallback copy shows.
-  assert.match(r.text, /No servers are running right now\./);
+  assert.ok(r.text.indexOf('Storage used') < r.text.indexOf('id="server-grid"'));
+  // Combined use only shows up once something runs: a stopped server has none.
+  assert.doesNotMatch(r.text, /id="combined-overview"/);
 });
 
 test('dashboard renders the per-server breakdown with a live server', async () => {

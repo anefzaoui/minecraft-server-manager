@@ -58,6 +58,9 @@ request for it is reviewed, verified on a real panel and merged.
 - ✅ A world install cut off halfway is finished at the next start ([#146](https://github.com/anefzaoui/minecraft-server-manager/issues/146)), and a taken port is named wherever a server
   starts ([#147](https://github.com/anefzaoui/minecraft-server-manager/issues/147))
 - ✅ TPS is read correctly on NeoForge 1.20.5 and newer
+- ✅ A clearer panel: the dashboard shows the servers first, mods a modpack server runs without can be included again, jars
+  upload straight from the Mods tab, a deleted server's backups restore onto another server, backups carry notes, and
+  World Controls speak every Minecraft version's rule names
 - ✅ Tests no longer lose a connection on a busy machine ([#102](https://github.com/anefzaoui/minecraft-server-manager/issues/102))
 
 ## Released

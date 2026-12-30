@@ -9,6 +9,7 @@ import { withBusy } from '../lib/loading.js';
 import { PLAYER_NAME_RE } from '../lib/playerName.js';
 import { escapeHtml as esc } from '../lib/format.js';
 import { renderPlayerHead } from '../lib/playerHead.js';
+import { timeAgo } from '../lib/datetime.js';
 
 const root = document.querySelector('[data-players-root]');
 if (root) init(root);
@@ -96,7 +97,7 @@ function init(root) {
     } else if (d.whitelisted === '1') {
       append(label('Whitelisted', 'text-ok', 'bg-grass-700'));
     } else {
-      append(label('Joined', 'text-ink-soft', 'bg-stone-500'));
+      append(label('Offline', 'text-ink-soft', 'bg-stone-500'));
       const hint = document.createElement('div');
       hint.className = 'mt-0.5 text-[11px] leading-tight ' + (enforcedNow() ? 'text-warn' : 'text-ink-faint');
       if (enforcedNow()) {
@@ -111,8 +112,8 @@ function init(root) {
     if (d.lastSeen) {
       const seen = document.createElement('div');
       seen.className = 'mt-0.5 text-[11px] leading-tight text-ink-faint';
-      seen.dataset.tip = "The last time this name was seen in the server's cache.";
-      seen.textContent = `seen ~${d.lastSeen}`;
+      seen.dataset.tip = 'The last time this server looked this player up, usually when they joined.';
+      seen.textContent = `Last seen ${timeAgo(d.lastSeen) || d.lastSeen}`;
       append(seen);
     }
   }

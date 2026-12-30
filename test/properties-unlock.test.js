@@ -174,6 +174,8 @@ test('a difficulty quick action writes the property and un-sets DIFFICULTY (a de
   const calls = [];
   execImpl = async (id, cmd) => {
     calls.push(cmd);
+    // As a server before 1.21.9 answers: it knows no pvp rule.
+    if (/gamerule/.test(String(cmd))) return 'Incorrect argument for command\ngamerule pvp false<--[HERE]';
     return 'The difficulty has been set to Hard';
   };
   try {

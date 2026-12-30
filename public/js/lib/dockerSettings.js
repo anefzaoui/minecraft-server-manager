@@ -82,6 +82,26 @@ export function initDockerSettings(ids) {
   document.getElementById(ids.portAdd)?.addEventListener('click', () => addPortRow());
   document.getElementById(ids.bindAdd)?.addEventListener('click', () => addBindRow());
 
+  /**
+   * The first extra port or folder row that is only half filled in, as a sentence to
+   * show, or null. Such a row used to be dropped without a word.
+   */
+  function halfFilled() {
+    const half = (row, a, b) => !row.querySelector(a).value.trim() !== !row.querySelector(b).value.trim();
+    for (const row of portsWrap?.querySelectorAll('[data-port-row]') || []) {
+      if (!half(row, '[data-port-host]', '[data-port-container]')) continue;
+      row.querySelector('[data-port-host]').value.trim()
+        ? row.querySelector('[data-port-container]').focus()
+        : row.querySelector('[data-port-host]').focus();
+      return 'An extra port needs both numbers: the port on this machine and the port in the server.';
+    }
+    for (const row of bindsWrap?.querySelectorAll('[data-bind-row]') || []) {
+      if (half(row, '[data-bind-host]', '[data-bind-container]'))
+        return 'An extra folder needs both paths: the one on this machine and the one in the server.';
+    }
+    return null;
+  }
+
   function readPortRows() {
     if (!portsWrap) return [];
     return [...portsWrap.querySelectorAll('[data-port-row]')]
@@ -188,5 +208,5 @@ export function initDockerSettings(ids) {
     });
   }
 
-  return { seed, collectOverrides, openPreview };
+  return { seed, halfFilled, collectOverrides, openPreview };
 }
