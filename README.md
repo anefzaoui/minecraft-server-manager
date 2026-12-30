@@ -124,7 +124,8 @@ curl -fsSL https://raw.githubusercontent.com/anefzaoui/minecraft-server-manager/
 
 Run it again any time to upgrade; it keeps your data, your `.env`, and any edits you made to the
 compose file. `--help` lists the rest: `--dir`, `--port`, `--bind 127.0.0.1` for a reverse-proxy
-setup, `--tag v0.15.0` to pin a version, and `--uninstall`.
+setup, `--tag v0.15.0` to pin a version, and `--uninstall`, which asks you to type `yes` first (add
+`--yes` where there is no terminal to answer on, such as cron or cloud-init).
 
 Prefer to drive it yourself, or using Portainer/Dockge? Grab the
 [docker-compose.yml](docker-compose.yml) from the repo root, set **one** variable, and start:

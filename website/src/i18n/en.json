@@ -267,7 +267,7 @@
         "proxy": "Listen on 127.0.0.1 only, for a reverse proxy with TLS in front.",
         "tag": "Pin a release instead of following the newest one.",
         "dir": "Install somewhere other than /opt/msm.",
-        "uninstall": "Remove the panel and keep its data. Through a pipe there is no keyboard to answer the question, so add --yes; add --purge as well to delete the data folder.",
+        "uninstall": "Remove the panel and keep its data. It asks you to type yes first, through the pipe as well. Add --yes where there is no terminal to answer on, as in cron or cloud-init, and --purge to delete the data folder too.",
         "help": "Every option, with its default."
       }
     }
