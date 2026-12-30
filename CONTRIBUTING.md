@@ -72,10 +72,9 @@ Drop the images into the description on GitHub. A change with nothing on screen 
 says `Screenshots: none (<why>)` and shows its proof instead. A new message or a changed label is a
 visible change.
 
-The `PR description` check reads the description as soon as a pull request opens. When one from outside
-changes what people see and shows no screenshots, it becomes a draft, gets the `needs-screenshots` label and
-a comment that lists what to capture; the check runs again on every edit. You can run it first, in your
-branch:
+The `PR description` check reads the description and says what is missing: the `Verified:` lines, or the
+screenshots of a change people see. It runs again on every edit (a first-time contributor's runs wait until a
+maintainer approves them). You can run it first, in your branch:
 
 ```bash
 pnpm run pr:check description.md
