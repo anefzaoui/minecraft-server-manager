@@ -65,7 +65,7 @@ jobs:
       - name: Verify the build (SEO artefacts, links, sitemap)
         run: pnpm --filter minecraft-server-manager-website run verify
 
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: website/dist
 
@@ -82,4 +82,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
