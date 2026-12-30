@@ -38,7 +38,6 @@ const PROTECTED_GLOBAL = new Set(['panel.db', 'panel.db-wal', 'panel.db-shm', 'p
 function isProtectedGlobal(rel) {
   const top = rel
     .split('/')[0]
-    .split(':')[0]
     .replace(/[. ]+$/, '')
     .toLowerCase();
   return PROTECTED_GLOBAL.has(top) || top.startsWith('.');
