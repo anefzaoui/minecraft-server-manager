@@ -106,3 +106,11 @@ test("every prop matches the itzg image's own env → property mapping", () => {
     }
   }
 });
+
+test('a toggle for something Minecraft has on by default shows it as on', () => {
+  // Shown as off, it could not be turned off: the form only saves what changes.
+  const onByDefault = ['ALLOW_NETHER', 'GENERATE_STRUCTURES', 'SPAWN_ANIMALS', 'SPAWN_MONSTERS', 'SPAWN_NPCS'];
+  for (const key of [...onByDefault, 'USE_NATIVE_TRANSPORT', 'ENABLE_LEGACY_STATUS', 'ONLINE_MODE']) {
+    assert.equal(getField('env', key).default, true, key);
+  }
+});
