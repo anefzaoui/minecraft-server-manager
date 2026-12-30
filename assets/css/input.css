@@ -242,6 +242,11 @@
 }
 
 @layer base {
+  /* A long name in a card must not push a one-column grid wider than the phone. */
+  :where(.grid) > :where(*) {
+    min-width: 0;
+  }
+
   html {
     @apply bg-canvas text-ink antialiased;
     color-scheme: dark;
