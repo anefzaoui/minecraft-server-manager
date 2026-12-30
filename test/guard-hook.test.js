@@ -22,7 +22,9 @@ function guard(tool, input) {
     run.stderr.on('data', (chunk) => (why += chunk));
     run.on('error', reject);
     run.on('close', (status) => resolve({ status, why }));
-    run.stdin.end(JSON.stringify({ tool_name: tool, tool_input: input, cwd: ROOT }));
+    // Late on purpose: a launcher that reads before the call arrives judges an empty one and allows it.
+    const call = JSON.stringify({ tool_name: tool, tool_input: input, cwd: ROOT });
+    setTimeout(() => run.stdin.end(call), 300);
   });
 }
 

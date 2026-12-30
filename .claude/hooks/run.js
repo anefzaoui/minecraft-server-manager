@@ -8,7 +8,6 @@
 // says so and exits 1, which Claude Code shows without blocking the call.
 
 const { spawnSync } = require('node:child_process');
-const fs = require('node:fs');
 const path = require('node:path');
 
 const [script, ...args] = process.argv.slice(2);
@@ -19,21 +18,31 @@ const PYTHONS =
     : [['python3'], ['python']];
 
 // The hook's input arrives on stdin. Read it once here, so a stub that swallows it costs nothing.
-let input = '';
-try {
-  if (!process.stdin.isTTY) input = fs.readFileSync(0);
-} catch {
-  /* nothing on stdin */
+// Not with readFileSync(0): on Linux the pipe can be non-blocking, and that read throws EAGAIN when
+// the writer is a moment late, which would hand the guard an empty call to judge.
+async function readInput() {
+  if (process.stdin.isTTY) return '';
+  const chunks = [];
+  for await (const chunk of process.stdin) chunks.push(chunk);
+  return Buffer.concat(chunks);
 }
 
-for (const [command, ...first] of PYTHONS) {
-  const run = spawnSync(command, [...first, file, ...args], { input, stdio: ['pipe', 'pipe', 'pipe'] });
-  // Not installed, or a stub or launcher that ran no Python (its exit codes are never 0, 1 or 2).
-  if (run.error || ![0, 1, 2].includes(run.status)) continue;
-  process.stdout.write(run.stdout);
-  process.stderr.write(run.stderr);
-  process.exit(run.status);
+async function main() {
+  const input = await readInput();
+  for (const [command, ...first] of PYTHONS) {
+    const run = spawnSync(command, [...first, file, ...args], { input, stdio: ['pipe', 'pipe', 'pipe'] });
+    // Not installed, or a stub or launcher that ran no Python (its exit codes are never 0, 1 or 2).
+    if (run.error || ![0, 1, 2].includes(run.status)) continue;
+    process.stdout.write(run.stdout);
+    process.stderr.write(run.stderr);
+    process.exitCode = run.status;
+    return;
+  }
+  process.stderr.write(`${script} did not run: it needs Python 3, and none was found. Its rules still hold.\n`);
+  process.exitCode = 1;
 }
 
-process.stderr.write(`${script} did not run: it needs Python 3, and none was found. Its rules still hold.\n`);
-process.exit(1);
+main().catch((err) => {
+  process.stderr.write(`${script} did not run: ${err.message}\n`);
+  process.exitCode = 1;
+});
