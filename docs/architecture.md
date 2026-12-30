@@ -135,6 +135,11 @@ Cross-cutting:
   checked against the registry's full list first (`services/loaderVersions.js`; Forge's comes from
   its maven metadata, which skips numbers; a miss is rechecked once against the registry itself),
   then the change is backup → pin (over the env as it is after the backup) → rebuild.
+- **Moving a server to another Minecraft version or build** is `services/versionUpgrade.js`, the flow
+  behind the Updates page's version and loader build rows. `assertUpgradable` refuses a version the
+  mods can't follow (the refusal carries the blocking mods) and a change that changes nothing, before
+  a task starts; `applyUpgrade` is backup → write (over the env as it is after the backup) → rebuild.
+  The route only parses the request and shapes the answer.
 - **Ports** are allocated from a base scheme (game from `PORT_GAME_START` upward, RCON = game +
   `PORT_RCON_OFFSET`, Bedrock from `PORT_BEDROCK_START`), probed for availability, and reserved in
   the DB. "Taken" is the union of every server's claims (live ports, plus a pending pair below),
