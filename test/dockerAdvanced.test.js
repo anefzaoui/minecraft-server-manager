@@ -39,7 +39,7 @@ test('toYaml/fromYaml round-trips only the 4 editable fields', () => {
 });
 
 test('fromYaml rejects invalid YAML', () => {
-  assert.throws(() => dockerSpec.fromYaml('not: [valid'), /Invalid YAML/);
+  assert.throws(() => dockerSpec.fromYaml('not: [valid'), /isn't valid YAML/);
 });
 
 test('fromYaml rejects a non-mapping document', () => {
@@ -54,6 +54,24 @@ test('validateOverrides rejects a malformed container name', async () => {
 
 test('validateOverrides accepts an unset containerName/network (defaults)', async () => {
   await assert.doesNotReject(() => dockerSpec.validateOverrides({}));
+});
+
+test('validateOverrides accepts a new network name without asking Docker (it is created on attach)', async () => {
+  await assert.doesNotReject(() => dockerSpec.validateOverrides({ networkName: 'fresh-net' }));
+});
+
+test('validateOverrides holds only a new network to the name rule', async (t) => {
+  const networks = require('../src/docker/networks');
+  const long = 'a'.repeat(80);
+  t.mock.method(networks, 'networkExists', async (name) => name === long);
+  await assert.doesNotReject(() => dockerSpec.validateOverrides({ networkName: long }));
+  await assert.rejects(() => dockerSpec.validateOverrides({ networkName: '../bad' }), /can't be used for a new one/);
+});
+
+test("validateOverrides rejects Docker's reserved network names", async () => {
+  for (const networkName of ['host', 'none', 'default']) {
+    await assert.rejects(() => dockerSpec.validateOverrides({ networkName }), /is reserved by Docker/);
+  }
 });
 
 test('validateOverrides reserves the msm- prefix (would let a name shadow another server’s container)', async () => {

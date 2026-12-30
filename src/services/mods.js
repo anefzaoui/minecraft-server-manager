@@ -106,7 +106,7 @@ function healOverlayRow(serverId, lib, filename, kind) {
 function assertBareContentName(file) {
   const name = String(file || '');
   if (!name || name === '.' || name === '..' || /[\\/\0]/.test(name)) {
-    throw httpError(400, 'Invalid content filename');
+    throw httpError(400, 'Invalid content filename.');
   }
   return name;
 }
@@ -185,7 +185,7 @@ function loaderOf(server) {
 /** List installed content: DB overlay rows + on-disk scan for pack/unknown files. */
 async function listContent(serverId) {
   const server = serversService.getServer(serverId);
-  if (!server) throw httpError(404, 'Server not found');
+  if (!server) throw httpError(404, 'Server not found.');
   const primaryKind = contentKindOf(server);
 
   const rows = db.all('SELECT * FROM server_content WHERE server_id = ?', serverId);
@@ -510,7 +510,7 @@ function pickDownloadFile(version, kind) {
  */
 async function installFromUrl(serverId, input, { actor = 'system', kind, onProgress, ignoreVersion = false } = {}) {
   const server = serversService.getServer(serverId);
-  if (!server) throw httpError(404, 'Server not found');
+  if (!server) throw httpError(404, 'Server not found.');
   let targetKind = kind || contentKindOf(server);
   // ignoreVersion: the user explicitly asked to install a build that isn't
   // listed as compatible with this server - accepting the risk waives BOTH
@@ -532,7 +532,7 @@ async function installFromUrl(serverId, input, { actor = 'system', kind, onProgr
   if (source.kind === 'invalid') {
     throw httpError(
       400,
-      'Enter a Modrinth/CurseForge/Hangar/SpigotMC/GitHub URL, a direct download URL, a Modrinth slug, or a GitHub owner/repo'
+      'Enter a Modrinth/CurseForge/Hangar/SpigotMC/GitHub URL, a direct download URL, a Modrinth slug, or a GitHub owner/repo.'
     );
   }
 
@@ -605,7 +605,7 @@ async function installFromUrl(serverId, input, { actor = 'system', kind, onProgr
       throw httpError(
         404,
         targetKind === 'plugin'
-          ? `No ${resolved.title} plugin build matches this server${mcVersion ? ` (Minecraft ${mcVersion})` : ''}`
+          ? `No ${resolved.title} plugin build matches this server${mcVersion ? ` (Minecraft ${mcVersion})` : ''}.`
           : isZipOnlyKind(targetKind)
             ? `No ${resolved.title} ${targetKind === 'datapack' ? 'datapack' : 'resource pack'} build matches Minecraft ${mcVersion || 'this version'}.`
             : `No ${resolved.title} build matches ${versionLoader || 'this loader'}${mcVersion ? ` on Minecraft ${mcVersion}` : ''}.`
@@ -691,11 +691,11 @@ async function installFromUrl(serverId, input, { actor = 'system', kind, onProgr
     if (!version) {
       throw httpError(
         404,
-        `No ${resolved.name} build matches this server${mcVersion ? ` (Minecraft ${mcVersion})` : ''}`
+        `No ${resolved.name} build matches this server${mcVersion ? ` (Minecraft ${mcVersion})` : ''}.`
       );
     }
     if (!version.downloadUrl)
-      throw httpError(409, `${resolved.name} publishes no downloadable Paper file for this version`);
+      throw httpError(409, `${resolved.name} publishes no downloadable Paper file for this version.`);
     downloadUrl = version.downloadUrl;
     Object.assign(meta, {
       platform: 'hangar',
@@ -711,7 +711,7 @@ async function installFromUrl(serverId, input, { actor = 'system', kind, onProgr
   } else if (source.kind === 'spiget') {
     const spiget = require('./spigetApi');
     const ref = spiget.parseResourceRef(source.ref);
-    if (!ref) throw httpError(400, 'Could not read a SpigotMC resource id from that URL');
+    if (!ref) throw httpError(400, 'Could not read a SpigotMC resource id from that URL.');
     const resource = await spiget.getResource(ref.resourceId);
     if (resource.external) {
       throw httpError(
@@ -721,7 +721,7 @@ async function installFromUrl(serverId, input, { actor = 'system', kind, onProgr
     }
     const versions = await spiget.getVersions(ref.resourceId);
     const version = ref.versionId ? versions.find((v) => v.versionId === ref.versionId) : versions[0];
-    if (!version) throw httpError(404, `No downloadable version of ${resource.name} was found`);
+    if (!version) throw httpError(404, `No downloadable version of ${resource.name} was found.`);
     downloadUrl = spiget.downloadUrl(ref.resourceId, version.versionId);
     Object.assign(meta, {
       platform: 'spiget',
@@ -745,11 +745,11 @@ async function installFromUrl(serverId, input, { actor = 'system', kind, onProgr
     if (!release) {
       throw httpError(
         404,
-        ref.tag ? `No release tagged ${ref.tag} in ${ref.repo}` : `No release with jar assets in ${ref.repo}`
+        ref.tag ? `No release tagged ${ref.tag} in ${ref.repo}.` : `No release with jar assets in ${ref.repo}.`
       );
     }
     const asset = github.pickAsset(release.assets, ref.asset);
-    if (!asset) throw httpError(404, `Release ${release.tag} of ${ref.repo} has no jar assets`);
+    if (!asset) throw httpError(404, `Release ${release.tag} of ${ref.repo} has no jar assets.`);
     downloadUrl = asset.downloadUrl;
     Object.assign(meta, {
       platform: 'github',
@@ -790,7 +790,7 @@ async function installResolved(
   { actor = 'system', onProgress, ignoreVersion = false } = {}
 ) {
   const server = serversService.getServer(serverId);
-  if (!server) throw httpError(404, 'Server not found');
+  if (!server) throw httpError(404, 'Server not found.');
   const lib = await library.downloadToLibrary(downloadUrl, meta, { onProgress, actor, serverId });
   // Post-download check with the real size: catches servers that omit content-length.
   indexer.assertUnderQuota(server, lib.size_bytes);
@@ -852,7 +852,7 @@ async function installResolved(
 async function setEnabled(serverId, file, enabled, { actor = 'system' } = {}) {
   assertBareContentName(file);
   const server = serversService.getServer(serverId);
-  if (!server) throw httpError(404, 'Server not found');
+  if (!server) throw httpError(404, 'Server not found.');
   const row = db.get('SELECT * FROM server_content WHERE server_id = ? AND filename = ?', serverId, file);
   const managedBy = row ? row.managed_by : isPackServer(server) ? 'pack' : 'overlay';
 
@@ -906,7 +906,7 @@ async function setEnabled(serverId, file, enabled, { actor = 'system' } = {}) {
 async function removeContent(serverId, file, { actor = 'system' } = {}) {
   assertBareContentName(file);
   const server = serversService.getServer(serverId);
-  if (!server) throw httpError(404, 'Server not found');
+  if (!server) throw httpError(404, 'Server not found.');
   const row = db.get('SELECT * FROM server_content WHERE server_id = ? AND filename = ?', serverId, file);
   // Pack-installed files have no server_content row at all (only overlay
   // installs get one), so `row && row.managed_by === 'pack'` never caught
@@ -956,7 +956,7 @@ function overlayRow(serverId, { file, contentId }) {
  */
 function setIgnoredUpdate(serverId, { file, contentId }, { ignore, actor = 'system' } = {}) {
   const server = serversService.getServer(serverId);
-  if (!server) throw httpError(404, 'Server not found');
+  if (!server) throw httpError(404, 'Server not found.');
   const row = overlayRow(serverId, { file, contentId });
 
   if (ignore) {
@@ -992,12 +992,12 @@ function setIgnoredUpdate(serverId, { file, contentId }, { ignore, actor = 'syst
  */
 async function applyOverlayUpdate(serverId, { file, contentId }, { actor = 'system' } = {}) {
   const server = serversService.getServer(serverId);
-  if (!server) throw httpError(404, 'Server not found');
+  if (!server) throw httpError(404, 'Server not found.');
   const row = overlayRow(serverId, { file, contentId });
 
   const lib = row.library_id ? db.get('SELECT * FROM library_files WHERE id = ?', row.library_id) : null;
   if (!lib || !lib.project_id) {
-    throw httpError(409, 'No update source is known for this mod (installed from a direct URL or upload)');
+    throw httpError(409, 'No update source is known for this mod (installed from a direct URL or upload).');
   }
   const check = db.get("SELECT * FROM update_checks WHERE subject_type = 'content' AND subject_id = ?", row.id);
   if (!check || !check.latest_version) {
@@ -1017,7 +1017,7 @@ async function applyOverlayUpdate(serverId, { file, contentId }, { actor = 'syst
   } else if (lib.platform === 'github') {
     ref = `https://github.com/${lib.project_id}/releases/tag/${encodeURIComponent(check.latest_version)}`;
   } else {
-    throw httpError(409, `Cannot auto-update content from platform "${lib.platform}"`);
+    throw httpError(409, `Cannot auto-update content from platform "${lib.platform}".`);
   }
 
   const wasEnabled = Boolean(row.enabled);
@@ -1058,7 +1058,7 @@ async function applyOverlayUpdate(serverId, { file, contentId }, { actor = 'syst
  */
 async function revertOverlayUpdate(serverId, { file, contentId }, { actor = 'system' } = {}) {
   const server = serversService.getServer(serverId);
-  if (!server) throw httpError(404, 'Server not found');
+  if (!server) throw httpError(404, 'Server not found.');
   const row = overlayRow(serverId, { file, contentId });
   if (!row.previous_library_id) {
     throw httpError(409, 'There is no earlier build of this mod on record.');
@@ -1238,8 +1238,8 @@ function clearPendingLine(serverId, filename) {
 /** Add a project slug/ID to the pack's exclusion env var (applies on recreate). */
 function excludePackMod(serverId, token, { actor = 'system' } = {}) {
   const server = serversService.getServer(serverId);
-  if (!server) throw httpError(404, 'Server not found');
-  if (!token) throw httpError(400, 'Nothing to exclude');
+  if (!server) throw httpError(404, 'Server not found.');
+  if (!token) throw httpError(400, 'Nothing to exclude.');
   const isCF = server.type === 'AUTO_CURSEFORGE';
   const varName = isCF ? 'CF_EXCLUDE_MODS' : 'MODRINTH_EXCLUDE_FILES';
   const env = { ...server.env };
@@ -1292,8 +1292,8 @@ async function installLocalContent(
   { identity = null, excludeToken, actor = 'system' } = {}
 ) {
   const server = serversService.getServer(serverId);
-  if (!server) throw httpError(404, 'Server not found');
-  if (!/\.(jar|zip)$/i.test(filename)) throw httpError(400, 'Only .jar or .zip files can be uploaded');
+  if (!server) throw httpError(404, 'Server not found.');
+  if (!/\.(jar|zip)$/i.test(filename)) throw httpError(400, 'Only .jar or .zip files can be uploaded.');
   const targetKind = contentKindOf(server);
 
   const fromRegistry = identity && (identity.platform === 'modrinth' || identity.platform === 'curseforge');

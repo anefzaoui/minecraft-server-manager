@@ -48,7 +48,7 @@ function requireAuth(req, res, next) {
   if (authService.firstRunNeeded()) {
     if (path.startsWith('/api/')) {
       logger.debug('Rejected an API request while first-run setup is incomplete.', { path });
-      return res.status(401).json({ ok: false, error: 'Panel setup incomplete' });
+      return res.status(401).json({ ok: false, error: 'Panel setup incomplete.' });
     }
     return res.redirect('/setup');
   }
@@ -63,7 +63,7 @@ function requireAuth(req, res, next) {
   }
   if (path.startsWith('/api/') || path.startsWith('/ws/')) {
     logger.debug('Rejected an unauthenticated API request.', { path, ip: req.ip });
-    return res.status(401).json({ ok: false, error: 'Not signed in' });
+    return res.status(401).json({ ok: false, error: 'Not signed in.' });
   }
   logger.debug('Redirected an unauthenticated visitor to the login page.', { path });
   return res.redirect(`/login${path !== '/' ? `?next=${encodeURIComponent(req.originalUrl)}` : ''}`);
@@ -97,13 +97,14 @@ function requireRole(...roles) {
 function requireWrite(req, res, next) {
   if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return next();
   if (req.user && req.user.role === 'viewer') {
+    if (OWN_ALERTS.test(req.path)) return next();
     const verdict = viewerServerVerdict(req);
     if (verdict === 'allow') return next();
     if (verdict === 'hidden') {
       // The path names a server this viewer may not see: answer exactly like
       // a missing server so the refusal never confirms it exists.
       logger.debug('Hid a server the viewer may not view.', { userId: req.user.id, path: req.path });
-      return res.status(404).json({ ok: false, error: 'Server not found' });
+      return res.status(404).json({ ok: false, error: 'Server not found.' });
     }
     logger.warn('Blocked a write from a read-only viewer.', {
       userId: req.user.id,
@@ -120,6 +121,9 @@ function requireWrite(req, res, next) {
 // the grant carries a capability beyond `view`; the route's own requireCap()
 // then decides which action is allowed. Every other write stays a 403 for
 // viewers, so panel-wide actions (create server, storage, users) never open up.
+// Dismissing a health alert only hides it for the person who dismissed it, so
+// it isn't a change to the panel and a viewer may do it too.
+const OWN_ALERTS = /^\/api\/alerts\/(?:clear|\d+\/dismiss)$/;
 const SERVER_SCOPED = /^\/api\/servers\/([^/]+)(?:\/|$)/;
 const BACKUP_SCOPED = /^\/api\/backups\/([^/]+)(?:\/|$)/;
 
@@ -378,4 +382,5 @@ module.exports = {
   clearLockouts,
   // For the structural test only: routes that name their server in the body.
   BODY_SCOPED,
+  BACKUP_SCOPED,
 };

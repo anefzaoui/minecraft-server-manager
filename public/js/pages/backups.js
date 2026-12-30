@@ -36,6 +36,22 @@ document.addEventListener('click', async (e) => {
     return;
   }
 
+  if (action === 'verify') {
+    try {
+      const res = await runTask({
+        title: `Verifying ${file}…`,
+        start: async () => (await postJSON(`/api/backups/${encodeURIComponent(backupId)}/verify`, {})).taskId,
+      });
+      toast(
+        `This backup is fine. All ${res.entries} ${res.entries === 1 ? 'file' : 'files'} (${fmtBytes(res.bytes)}) can be read.`
+      );
+    } catch (err) {
+      if (err.dismissed) return; // progress hidden - the task tray takes over
+      toast(err.message || 'That backup could not be verified. Please try again.', { kind: 'error', timeout: 9000 });
+    }
+    return;
+  }
+
   if (action === 'rename') {
     const content = document.createElement('div');
     const label = document.createElement('label');

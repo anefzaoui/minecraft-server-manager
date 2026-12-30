@@ -25,6 +25,7 @@ const versionPins = require('./versionPins');
 const { withSaveLock } = require('./serverLocks');
 const logger = require('../logger')(path.basename(__filename));
 const { serializeError } = require('../utils/logSanitize');
+const { dirSize } = require('../utils/statSizes');
 const { propEnvMap, envPropMap } = require('../config/field-catalog');
 
 function rowToServer(row, { parseOverrides = true } = {}) {
@@ -443,7 +444,7 @@ async function createServerImpl(input, { actor = 'system', start = false, onProg
       /* best effort */
     }
     if (err.statusCode === 409 && input.containerName) {
-      throw httpError(409, `Container name "${input.containerName}" is already in use by another Docker container`);
+      throw httpError(409, `Container name "${input.containerName}" is already in use by another Docker container.`);
     }
     throw err;
   }
@@ -633,7 +634,7 @@ async function stopServerImpl(id, { actor = 'system' } = {}) {
       type: 'stop-failed',
       summary: `The graceful stop did not take effect, and the server is still running. Try Force Stop.`,
     });
-    throw httpError(502, 'The server did not stop. Try Force stop, or check that Docker is running.');
+    throw httpError(502, 'The server did not stop. Try Force Stop, or check that Docker is running.');
   }
   db.run("UPDATE servers SET status = 'stopped' WHERE id = ?", id);
   const excerpt = await fetchLogs(id, { tail: 100 }).catch(() => '');
@@ -677,8 +678,20 @@ async function recreateServerImpl(id, { actor = 'system', quiet = false } = {}) 
   // A stop failure here isn't fatal to a recreate - removeContainer({force}) below
   // tears it down regardless - but log it so a chronically wedged daemon is visible.
   if (wasRunning) {
+    // Emit the same stop-requested marker as stopServerImpl: without it, the
+    // old container's `die` (docker stop escalates to SIGKILL on a slow-saving
+    // world → exit 137) is read by the watcher as an unrequested crash,
+    // recording phantom crash history and clobbering status - worst case it
+    // lands after the new container's `start` and flips the fleet view to
+    // crashed until the next health event.
+    recordEvent({
+      serverId: id,
+      actor,
+      type: 'stop-requested',
+      summary: 'Stop requested before rebuilding the server.',
+    });
     await containers.stopContainer(id).catch((err) => {
-      logger.warn('A graceful stop failed while recreating a server; forcing removal.', {
+      logger.warn('A graceful stop failed while rebuilding a server, so removal is being forced.', {
         serverId: id,
         err: serializeError(err, { includeStack: false }),
       });
@@ -737,7 +750,7 @@ async function buildContainer(server, ports) {
     const removedOrphan = await containers.removeStaleNameConflict(targetName, id).catch(() => false);
     if (!removedOrphan) {
       if (server.containerName) {
-        throw httpError(409, `Container name "${server.containerName}" is already in use by another Docker container`);
+        throw httpError(409, `Container name "${server.containerName}" is already in use by another Docker container.`);
       }
       throw err;
     }
@@ -792,12 +805,13 @@ function assertInitHeapFits(env, heapMb) {
 }
 
 /**
- * Update config fields; computes a diff event and flags recreate needs.
- * Changing `mcVersion` also drops the build pins made for the old version
- * (services/versionPins.js) and returns them as `clearedPins`. `keepPins`
- * names the pin variables the caller chose for the new version.
+ * Build the config-column diff, SET clause, params, and recreate flag for a
+ * config change. PURE: reads, never writes - the settings save-confirmation
+ * preview reuses exactly the decisions the PATCH makes (same env-merge
+ * semantics, quota/pin checks, blank-clears-a-key). updateServer runs the
+ * UPDATE + event on top of this.
  */
-function updateServer(id, changes, { actor = 'system', keepPins = [] } = {}) {
+function computeServerDiff(id, changes, { keepPins = [] } = {}) {
   const before = mustGet(id);
   const columns = {
     name: 'display_name',
@@ -827,7 +841,10 @@ function updateServer(id, changes, { actor = 'system', keepPins = [] } = {}) {
     params.push(changes[key]);
     if (RECREATE_FIELDS.has(key)) needsRecreate = true;
   }
-  if (changes.tags) {
+  // Tags and the quota come with every settings save, so only a real
+  // difference counts (otherwise the summary and the history list them as changed).
+  const sameTags = (a, b) => JSON.stringify([...(a || [])].sort()) === JSON.stringify([...(b || [])].sort());
+  if (changes.tags && !sameTags(before.tags, changes.tags)) {
     diff.tags = [before.tags, changes.tags];
     sets.push('tags_json = ?');
     params.push(JSON.stringify(changes.tags));
@@ -871,19 +888,20 @@ function updateServer(id, changes, { actor = 'system', keepPins = [] } = {}) {
       needsRecreate = true;
     }
   }
-  if (changes.extraPorts !== undefined) {
+  const sameJson = (a, b) => JSON.stringify(a || []) === JSON.stringify(b || []);
+  if (changes.extraPorts !== undefined && !sameJson(before.extraPorts, changes.extraPorts)) {
     diff.extraPorts = ['(changed)', '(changed)'];
     sets.push('extra_ports_json = ?');
     params.push(JSON.stringify(changes.extraPorts));
     needsRecreate = true;
   }
-  if (changes.extraBinds !== undefined) {
+  if (changes.extraBinds !== undefined && !sameJson(before.extraBinds, changes.extraBinds)) {
     diff.extraBinds = ['(changed)', '(changed)'];
     sets.push('extra_binds_json = ?');
     params.push(JSON.stringify(changes.extraBinds));
     needsRecreate = true;
   }
-  if (changes.diskQuotaGb !== undefined) {
+  if (changes.diskQuotaGb !== undefined && Number(changes.diskQuotaGb) * 1024 ** 3 !== (before.disk_quota_bytes || 0)) {
     diff.diskQuotaGb = [Math.round(before.disk_quota_bytes / 1024 ** 3), changes.diskQuotaGb];
     sets.push('disk_quota_bytes = ?');
     params.push(changes.diskQuotaGb * 1024 ** 3);
@@ -897,6 +915,94 @@ function updateServer(id, changes, { actor = 'system', keepPins = [] } = {}) {
     params.push(changes[flag] ? 1 : 0);
   }
 
+  return { before, diff, sets, params, needsRecreate, nextEnv, clearedPins };
+}
+
+/**
+ * What the settings save-confirmation modal is going to show: one labelled row
+ * per field that WILL change (friendly label + before → after), expanded
+ * per-key for env so the user sees exactly which variables change. Read-only.
+ */
+function summarizeServerChanges(id, changes) {
+  const { before, diff, needsRecreate, nextEnv } = computeServerDiff(id, changes);
+  const { getField } = require('../config/field-catalog');
+  const rows = [];
+
+  const DIRECT_LABELS = {
+    name: 'Display name',
+    description: 'Description',
+    icon: 'Icon',
+    accent: 'Accent color',
+    notes: 'Private notes',
+    mcVersion: 'Minecraft version',
+    javaTag: 'Java version',
+    heapMb: 'Java heap',
+    containerMemoryMb: 'Container memory limit',
+    cpus: 'CPU limit',
+    updatePolicy: 'Update policy',
+    containerName: 'Container name',
+    networkName: 'Docker network',
+    diskQuotaGb: 'Disk quota',
+    autoStart: 'Start on panel boot',
+    autoRestart: 'Auto-restart on crash',
+    quotaStrict: 'Strict quota enforcement',
+    tags: 'Tags',
+    extraPorts: 'Extra port mappings',
+    extraBinds: 'Extra volume binds',
+  };
+  // Mirrors computeServerDiff's RECREATE_FIELDS plus every block that pushes
+  // pending_recreate: which keys need a container rebuild to take effect.
+  const RECREATE_KEYS = new Set([
+    'mcVersion',
+    'javaTag',
+    'heapMb',
+    'containerMemoryMb',
+    'cpus',
+    'env',
+    'containerName',
+    'networkName',
+    'extraPorts',
+    'extraBinds',
+  ]);
+
+  const push = (label, beforeVal, afterVal, requiresRebuild) => {
+    rows.push({ label, before: beforeVal ?? null, after: afterVal ?? null, requiresRebuild: Boolean(requiresRebuild) });
+  };
+
+  for (const [key, [beforeVal, afterVal]] of Object.entries(diff)) {
+    if (key === 'env') {
+      for (const envKey of new Set([...Object.keys(before.env || {}), ...Object.keys(nextEnv || {})])) {
+        const b = (before.env || {})[envKey];
+        const a = (nextEnv || {})[envKey];
+        if (String(b ?? null) === String(a ?? null)) continue;
+        const field = getField('env', envKey);
+        // Enough to say a password changes, without showing it.
+        const shown = (v) => (v && field?.type === 'password' ? '••••••' : v);
+        push(field?.label ?? envKey, shown(b), shown(a), true);
+      }
+    } else if (key === 'extraPorts' || key === 'extraBinds') {
+      const describe =
+        key === 'extraPorts'
+          ? (m) => `${m.hostPort} → ${m.containerPort}/${m.protocol}`
+          : (m) => `${m.hostPath} → ${m.containerPath} (${m.mode === 'ro' ? 'read-only' : 'read and write'})`;
+      push(DIRECT_LABELS[key], (before[key] || []).map(describe), changes[key].map(describe), true);
+    } else {
+      push(DIRECT_LABELS[key] ?? key, beforeVal, afterVal, RECREATE_KEYS.has(key));
+    }
+  }
+  rows.sort((a, b) => Number(b.requiresRebuild) - Number(a.requiresRebuild));
+  return { changes: rows, needsRecreate };
+}
+
+/**
+ * Update config fields; computes a diff event and flags recreate needs.
+ * Changing `mcVersion` also drops the build pins made for the old version
+ * (services/versionPins.js) and returns them as `clearedPins`. `keepPins`
+ * names the pin variables the caller chose for the new version.
+ */
+function updateServer(id, changes, { actor = 'system', keepPins = [] } = {}) {
+  const { before, diff, sets, params, needsRecreate, clearedPins } = computeServerDiff(id, changes, { keepPins });
+  const pinsCleared = Object.keys(clearedPins).length > 0;
   if (!sets.length) return { server: before, needsRecreate: false, clearedPins };
   if (needsRecreate) sets.push('pending_recreate = 1');
   db.run(`UPDATE servers SET ${sets.join(', ')} WHERE id = ?`, ...params, id);
@@ -1116,6 +1222,13 @@ async function changeGamePort(id, port, opts = {}) {
  */
 async function deleteServerImpl(id, { actor = 'system', keepWorld = true, keepBackups = true } = {}) {
   const server = mustGet(id);
+  // Same stop-requested marker as stopServerImpl/recreateServerImpl: the
+  // deleted container's `die` must not be read by the watcher as an
+  // unrequested crash while the row is still live (the delete transaction
+  // below is what tombstones it).
+  if (!['stopped', 'crashed'].includes(server.status)) {
+    recordEvent({ serverId: id, actor, type: 'stop-requested', summary: 'Stop requested before deleting the server.' });
+  }
   await containers.stopContainer(id).catch(() => {});
   await containers.removeContainer(id);
   pickedPorts.delete(id);
@@ -1192,7 +1305,13 @@ async function deleteServerImpl(id, { actor = 'system', keepWorld = true, keepBa
     // Added: these were previously leaked on delete (no FK cascade).
     db.run('DELETE FROM chat_commands WHERE server_id = ?', id);
     db.run('DELETE FROM chat_command_settings WHERE server_id = ?', id);
-    db.run('DELETE FROM storage_index WHERE rel_path = ? OR rel_path LIKE ?', `servers/${id}`, `servers/${id}/%`);
+    // Escaped: server ids can contain `_`, a LIKE wildcard, so an unescaped
+    // pattern could also drop another server's cached sizes.
+    db.run(
+      "DELETE FROM storage_index WHERE rel_path = ? OR rel_path LIKE ? ESCAPE '\\'",
+      `servers/${id}`,
+      `servers/${require('../events').escapeLike(id)}/%`
+    );
     // Keep the soft-deleted server row itself (history retains context).
     db.run("UPDATE servers SET deleted_at = datetime('now'), status = 'stopped' WHERE id = ?", id);
   });
@@ -1228,7 +1347,8 @@ const deleteServer = guardOp('delete', deleteServerImpl);
 // the ceiling only exists for the "no progress being shown at all" case.
 const STARTUP_STALL_MS = 10 * 60_000;
 
-let refreshing = false;
+/** @type {{ since: number } | null} */
+let refreshing = null;
 // Hard ceiling on one refresh pass. dockerode has no request timeout (a global
 // one would kill the console follow stream), so a hung - not failed - Docker API
 // call inside the loop would otherwise leave `refreshing` true forever and wedge
@@ -1236,6 +1356,9 @@ let refreshing = false;
 // the truly-hung daemon is harmless and settles when it recovers. 90s > the 60s
 // poll interval so a big-but-healthy fleet never trips it.
 const REFRESH_MAX_MS = 90_000;
+// A pass that hasn't come back after this long never will (a socket that went
+// silent), so the next tick starts a new one instead of waiting for it forever.
+const REFRESH_STUCK_MS = 10 * 60_000;
 
 /**
  * Refresh cached status for all servers from Docker.
@@ -1248,12 +1371,19 @@ const REFRESH_MAX_MS = 90_000;
 async function refreshStatuses({ boot = false } = {}) {
   // The 60s poll and an on-demand call can otherwise overlap and stack their
   // per-server inspect + log-fetch round trips when the daemon is slow.
-  if (refreshing) return;
-  refreshing = true;
+  if (refreshing && Date.now() - refreshing.since < REFRESH_STUCK_MS) return;
+  const pass = { since: Date.now() };
+  refreshing = pass;
   let timer;
+  // The lock follows the real pass, not the race below: when the timeout wins,
+  // the inner pass keeps running against a slow daemon, and releasing the lock
+  // then let the next tick stack a second pass on top of it.
+  const inner = refreshStatusesInner({ boot }).finally(() => {
+    if (refreshing === pass) refreshing = null;
+  });
   try {
     await Promise.race([
-      refreshStatusesInner({ boot }),
+      inner,
       new Promise((_, reject) => {
         timer = setTimeout(
           () =>
@@ -1265,7 +1395,6 @@ async function refreshStatuses({ boot = false } = {}) {
     ]);
   } finally {
     clearTimeout(timer);
-    refreshing = false;
   }
 }
 
@@ -1337,7 +1466,9 @@ async function refreshStatusesInner({ boot }) {
       // 'stopped'. Suppress it when the boot sequence WILL bring it back -
       // either auto_start, or auto_restart on a crashed server - so the alert
       // never contradicts what the panel is about to do.
-      const bootWillStart = server.auto_start || (server.auto_restart && status === 'crashed');
+      const bootWillStart =
+        server.auto_start ||
+        (server.auto_restart && status === 'crashed' && !require('../docker/watcher').inCrashLoopBackoff(server.id));
       if (
         boot &&
         !bootWillStart &&
@@ -1377,46 +1508,9 @@ async function refreshStatusesInner({ boot }) {
   }
 }
 
-// Parallel, bounded-concurrency directory size walker. Server world dirs hold a
-// great many small files; serializing one fsp.stat at a time is needlessly slow.
-// A small concurrency pool overlaps the directory reads without exhausting file
-// descriptors on huge trees.
-const DIR_SIZE_CONCURRENCY = 32;
-async function dirSize(dir) {
-  // Dirent types come from readdir and never follow symlinks, so a link to a
-  // parent directory cannot recurse forever and a linked file is not counted
-  // twice (lstat below for the same reason).
-  const jobs = [];
-  for (const entry of await fsp.readdir(dir, { withFileTypes: true })) {
-    if (entry.isSymbolicLink()) continue;
-    if (entry.isDirectory() || entry.isFile()) jobs.push({ p: path.join(dir, entry.name), dir: entry.isDirectory() });
-  }
-  let i = 0;
-  const push = async ({ p, dir: isDir }) => {
-    try {
-      if (isDir) return await dirSize(p);
-      const st = await fsp.lstat(p);
-      return st.isFile() ? st.size : 0;
-    } catch {
-      return 0; // transient file
-    }
-  };
-  const workers = Array.from({ length: Math.min(DIR_SIZE_CONCURRENCY, jobs.length) }, async () => {
-    let sub = 0; // worker-local accumulator avoids lost updates on a shared total
-    while (i < jobs.length) {
-      const p = jobs[i];
-      i += 1; // sync claim, safe across the pool
-      sub += await push(p);
-    }
-    return sub;
-  });
-  const results = await Promise.all(workers);
-  return results.reduce((a, b) => a + b, 0);
-}
-
 function mustGet(id) {
   const server = getServer(id);
-  if (!server) throw httpError(404, 'Server not found');
+  if (!server) throw httpError(404, 'Server not found.');
   return server;
 }
 
@@ -1443,7 +1537,7 @@ function parseProperties(text) {
  */
 function unsetEnvKeys(serverId, envKeys, { actor = 'system' } = {}) {
   const server = getServer(serverId);
-  if (!server) throw httpError(404, 'Server not found');
+  if (!server) throw httpError(404, 'Server not found.');
   const removed = [];
   for (const key of envKeys) {
     if (key && Object.prototype.hasOwnProperty.call(server.env, key)) {
@@ -1484,7 +1578,7 @@ function unlockPropertyEnv(serverId, propKeys, { actor = 'system' } = {}) {
  * @returns {{ rebuildNeeded: boolean, unlocked: string[] }}
  */
 function writeServerProperties(serverId, content, { actor = 'system' } = {}) {
-  if (!getServer(serverId)) throw httpError(404, 'Server not found');
+  if (!getServer(serverId)) throw httpError(404, 'Server not found.');
   let oldText = '';
   try {
     oldText = fs.readFileSync(dataPath('servers', serverId, 'server.properties'), 'utf8');
@@ -1544,7 +1638,7 @@ function removeServerProperties(serverId, keys, { actor = 'system' } = {}) {
  * @returns {{ rebuildNeeded: boolean, unlocked: string[] }}
  */
 function setServerProperty(serverId, key, value, { actor = 'system', baseText } = {}) {
-  if (!getServer(serverId)) throw httpError(404, 'Server not found');
+  if (!getServer(serverId)) throw httpError(404, 'Server not found.');
   let text = '';
   try {
     text = baseText ?? fs.readFileSync(dataPath('servers', serverId, 'server.properties'), 'utf8');
@@ -1578,6 +1672,7 @@ module.exports = {
   createServer,
   updateServer,
   changeGamePort,
+  summarizeServerChanges,
   deleteServer,
   startServer,
   stopServer,

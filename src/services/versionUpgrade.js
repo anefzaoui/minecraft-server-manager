@@ -63,6 +63,27 @@ function assertUpgradable(server, { targetVersion, targetLoaderBuild, envKey, fo
 }
 
 /**
+ * Refuse a Minecraft version the server's software has no build for. Paper,
+ * Purpur and Paper's forks publish each version some time after Mojang does,
+ * and a server moved too early fails to start. LATEST is the image's own
+ * choice, so it is never held; neither is anything while the registry is down.
+ * @param {UpgradableServer} server
+ * @param {string} mcVersion
+ */
+async function assertServerTypeHasBuild(server, mcVersion) {
+  if (mcVersion === server.mc_version || mcVersion === 'LATEST' || mcVersion === 'SNAPSHOT') return;
+  const channel = server.env.PAPER_CHANNEL || 'default';
+  const { supported } = await require('./loaderVersions').mcAvailableOnServerType(server.type, mcVersion, { channel });
+  if (supported) return;
+  const flavor = require('../web/viewModels').flavorLabel(server.type);
+  const early =
+    server.type !== 'PURPUR' && channel !== 'experimental'
+      ? ' To try an early build, switch this server to the experimental channel first.'
+      : '';
+  throw httpError(409, `${flavor} has not published a Minecraft ${mcVersion} build yet.${early}`);
+}
+
+/**
  * Back up, write the new version and/or build, and rebuild the server. Runs
  * inside a task. It checks the change again, so it is safe to call on its own.
  * @param {string} serverId
@@ -74,7 +95,7 @@ function assertUpgradable(server, { targetVersion, targetLoaderBuild, envKey, fo
 async function applyUpgrade(serverId, input, { actor, task }) {
   const { targetVersion, targetLoaderBuild, envKey } = input;
   const before = servers.getServer(serverId);
-  if (!before) throw httpError(404, 'Server not found');
+  if (!before) throw httpError(404, 'Server not found.');
   const { versionChanging } = assertUpgradable(before, input);
 
   // A loader build swap reinstalls the server jar just like a Minecraft
@@ -92,7 +113,7 @@ async function applyUpgrade(serverId, input, { actor, task }) {
   task.step('Applying new version…');
   // Re-read: a settings save made while the backup ran must survive.
   const current = servers.getServer(serverId);
-  if (!current) throw httpError(404, 'Server not found');
+  if (!current) throw httpError(404, 'Server not found.');
   /** @type {{ mcVersion?: string, env?: Record<string, string> }} */
   const changes = {};
   if (versionChanging) changes.mcVersion = targetVersion;
@@ -109,4 +130,4 @@ async function applyUpgrade(serverId, input, { actor, task }) {
     : { ok: true, from: before.env[envKey] || 'default', to: targetLoaderBuild, backupId: backup.id };
 }
 
-module.exports = { assertUpgradable, applyUpgrade, BUILD_ENV_KEYS };
+module.exports = { assertUpgradable, assertServerTypeHasBuild, applyUpgrade, BUILD_ENV_KEYS };

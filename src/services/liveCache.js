@@ -155,11 +155,36 @@ async function attach(serverId, containerId = null) {
   }
 
   try {
-    entry.stopStats = await statsStream(serverId, (sample) => {
-      entry.stats = { ...sample, at: Date.now() };
-    });
+    entry.stopStats = await statsStream(
+      serverId,
+      (sample) => {
+        entry.stats = { ...sample, at: Date.now() };
+      },
+      {
+        // Docker closed the stream (the container restarted in place, which
+        // keeps its id, or went away). Drop the entry so the next sync()
+        // re-attaches a live stream, instead of serving the last sample forever.
+        onEnd: () => {
+          if (entries.get(serverId) === entry) detach(serverId);
+        },
+      }
+    );
   } catch {
     /* stats unavailable - cache stays null */
+  }
+
+  // detach() may have run while the awaits above were in flight (the server
+  // stopped, or a recreate swapped the container). This entry is orphaned: stop
+  // its stream and do not start timers nobody will ever clear.
+  if (entries.get(serverId) !== entry) {
+    if (entry.stopStats) {
+      try {
+        entry.stopStats();
+      } catch {
+        /* closed */
+      }
+    }
+    return;
   }
 
   let playersInFlight = false;
@@ -324,6 +349,7 @@ async function sync() {
       // itself go blank the moment it's flagged.
       rows.filter((r) => ['running', 'starting', 'unhealthy', 'stalled'].includes(r.status)).map((r) => r.id)
     );
+    const toAttach = [];
     for (const id of running) {
       const row = byId.get(id);
       const existing = entries.get(id);
@@ -335,8 +361,12 @@ async function sync() {
       if (existing && existing.containerId && row.container_id && existing.containerId !== row.container_id) {
         detach(id);
       }
-      if (!entries.has(id)) await attach(id, row.container_id || null);
+      if (!entries.has(id)) toAttach.push(attach(id, row.container_id || null));
     }
+    // Each attach waits on a Docker inspect and a stats-stream open. Run them
+    // together, not one after another: after a panel restart with many servers
+    // running, the serial loop left the last one blank for N round-trips.
+    await Promise.all(toAttach);
     for (const id of [...entries.keys()]) if (!running.has(id)) detach(id);
     syncThrottle.ok(logger.info, 'The live-cache reconcile recovered.');
   } catch (err) {

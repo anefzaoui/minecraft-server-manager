@@ -243,3 +243,48 @@ test('a crash restart that gives up after waiting says so in history', async (t)
     'Gave up restarting the server after its crash because another action kept it busy for too long. Start it from the panel.'
   );
 });
+
+const statusOf = (id) => db.get('SELECT status FROM servers WHERE id = ?', id).status;
+const crashesOf = (id) => db.get("SELECT COUNT(*) AS n FROM events WHERE server_id = ? AND type = 'crashed'", id).n;
+
+test('a kill that ends a requested stop is a stop, even minutes later', async () => {
+  const id = seedServer('srv_watch_slowstop', 1);
+  recordEvent({ serverId: id, type: 'stop-requested', summary: 'x.' });
+  db.run("UPDATE events SET created_at = datetime('now', '-6 minutes') WHERE server_id = ?", id);
+  await watcher.handleEvent(dieEvent(id, { exitCode: '137' }));
+  assert.equal(statusOf(id), 'stopped');
+  assert.equal(crashesOf(id), 0);
+});
+
+test('a stop request does not excuse a crash after the server was started again', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const id = seedServer('srv_watch_rerun', 1);
+  recordEvent({ serverId: id, type: 'restart-requested', summary: 'x.' });
+  recordEvent({ serverId: id, type: 'stop-requested', summary: 'x.' });
+  recordEvent({ serverId: id, type: 'started', summary: 'x.' });
+
+  await watcher.handleEvent(dieEvent(id, { exitCode: '137' })); // out of memory, two minutes in
+  assert.equal(statusOf(id), 'crashed');
+  await watcher.handleEvent(dieEvent(id, { exitCode: '1' }));
+  const last = db.get("SELECT details_json FROM events WHERE server_id = ? AND type = 'crashed' ORDER BY id DESC", id);
+  assert.equal(JSON.parse(last.details_json).armedRestart, true, 'and it is restarted');
+});
+
+test("the old container's exit after a rebuild doesn't touch the new one", async () => {
+  const id = seedServer('srv_watch_rebuilt', 1);
+  db.run("UPDATE servers SET container_id = 'new', status = 'starting' WHERE id = ?", id);
+  recordEvent({ serverId: id, type: 'stop-requested', summary: 'x.' });
+  recordEvent({ serverId: id, type: 'started', summary: 'x.' });
+  const late = dieEvent(id, { exitCode: '137' });
+  await watcher.handleEvent({ ...late, Actor: { ...late.Actor, ID: 'old' } });
+  assert.equal(statusOf(id), 'starting');
+  assert.equal(crashesOf(id), 0);
+});
+
+test('events about a deleted server change nothing', async () => {
+  const id = seedServer('srv_watch_deleted', 1);
+  db.run("UPDATE servers SET deleted_at = datetime('now'), status = 'stopped' WHERE id = ?", id);
+  await watcher.handleEvent(dieEvent(id, { exitCode: '1' }));
+  assert.equal(statusOf(id), 'stopped');
+  assert.equal(crashesOf(id), 0);
+});

@@ -16,7 +16,7 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const zlib = require('node:zlib');
-const archiver = require('archiver');
+const { ZipArchive } = require('archiver');
 const yauzl = require('yauzl');
 const { extractZip, MAX_EXTRACT_BYTES, MAX_EXTRACT_ENTRIES } = require('../utils/zip');
 const tar = require('tar');
@@ -26,6 +26,7 @@ const { dataPath } = require('../storage/pathGuard');
 const { recordEvent } = require('../events');
 const { execCapture, inspectStatus } = require('../docker/containers');
 const { serializeError } = require('../utils/logSanitize');
+const { dirSize } = require('../utils/statSizes');
 const indexer = require('../storage/indexer');
 const library = require('./library');
 const { withSaveLock } = require('./serverLocks');
@@ -61,15 +62,14 @@ async function withPausedSaves(serverId, running, copy, actor = 'system') {
         await execCapture(serverId, ['rcon-cli', 'save-on']);
       } catch (err) {
         logger.error(
-          'Re-enabling world saves after a world operation failed: the server may still have saves paused.',
+          'Re-enabling world saves after a world operation failed, so the server may still have saves paused.',
           { serverId, err: serializeError(err, { includeStack: false }) }
         );
         recordEvent({
           serverId,
           actor,
           type: 'world-save-warning',
-          summary:
-            'World saves were not re-enabled after a world operation - check the server console and run save-on.',
+          summary: 'World saves were not re-enabled after a world operation. Check the server console and run save-on.',
         });
       }
     }
@@ -192,12 +192,12 @@ async function importArchive(
   { name = '', originalName = '', actor = 'system', flavor = null, source = 'upload', onProgress = () => {} } = {}
 ) {
   const stat = await fsp.stat(uploadPath).catch(() => null);
-  if (!stat || !stat.isFile()) throw httpError(400, 'Upload not found - try again');
+  if (!stat || !stat.isFile()) throw httpError(400, 'Upload not found. Try again.');
 
   // Free-space preflight: extraction + re-zip can need ~3x the archive size.
   const { free } = await indexer.diskFree();
   if (free < stat.size * 3) {
-    throw httpError(507, `Not enough disk space to import this world (~${humanBytes(stat.size * 3)} needed)`);
+    throw httpError(507, `Not enough disk space to import this world (~${humanBytes(stat.size * 3)} needed).`);
   }
 
   const tmpDir = dataPath('tmp', `world-import-${nanoid(6)}`);
@@ -210,7 +210,7 @@ async function importArchive(
 
     const detected = await detectWorldRoot(tmpDir);
     if (!detected) {
-      throw httpError(400, "No level.dat found - this doesn't look like a Minecraft world");
+      throw httpError(400, "No level.dat found. This doesn't look like a Minecraft world.");
     }
 
     const mcVersion = readLevelVersion(path.join(detected.rootAbs, 'level.dat'));
@@ -293,13 +293,13 @@ async function extractFromServerImpl(serverId, { name = '', actor = 'system' } =
   const level = activeLevelName(server);
   const dims = serverWorldDims(serverId, level);
   if (!fs.existsSync(path.join(dims[0], 'level.dat'))) {
-    throw httpError(404, `World "${level}" has no level.dat yet - start the server once so it generates the world`);
+    throw httpError(404, `World "${level}" has no level.dat yet. Start the server once so it generates the world.`);
   }
 
   const worldBytes = await dirsSize(dims);
   const { free } = await indexer.diskFree();
   if (free < worldBytes * 2.2) {
-    throw httpError(507, `Not enough disk space to snapshot this world (~${humanBytes(worldBytes * 2.2)} needed)`);
+    throw httpError(507, `Not enough disk space to snapshot this world (~${humanBytes(worldBytes * 2.2)} needed).`);
   }
 
   const releaseReservation = indexer.reserveDiskSpace(worldBytes);
@@ -363,9 +363,12 @@ const extractFromServer = guardOp('extract', extractFromServerImpl);
 /**
  * Scan a server dir for worlds (top-level dirs containing level.dat), grouping
  * Bukkit-split dims under their main world and marking the active one.
+ * By default sizes come from a live recursive walk (for one-off ops like
+ * duplicate/extract); pass `{ sizesFromIndex: true }` on page-render paths so
+ * they reuse the storage index instead of stat-ing every region file.
  * @returns [{name, active, dims:[names], sizeBytes, seed}]
  */
-async function listServerWorlds(serverId) {
+async function listServerWorlds(serverId, { sizesFromIndex = false } = {}) {
   const server = mustServer(serverId);
   const base = dataPath('servers', serverId);
   const level = activeLevelName(server);
@@ -389,7 +392,12 @@ async function listServerWorlds(serverId) {
   const worlds = [];
   for (const main of mains) {
     const dimNames = [main, ...DIM_SUFFIXES.map((s) => main + s).filter((d) => dirNames.has(d))];
-    const sizeBytes = await dirsSize(dimNames.map((d) => path.join(base, d)));
+    // Same measure the storage breakdown bar uses (indexer.sizeOf) on index
+    // renders, so the two numbers can't disagree - only the level.dat probe and
+    // server.properties read stay live there.
+    const sizeBytes = sizesFromIndex
+      ? dimNames.reduce((sum, d) => sum + indexer.sizeOf(`servers/${serverId}/${d}`), 0)
+      : await dirsSize(dimNames.map((d) => path.join(base, d)));
     const active = main === level;
     worlds.push({
       name: main,
@@ -417,16 +425,16 @@ function compatWarnings(world, server) {
   const warnings = [];
   if (world.flavor && familyOf(world.flavor) !== familyOf(server.type)) {
     warnings.push(
-      `This world came from a ${flavorLabel(world.flavor)} server but the target runs ${flavorLabel(server.type)} - ` +
-        'loader- or plugin-specific data (custom dimensions, plugin files) may not load.'
+      `This world came from a ${flavorLabel(world.flavor)} server but the target runs ${flavorLabel(server.type)}. ` +
+        'Loader- or plugin-specific data (custom dimensions, plugin files) may not load.'
     );
   }
   const target = server.mc_version;
   if (world.version && target && target !== 'LATEST' && target !== 'SNAPSHOT' && world.version !== target) {
     if (compareVersions(world.version, target) > 0) {
       warnings.push(
-        `The world was last played on Minecraft ${world.version} but this server runs ${target} - ` +
-          'Minecraft cannot downgrade worlds safely; expect corruption or a refusal to load.'
+        `The world was last played on Minecraft ${world.version} but this server runs ${target}. ` +
+          'Minecraft cannot downgrade worlds safely, so expect corruption or a refusal to load.'
       );
     } else {
       warnings.push(
@@ -466,7 +474,7 @@ async function installToServerImpl(libraryId, serverId, { mode = 'replace', newN
   const neededBytes = uncompressedBytes + existingBytes;
   const { free } = await indexer.diskFree();
   if (free < neededBytes * 1.1) {
-    throw httpError(507, `Not enough disk space to install this world (~${humanBytes(neededBytes * 1.1)} needed)`);
+    throw httpError(507, `Not enough disk space to install this world (~${humanBytes(neededBytes * 1.1)} needed).`);
   }
 
   let targetLevel;
@@ -474,7 +482,7 @@ async function installToServerImpl(libraryId, serverId, { mode = 'replace', newN
     if (await isRunning(serverId)) {
       throw httpError(
         409,
-        'Stop the server before replacing its active world - swapping it while running would corrupt the save'
+        'Stop the server before replacing its active world. Swapping it while running would corrupt the save.'
       );
     }
     targetLevel = activeLevelName(server);
@@ -488,7 +496,7 @@ async function installToServerImpl(libraryId, serverId, { mode = 'replace', newN
   } else {
     targetLevel = sanitizeWorldName(newName || lib.name);
     if (fs.existsSync(dataPath('servers', serverId, targetLevel))) {
-      throw httpError(409, `A world named "${targetLevel}" already exists on this server - pick another name`);
+      throw httpError(409, `A world named "${targetLevel}" already exists on this server. Pick another name.`);
     }
   }
 
@@ -610,7 +618,7 @@ async function copyBetweenServersImpl(
   const source = mustServer(sourceServerId);
   const target = mustServer(targetServerId);
   if (sourceServerId === targetServerId)
-    throw httpError(400, 'Source and target are the same server - use Duplicate instead');
+    throw httpError(400, 'Source and target are the same server. Use Duplicate instead.');
 
   // Snapshot the source under its own op lock (the guarded extractFromServer)
   // so a concurrent restore of the SOURCE can't race the consistent copy...
@@ -645,7 +653,7 @@ async function duplicateWorldImpl(serverId, worldName, { actor = 'system' } = {}
   const server = mustServer(serverId);
   checkWorldName(worldName);
   const dims = serverWorldDims(serverId, worldName);
-  if (!fs.existsSync(dims[0])) throw httpError(404, `No world named "${worldName}" on this server`);
+  if (!fs.existsSync(dims[0])) throw httpError(404, `No world named "${worldName}" on this server.`);
 
   let copyName = `${worldName}-copy`;
   for (let i = 2; fs.existsSync(dataPath('servers', serverId, copyName)); i++) copyName = `${worldName}-copy${i}`;
@@ -654,7 +662,7 @@ async function duplicateWorldImpl(serverId, worldName, { actor = 'system' } = {}
   indexer.assertUnderQuota(server, sizeBytes);
   const { free } = await indexer.diskFree();
   if (free < sizeBytes * 1.1)
-    throw httpError(507, `Not enough disk space to duplicate (~${humanBytes(sizeBytes)} needed)`);
+    throw httpError(507, `Not enough disk space to duplicate (~${humanBytes(sizeBytes)} needed).`);
 
   const active = worldName === activeLevelName(server);
   const running = active && (await isRunning(serverId));
@@ -695,11 +703,11 @@ async function renameWorldImpl(serverId, worldName, newName, { actor = 'system' 
   const server = mustServer(serverId);
   checkWorldName(worldName);
   const clean = sanitizeWorldName(newName);
-  if (await isRunning(serverId)) throw httpError(409, 'Stop the server before renaming worlds');
+  if (await isRunning(serverId)) throw httpError(409, 'Stop the server before renaming worlds.');
   const dims = serverWorldDims(serverId, worldName);
-  if (!fs.existsSync(dims[0])) throw httpError(404, `No world named "${worldName}" on this server`);
+  if (!fs.existsSync(dims[0])) throw httpError(404, `No world named "${worldName}" on this server.`);
   if (fs.existsSync(dataPath('servers', serverId, clean))) {
-    throw httpError(409, `A world named "${clean}" already exists on this server`);
+    throw httpError(409, `A world named "${clean}" already exists on this server.`);
   }
 
   for (const dim of dims) {
@@ -714,7 +722,7 @@ async function renameWorldImpl(serverId, worldName, newName, { actor = 'system' 
     serverId,
     actor,
     type: 'world-renamed',
-    summary: `World "${worldName}" renamed to "${clean}"${wasActive ? ' (active world - level-name updated)' : ''}.`,
+    summary: `World "${worldName}" renamed to "${clean}"${wasActive ? ' (active world, level-name updated)' : ''}.`,
     details: { from: worldName, to: clean, wasActive },
   });
   return { name: clean, wasActive };
@@ -726,9 +734,9 @@ const renameWorld = guardOp('rename', renameWorldImpl);
 async function activateWorldImpl(serverId, worldName, { actor = 'system' } = {}) {
   const server = mustServer(serverId);
   checkWorldName(worldName);
-  if (await isRunning(serverId)) throw httpError(409, 'Stop the server before switching worlds');
+  if (await isRunning(serverId)) throw httpError(409, 'Stop the server before switching worlds.');
   if (!fs.existsSync(dataPath('servers', serverId, worldName, 'level.dat'))) {
-    throw httpError(404, `No world named "${worldName}" on this server`);
+    throw httpError(404, `No world named "${worldName}" on this server.`);
   }
   const previous = activeLevelName(server);
   if (previous === worldName) return { active: worldName, changed: false };
@@ -762,10 +770,10 @@ async function resetWorldImpl(
   { seedMode = 'random', seed = '', levelType = '', backup = true, actor = 'system' } = {}
 ) {
   const server = mustServer(serverId);
-  if (await isRunning(serverId)) throw httpError(409, 'Stop the server before resetting the world');
+  if (await isRunning(serverId)) throw httpError(409, 'Stop the server before resetting the world.');
   const level = activeLevelName(server);
   const dims = serverWorldDims(serverId, level);
-  if (!fs.existsSync(dims[0])) throw httpError(404, `World "${level}" does not exist yet - nothing to reset`);
+  if (!fs.existsSync(dims[0])) throw httpError(404, `World "${level}" does not exist yet. Nothing to reset.`);
 
   // Resolve the seed to apply (null → cleared → Minecraft picks a random one).
   let newSeed = null;
@@ -845,10 +853,10 @@ async function deleteServerWorldImpl(serverId, worldName, { actor = 'system' } =
   const server = mustServer(serverId);
   checkWorldName(worldName);
   if (worldName === activeLevelName(server)) {
-    throw httpError(409, 'This is the active world - activate another world first, or use Reset to regenerate it');
+    throw httpError(409, 'This is the active world. Activate another world first, or use Reset to regenerate it.');
   }
   const dims = serverWorldDims(serverId, worldName);
-  if (!fs.existsSync(dims[0])) throw httpError(404, `No world named "${worldName}" on this server`);
+  if (!fs.existsSync(dims[0])) throw httpError(404, `No world named "${worldName}" on this server.`);
   const freedBytes = await dirsSize(dims);
   for (const dim of dims) await fsp.rm(dim, { recursive: true, force: true });
   recordEvent({
@@ -879,12 +887,12 @@ async function prepareWorldDownloadImpl(serverId, worldName, { actor = 'system' 
   const server = mustServer(serverId);
   checkWorldName(worldName);
   const dims = serverWorldDims(serverId, worldName);
-  if (!fs.existsSync(dims[0])) throw httpError(404, `No world named "${worldName}" on this server`);
+  if (!fs.existsSync(dims[0])) throw httpError(404, `No world named "${worldName}" on this server.`);
 
   const sizeBytes = await dirsSize(dims);
   const { free } = await indexer.diskFree();
   if (free < sizeBytes * 1.2)
-    throw httpError(507, `Not enough disk space to stage the download (~${humanBytes(sizeBytes)} needed)`);
+    throw httpError(507, `Not enough disk space to stage the download (~${humanBytes(sizeBytes)} needed).`);
 
   const active = worldName === activeLevelName(server);
   const running = active && (await isRunning(serverId));
@@ -922,7 +930,26 @@ const prepareWorldDownload = guardOp('download', prepareWorldDownloadImpl);
 /** All library worlds mapped for the UI (friendly source labels, compat info). */
 /** @param {{ visibleServerIds?: Set<string> | null }} [opts] hide source-server names the caller may not see */
 function libraryWorlds({ visibleServerIds = null } = {}) {
-  return db.all("SELECT * FROM library_files WHERE category = 'world' ORDER BY created_at DESC").map((row) => {
+  const rows = db.all("SELECT * FROM library_files WHERE category = 'world' ORDER BY created_at DESC");
+  // One lookup per extract-source server, not one per library row (batched).
+  const extractSids = [
+    ...new Set(
+      rows
+        .map((r) => r.world_source)
+        .filter((s) => s && s.startsWith('extract:'))
+        .map((s) => s.slice('extract:'.length))
+    ),
+  ];
+  const names = new Map();
+  if (extractSids.length > 0) {
+    for (const s of db.all(
+      'SELECT id, display_name FROM servers WHERE id IN (SELECT value FROM json_each(?))',
+      JSON.stringify(extractSids)
+    )) {
+      names.set(s.id, s.display_name);
+    }
+  }
+  return rows.map((row) => {
     let source = 'Imported';
     let sourceKind = 'import';
     if (row.world_source === 'upload') {
@@ -930,9 +957,8 @@ function libraryWorlds({ visibleServerIds = null } = {}) {
       sourceKind = 'upload';
     } else if (row.world_source && row.world_source.startsWith('extract:')) {
       const sid = row.world_source.slice('extract:'.length);
-      const server = db.get('SELECT display_name FROM servers WHERE id = ?', sid);
       const visible = !visibleServerIds || visibleServerIds.has(sid);
-      source = visible ? `Extracted from ${server ? server.display_name : sid}` : 'Extracted from a server';
+      source = visible ? `Extracted from ${names.get(sid) || sid}` : 'Extracted from a server';
       sourceKind = 'extract';
     }
     return {
@@ -996,8 +1022,11 @@ function setProp(serverId, key, value) {
     /* create fresh */
   }
   const re = new RegExp(`^${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}=.*$`, 'm');
-  if (re.test(text)) text = text.replace(re, `${key}=${value}`);
-  else text += `${text && !text.endsWith('\n') ? '\n' : ''}${key}=${value}\n`;
+  // A replacer function, not a string: in a replacement STRING `$&`, `$1`, `$$`
+  // are patterns, so a level name like "base$&2" would be rewritten on save.
+  const line = `${key}=${value}`;
+  if (re.test(text)) text = text.replace(re, () => line);
+  else text += `${text && !text.endsWith('\n') ? '\n' : ''}${line}\n`;
   const tmp = dataPath('servers', serverId, 'server.properties.tmp');
   fs.mkdirSync(dataPath('servers', serverId), { recursive: true });
   fs.writeFileSync(tmp, text);
@@ -1116,7 +1145,7 @@ function zipWorld(outFile, rootAbs, dimDirs = []) {
       reject(err);
     };
     const output = fs.createWriteStream(outFile);
-    const archive = archiver('zip', { zlib: { level: 6 } });
+    const archive = new ZipArchive({ zlib: { level: 6 } });
     output.on('close', () => {
       done = true;
       resolve();
@@ -1166,7 +1195,7 @@ async function extractArchive(file, destDir, originalName = '') {
     if (tarTotal > MAX_EXTRACT_BYTES) {
       throw httpError(
         413,
-        `Archive is too large uncompressed (> ${Math.round(MAX_EXTRACT_BYTES / 1024 ** 3)} GB) - refusing to extract (possible decompression bomb).`
+        `Archive is too large uncompressed (> ${Math.round(MAX_EXTRACT_BYTES / 1024 ** 3)} GB), so it was not extracted (possible decompression bomb).`
       );
     }
     // node-tar sanitizes absolute paths and skips `..` entries by default;
@@ -1177,7 +1206,7 @@ async function extractArchive(file, destDir, originalName = '') {
       filter: (p) => !p.split(/[\\/]/).includes('..'),
     });
   }
-  throw httpError(400, `That doesn't look like a zip or tar archive${originalName ? ` (${originalName})` : ''}`);
+  throw httpError(400, `That doesn't look like a zip or tar archive${originalName ? ` (${originalName})` : ''}.`);
 }
 
 // ---------------------------------------------------------------------------
@@ -1188,48 +1217,11 @@ async function isRunning(serverId) {
   return info.exists && ['running', 'starting', 'unhealthy'].includes(info.status);
 }
 
-// Parallel, bounded-concurrency directory size walker. World trees hold a great
-// many small files; serializing one fsp.stat at a time is needlessly slow (the
-// same pattern servers.js uses for backup size estimates).
-const DIR_SIZE_CONCURRENCY = 32;
 async function dirsSize(absDirs) {
-  const totals = await Promise.all(absDirs.map((dir) => dirSize(dir)));
-  return totals.reduce((a, b) => a + b, 0);
-}
-
-async function dirSize(abs) {
-  let entries;
-  try {
-    entries = await fsp.readdir(abs, { withFileTypes: true });
-  } catch {
-    return 0;
-  }
-  const jobs = [];
-  for (const e of entries) {
-    if (e.isSymbolicLink()) continue;
-    jobs.push(path.join(abs, e.name));
-  }
-  let i = 0;
-  const push = async (p) => {
-    try {
-      const st = await fsp.stat(p);
-      if (st.isDirectory()) return dirSize(p);
-      return st.size;
-    } catch {
-      return 0; // transient
-    }
-  };
-  const workers = Array.from({ length: Math.min(DIR_SIZE_CONCURRENCY, jobs.length) }, async () => {
-    let sub = 0; // worker-local accumulator avoids lost updates on a shared total
-    while (i < jobs.length) {
-      const p = jobs[i];
-      i += 1; // sync claim, safe across the pool
-      sub += await push(p);
-    }
-    return sub;
-  });
-  const results = await Promise.all(workers);
-  return results.reduce((a, b) => a + b, 0);
+  let total = 0;
+  // One walk at a time: each dirSize() already runs its own bounded pool.
+  for (const dir of absDirs) total += await dirSize(dir);
+  return total;
 }
 
 function sha256File(abs) {
@@ -1293,14 +1285,14 @@ function sanitizeWorldName(name) {
     .replace(/^\.+/, '')
     .trim()
     .slice(0, 64);
-  if (!clean) throw httpError(400, 'World name cannot be empty');
+  if (!clean) throw httpError(400, 'World name cannot be empty.');
   return clean;
 }
 
 /** Reject world names that could traverse paths (route params are user input). */
 function checkWorldName(name) {
   if (!name || /[\\/\0]/.test(name) || name === '.' || name === '..' || name.startsWith('.')) {
-    throw httpError(400, 'Invalid world name');
+    throw httpError(400, 'Invalid world name.');
   }
 }
 
@@ -1312,13 +1304,13 @@ function sanitizeFilename(name) {
 
 function mustServer(serverId) {
   const server = require('./servers').getServer(serverId);
-  if (!server) throw httpError(404, 'Server not found');
+  if (!server) throw httpError(404, 'Server not found.');
   return server;
 }
 
 function mustLibWorld(libraryId) {
   const lib = db.get("SELECT * FROM library_files WHERE id = ? AND category = 'world'", libraryId);
-  if (!lib) throw httpError(404, 'World not found in the library');
+  if (!lib) throw httpError(404, 'World not found in the library.');
   return lib;
 }
 
