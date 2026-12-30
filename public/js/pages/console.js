@@ -165,10 +165,35 @@ function init(serverId) {
     }
   }
 
+  // Lines wait here for a moment and go into the page together. Each addition makes
+  // the browser lay out the log again, so one at a time a burst (or the backlog of a
+  // tab that was asleep) took minutes to show. Only what the log keeps is queued.
+  const LOG_MAX_LINES = 3000;
+  let queued = [];
+  let flushTimer = null;
   function appendLine(text) {
+    queued.push(text);
+    if (queued.length > LOG_MAX_LINES * 2) queued = queued.slice(-LOG_MAX_LINES);
+    if (!flushTimer) flushTimer = setTimeout(flushLines, 16);
+  }
+
+  /** Show the waiting lines now. Call it before adding anything else to the log. */
+  function flushLines() {
+    clearTimeout(flushTimer);
+    flushTimer = null;
+    if (!queued.length) return;
+    const lines = queued.slice(-LOG_MAX_LINES);
+    queued = [];
     // A command reply can arrive before any WS log batch (stopped server) -
     // the full-height placeholder would otherwise push it out of view.
     log.querySelector('[data-console-empty]')?.remove();
+    for (const text of lines) addLine(text);
+    while (log.childElementCount > LOG_MAX_LINES) log.firstElementChild.remove();
+    if (autoScroll) log.scrollTop = log.scrollHeight;
+    syncNoMatch();
+  }
+
+  function addLine(text) {
     const level = classify(text);
     const div = document.createElement('div');
     div.dataset.level = level;
@@ -180,9 +205,6 @@ function init(serverId) {
     renderAnsi(div, text);
     applyVisibility(div);
     log.appendChild(div);
-    while (log.childElementCount > 3000) log.firstElementChild.remove();
-    if (autoScroll) log.scrollTop = log.scrollHeight;
-    syncNoMatch();
   }
 
   function applyVisibility(el) {
@@ -263,6 +285,7 @@ function init(serverId) {
       if (msg.kind === 'log') {
         if (!clearedInitial) {
           clearedInitial = true;
+          queued = [];
           log.innerHTML = '';
           disconnectNote = null; // wiped with the rest of the log
         }
@@ -280,6 +303,7 @@ function init(serverId) {
         // that follow. A busy log scrolls it away at once, hence the toast as well.
         if (!retailing) clearedInitial = true; // keep what is on screen above the marker
         const text = 'This tab fell behind the live log and was reconnected. Some lines may be missing.';
+        flushLines();
         const gap = document.createElement('div');
         gap.className = 'text-gold-300';
         gap.textContent = `[panel/WARN]: ${text}`;
@@ -297,6 +321,7 @@ function init(serverId) {
     });
     ws.addEventListener('close', () => {
       ackAllPending(); // no ack is coming - release busy send controls
+      flushLines();
       if (!disconnectNote) {
         disconnectNote = document.createElement('div');
         disconnectNote.className = 'text-gold-300';

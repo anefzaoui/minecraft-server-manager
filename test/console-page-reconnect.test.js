@@ -29,6 +29,9 @@ class El {
   get childElementCount() {
     return this.children.length;
   }
+  get firstElementChild() {
+    return this.children[0];
+  }
   appendChild(child) {
     child.parent = this;
     this.children.push(child);
@@ -106,6 +109,7 @@ test('a tab dropped for falling behind reconnects by itself and says why', async
   second.on.open();
   second.receive({ kind: 'fell-behind' });
   second.receive({ kind: 'log', text: 'line 9\n' });
+  t.mock.timers.tick(20); // new lines go into the page together, a moment later
   assert.deepEqual(lines(), [
     'line 1',
     'line 2',
@@ -113,4 +117,20 @@ test('a tab dropped for falling behind reconnects by itself and says why', async
     'line 9',
   ]);
   assert.equal(toasts.children.length, 1);
+
+  // The backlog of a tab that was asleep: one scroll for all of it, and only the
+  // lines the log keeps. One scroll per line took minutes in a real browser.
+  let scrolls = 0;
+  Object.defineProperty(log, 'scrollTop', {
+    set() {
+      scrolls += 1;
+    },
+    get: () => 0,
+    configurable: true,
+  });
+  for (let i = 0; i < 2000; i++) second.receive({ kind: 'log', text: Array(5).fill(`burst ${i}`).join('\n') });
+  t.mock.timers.tick(20);
+  assert.equal(scrolls, 1);
+  assert.equal(log.children.length, 3000);
+  assert.equal(lines().at(-1), 'burst 1999');
 });
