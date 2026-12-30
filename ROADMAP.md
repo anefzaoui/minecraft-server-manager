@@ -70,6 +70,10 @@ request for it is reviewed, verified on a real panel and merged.
 - ✅ Crash reports have a tab of their own: read and unread, the newest one opened up, old ones in a short table, and
   deleting one, several or everything older than a date
   ([#91](https://github.com/anefzaoui/minecraft-server-manager/issues/91))
+- ✅ Popular modpacks, mods and plugins show before you search
+  ([#161](https://github.com/anefzaoui/minecraft-server-manager/issues/161))
+- ✅ A whole Modrinth collection installs from its link, with what each mod needs and why some are left out
+  ([#131](https://github.com/anefzaoui/minecraft-server-manager/issues/131))
 
 ## Released
 
