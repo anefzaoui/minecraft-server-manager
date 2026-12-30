@@ -32,6 +32,10 @@ the tests, the docs and the CI. I read and review the changes before they land, 
 release on the servers I run for my partner and friends before it goes out. If something doesn't
 work on a real server, it doesn't ship.
 
+The rules the AI works under are public too: the [AI Rulebook](https://github.com/anefzaoui/ai-rulebook), which I
+keep for all my projects and which every AI-assisted pull request here follows ([AGENTS.md](AGENTS.md)). Part of it
+is enforced rather than asked: a hook refuses what can't be undone, and a check asks for evidence and screenshots.
+
 `main` is protected, so nothing goes in without a pull request and a green CI run, AI-written or not.
 
 ## Disclosure by area
