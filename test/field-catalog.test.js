@@ -78,7 +78,7 @@ test('property-backed env fields have unique kebab-case props that propEnvMap re
 });
 
 // Vendored from itzg/docker-minecraft-server files/property-definitions.json
-// (commit a4719f2ba6f5, 2026-05-31). Refresh it when adding a property-backed
+// (release 2026.12.2, 2026-12-25). Refresh it when adding a property-backed
 // env field the fixture does not know yet.
 const ITZG_DEFINITIONS = require('./fixtures/itzg-property-definitions.json');
 
@@ -104,5 +104,13 @@ test("every prop matches the itzg image's own env → property mapping", () => {
     } else if (expected && !PANEL_OWNED_PROPERTY_ENV.has(f.key)) {
       assert.fail(`${f.key} maps to "${expected}" in the image but has no prop: a direct file edit would revert`);
     }
+  }
+});
+
+test('a toggle for something Minecraft has on by default shows it as on', () => {
+  // Shown as off, it could not be turned off: the form only saves what changes.
+  const onByDefault = ['ALLOW_NETHER', 'GENERATE_STRUCTURES', 'SPAWN_ANIMALS', 'SPAWN_MONSTERS', 'SPAWN_NPCS'];
+  for (const key of [...onByDefault, 'USE_NATIVE_TRANSPORT', 'ENABLE_LEGACY_STATUS', 'ONLINE_MODE']) {
+    assert.equal(getField('env', key).default, true, key);
   }
 });

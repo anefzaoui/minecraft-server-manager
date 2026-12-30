@@ -79,6 +79,7 @@ function mockDocker(t, { running = false, failOn = () => null } = {}) {
   t.mock.method(containers, 'removeContainer', async () => {});
   t.mock.method(containers, 'removeStaleNameConflict', async () => false);
   t.mock.method(images, 'ensureImage', async () => {});
+  t.mock.method(images, 'ensureRecentImage', async () => {});
   t.mock.method(containers, 'createContainer', async (spec) => {
     built.push(spec.ports);
     return `cid-${built.length}`;
@@ -427,7 +428,7 @@ test('rebuilding a running server starts what it just built, even if a setting c
 test('a slow server create never blocks a port change', async (t) => {
   mockDocker(t);
   let finishPull;
-  t.mock.method(images, 'ensureImage', () => new Promise((r) => (finishPull = r)));
+  t.mock.method(images, 'ensureRecentImage', () => new Promise((r) => (finishPull = r)));
   // A new server seeds a backup schedule, whose cron timer would keep this process alive.
   t.mock.method(require('../src/services/scheduler'), 'createSchedule', () => {});
   seed('srv_a', P(0));

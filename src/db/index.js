@@ -12,10 +12,15 @@ const logger = require('../logger')('db');
 let db = null;
 
 // Prepared statements are reusable across calls in node:sqlite, so cache them
-// keyed on the SQL text instead of re-parsing on every run/get/all. The set of
-// distinct SQL strings in the panel is small and static, so this stays bounded
-// without eviction; it's cleared alongside the connection in close().
-const stmtCache = new Map();
+// keyed on the SQL text instead of re-parsing on every run/get/all. Keep that text
+// the same from call to call: pass a list as one parameter,
+// `IN (SELECT value FROM json_each(?))` with JSON.stringify(list), because
+// `IN (?, ?, …)` is a new statement for every list length. The panel has under 400
+// distinct texts; the cap only matters for ones that vary (an UPDATE of whichever
+// columns changed). It drops the least recently used statement, which is safe:
+// run/get/all finish with a statement before they return, so none is in use.
+const STMT_CACHE_MAX = 500;
+const stmtCache = new Map(); // least recently used first
 
 function open() {
   if (db) return db;
@@ -29,10 +34,13 @@ function open() {
 
 function prepare(sql) {
   let stmt = stmtCache.get(sql);
-  if (!stmt) {
+  if (stmt) {
+    stmtCache.delete(sql); // set() below moves it to the recently used end
+  } else {
     stmt = open().prepare(sql);
-    stmtCache.set(sql, stmt);
+    if (stmtCache.size >= STMT_CACHE_MAX) stmtCache.delete(stmtCache.keys().next().value);
   }
+  stmtCache.set(sql, stmt);
   return stmt;
 }
 

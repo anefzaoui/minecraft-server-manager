@@ -7,6 +7,14 @@ its own dated entry.
 
 ## [Unreleased]
 
+### Added
+
+- **Rootless Podman support** (#97). The panel auto-detects the user's Docker-compatible Podman
+  socket (`PODMAN_HOST` override, `unix://` URLs accepted) and labels sibling server binds with the
+  shared SELinux `:z` label so servers can write their worlds on enforcing hosts. Ships a quadlet
+  unit and a podman-compose file using the published image, plus a full deployment doc covering
+  socket setup, linger, and SELinux. Docker deployments are unchanged. Thanks @jcrabapple.
+
 ## [0.15.0] - 2026-11-22
 
 Change a server after it was created: its game port, its mod loader build and its modpack version.

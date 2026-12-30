@@ -21,7 +21,14 @@ if (early) {
   );
 }
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'msm-test-'));
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'msm-test-'));
+const dir = path.join(root, 'data');
+fs.mkdirSync(dir);
+// Folders a test makes with os.tmpdir() land beside the data folder (never in
+// it: some tests need a path outside), so the cleanup at exit takes them too.
+const tmp = path.join(root, 'tmp');
+fs.mkdirSync(tmp);
+process.env.TMPDIR = process.env.TEMP = process.env.TMP = tmp;
 process.env.DATA_DIR = dir;
 // src/config refuses to load in a test process without this mark, so a test
 // file that skips this helper fails at once instead of using the real ./data.
@@ -40,9 +47,18 @@ process.env.LOG_PRETTY = 'false';
 // Never let a developer's real SENTRY_DSN forward telemetry from a test run.
 delete process.env.SENTRY_DSN;
 
-// Unit tests never reach a real Docker daemon. Free-port checks also ask Docker
-// which host ports other containers publish; with a developer's Docker running,
-// that made results depend on their containers. Every suite sees "none"; a test
+// No test reaches the Docker daemon of the machine it runs on: it could read,
+// create or remove a developer's containers there. The client gets an address
+// where nothing listens, so every call fails at once with ENOENT, as on a machine
+// without Docker. A test that needs answers puts its own on the client
+// (see test/permissions-authz.test.js). Child processes inherit this too.
+process.env.DOCKER_HOST =
+  process.platform === 'win32'
+    ? `npipe:////./pipe/${path.basename(root)}-no-docker`
+    : `unix://${path.join(root, 'no-docker.sock')}`;
+
+// Free-port checks also ask Docker which host ports other containers publish.
+// Every suite sees "none", without the failed call and its warning; a test
 // of the real function opts back in through `realPublishedHostPorts`. Patched
 // when src/docker/containers first loads, not here: requiring it now would bind
 // config before a test file sets its own env vars.
@@ -70,12 +86,35 @@ Module._load = function load(request, parent, isMain) {
 /** @param {any[]} args */
 const realPublishedHostPorts = (...args) => realPublished(...args);
 
-// Best-effort cleanup when the test process exits.
+// No test writes into the source tree. Every test file runs migrate() against the
+// shared migrations folder while the others run, so a file that sits there for a
+// moment breaks unrelated tests. The folder's own timestamp changes even when the
+// file is deleted again.
+const migrationsDir = path.resolve(__dirname, '../../src/db/migrations');
+const migrationsState = () =>
+  [migrationsDir, ...fs.readdirSync(migrationsDir).map((f) => path.join(migrationsDir, f))]
+    .map((f) => `${f} ${fs.statSync(f, { throwIfNoEntry: false })?.mtimeMs}`)
+    .join('\n');
+const migrationsBefore = migrationsState();
+
 process.on('exit', () => {
+  if (migrationsState() !== migrationsBefore) {
+    process.exitCode = 1;
+    process.stderr.write(
+      'src/db/migrations changed while this test file ran. A test wrote into it (give migrate() its own folder with ' +
+        '`migrate({ dir })`), or the folder was edited during the run.\n'
+    );
+  }
   try {
-    fs.rmSync(dir, { recursive: true, force: true });
-  } catch {
-    /* ignore */
+    // Windows can't delete panel.db while SQLite has it open.
+    require.cache[path.resolve(__dirname, '../../src/db/index.js')]?.exports.close?.();
+    // Retries: a worker thread or a virus scanner can hold a file a moment longer.
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  } catch (err) {
+    process.exitCode = 1;
+    process.stderr.write(
+      `Could not remove the test folder ${root}. Something still holds a file in it: ${err.message}\n`
+    );
   }
 });
 

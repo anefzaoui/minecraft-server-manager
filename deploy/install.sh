@@ -75,7 +75,8 @@ Options:
   --health-timeout N  seconds to wait for the panel to answer (default: ${HEALTH_TIMEOUT})
   --uninstall         stop and remove the panel (add --purge to delete its data)
   --purge             with --uninstall, also delete ${DIR}/data
-  -y, --yes           do not ask anything
+  -y, --yes           do not ask anything (--uninstall needs it when there is
+                      no terminal to answer on, as in cron or cloud-init)
   -h, --help          this text
 
 Environment equivalents: MSM_DIR, MSM_PORT, MSM_BIND, MSM_TAG, MSM_IMAGE,
@@ -185,6 +186,26 @@ os_pretty_name() {
 }
 
 have_cmd() { command -v "$1" >/dev/null 2>&1; }
+
+# Asks for a typed "yes" and stops the script on any other answer. Every question
+# this script asks goes through here. Piped into bash (curl ... | sudo bash),
+# stdin is the script and never the person's answer, so the answer comes from the
+# terminal itself. /dev/tty exists and looks readable even with no terminal
+# behind it (cron, cloud-init, CI), so the only honest check is to open it.
+TERMINAL='/dev/tty'
+confirm() {
+  local answer=''
+  if [ ! -t 0 ] && ! (: <"$TERMINAL") 2>/dev/null; then
+    die 'there is no terminal to ask for confirmation on, so nothing was changed. Add --yes to go ahead without being asked.'
+  fi
+  printf 'Type yes to continue: ' >&2
+  if [ -t 0 ]; then
+    read -r answer || answer=''
+  else
+    read -r answer <"$TERMINAL" || answer=''
+  fi
+  [ "$answer" = 'yes' ] || die 'nothing was changed.'
+}
 
 # Root, directly or through sudo. Sets SUDO to the prefix every privileged
 # command uses, so a run as root uses no sudo at all.
@@ -387,10 +408,7 @@ do_uninstall() {
     else
       printf 'This stops and removes the panel container. %s/data is kept.\n' "$DIR"
     fi
-    printf 'Type yes to continue: '
-    local answer
-    read -r answer || answer=''
-    [ "$answer" = 'yes' ] || die 'nothing was changed.'
+    confirm
   fi
 
   step 'Stopping the panel.'

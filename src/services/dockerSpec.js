@@ -104,11 +104,13 @@ async function validateOverrides(
       errors.push(`Extra port mapping protocol must be "tcp" or "udp", got "${p.protocol}"`);
       continue;
     }
-    if (seenPorts.has(hostPort)) {
-      errors.push(`Host port ${hostPort} is used by more than one extra port mapping.`);
+    // TCP and UDP are separate ports to Docker, so 19132/tcp and 19132/udp can both be mapped.
+    const seenKey = `${hostPort}/${p.protocol}`;
+    if (seenPorts.has(seenKey)) {
+      errors.push(`Host port ${hostPort} (${p.protocol.toUpperCase()}) is used by more than one extra port mapping.`);
       continue;
     }
-    seenPorts.add(hostPort);
+    seenPorts.add(seenKey);
     if (previousHostPorts.has(hostPort)) continue; // unchanged from this server's own current config
     if (!(await isPortFree(hostPort))) errors.push(`Host port ${hostPort} is already in use.`);
   }

@@ -29,9 +29,61 @@ CodeGraph CLI, run its daemon at the repo root, and it maintains a `.codegraph/`
 directory is gitignored (a large, machine-local SQLite index plus a daemon socket and PID file) and
 each developer's daemon rebuilds it, so there's nothing to commit or share.
 
+## Working with an AI assistant
+
+Many contributions are written with an AI assistant, and that's welcome. Yours follows the
+[AI Rulebook](https://github.com/anefzaoui/ai-rulebook), the project's rules for AI work:
+
+- **Always:** its [Work Rules](https://github.com/anefzaoui/ai-rulebook/blob/main/rules/work-rules.md)
+  (restate the task, inspect the code, ask, plan, get approval, then build in small steps) and its
+  [Principles](https://github.com/anefzaoui/ai-rulebook/blob/main/principles.md) (done is a check with
+  its output, fix the root cause, every miss changes the system).
+- **For the job at hand, its row** in
+  [agents/roles](https://github.com/anefzaoui/ai-rulebook/tree/main/agents/roles): `feature-builder`
+  for a feature, `bug-fixer` for a bug, `translator`, `docs-writer`, `ui-designer` and the others.
+- **Say which row it followed** in the pull request's description (`Rulebook: bug-fixer`), and say that
+  an AI helped ([`AI-DECLARATION.md`](AI-DECLARATION.md)).
+- **Never from a stale copy:** read it from its source at the start of every task. A better rule, a
+  saving or a trap it misses goes back to it as a pull request.
+
+[`AGENTS.md`](AGENTS.md) has the rest of what an assistant must do here. Most tools read it, or their own
+file with the short version (`GEMINI.md`, `.cursorrules` and the like, made by `pnpm run ai-rules` from
+`.github/copilot-instructions.md`). Claude Code also runs the Rulebook's guard hook from
+[`.claude/hooks/`](.claude/hooks/README.md), which needs Python 3.
+
+## New features: an issue first
+
+Before you build a new feature, open an issue (or comment on the existing one) that says how it will
+work, and wait until its design is agreed there. The pull request links that issue. A feature that
+arrives without one is likely to be asked to change its whole approach.
+
+## Screenshots
+
+**Any change people can see needs screenshots, before and after, in the pull request's description.** One
+pixel counts: a page, a dialog, a menu, a message, a label, a colour, a spacing, the website. Show:
+
+- every page and state your change touches, **before** (main) **and after** (your branch), named so it's
+  clear which is which;
+- **dark and light** theme, **desktop and phone width** (390 px);
+- for a new feature, every step from where it starts to its result;
+- test servers and made-up names only: no real addresses, domains, player names or tokens.
+
+Drop the images into the description on GitHub. A change with nothing on screen (a test, CI, a log line)
+says `Screenshots: none (<why>)` and shows its proof instead. A new message or a changed label is a
+visible change.
+
+The `PR description` check reads the description and says what is missing: the `Verified:` lines, or the
+screenshots of a change people see. It runs again on every edit (a first-time contributor's runs wait until a
+maintainer approves them). You can run it first, in your branch:
+
+```bash
+pnpm run pr:check description.md
+```
+
 ## Before you open a PR
 
-These are the exact gates CI runs. Each works on a clean clone with no Docker or running app:
+These are the exact gates CI runs. Each works on a clean clone with no Docker or running app, and
+`pnpm run check` runs all five:
 
 ```bash
 pnpm run lint          # ESLint (errors, no warnings)
@@ -54,7 +106,9 @@ only when the `checks` job (lint, format, typecheck, build), the `tests` job, an
 `docker-build` job all pass. The PR branch must be up to date with `main`, and direct pushes, force
 pushes and deletion are blocked for everyone including admins. Every change (releases too) lands
 through a PR. The same workflow publishes the `:latest` image and the GitHub Release on a push to
-`main`, and those jobs only run after the gates pass, so an untested commit can never ship.
+`main`, and those jobs only run after the gates pass, so an untested commit can never ship. The
+`:v<version>` image is published once, by the first push whose `package.json` has a new version, and
+never moves (`scripts/image-version-tag.js` decides).
 
 Keep changes focused and match the surrounding style (Prettier enforces it). Server code is **plain
 CommonJS JS, with no TypeScript compile step**. The browser code in `public/js/` is ESM, bundled and

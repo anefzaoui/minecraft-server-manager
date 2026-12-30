@@ -21,6 +21,7 @@ const images = require('../docker/images');
 const { fetchLogs } = require('../docker/logs');
 const dockerSpec = require('./dockerSpec');
 const settings = require('./settings');
+const versionPins = require('./versionPins');
 const { withSaveLock } = require('./serverLocks');
 const logger = require('../logger')(path.basename(__filename));
 const { serializeError } = require('../utils/logSanitize');
@@ -134,6 +135,12 @@ function assembleEnv(server) {
   delete env.LOAD_ENV_FROM_GENERIC_PACK;
   delete env.LOAD_ENV_FROM_ARCHIVE;
   delete env.REMOVE_OLD_MODS;
+  // Same for configs: it empties the config folder on every start, so an edit
+  // made in the panel's file editor would not survive a restart.
+  delete env.REMOVE_OLD_CONFIGS;
+  // The image's own runner turns a container stop into a clean server stop, with
+  // the world saved. Another runner would leave the stop to a hard kill.
+  delete env.SERVER_RUNNER;
   // Docker's port bindings (docker/containers.js GAME_PORT/RCON_PORT) hardcode
   // the CONTAINER-side ports that host ports 25565/25575 forward to. Letting
   // these itzg env vars move the Minecraft process's actual listening port
@@ -189,6 +196,10 @@ function mergeExtraPorts(server) {
   const userPorts = (server.extraPorts || []).map((p) => ({
     container: `${p.containerPort}/${p.protocol}`,
     host: p.hostPort,
+    // An admin adds an extra port for players to reach (voice chat, a web map they host themselves),
+    // so it is published like the game port (GAME_BIND_HOST). BlueMap's port stays private: the
+    // panel serves the map through its own authenticated proxy.
+    public: true,
   }));
   return [...bluemapPorts, ...userPorts];
 }
@@ -380,7 +391,7 @@ async function createServerImpl(input, { actor = 'system', start = false, onProg
 
     const image = resolveImage(server, { javaTagHint });
     onProgress(`Pulling image ${image} (first time can take a few minutes)…`);
-    await images.ensureImage(image, ({ current, total }) => {
+    await images.ensureRecentImage(image, ({ current, total }) => {
       if (total) onProgress(`Downloading image: ${Math.round((current / total) * 100)}%…`);
     });
 
@@ -704,8 +715,13 @@ function assertInitHeapFits(env, heapMb) {
   }
 }
 
-/** Update config fields; computes a diff event and flags recreate needs. */
-function updateServer(id, changes, { actor = 'system' } = {}) {
+/**
+ * Update config fields; computes a diff event and flags recreate needs.
+ * Changing `mcVersion` also drops the build pins made for the old version
+ * (services/versionPins.js) and returns them as `clearedPins`. `keepPins`
+ * names the pin variables the caller chose for the new version.
+ */
+function updateServer(id, changes, { actor = 'system', keepPins = [] } = {}) {
   const before = mustGet(id);
   const columns = {
     name: 'display_name',
@@ -747,9 +763,18 @@ function updateServer(id, changes, { actor = 'system' } = {}) {
     // The type column is not editable here, so the pinning check runs against
     // the server's existing type with the incoming env (issue #22).
     require('./packPins').assertPinnedPackEnv(before.type, changes.env);
+  }
+  const { env: nextEnv, clearedPins } = versionPins.dropStalePins(changes.env || before.env, {
+    from: before.mc_version,
+    to: changes.mcVersion === undefined ? before.mc_version : changes.mcVersion,
+    previousEnv: before.env,
+    keep: keepPins,
+  });
+  const pinsCleared = Object.keys(clearedPins).length > 0;
+  if (changes.env || pinsCleared) {
     diff.env = ['(changed)', '(changed)'];
     sets.push('env_json = ?');
-    params.push(JSON.stringify(changes.env));
+    params.push(JSON.stringify(nextEnv));
     needsRecreate = true;
   }
   if (changes.containerName !== undefined) {
@@ -796,7 +821,7 @@ function updateServer(id, changes, { actor = 'system' } = {}) {
     params.push(changes[flag] ? 1 : 0);
   }
 
-  if (!sets.length) return { server: before, needsRecreate: false };
+  if (!sets.length) return { server: before, needsRecreate: false, clearedPins };
   if (needsRecreate) sets.push('pending_recreate = 1');
   db.run(`UPDATE servers SET ${sets.join(', ')} WHERE id = ?`, ...params, id);
   // A setting cleared back to its default: the image writes a property while
@@ -819,10 +844,15 @@ function updateServer(id, changes, { actor = 'system' } = {}) {
     serverId: id,
     actor,
     type: 'config-changed',
-    summary: `Configuration changed: ${Object.keys(diff).join(', ')}${needsRecreate ? ' (rebuild required)' : ''}.`,
-    details: { diff, needsRecreate, ...(propertiesRemoved.length ? { propertiesRemoved } : {}) },
+    summary: `Configuration changed: ${Object.keys(diff).join(', ')}${needsRecreate ? ' (rebuild required)' : ''}.${pinsCleared ? ` ${versionPins.describeClearedPins(clearedPins)}` : ''}`,
+    details: {
+      diff,
+      needsRecreate,
+      ...(propertiesRemoved.length ? { propertiesRemoved } : {}),
+      ...(pinsCleared ? { clearedPins } : {}),
+    },
   });
-  return { server: getServer(id), needsRecreate };
+  return { server: getServer(id), needsRecreate, clearedPins };
 }
 
 /**

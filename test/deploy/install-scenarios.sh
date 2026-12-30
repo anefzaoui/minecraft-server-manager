@@ -75,6 +75,38 @@ run_installer() {
   LAST_STATUS="$status"
 }
 
+# The same, with no terminal anywhere: setsid takes the process away from the
+# one this suite may have been started from, like cron or cloud-init. $1 is what
+# arrives on stdin.
+run_without_terminal() {
+  local input="$1" out='' status=0
+  shift
+  out="$(printf '%s' "$input" | MOCK_DOCKER_LOG="$MOCK_DIR/calls.log" setsid --wait "$INSTALLER" "$@" 2>&1)" || status=$?
+  LAST_OUT="$out"
+  LAST_STATUS="$status"
+}
+
+# `cat install.sh | bash -s -- ...` with somebody at the keyboard: script(1)
+# gives the pipeline a terminal of its own and types $1 on it. The answer waits
+# until the question is on the screen, so a run that never asks fails here
+# instead of passing on early input. The flags are joined into one command line,
+# so none of them may hold a space.
+run_piped_at_terminal() {
+  local typed="$1" screen="$MOCK_DIR/screen" status=0
+  shift
+  : >"$screen"
+  {
+    for _ in $(seq 1 200); do
+      if grep -q 'Type yes to continue' "$screen"; then break; fi
+      sleep 0.1
+    done
+    printf '%s\n' "$typed"
+  } | MOCK_DOCKER_LOG="$MOCK_DIR/calls.log" timeout 60 \
+    script -qefc "cat '$INSTALLER' | bash -s -- $*" "$screen" >/dev/null 2>&1 || status=$?
+  LAST_OUT="$(cat "$screen")"
+  LAST_STATUS="$status"
+}
+
 fresh_root() {
   ROOT="$(mktemp -d)/msm"
   : >"$MOCK_DIR/calls.log"
@@ -195,8 +227,11 @@ scenario 'uninstall keeps data unless --purge, and confirms first'
 fresh_root
 run_installer --dir "$ROOT" --health-timeout 5
 printf 'world data\n' >"$ROOT/data/marker"
-printf 'no\n' | MOCK_DOCKER_LOG="$MOCK_DIR/calls.log" "$INSTALLER" --dir "$ROOT" --uninstall >/dev/null 2>&1 || true
+run_piped_at_terminal no --dir "$ROOT" --uninstall --purge
+assert_status "$LAST_STATUS" 1 'answering no stops the uninstall'
+assert_contains 'nothing was changed' "$LAST_OUT" 'says nothing was changed'
 assert_file "$ROOT/data/marker" 'a refused confirmation changes nothing'
+assert_not_contains 'down' "$(cat "$MOCK_DIR/calls.log")" 'a refused confirmation leaves the panel running'
 MOCK_DOCKER_SERVERS='msm-srv_one,msm-srv_two' run_installer --dir "$ROOT" --uninstall --yes
 assert_status "$LAST_STATUS" 0 'uninstall exits cleanly'
 assert_file "$ROOT/data/marker" 'kept the data directory'
@@ -204,6 +239,32 @@ assert_contains 'msm-srv_one' "$LAST_OUT" 'lists the server containers it did no
 assert_contains 'down' "$(cat "$MOCK_DIR/calls.log")" 'stopped the stack'
 run_installer --dir "$ROOT" --uninstall --purge --yes
 assert_no_file "$ROOT/data/marker" '--purge deletes the data'
+
+scenario 'a piped uninstall takes its answer from the terminal'
+fresh_root
+run_installer --dir "$ROOT" --health-timeout 5
+printf 'world data\n' >"$ROOT/data/marker"
+run_piped_at_terminal yes --dir "$ROOT" --uninstall
+assert_contains 'Type yes to continue' "$LAST_OUT" 'asks the question'
+assert_status "$LAST_STATUS" 0 'typing yes uninstalls'
+assert_contains 'down' "$(cat "$MOCK_DIR/calls.log")" 'stopped the stack'
+assert_file "$ROOT/data/marker" 'kept the data directory'
+
+scenario 'with no terminal at all, uninstall refuses and names --yes'
+fresh_root
+run_installer --dir "$ROOT" --health-timeout 5
+printf 'world data\n' >"$ROOT/data/marker"
+run_without_terminal '' --dir "$ROOT" --uninstall --purge
+assert_status "$LAST_STATUS" 1 'exits non-zero'
+assert_contains '--yes' "$LAST_OUT" 'names the flag that answers for you'
+assert_not_contains 'Type yes to continue' "$LAST_OUT" 'does not ask a question nobody can answer'
+assert_file "$ROOT/data/marker" 'kept the data directory'
+assert_not_contains 'down' "$(cat "$MOCK_DIR/calls.log")" 'left the panel running'
+run_without_terminal $'yes\n' --dir "$ROOT" --uninstall --purge
+assert_status "$LAST_STATUS" 1 'a yes on stdin is not an answer from a person'
+assert_file "$ROOT/data/marker" 'still kept the data directory'
+run_without_terminal '' --dir "$ROOT" --uninstall --yes
+assert_status "$LAST_STATUS" 0 '--yes works without a terminal'
 
 scenario 'uninstall on a host with no deployment says so'
 run_installer --dir '/tmp/definitely-not-installed' --uninstall --yes

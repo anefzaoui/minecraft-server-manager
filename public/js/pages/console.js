@@ -91,8 +91,11 @@ function init(serverId) {
   // Every pattern is anchored to the log-line body right after the
   // "[thread/LEVEL]: " prefix (optionally a "[Plugin] " tag), so a player
   // saying "Thread RCON Client started" in chat ("<Steve> ...") never matches.
+  // Servers up to 1.12.2 (Forge 1.7.10/1.12.2 packs, GTNH) log one
+  // "Rcon connection from: /<ip>" line per connection instead of the pair.
   const RCON_NOISE = [
     /\]:\s*Thread RCON Client\b.*\b(started|shutting down)\b/i,
+    /\]:\s*Rcon connection from:\s*\/\S+\s*$/i,
     /\]:\s*Thread RCON Listener started\b/i,
     /\]:\s*RCON running on \b/i,
     /\]:\s*(?:\[[^\]]+\]\s*)?Rcon issued server command:\s*\/?(list|time query \w+|gamerule \S+)\s*$/i,

@@ -30,6 +30,17 @@ module.exports = [
     requiresRestart: true,
   },
   {
+    key: 'USE_MEOWICE_ZGC_FLAGS',
+    scope: 'env',
+    label: 'MeowIce’s flags: ZGC version',
+    help: 'Switches MeowIce’s flags to the ZGC garbage collector. Meant for servers with 32 GB of RAM or more and many CPU cores. Turn on MeowIce’s flags as well, or this does nothing.',
+    type: 'boolean',
+    default: false,
+    mode: 'advanced',
+    section: 'jvm',
+    requiresRestart: true,
+  },
+  {
     key: 'JVM_OPTS',
     scope: 'env',
     label: 'Extra JVM options',

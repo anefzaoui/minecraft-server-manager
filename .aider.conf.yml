@@ -1,0 +1,2 @@
+# Aider reads the project's rules for AI assistants (scripts/ai-rules.js).
+read: [AGENTS.md, CONVENTIONS.md]
