@@ -15,7 +15,9 @@ Docker daemon over its API (never by shelling out to the `docker` CLI).
   source otherwise, so a dev run without a build still works.
 - **`node:sqlite`** (built into Node; the panel requires Node ≥ 24) is the database - synchronous,
   zero native modules, WAL mode. A small versioned-migration runner applies `src/db/migrations/*` on
-  boot. Prepared statements are cached in `src/db/index.js` keyed on the SQL text.
+  boot. Prepared statements are cached in `src/db/index.js` keyed on the SQL text (up to 500, least
+  recently used dropped first), so a query passes a list as one JSON parameter,
+  `IN (SELECT value FROM json_each(?))`, never as `IN (?, ?, …)`.
 - **`ws`** carries the live console and stats streams. Both are **brokered**: one upstream
   `docker logs --follow` (or `docker stats`) per server, demuxed once and fanned out to every
   connected tab, rather than one upstream per viewer. The console broker keeps a small replay
