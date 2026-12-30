@@ -1,18 +1,19 @@
 'use strict';
 
-// Checks a pull request's description as soon as it opens, forks included, and asks an outside
-// author for missing screenshots.
+// Checks a pull request's description, forks included, and can ask an outside author for missing
+// screenshots.
 //
-//   node scripts/ci/pr-gate.js --apply       in CI: the pull request of GITHUB_EVENT_PATH
-//   node scripts/ci/pr-gate.js --pr <N>      by hand: a dry run that writes nothing
+//   node scripts/ci/pr-gate.js               in CI: judges the pull request of GITHUB_EVENT_PATH
+//   node scripts/ci/pr-gate.js --pr <N>      by hand: the same for any pull request
+//   ... --apply                              also writes to GitHub (below); without it, it says what it would do
 //
-// It runs on `pull_request_target`, with a token that can write to pull requests, so it never checks
-// out or runs anything of the pull request: the description and the file list come through GitHub's
-// API, as data, and pr-body.js judges them. The copy that runs is the base branch's.
+// It never checks out or runs anything of the pull request: the description and the file list come
+// through GitHub's API, as data, and pr-body.js judges them. The copy that runs is the base branch's.
 //
-// When an outside author's pull request changes what people see and shows no screenshots, it posts
-// one comment (edited later, never repeated), adds the `needs-screenshots` label and makes it a
-// draft. When the screenshots are there, the label comes off and the comment says so.
+// With `--apply` and a token that can write (CI has neither today, see pr-description.yml): when an
+// outside author's pull request changes what people see and shows no screenshots, it posts one comment
+// (edited later, never repeated), adds the `needs-screenshots` label and makes it a draft. When the
+// screenshots are there, the label comes off and the comment says so.
 
 const fs = require('node:fs');
 const prBody = require('./pr-body');

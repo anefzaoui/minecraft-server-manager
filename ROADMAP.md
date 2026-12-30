@@ -20,6 +20,10 @@ request for it is reviewed, verified on a real panel and merged.
   ([#103](https://github.com/anefzaoui/minecraft-server-manager/issues/103))
 - ✅ No test can reach the Docker daemon of the machine it runs on
   ([#109](https://github.com/anefzaoui/minecraft-server-manager/issues/109))
+- ✅ A pinned Forge, NeoForge, Paper or Purpur build is cleared whenever the server's Minecraft version changes, not
+  only from the Updates page ([#61](https://github.com/anefzaoui/minecraft-server-manager/issues/61))
+- ✅ The Minecraft version and loader build upgrade is a service with its own tests
+  ([#62](https://github.com/anefzaoui/minecraft-server-manager/issues/62))
 
 ## Released
 
@@ -64,12 +68,14 @@ The full notes for each release are in [CHANGELOG.md](CHANGELOG.md).
   ([#100](https://github.com/anefzaoui/minecraft-server-manager/issues/100))
 - 🔍 Servers disappear after the container restarts on one NAS setup; looks like the data folder isn't kept there
   ([#58](https://github.com/anefzaoui/minecraft-server-manager/issues/58))
-- 🔍 Loader build pins survive Minecraft version changes made outside the Updates page
-  ([#61](https://github.com/anefzaoui/minecraft-server-manager/issues/61))
 - 🔍 Tests: a request to the in-process test server is reset under heavy load on Linux
   ([#102](https://github.com/anefzaoui/minecraft-server-manager/issues/102))
 - 📋 Move the Minecraft version and loader build upgrade into a service
   ([#62](https://github.com/anefzaoui/minecraft-server-manager/issues/62))
+- 🔍 Tests on Windows leave temporary folders behind
+  ([#103](https://github.com/anefzaoui/minecraft-server-manager/issues/103))
+- 🔍 A migration test writes into the real migrations folder
+  ([#63](https://github.com/anefzaoui/minecraft-server-manager/issues/63))
 
 ### Pull requests in review
 

@@ -193,7 +193,7 @@ test('without --apply nothing is written to GitHub', async () => {
 test('the workflow never checks out or runs the pull request', () => {
   const workflow = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'pr-description.yml'), 'utf8');
   const active = workflow.replace(/#.*$/gm, '');
-  assert.match(active, /pull_request_target/);
-  assert.doesNotMatch(active, /\bref:|secrets\.|head\.(?:sha|ref)|pnpm|npm /);
-  assert.deepEqual(active.match(/run: .*/g), ['run: node scripts/ci/pr-gate.js --apply']);
+  assert.deepEqual(active.match(/\bref: .*/g), ['ref: ${{ github.base_ref }}']);
+  assert.doesNotMatch(active, /secrets\.|head[._](?:sha|ref)|pnpm|npm |: write/);
+  assert.deepEqual(active.match(/run: .*/g), ['run: node scripts/ci/pr-gate.js']);
 });

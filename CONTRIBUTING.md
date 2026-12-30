@@ -72,10 +72,9 @@ Drop the images into the description on GitHub. A change with nothing on screen 
 says `Screenshots: none (<why>)` and shows its proof instead. A new message or a changed label is a
 visible change.
 
-The `PR description` check reads the description as soon as a pull request opens. When one from outside
-changes what people see and shows no screenshots, it becomes a draft, gets the `needs-screenshots` label and
-a comment that lists what to capture; the check runs again on every edit. You can run it first, in your
-branch:
+The `PR description` check reads the description and says what is missing: the `Verified:` lines, or the
+screenshots of a change people see. It runs again on every edit (a first-time contributor's runs wait until a
+maintainer approves them). You can run it first, in your branch:
 
 ```bash
 pnpm run pr:check description.md
@@ -107,7 +106,9 @@ only when the `checks` job (lint, format, typecheck, build), the `tests` job, an
 `docker-build` job all pass. The PR branch must be up to date with `main`, and direct pushes, force
 pushes and deletion are blocked for everyone including admins. Every change (releases too) lands
 through a PR. The same workflow publishes the `:latest` image and the GitHub Release on a push to
-`main`, and those jobs only run after the gates pass, so an untested commit can never ship.
+`main`, and those jobs only run after the gates pass, so an untested commit can never ship. The
+`:v<version>` image is published once, by the first push whose `package.json` has a new version, and
+never moves (`scripts/image-version-tag.js` decides).
 
 Keep changes focused and match the surrounding style (Prettier enforces it). Server code is **plain
 CommonJS JS, with no TypeScript compile step**. The browser code in `public/js/` is ESM, bundled and
