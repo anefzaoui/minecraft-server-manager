@@ -78,7 +78,7 @@ designed, reviewed and tested by a human. The details are in [AI-DECLARATION.md]
 
 **Mods and modpacks**
 
-- 📌 **Modpacks pinned to an exact version**: CurseForge, Modrinth, FTB, and GT New Horizons. An upgrade takes a backup first and rolls back in one click
+- 📌 **Modpacks pinned to an exact version**: CurseForge, Modrinth, FTB, and GT New Horizons. An upgrade takes a backup first and rolls back in one click. On CurseForge and Modrinth packs it leaves the config files you changed alone
 - 🧩 **Mods and plugins from five sources**: search Modrinth, CurseForge, Hangar, and SpigotMC, with the popular ones listed before you type, or add from GitHub Releases by link. Only CurseForge needs an API key
 - 🔗 **Add by link, or import**: a project page, a GitHub repo, a whole **Modrinth collection**, a `.mrpack`, a CurseForge export, or your own zip of jars
 - 🧠 **Versions that fit**: pick mods and get the newest loader and Minecraft version they all support. Change a server's Minecraft version later, with a backup first and versions older than the world greyed out
@@ -94,6 +94,7 @@ designed, reviewed and tested by a human. The details are in [AI-DECLARATION.md]
 **Let them run themselves**
 
 - ⏰ **Schedules and automations**: restart, back up, or run a command by the clock, or when a player joins, everyone has left, or the server crashes
+- 🔄 **Updates on your terms**: one policy for the modpack, one for the mods and plugins you added. Leave them alone, get told, or [let them install by themselves](docs/updates.md#automatic-updates-for-mods-and-plugins) after a backup, with the old files put back if the server doesn't start
 - 🔔 **Discord**: notifications by webhook, and an optional **bot** that starts and stops servers for the people you pick
 - 🔌 **Public API** with Prometheus metrics. Keys only read, unless you let one start and stop the servers you choose
 
@@ -335,7 +336,9 @@ Not affiliated with any of them.
 
 - **Modpacks are always pinned**: "latest" is resolved to a concrete version when you install, so a restart never
   upgrades a pack. Upgrades are explicit: preview → backup → graceful stop → re-pin → rebuild → health monitoring →
-  **one-click rollback** if it doesn't come up. A server can also [leave its pack](docs/modpacks.md#unlinking-a-modpack)
+  **one-click rollback** if it doesn't come up. On CurseForge and Modrinth packs, the config files you changed in the
+  panel stay yours, and you see first which of them the new version changes too
+  ([details](docs/modpacks.md#files-you-changed-in-a-modpack)). A server can also [leave its pack](docs/modpacks.md#unlinking-a-modpack)
   and keep everything installed.
 - **Five sources, one browser**: search Modrinth and CurseForge, and on plugin servers also **Hangar** (PaperMC's
   plugin registry) and **SpigotMC** (via Spiget). **GitHub Releases** work by link. All five feed the update checker and
@@ -377,8 +380,12 @@ Not affiliated with any of them.
   mods, and keeps track of read and unread ones. A server that can't start says why and names the mod, instead of looking
   like a normal stop. One click shares a report on mclo.gs (after a confirmation, since it's public) and shows its
   insights: known problems with suggested fixes.
-- **Updates**: one page for packs, mods, plugins, Minecraft versions, and server images, with a policy per server. When a
-  server's image has a Java from before a critical security fix, the panel says so and offers the update.
+- **Updates**: one page for packs, mods, plugins, Minecraft versions, and server images. Each server has a policy for its
+  pack and one for the mods and plugins you added. When a server's image has a Java from before a critical security fix,
+  the panel says so and offers the update.
+- **Automatic mod updates**: with **Auto-Update**, new builds go in after the daily check, with a backup first and one
+  restart for all of them. If the server goes down, the old files go back, and on the next days the panel tries the mods
+  one at a time to find the one at fault ([details](docs/updates.md#automatic-updates-for-mods-and-plugins)).
 - **Accounts**: **admin / operator / viewer** roles, refined per server on the **Permissions** page (view, power,
   console, players, content, backups, files, settings, delete), down to hiding a server entirely, and optional
   **two-factor sign-in (TOTP)** with backup codes for any account ([guide](docs/two-factor-authentication.md)).

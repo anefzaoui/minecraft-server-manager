@@ -154,7 +154,7 @@
           },
           {
             "title": "Any pack version, any loader build",
-            "body": "Move a modpack to any published version, newer or older, or switch the mod loader build. A backup comes first, and a pack version that doesn't start is rolled back in one click.",
+            "body": "Move a modpack to any published version, newer or older, or switch the mod loader build. A backup comes first, and a pack version that doesn't start is rolled back in one click. Config files you changed stay yours on CurseForge and Modrinth packs.",
             "icon": "refresh"
           },
           {
@@ -197,7 +197,7 @@
           },
           {
             "title": "Update tracking",
-            "body": "New server, pack, image, and mod versions are tracked, with pre-update backups and one-click rollback. A server with a Java from before a critical security fix says so.",
+            "body": "New server, pack, image, and mod versions are tracked, with pre-update backups and one-click rollback. Mods and plugins you added can update themselves if you let them. A server with a Java from before a critical security fix says so.",
             "icon": "refresh"
           },
           {
@@ -694,7 +694,7 @@
       },
       {
         "title": "Plugin Updates Without the Guesswork",
-        "body": "Every plugin you add is checked against its source on a daily schedule, and on demand. Update one plugin, ignore a version you do not want, or press Update All to apply everything with a single restart. If an update turns out badly, revert to the previous build from the shared library. Turn on Notify Me in the server's update policy and pending updates show up as a badge and on the Updates page.",
+        "body": "Every plugin you add is checked against its source on a daily schedule, and on demand. Update one plugin, ignore a version you do not want, or press Update All to apply everything with a single restart. If an update turns out badly, revert to the previous build from the shared library. Plugins have an update policy of their own: Notify Me shows a badge and lists them on the Updates page, and Auto-Update installs them after the daily check, with a backup first. A plugin that reports an error after its update is put back.",
         "points": [
           "Daily checks against Hangar, SpigotMC, Modrinth, CurseForge, and GitHub Releases.",
           "A revert puts the previous build back from the library.",
@@ -1018,12 +1018,13 @@
         "points": [
           "Notify Me is the default.",
           "Servers tracking stable releases are never offered a beta.",
-          "Auto-Update never crosses a Minecraft version."
+          "Auto-Update never crosses a Minecraft version.",
+          "The mods you added yourself have an update policy of their own."
         ]
       },
       {
         "title": "Upgrades With a Way Back",
-        "body": "Upgrading a pack is one action. The panel takes a backup, stops the server gracefully, swaps the pinned version, rebuilds the server with the right Java for the new version, and watches the first boot, with a generous window for large packs that download gigabytes on first start. If the new version does not come up, roll back with one click.",
+        "body": "Upgrading a pack is one action. The panel takes a backup, stops the server gracefully, swaps the pinned version, rebuilds the server with the right Java for the new version, and watches the first boot, with a generous window for large packs that download gigabytes on first start. If the new version does not come up, roll back with one click. On CurseForge and Modrinth packs, the config files you changed in the panel stay yours, and before the update you see which of them the new version changes too.",
         "shot": "backups"
       },
       {
@@ -1071,6 +1072,10 @@
         {
           "q": "Can I leave the pack later and keep the server?",
           "a": "Yes. Unlink Modpack turns it into an ordinary Fabric, Quilt, Forge, or NeoForge server with the same mods, configs, and world, after a backup. From then on every version is yours to change. GT New Horizons cannot be unlinked, because it runs on its own server files."
+        },
+        {
+          "q": "Does a pack update overwrite the config files I changed?",
+          "a": "Not on CurseForge and Modrinth packs. A file you saved on the Configs or Files tab stays as you left it. If the new version changes the same file, the panel lists it before the update and you choose: keep yours, or use the pack's. GT New Horizons replaces its whole config folder and leaves the old one beside it."
         }
       ]
     },
