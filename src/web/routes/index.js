@@ -18,6 +18,7 @@ const {
   crashVM,
   safeJsonParse,
   modRows,
+  chatCommandWords,
 } = require('../viewModels');
 const { modPolicyOf, MODS_SHOWN_SQL } = require('../../updates/policies');
 const { fetchLogs } = require('../../docker/logs');
@@ -634,7 +635,8 @@ router.get(
       context.modUpdatesWait = require('../../updates/runningUpdates').waitsForPerson(row.id);
       context.leftOut = require('../../services/mods').leftOutOfPack(row.id);
       // Toggles the "Update all" toolbar button (ignored updates don't count).
-      context.hasModUpdates = context.mods.some((m) => m.updateAvailable);
+      context.hasPackMods = context.mods.some((m) => m.source === 'pack');
+      context.hasModUpdates = require('../../services/mods').waitingUpdates(context.mods).length > 0;
       // Same gate as the wizard: CurseForge search/import needs the stored key.
       try {
         context.curseforgeEnabled = Boolean(require('../../services/apiKeys').getKey('curseforge'));
@@ -718,8 +720,10 @@ router.get(
         try {
           context.keptFiles = require('../../services/keptFiles').list(row.id);
           const listing = await require('../../services/modConfigs').list(row.id);
-          context.configGroups = listing.groups;
+          context.configGroups = listing.groups.filter((g) => g.files.length);
+          context.modsWithoutConfig = listing.groups.filter((g) => !g.files.length);
           context.unassignedConfigs = listing.unassigned;
+          context.configsLong = context.configGroups.length + listing.unassigned.length > 7; // worth a search
           if (listing.truncated) context.configsTruncated = { limit: listing.limit, total: listing.total };
         } catch (err) {
           pageDegraded('server-mod-configs-tab', err);
@@ -937,8 +941,7 @@ router.get(
       context.chatPrefix = chatCommands.getPrefix(row.id);
       context.chatCommands = chatCommands.listCommands(row.id).map((c) => ({
         ...c,
-        actionSummary: chatCommands.actionSummary(c),
-        cooldownLabel: c.cooldown_sec > 0 ? `${c.cooldown_sec}s` : 'none',
+        ...chatCommandWords(c),
         lastUsed: c.last_used_at || null,
       }));
       context.chatCommandEvents = eventsService
@@ -1136,18 +1139,38 @@ router.get('/backups', (req, res) => {
 
 router.get('/schedules', (req, res) => {
   const scheduler = require('../../services/scheduler');
+  const { cronText } = require('../../utils/cronText');
+  // Who may change what, as the schedule routes of the API decide it (api.js, requireScheduleAccess).
+  const mayChange = (type, serverId) => {
+    const meta = scheduler.TASK_TYPES[type];
+    if (!meta || meta.adminOnly) return req.user.role === 'admin';
+    if (!meta.serverScoped) return req.user.role !== 'viewer';
+    return !serverId || permissions.can(req.user, serverId, meta.capability);
+  };
+  const asleep = new Set((res.locals.servers || []).filter((s) => s.status === 'sleeping').map((s) => s.id));
   res.render('schedules', {
     title: 'Schedules',
     active: 'schedules',
-    schedules: scheduler.listSchedules().filter((j) => !j.serverId || res.locals.visibleServerIds.has(j.serverId)),
+    schedules: scheduler
+      .listSchedules()
+      .filter((j) => !j.serverId || res.locals.visibleServerIds.has(j.serverId))
+      .map((j) => ({
+        ...j,
+        repeats: cronText(j.cron),
+        canEdit: mayChange(j.taskType, j.serverId),
+        // The scheduler leaves a sleeping server alone for these two (scheduler.js, runTask).
+        waitsAsleep: j.enabled && asleep.has(j.serverId) && ['restart', 'rcon'].includes(j.taskType),
+      })),
     taskTypes: Object.entries(scheduler.TASK_TYPES)
-      .filter(([, t]) => !t.adminOnly || (req.user && req.user.role === 'admin'))
+      .filter(([type, t]) =>
+        t.serverScoped ? (res.locals.servers || []).some((s) => mayChange(type, s.id)) : mayChange(type)
+      )
       .map(([value, t]) => ({
         value,
         label: t.label,
         serverScoped: t.serverScoped,
       })),
-    serverOptions: (res.locals.servers || []).map((s) => ({ id: s.id, name: s.name })),
+    serverOptions: (res.locals.servers || []).map((s) => ({ id: s.id, name: s.name, asleep: asleep.has(s.id) })),
   });
 });
 

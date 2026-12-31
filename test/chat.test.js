@@ -74,3 +74,12 @@ test('sendChat says so when the console did not answer, and does not record the 
   }
   assert.equal(sent(), 2, 'an unknown exit code is not a failure');
 });
+
+test('sendChat says that nobody is online instead of blaming the message', async () => {
+  rconAnswer = { stdout: 'No player was found', exitCode: 0 };
+  await assert.rejects(() => chat.sendChat(null, { text: 'hi' }), { status: 409, message: /^Nobody is online/ });
+  await assert.rejects(() => chat.sendChat(null, { text: 'hi', target: 'Steve' }), {
+    status: 409,
+    message: /^Steve is not online/,
+  });
+});

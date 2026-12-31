@@ -39,6 +39,12 @@ const WAITING_KINDS = { datapack: 'datapack', resourcepack: 'resource pack' };
 // Worth knowing before pressing Update, whatever the policy says now.
 const STAYS_NOTED = new Set(['put-back', 'put-back-unsure']);
 
+/** What the Mods tab filters a row by: "Enabled|Update Available". One mod can be several of these at once. */
+function modStates(m) {
+  const state = m.missing ? 'Missing' : !m.enabled ? 'Disabled' : m.leavingOut ? 'Off After Restart' : 'Enabled';
+  return [state, m.updateAvailable && 'Update Available', m.updatePinned && 'Pinned'].filter(Boolean).join('|');
+}
+
 /** The Mods tab's rows: what listContent() found, plus what automatic updates say about each. */
 function modRows(mods, server) {
   const auto = modPolicyOf(server) === 'auto';
@@ -51,6 +57,7 @@ function modRows(mods, server) {
     const putBack = Boolean(m.autoNote && m.autoNote.state.startsWith('put-back'));
     return {
       ...m,
+      states: modStates(m),
       // Waiting only means something while the panel would update by itself.
       autoNoteText:
         m.autoNote && ((auto && !m.updatePinned) || STAYS_NOTED.has(m.autoNote.state))
@@ -534,8 +541,57 @@ function crashVM(c) {
   };
 }
 
+/** "minecraft:snowy_plains" and "#minecraft:village" as people say them: "snowy plains", "village". */
+const plainId = (id) =>
+  String(id || '')
+    .replace(/^#/, '')
+    .split(':')
+    .pop()
+    .split('/')
+    .pop()
+    .replace(/_/g, ' ');
+
+/** A cooldown in the biggest unit it fills: "30 seconds", "2 minutes", "day". */
+function cooldownWords(seconds) {
+  if (!(seconds > 0)) return '';
+  const [size, unit] = [
+    [86400, 'day'],
+    [3600, 'hour'],
+    [60, 'minute'],
+    [1, 'second'],
+  ].find(([n]) => seconds % Number(n) === 0);
+  const n = seconds / Number(size);
+  return n === 1 ? unit : `${n} ${unit}s`;
+}
+
+const CHAT_ACTIONS = {
+  rtp: 'Random Teleport',
+  structure: 'Teleport to a Structure',
+  biome: 'Teleport to a Biome',
+  console: 'Console Commands',
+};
+
+/** What a custom chat command does, in words for its row on the Commands tab. */
+function chatCommandWords({ action, params, cooldown_sec: cooldown }) {
+  const p = params || {};
+  const lines = Array.isArray(p.commands) ? p.commands : [];
+  const detail = {
+    rtp: `${p.minDistance ?? 500} to ${p.maxDistance ?? 5000} blocks from ${p.center === 'origin' ? 'the world center' : 'the player'}`,
+    structure: `${plainId(p.structure)}, ${p.random === false ? 'the nearest one' : 'a random one'}`,
+    biome: plainId(p.biome),
+    console: `${lines[0] || ''}${lines.length > 1 ? ` and ${lines.length - 1} more` : ''}`,
+  }[action];
+  return {
+    actionLabel: CHAT_ACTIONS[action] || action,
+    actionDetail: detail || '',
+    actionIsText: action !== 'console',
+    cooldownLabel: cooldownWords(cooldown),
+  };
+}
+
 module.exports = {
   modRows,
+  chatCommandWords,
   serverVM,
   serverVMs,
   buildServerContext,

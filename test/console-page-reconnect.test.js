@@ -80,6 +80,12 @@ test('a tab dropped for falling behind reconnects by itself and says why', async
     },
     location: { protocol: 'http:', host: 'panel.test' },
     WebSocket: FakeSocket,
+    // What lib/forms.js (the message beside the filter) sets up when it loads.
+    window: { addEventListener() {} },
+    CSS: { supports: () => true },
+    MutationObserver: class {
+      observe() {}
+    },
   };
   for (const [name, value] of Object.entries(stubs)) {
     Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });

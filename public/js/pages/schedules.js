@@ -1,14 +1,16 @@
-// Schedules page: New-task modal (cron builder with live next-run preview),
-// enable/disable toggle, delete, and edit (= delete + recreate, labeled).
+// Schedules page: New-task modal (how often in plain choices, with the next runs),
+// enable/disable toggle, delete, and edit.
 
 import { toast } from '../lib/toast.js';
 import { friendlyError } from '../lib/errors.js';
 import { openModal } from '../lib/modal.js';
 import { confirmDialog } from '../lib/confirm.js';
-import { enhanceAll } from '../lib/select.js';
 import { withBusy } from '../lib/loading.js';
-import { formatDateTime } from '../lib/datetime.js';
+import { formatDateTime, panelTimezone, timezoneName } from '../lib/datetime.js';
 import { escapeHtml } from '../lib/format.js';
+import { fieldError, showErrors } from '../lib/forms.js';
+import { reveal } from '../lib/motion.js';
+import { HOUR_STEPS, fromCron, toCron } from '../lib/cronForm.js';
 
 const table = document.getElementById('schedules-table'); // absent when the list is empty
 const dataEl = document.getElementById('msm-schedule-data');
@@ -36,7 +38,8 @@ function init() {
     if (delBtn) {
       const ok = await confirmDialog({
         title: 'Delete this schedule?',
-        message: `${row.dataset.task} (${row.dataset.cron}) stops running immediately.`,
+        message: `${row.dataset.task} on ${row.dataset.serverId ? row.dataset.server : 'the whole panel'} no longer runs. This can't be undone.`,
+        detail: row.dataset.repeats,
         confirmLabel: 'Delete',
         danger: true,
       });
@@ -88,6 +91,7 @@ function init() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.ok === false)
         throw new Error(data.error || friendlyError(res, { action: 'update that schedule' }));
+      input.closest('td').dataset.text = enabled ? 'On' : 'Off'; // what the table filters by
       toast(`Schedule ${enabled ? 'enabled' : 'disabled'}.`);
     } catch (err) {
       input.checked = !enabled;
@@ -98,93 +102,180 @@ function init() {
   });
 }
 
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const option = (value, label, attrs = '') =>
+  `<option value="${escapeHtml(value)}"${attrs}>${escapeHtml(label)}</option>`;
+
 function scheduleModal({ servers, taskTypes, edit = null }) {
   const content = document.createElement('div');
   content.innerHTML = `
-    <label class="label">Runs on</label>
-    <select class="input" data-sc-server data-label="Runs on">
-      <option value="">Global (the panel itself)</option>
-      ${servers.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>`).join('')}
-    </select>
-    <label class="label mt-3">Task</label>
-    <select class="input" data-sc-type data-label="Task type">
-      ${taskTypes.map((t) => `<option value="${escapeHtml(t.value)}" data-desc="${t.serverScoped ? 'Needs a server' : 'Panel-wide'}">${escapeHtml(t.label)}</option>`).join('')}
-    </select>
-    <div class="mt-3 hidden" data-sc-cmdwrap>
-      <label class="label">RCON command</label>
-      <input class="input font-mono" data-sc-cmd placeholder="say Server restarts in 5 minutes" autocomplete="off">
+    <div>
+      <label class="label" for="sc-type">Task</label>
+      <select class="input" id="sc-type" data-label="Task">
+        ${taskTypes.map((t) => option(t.value, t.label, ` data-desc="${t.serverScoped ? 'On one server' : 'For the whole panel'}"`)).join('')}
+      </select>
     </div>
-    <div class="mt-3 hidden" data-sc-shrinkwrap>
-      <label class="flex items-center gap-2 text-sm"><input type="checkbox" class="msm-check" data-sc-shrink> Shrink the World After Each Backup <span class="text-xs text-ink-faint">(removes rarely-visited chunks; only runs while the server is stopped)</span></label>
+    <div class="mt-3" data-sc-part="server">
+      <label class="label" for="sc-server">Server</label>
+      <select class="input" id="sc-server" data-label="Server">
+        ${servers.length === 1 ? '' : option('', 'Pick a Server')}
+        ${servers.map((s) => option(s.id, s.name, s.asleep ? ' data-desc="Sleeping"' : '')).join('')}
+      </select>
     </div>
-    <label class="label mt-3">Cron expression</label>
-    <input class="input font-mono" data-sc-cron placeholder="0 4 * * *" autocomplete="off" spellcheck="false">
-    <p class="help">Five fields: minute hour day-of-month month day-of-week. Example: <b class="font-mono">0 4 * * *</b> = daily at 04:00.</p>
-    <div class="mt-2 rounded-md border border-line bg-raised p-2.5 text-xs" data-sc-preview>
-      <span class="text-ink-faint">Type a cron expression to preview the next runs.</span>
+    <div class="mt-3" data-sc-part="command">
+      <label class="label" for="sc-command">Console command</label>
+      <input class="input font-mono" id="sc-command" placeholder="say Server restarts in 5 minutes" autocomplete="off" spellcheck="false">
     </div>
-    ${edit ? '<p class="help mt-3">Saving creates the updated schedule and then removes the old one. The timing carries over without a gap.</p>' : ''}`;
+    <div class="mt-3" data-sc-part="shrink">
+      <label class="flex cursor-pointer items-start gap-2 text-sm"><input type="checkbox" class="msm-check mt-0.5" id="sc-shrink">
+        <span>Shrink the World After Each Backup <span class="block text-xs text-ink-faint">Removes chunks hardly anyone visited. Only happens while the server is stopped.</span></span></label>
+    </div>
+    <div class="mt-3 grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
+      <div>
+        <label class="label" for="sc-repeat">How Often</label>
+        <select class="input" id="sc-repeat" data-label="How often">
+          ${option('hour', 'Every Hour')}${option('hours', 'Every Few Hours')}${option('day', 'Every Day')}${option('week', 'Every Week')}${option('month', 'Every Month')}${option('custom', 'Custom (Cron Expression)')}
+        </select>
+      </div>
+      <div data-sc-part="hours">
+        <label class="label" for="sc-hours">Hours in Between</label>
+        <select class="input" id="sc-hours" data-label="Hours in between">${HOUR_STEPS.map((n) => option(n, `${n} Hours`)).join('')}</select>
+      </div>
+      <div data-sc-part="weekday">
+        <label class="label" for="sc-weekday">Day</label>
+        <select class="input" id="sc-weekday" data-label="Day">${[1, 2, 3, 4, 5, 6, 0].map((d) => option(d, WEEKDAYS[d])).join('')}</select>
+      </div>
+      <div data-sc-part="day">
+        <label class="label" for="sc-day">Day of the Month</label>
+        <input class="input" type="number" id="sc-day" min="1" max="31" value="1" data-stepper>
+      </div>
+      <div data-sc-part="time">
+        <label class="label" for="sc-time">Time</label>
+        <input class="input" type="time" id="sc-time" value="04:00">
+      </div>
+      <div data-sc-part="minute">
+        <label class="label" for="sc-minute">Minutes Past the Hour</label>
+        <input class="input" type="number" id="sc-minute" min="0" max="59" value="0" data-stepper>
+      </div>
+    </div>
+    <div class="mt-3" data-sc-part="cron">
+      <label class="label" for="sc-cron">Cron expression</label>
+      <input class="input font-mono" id="sc-cron" placeholder="0 4 * * *" autocomplete="off" spellcheck="false">
+      <p class="help">Five fields: minute, hour, day of the month, month, and weekday. For example, <b class="font-mono">0 4 * * *</b> is every day at 04:00.</p>
+    </div>
+    <div class="mt-3 rounded-md border border-line bg-raised p-2.5 text-xs" data-sc-preview aria-live="polite"><span class="text-ink-faint">Looking up the next runs…</span></div>`;
 
-  const serverSel = content.querySelector('[data-sc-server]');
-  const typeSel = content.querySelector('[data-sc-type]');
-  const cmdWrap = content.querySelector('[data-sc-cmdwrap]');
-  const cmdInput = content.querySelector('[data-sc-cmd]');
-  const shrinkWrap = content.querySelector('[data-sc-shrinkwrap]');
-  const shrinkInput = content.querySelector('[data-sc-shrink]');
-  const cronInput = content.querySelector('[data-sc-cron]');
+  const f = (id) => content.querySelector(`#sc-${id}`);
+  const part = (name) => content.querySelector(`[data-sc-part="${name}"]`);
   const preview = content.querySelector('[data-sc-preview]');
 
+  const start = edit ? fromCron(edit.cron) : { repeat: 'day' };
   if (edit) {
-    serverSel.value = edit.serverId || '';
-    typeSel.value = edit.taskType;
-    cronInput.value = edit.cron;
-    if (edit.payload && edit.payload.command) cmdInput.value = edit.payload.command;
-    if (edit.payload && edit.payload.shrink) shrinkInput.checked = true;
+    f('type').value = edit.taskType;
+    f('server').value = edit.serverId || '';
+    f('command').value = edit.payload?.command || '';
+    f('shrink').checked = Boolean(edit.payload?.shrink);
+  }
+  for (const key of ['repeat', 'hours', 'weekday', 'day', 'time', 'minute', 'cron']) {
+    if (start[key] !== undefined) f(key).value = start[key];
   }
 
-  const typeMeta = () => taskTypes.find((t) => t.value === typeSel.value) || {};
-  const syncTypeUi = () => {
-    cmdWrap.classList.toggle('hidden', typeSel.value !== 'rcon');
-    shrinkWrap.classList.toggle('hidden', typeSel.value !== 'backup' && typeSel.value !== 'backup-all');
-    // Panel-wide tasks ignore the server - disable the picker instead of
-    // silently discarding whatever was selected in it.
-    const scoped = Boolean(typeMeta().serverScoped);
-    serverSel.disabled = !scoped;
-    if (!scoped) serverSel.value = '';
+  const typeMeta = () => taskTypes.find((t) => t.value === f('type').value) || {};
+  const canShrink = () => ['backup', 'backup-all'].includes(f('type').value);
+  const NEEDS = {
+    hour: ['minute'],
+    hours: ['hours', 'minute'],
+    day: ['time'],
+    week: ['weekday', 'time'],
+    month: ['day', 'time'],
+    custom: ['cron'],
   };
-  typeSel.addEventListener('change', syncTypeUi);
-  syncTypeUi();
+  function sync({ animate = true } = {}) {
+    const needs = NEEDS[f('repeat').value];
+    for (const name of ['hours', 'weekday', 'day', 'time', 'minute', 'cron']) {
+      reveal(part(name), needs.includes(name), { animate: animate && needs.includes(name) });
+    }
+    const show = { server: Boolean(typeMeta().serverScoped), command: f('type').value === 'rcon', shrink: canShrink() };
+    for (const [name, on] of Object.entries(show)) reveal(part(name), on, { animate });
+  }
 
-  let previewTimer;
-  const renderPreview = async () => {
-    const expr = cronInput.value.trim();
-    if (!expr) {
-      preview.innerHTML = '<span class="text-ink-faint">Type a cron expression to preview the next runs.</span>';
+  const chosen = () =>
+    toCron(
+      Object.fromEntries(['repeat', 'hours', 'weekday', 'day', 'time', 'minute', 'cron'].map((k) => [k, f(k).value]))
+    );
+  let wait;
+  let turn = 0; // an older answer must not replace a newer one
+  async function drawPreview() {
+    const now = ++turn;
+    const { cron } = chosen();
+    if (!cron) {
+      preview.innerHTML = '<span class="text-ink-faint">The next runs show up here.</span>';
       return;
     }
+    let html;
     try {
-      const res = await fetch(`/api/schedules/preview?cron=${encodeURIComponent(expr)}`);
+      const res = await fetch(`/api/schedules/preview?cron=${encodeURIComponent(cron)}`);
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || data.ok === false) {
-        preview.innerHTML = `<span class="text-danger">${escapeHtml(data.error || "That cron expression isn't valid.")}</span>`;
-        return;
+      if (!res.ok || !data.ok) {
+        html = `<span class="text-danger">${escapeHtml(data.error || friendlyError(res, { action: 'check that expression' }))}</span>`;
+      } else {
+        if (now === turn) fieldError(f('cron'));
+        html = `
+          <div class="flex flex-wrap items-baseline justify-between gap-x-3"><b class="font-medium text-ink">${escapeHtml(data.text || 'Next runs')}</b>
+            <span class="text-ink-faint">Times are in ${escapeHtml(timezoneName(panelTimezone(), data.runs[0]))}.</span></div>
+          <ul class="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 tabular-nums text-ink-soft">${data.runs.map((iso) => `<li>${escapeHtml(formatDateTime(iso))}</li>`).join('')}</ul>`;
       }
-      preview.innerHTML = `<span class="text-ink-faint">Next runs:</span> ${data.runs
-        .map((iso) => `<span class="mr-2 font-mono">${escapeHtml(formatDateTime(iso))}</span>`)
-        .join('')}`;
     } catch {
-      preview.innerHTML = '<span class="text-ink-faint">Preview unavailable (network error).</span>';
+      html =
+        '<span class="text-ink-faint">The next runs can\'t be shown right now, because the panel could not be reached.</span>';
     }
-  };
-  cronInput.addEventListener('input', () => {
-    clearTimeout(previewTimer);
-    previewTimer = setTimeout(renderPreview, 300);
+    if (now === turn) preview.innerHTML = html;
+  }
+  content.addEventListener('change', (e) => {
+    if (['sc-type', 'sc-repeat'].includes(e.target.id)) sync();
   });
-  if (edit) renderPreview();
+  content.addEventListener('input', () => {
+    clearTimeout(wait);
+    wait = setTimeout(drawPreview, 250);
+  });
+  // A picker's choice is a change without typing.
+  content.addEventListener('change', () => {
+    clearTimeout(wait);
+    drawPreview();
+  });
 
+  /** What to save, or null after showing what is missing beside its field. */
+  function collect() {
+    const taskType = f('type').value;
+    const scoped = Boolean(typeMeta().serverScoped);
+    const when = chosen();
+    const command = f('command').value.trim();
+    const errors = {
+      'sc-server': scoped && !f('server').value ? 'Pick the server this runs on.' : '',
+      'sc-command': taskType === 'rcon' && !command ? 'Enter the command to run.' : '',
+      ...Object.fromEntries(
+        ['minute', 'day', 'time', 'cron'].map((k) => [`sc-${k}`, when.field === k ? when.error : ''])
+      ),
+    };
+    showErrors(content, errors);
+    if (Object.values(errors).some(Boolean)) return null;
+    const payload = {};
+    if (taskType === 'rcon') payload.command = command;
+    if (canShrink() && f('shrink').checked) payload.shrink = true;
+    return {
+      serverId: scoped ? f('server').value : null,
+      taskType,
+      cron: when.cron,
+      payload,
+    };
+  }
+
+  sync({ animate: false });
+  drawPreview();
   openModal({
-    title: edit ? `Edit Schedule: ${edit.taskType}` : 'New Scheduled Task',
+    title: edit ? 'Edit Schedule' : 'New Scheduled Task',
     content,
+    submitOnEnter: true,
     actions: [
       { label: 'Cancel', kind: 'ghost' },
       {
@@ -192,65 +283,32 @@ function scheduleModal({ servers, taskTypes, edit = null }) {
         kind: 'primary',
         busyLabel: edit ? 'Saving…' : 'Creating…',
         onClick: async () => {
-          const cron = cronInput.value.trim();
-          if (!cron) {
-            toast('Enter a cron expression.', { kind: 'error' });
-            return false;
-          }
-          const meta = typeMeta();
-          const serverId = serverSel.value || null;
-          if (meta.serverScoped && !serverId) {
-            toast(`"${meta.label}" runs on a server. Pick one first.`, { kind: 'error' });
-            return false;
-          }
-          const payload = {};
-          if (typeSel.value === 'rcon') {
-            const command = cmdInput.value.trim();
-            if (!command) {
-              toast('Enter the RCON command to run.', { kind: 'error' });
-              return false;
-            }
-            payload.command = command;
-          }
-          if ((typeSel.value === 'backup' || typeSel.value === 'backup-all') && shrinkInput.checked)
-            payload.shrink = true;
-          const body = {
-            serverId: meta.serverScoped ? serverId : null,
-            taskType: typeSel.value,
-            cron,
-            payload,
-          };
+          const body = collect();
+          if (!body) return false;
           try {
-            // CREATE first, delete after: the old order destroyed the schedule
-            // when the re-create failed, leaving a stale row over lost data.
-            const res = await fetch('/api/schedules', {
-              method: 'POST',
+            const res = await fetch(edit ? `/api/schedules/${edit.id}` : '/api/schedules', {
+              method: edit ? 'PUT' : 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify(body),
             });
             const data = await res.json().catch(() => ({}));
-            if (!res.ok || data.ok === false)
-              throw new Error(data.error || friendlyError(res, { action: 'save that schedule' }));
-            if (edit) {
-              const del = await fetch(`/api/schedules/${edit.id}`, { method: 'DELETE' });
-              const delData = await del.json().catch(() => ({}));
-              if (!del.ok || delData.ok === false) {
-                // Worst case is a duplicate, never a loss - say so plainly.
-                toast('Saved as a new schedule, but the old one could not be removed. Delete it manually.', {
-                  kind: 'warn',
-                  timeout: 10000,
-                });
-              }
+            if (!res.ok || data.ok === false) {
+              const message = data.error || friendlyError(res, { action: 'save that schedule' });
+              if (res.status !== 400 || f('repeat').value !== 'custom') throw new Error(message);
+              showErrors(content, { 'sc-cron': message });
+              return false;
             }
             toast(edit ? 'Schedule updated.' : 'Schedule created.');
             setTimeout(() => location.reload(), 600);
           } catch (err) {
-            toast(err.message, { kind: 'error', timeout: 9000 });
+            toast(err instanceof TypeError ? friendlyError(err, { action: 'save that schedule' }) : err.message, {
+              kind: 'error',
+              timeout: 9000,
+            });
             return false;
           }
         },
       },
     ],
   });
-  enhanceAll(content);
 }

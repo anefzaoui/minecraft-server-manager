@@ -2,7 +2,7 @@
 
 [← Back to docs index](README.md)
 
-The **Schedules** page automates recurring tasks with cron expressions. No external cron, no scripts. To react to something instead, such as a player joining or a crash, use an [automation](#automations-when-something-happens).
+The **Schedules** page automates recurring tasks: every hour, day, week, or month, or on a cron expression of your own. No external cron, no scripts. To react to something instead, such as a player joining or a crash, use an [automation](#automations-when-something-happens).
 
 ![Schedules](images/schedules.png)
 
@@ -16,7 +16,7 @@ The **Schedules** page automates recurring tasks with cron expressions. No exter
 - **Back up all servers**: one schedule that backs up every server in turn, skipping stopped servers that are already backed up.
 - **Restart all running servers**: one schedule that restarts every running server in turn. Servers that are still starting up or stopped are left alone.
 
-Each schedule targets a specific server (or the panel globally), runs on its own cron expression, and can be enabled or disabled without deleting it. The editor previews the next run times as you type, cron times follow the panel's time zone (set in **Settings**), and the table shows each schedule's next run. Every firing is recorded as a history event, and so is a failed run.
+Each schedule targets a specific server (or the panel globally), has its own **How Often** (pick **Custom** to write a cron expression), and can be enabled or disabled without deleting it. The editor previews the next run times, all times follow the panel's time zone (set in **Settings**), and the table shows each schedule's next and last run. Search it, sort it, and filter it by server or task. Every firing is recorded as a history event, and so is a failed run.
 
 The panel also seeds its own maintenance schedules on first boot, which you can retime or turn off: a daily update check, a storage re-scan every six hours, a daily clear of old temporary files, a ban expiry sweep every 15 minutes (lifting temporary bans that have run out), and a nightly content metadata backfill (filling in missing mod names and icons).
 

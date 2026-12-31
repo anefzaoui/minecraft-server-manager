@@ -55,6 +55,19 @@ export function timeAgo(v) {
   return formatDate(d);
 }
 
+/**
+ * A timezone in words: "Europe/Paris (UTC+1)", or "UTC+1" when it has no place. The
+ * names of the zones without one count the other way round: Etc/GMT-1 is UTC+1.
+ */
+export function timezoneName(timeZone, at = Date.now()) {
+  const parts = new Intl.DateTimeFormat('en', { timeZone, timeZoneName: 'shortOffset' }).formatToParts(toDate(at));
+  const offset = parts
+    .find((p) => p.type === 'timeZoneName')
+    .value.replace('GMT', 'UTC')
+    .replace('+0', '');
+  return !timeZone.includes('/') || timeZone.startsWith('Etc/') ? offset : `${timeZone.replace(/_/g, ' ')} (${offset})`;
+}
+
 export function panelTimezone() {
   const m = (typeof window !== 'undefined' && window.MSM) || {};
   return m.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;

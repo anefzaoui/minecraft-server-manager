@@ -1,6 +1,6 @@
-<div class="mb-5">
+<div class="mb-4">
   <h2 class="text-lg font-semibold">Mod Configs</h2>
-  <p class="help mt-1 max-w-prose">Choose a mod to view and edit its detected settings. Changes are saved to the config file and may require a server restart.</p>
+  <p class="help mt-1 max-w-prose">Pick a file to see and change its settings. Changes go into the config file, and most mods read them at the next start.</p>
 </div>
 
 {{#if configsAccess}}
@@ -30,47 +30,57 @@
         <p>{{keptFiles.reason}}</p>
       </div>
     {{/if}}
+    <div data-cards data-cards-noun="config|configs">
+    {{#if configsLong}}
+      {{#> cards-bar many='mods and files' sorted=true}}<option value="">Mod Name</option><option value="files:desc">Most Files First</option>{{/cards-bar}}
+    {{/if}}
     {{#if configGroups.length}}
-      <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      <div class="grid items-start gap-2 sm:grid-cols-2 lg:grid-cols-3" data-cards-section>
         {{#each configGroups}}
-          <article class="card p-3" data-mod-config-card>
-            <div class="flex min-w-0 items-start justify-between gap-2">
-              <div class="min-w-0">
-                <h3 class="truncate text-sm font-semibold">{{name}}</h3>
-                {{#if version}}<p class="mt-0.5 truncate text-xs text-ink-faint">{{version}}</p>{{/if}}
-              </div>
-              <span class="badge shrink-0 px-1.5 py-0.5 text-[10px]">{{files.length}} {{#if (eq files.length 1)}}file{{else}}files{{/if}}</span>
+          <article class="card p-3" data-mod-config-card data-card data-search="{{name}} {{#each files}}{{path}} {{/each}}" data-sort-files="{{files.length}}">
+            <div class="flex min-w-0 items-baseline justify-between gap-2">
+              <h3 class="truncate text-sm font-semibold" title="{{name}}">{{name}}</h3>
+              {{#if version}}<p class="shrink-0 text-xs text-ink-faint">{{version}}</p>{{/if}}
             </div>
-            {{#if files.length}}
-              <ul class="mt-2 space-y-1 border-t border-line pt-2">
-                {{#each files}}
-                  <li><button class="w-full truncate rounded px-1.5 py-1 text-left font-mono text-xs text-link hover:bg-hover" type="button" data-open-mod-config data-path="{{path}}" title="{{path}}">{{path}}</button></li>
-                {{/each}}
-              </ul>
-            {{else}}
-              <p class="mt-2 border-t border-line pt-2 text-xs text-ink-faint">No config file detected.</p>
-            {{/if}}
+            <ul class="mt-2 border-t border-line pt-1.5">
+              {{#each files}}
+                <li><button class="config-file" type="button" data-open-mod-config data-path="{{path}}" title="{{path}}">{{path}}</button></li>
+              {{/each}}
+            </ul>
           </article>
         {{/each}}
       </div>
-    {{else}}
-      {{> empty-state iconName='puzzle' title='No Mods Detected' message='Detected mods will appear here with their config files.'}}
+    {{else unless unassignedConfigs.length}}
+      {{#if modsWithoutConfig.length}}
+        {{> empty-state iconName='settings-2' title='No Config Files Yet' message='Most mods write their config files at the first start. Start the server once, then come back.'}}
+      {{else}}
+        {{> empty-state iconName='puzzle' title='No Mods Detected' message='Detected mods will appear here with their config files.'}}
+      {{/if}}
     {{/if}}
 
     {{#if unassignedConfigs.length}}
-      <section class="mt-8">
-        <div class="mb-3">
-          <h2 class="text-lg font-semibold">Unassigned Configs</h2>
-          <p class="help mt-1">These config files could not be confidently matched to a detected mod.</p>
-        </div>
-        <div class="card divide-y divide-line">
+      <section class="mt-6" data-cards-section>
+        <h3 class="font-semibold">Other Config Files</h3>
+        <p class="help mb-3 mt-1">The panel could not tell which mod these belong to.</p>
+        <div class="card p-1.5 sm:columns-2">
           {{#each unassignedConfigs}}
-            <button class="btn btn-ghost w-full justify-start rounded-none px-4 py-3 text-left" type="button" data-open-mod-config data-path="{{path}}">
-              <span class="min-w-0 truncate">{{path}}</span>
-            </button>
+            <div data-card data-search="{{path}}" data-sort-files="0" class="break-inside-avoid"><button class="config-file" type="button" data-open-mod-config data-path="{{path}}" title="{{path}}">{{path}}</button></div>
           {{/each}}
         </div>
       </section>
+    {{/if}}
+    </div>
+
+    {{#if modsWithoutConfig.length}}
+      <details class="mt-6 rounded-md border border-line">
+        <summary class="cursor-pointer px-3 py-2.5 text-sm font-medium hover:bg-raised">Mods Without a Config File <span class="font-normal text-ink-faint">({{modsWithoutConfig.length}})</span></summary>
+        <div class="border-t border-line p-3">
+          <p class="help mt-0">Some mods have no settings, and some write their file only at the first start.</p>
+          <ul class="mt-2 flex flex-wrap gap-1.5">
+            {{#each modsWithoutConfig}}<li class="max-w-full truncate rounded-sm border border-line bg-inset px-2 py-0.5 text-xs">{{name}}</li>{{/each}}
+          </ul>
+        </div>
+      </details>
     {{/if}}
   </div>
   <script type="module" src="/js/pages/configs.js"></script>

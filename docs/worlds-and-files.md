@@ -92,3 +92,9 @@ A zip can hold up to 2 GB and 20,000 files; for a whole server, [make a backup](
 A link (a symlink, or a junction on Windows) points to files somewhere else. Copies leave links out: a duplicated world, a copy to another server, a world saved to the library or uploaded as a `.tar`, a download, a blueprint with its world, and copies in the file manager. A link could lead anywhere on the machine, and two worlds that share the same files would damage each other.
 
 The panel names what it left out when the copy is done, and in the server's history. The original keeps its links. If the copy needs those files, copy them into the original's folder in place of the link first.
+
+## Finding things in a long mod list
+
+The **Mods** tab lists every mod, plugin, and datapack in one table. Search it by name or file, sort it by any column, and press a chip above it to see only the disabled ones, the pinned ones, or the ones with an update. **Enable** or **Disable** and the update arrow are on each row, and the **⋯** menu holds the rest: ignore an update, pin, revert, and delete. Jar files can be dropped anywhere on the tab, and **Search Mods** stays open after an install, so you can add several in one go.
+
+The **Configs** tab has a search too, for mods and for files. Mods that have no config file are listed at the end. A long config file gets its own search for settings.

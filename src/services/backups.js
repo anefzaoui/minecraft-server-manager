@@ -924,6 +924,7 @@ const NON_DATA_EVENT_TYPES = [
   'schedule-fired',
   'schedule-failed',
   'schedule-created',
+  'schedule-updated',
   'schedule-toggled',
   'schedule-deleted',
   // Commands only run while the server is up, so before the stop that counts here.
