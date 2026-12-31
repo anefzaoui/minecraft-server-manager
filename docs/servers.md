@@ -10,7 +10,7 @@ Click **Create a Server** (top bar) or the **Create a Server** card to open the 
 
 ![Create a server](images/create-wizard.png)
 
-The wizard pre-fills the Java heap and disk quota from **Defaults for new servers** on the Settings page, which an admin can change at any time. A new server takes its CPU limit from there too. Every other setting of the wizard can [have a default as well](#defaults-for-every-setting).
+The wizard pre-fills the memory for Minecraft and the disk quota from **Defaults for new servers** on the Settings page, which an admin can change at any time. A new server takes its CPU limit from there too. Every other setting of the wizard can [have a default as well](#defaults-for-every-setting).
 
 ![Defaults for new servers](images/settings-defaults.png)
 
@@ -20,7 +20,7 @@ You choose:
 - A **server type**: Vanilla, Paper, or Purpur on the **Vanilla** tab. For a modded server, the **From Mods** tab picks the loader (Fabric, Forge, NeoForge, Quilt, or [Cleanroom](#cleanroom-servers)), the Minecraft version, and a loader build (the latest, or a specific one), then lets you search for mods.
 - A **Minecraft version**: `LATEST`, a snapshot, or a specific version (betas and alphas included).
 - A **game port**: a free one is suggested. If you leave it as suggested and something takes that port before the server first starts, the server moves to the next free one and its history says so. A port you type yourself never changes on its own. The remote console (RCON) uses the port 1000 higher (by default). You can change it later (see [Changing the game port](#changing-the-game-port)).
-- **Resources**: the Java heap (the container memory limit is set 50% above it, and at least 1 GB above it) and a disk quota.
+- **Resources**: the memory for Minecraft, which is the Java heap (the container memory limit is set 50% above it, and at least 1 GB above it) and a disk quota.
 
 **Advanced Options** opens every other setting the server image supports, plus extra environment variables and (for admins) the advanced Docker settings.
 
@@ -51,7 +51,7 @@ Opening a server gives you a tabbed workspace:
 
 The start, stop, and restart controls sit in the header above every tab. When somebody is playing, stopping, restarting, or rebuilding the server from there asks first and says how many people that throws out. What you can do on each tab depends on your [permissions on that server](users-and-roles.md#per-server-permissions): for example, the **Files** sub-tab needs the Files permission, and sending console commands needs Console.
 
-The **Configs** tab groups discovered text configuration files by their detected mod when the match is unambiguous. Files in JSON, JSONC, JSON5, TOML, `.properties`, `.cfg`, `.conf`, and `.ini` open as a form, with the comments of the file as descriptions (Lithium's come from its bundled documentation). Saving the form replaces only the values you changed: comments, order, number formats, and everything else in the file stay as they are, and a save without a change writes nothing. A value the form can't change safely, such as a list over several lines, is shown for reading, and **Raw** changes it. A value that would break the file is refused beside its field. Other formats open in **Raw**. Files up to 2 MB can be opened and saved here. If the server or somebody else changed the file while you had it open, the panel asks before it saves over that.
+The **Configs** tab groups discovered text configuration files by their detected mod when the match is unambiguous. On a server that runs plugins, such as Paper, it shows the files right in each plugin's folder; deeper ones, mostly what a plugin stores about players, are on the **Files** tab. Files in JSON, JSONC, JSON5, TOML, `.properties`, `.cfg`, `.conf`, and `.ini` open as a form, with the comments of the file as descriptions (Lithium's come from its bundled documentation). Saving the form replaces only the values you changed: comments, order, number formats, and everything else in the file stay as they are, and a save without a change writes nothing. A value the form can't change safely, such as a list over several lines, is shown for reading, and **Raw** changes it. A value that would break the file is refused beside its field. Other formats open in **Raw**. Files up to 2 MB can be opened and saved here. If the server or somebody else changed the file while you had it open, the panel asks before it saves over that.
 
 ![Server overview](images/server-overview.png)
 
@@ -65,7 +65,7 @@ The **World Controls** rail rides along on every tab: the in-game clock, weather
 
 ## Server settings
 
-**Settings → Configuration** is the full configuration surface: name, description, MOTD, icon, color and tags, resources, the game port, the [Bedrock port](bedrock-players.md), update policy, start on panel boot and auto-restart on crash, every environment variable the server image supports, the advanced Docker settings, and blueprint export, clone, rebuild, and delete. When a change needs the server rebuilt, **Save Changes** first lists what will be different. It is then saved right away and waits: an **Apply Changes** button appears in the server's header, and it is also applied the next time the server starts.
+**Settings → Configuration** is the full configuration surface: name, description, the message in the server list (the MOTD), icon, color and tags, resources, the game port, the [Bedrock port](bedrock-players.md), update policy, start on panel boot and auto-restart on crash, every environment variable the server image supports, the advanced Docker settings, and blueprint export, clone, rebuild, and delete. When a change needs the server rebuilt, **Save Changes** first lists what will be different. It is then saved right away and waits: an **Apply Changes** button appears in the server's header, and it is also applied the next time the server starts.
 
 **Auto-restart on crash** starts a crashed server again, waiting longer between each try (5, 10, then 20 seconds) and stopping after 3 tries within 10 minutes. It skips crashes the panel recognizes as a setup problem (the EULA, the wrong Java, a world from a newer version, a port in use, out of memory, a missing CurseForge key, a mod that keeps the server from starting), because those need a fix first. If another action is busy with the server (a backup, a restore, a port change), it waits for up to 30 minutes, and it gives up as soon as someone stops or starts the server themselves. A server that crashed while the panel wasn't running is started again when the panel is back. One that you stopped yourself, Force Stop included, stays off, unless **Start on Panel Boot** is on.
 
@@ -73,7 +73,7 @@ Direct setting changes always stick across restarts. A PvP or difficulty change 
 
 ![Server settings](images/server-settings.png)
 
-**About the memory meter.** "RAM (Java heap)" is handed to Java as both its starting and its maximum heap, and Java fills a heap it was given up front within the first minute, with or without the Aikar / MeowIce flag presets. So the memory meter settles at about the heap size and stays there even when nobody is playing; the tick on the meter marks where the heap sits under the container limit, and the note under it says so. If you would rather see memory follow real use, give the server a smaller starting heap with **Initial heap** in the Resources card on **Settings → Configuration** (or under **Advanced Options** in the wizard), for example 512 MB: on a 2 GB heap that brought idle use from 2.6 GB to about 1.3 GB in our measurements. Java also needs memory outside the heap (about 0.5 GB on vanilla, 0.8 GB on Fabric packs with 80 to 110 mods, 1.5 to 2 GB on a large modpack), which is what the container limit's headroom is for. See the README's "Two memory limits" for the numbers.
+**About the memory meter.** "Memory for Minecraft" (the Java heap) is handed to Java as both its starting and its maximum heap, and Java fills a heap it was given up front within the first minute, with or without the Aikar / MeowIce flag presets. So the memory meter settles at about the heap size and stays there even when nobody is playing; the tick on the meter marks where the heap sits under the container limit, and the tooltip says so. If you would rather see memory follow real use, give the server a smaller starting heap with **Memory at the Start** in the Resources card on **Settings → Configuration** (or under **Advanced Options** in the wizard), for example 512 MB: on a 2 GB heap that brought idle use from 2.6 GB to about 1.3 GB in our measurements. Java also needs memory outside the heap (about 0.5 GB on vanilla, 0.8 GB on Fabric packs with 80 to 110 mods, 1.5 to 2 GB on a large modpack), which is what the container limit's headroom is for. See the README's "Two memory limits" for the numbers.
 
 > The **Advanced Docker Settings** (container name, Docker network, extra port mappings, and extra volume binds) are **admin-only**, because a bind mount plus the panel's Docker access is effectively root on the host. See [Users & roles](users-and-roles.md).
 
@@ -204,7 +204,7 @@ The defaults only fill in the wizard:
 
 Some settings only fit some server types, for example Hangar plugins or the options for CurseForge packs. They say so, and the wizard leaves such a default out for the other types. A default Minecraft version has to exist, and the default server type needs a build for it.
 
-The default starting heap can't be larger than the default Java heap. If somebody picks less memory for one server, the wizard leaves the default starting heap out.
+The default memory at the start can't be larger than the default memory for Minecraft. If somebody picks less memory for one server, the wizard leaves the default memory at the start out.
 
 Everybody who can create a server sees these values, so the panel refuses anything that looks like a password or a key. That includes webhook addresses and signed download links.
 

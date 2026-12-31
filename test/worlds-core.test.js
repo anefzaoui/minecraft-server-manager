@@ -185,7 +185,7 @@ test('libraryWorlds maps rows and deleteLibraryWorld 404s/deletes', async () => 
   assert.equal(upload.flavor, 'Paper');
   assert.equal(upload.mcVersion, '1.21');
   const extract = list.find((w) => w.id === id2);
-  assert.equal(extract.source, 'Extracted from srv_abc');
+  assert.equal(extract.source, 'Saved from srv_abc');
 
   // delete the upload world (file doesn't need to exist - rm is force)
   const res = await worlds.deleteLibraryWorld(id1);

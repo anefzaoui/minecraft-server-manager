@@ -47,7 +47,7 @@
       <div><dt class="text-xs text-ink-faint">Sleep When Empty</dt><dd class="font-medium">{{#if server.wake.enabled}}Yes, joining wakes it{{else}}No{{/if}}</dd></div>
       <div><dt class="text-xs text-ink-faint">Game Port</dt><dd class="font-medium">{{server.ports.game}}{{#if perms.settings}} <a class="ml-1 text-xs font-normal text-link hover:underline" href="/servers/{{server.id}}/settings#port">Change</a>{{/if}}</dd></div>
       {{#if server.ports.bedrock}}<div><dt class="text-xs text-ink-faint">Bedrock Port</dt><dd class="font-medium">{{server.ports.bedrock}}{{#if perms.settings}} <a class="ml-1 text-xs font-normal text-link hover:underline" href="/servers/{{server.id}}/settings#bedrock-port">Change</a>{{/if}}</dd></div>{{/if}}
-      <div><dt class="text-xs text-ink-faint">RCON Port</dt><dd class="font-medium">{{server.ports.rcon}}</dd></div>
+      {{#if (eq user.role 'admin')}}<div><dt class="text-xs text-ink-faint">RCON Port</dt><dd class="font-medium">{{server.ports.rcon}}</dd></div>{{/if}}
     </dl>
     {{! What is installed, not only what is picked: a server on LATEST moves on
         by itself, and a new pick is installed on the next start (#132). }}
@@ -98,12 +98,11 @@
           <div class="mb-1 flex justify-between text-ink-faint"><span>CPU</span><span data-ov-cpu-label>{{server.stats.cpuPct}}% {{#if server.resources.cpus}}of {{server.resources.cpus}} cores{{/if}}</span></div>
           <div class="meter"><div data-ov-cpu-bar class="{{#if server.resources.cpus}}{{meterColor server.stats.cpuPct (mul server.resources.cpus 100)}}{{else}}{{meterColor server.stats.cpuPct 100}}{{/if}}" style="width: {{#if server.resources.cpus}}{{pct server.stats.cpuPct (mul server.resources.cpus 100)}}{{else}}{{pct server.stats.cpuPct 100}}{{/if}}%"></div></div>
         </div>
-        <div>
-          <div class="mb-1 flex justify-between text-ink-faint"><span>Memory</span><span data-ov-mem-label>{{server.stats.memUsedMb}} / {{server.resources.containerMemoryMb}} MB</span></div>
+        <div{{#if (and server.memory.note (or (eq server.status 'running') (eq server.status 'unhealthy') (eq server.status 'stalled')))}} data-tip="{{server.memory.note}}"{{/if}}>
+          <div class="mb-1 flex justify-between text-ink-faint"><span>Memory</span><span data-ov-mem-label>{{server.stats.memUsedMb}} of {{server.resources.containerMemoryMb}} MB</span></div>
           {{! The tick marks the Java heap on the container-limit scale: usage
               parked on the tick is the heap doing what it was told (#25). }}
-          <div class="meter"><div data-ov-mem-bar class="{{meterColor server.stats.memUsedMb server.resources.containerMemoryMb}}" style="width: {{pct server.stats.memUsedMb server.resources.containerMemoryMb}}%"></div>{{#if server.memory.heapPct}}<span class="meter-mark" style="left: {{server.memory.heapPct}}%" data-tip="Java heap: {{server.memory.heapMb}} MB."></span>{{/if}}</div>
-          {{#if (and server.memory.note (or (eq server.status 'running') (eq server.status 'unhealthy') (eq server.status 'stalled')))}}<p class="mt-1 text-ink-faint">{{server.memory.note}}</p>{{/if}}
+          <div class="meter"><div data-ov-mem-bar class="{{meterColor server.stats.memUsedMb server.resources.containerMemoryMb}}" style="width: {{pct server.stats.memUsedMb server.resources.containerMemoryMb}}%"></div>{{#if server.memory.heapPct}}<span class="meter-mark" style="left: {{server.memory.heapPct}}%"></span>{{/if}}</div>
         </div>
         <div>
           <div class="mb-1 flex justify-between text-ink-faint"><span>Disk quota</span><span>{{bytes server.disk.used}}{{#if server.disk.quota}} / {{bytes server.disk.quota}}{{else}} (no quota){{/if}}</span></div>

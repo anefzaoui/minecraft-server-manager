@@ -18,9 +18,10 @@
           <p class="help">Markdown supported; shown on the Overview tab.</p>
         </div>
         <div>
-          <label class="label" for="st-motd">MOTD <span class="text-xs font-normal text-ink-faint">(shown in every player's server list)</span></label>
+          <label class="label" for="st-motd">Message in the Server List</label>
           <input class="input font-mono" id="st-motd" value="{{motd}}" autocomplete="off">
           <div class="console mt-2 py-2 text-sm" id="st-motd-preview"></div>
+          <p class="help">What players read under the server's name. Minecraft calls it the MOTD.</p>
           <p class="help">Applies on the next restart.</p>
         </div>
         {{! Both pickers use ONE selection language: aria-pressed + the theme-aware
@@ -150,20 +151,20 @@
       <h3 class="mb-4 font-semibold">Resources</h3>
       <div class="space-y-4">
         <div>
-          <label class="label" for="st-heap">Java heap</label>
+          <label class="label" for="st-heap">Memory for Minecraft</label>
           <div class="flex items-center gap-3">
             <input type="range" min="1024" max="16384" step="512" value="{{server.resources.heapMb}}" id="st-heap" autocomplete="off" class="msm-range flex-1" data-out="out-heap" data-unit=" MB">
             <span class="w-20 text-right font-mono text-sm" id="out-heap">{{server.resources.heapMb}} MB</span>
           </div>
-          <p class="help">The amount of RAM Minecraft itself may use.</p>
+          <p class="help">How much the game itself may use (the Java heap).</p>
         </div>
         <div>
-          <label class="label" for="st-initheap">Initial heap <span class="font-normal text-ink-faint">(optional)</span></label>
+          <label class="label" for="st-initheap">Memory at the Start <span class="font-normal text-ink-faint">(optional)</span></label>
           <div class="flex items-center gap-3">
-            <input type="number" min="512" step="512" inputmode="numeric" class="input w-32 font-mono" autocomplete="off" id="st-initheap" value="{{server.resources.initHeapMb}}" placeholder="Whole heap">
+            <input type="number" min="512" step="512" inputmode="numeric" class="input w-32 font-mono" autocomplete="off" id="st-initheap" value="{{server.resources.initHeapMb}}" placeholder="All of it">
             <span class="text-sm text-ink-faint">MB</span>
           </div>
-          <p class="help">How much of the heap Java takes when the server starts. Leave it empty and Java takes the whole heap up front, so memory use sits near the full heap even when nobody is playing. A smaller value, like 512 MB, lets it grow as the world needs it.</p>
+          <p class="help">How much of it Minecraft takes when the server starts. Leave this empty and it takes everything at once and keeps it, even when nobody is playing. A smaller value, like 512 MB, lets it grow as the world needs it.</p>
         </div>
         <div>
           <label class="label" for="st-cmem">Container memory limit</label>
@@ -171,7 +172,7 @@
             <input type="range" min="1024" max="20480" step="512" value="{{server.resources.containerMemoryMb}}" id="st-cmem" autocomplete="off" class="msm-range msm-range-alt flex-1" data-out="out-cmem" data-unit=" MB">
             <span class="w-20 text-right font-mono text-sm" id="out-cmem">{{server.resources.containerMemoryMb}} MB</span>
           </div>
-          <p class="help">The hard limit Docker enforces. Keep it 25% to 50% above the Java heap, and at least 1 GB above it: Java needs extra room beyond the heap, and if the server reaches this limit it is stopped for running out of memory.</p>
+          <p class="help">The hard limit Docker enforces. Keep it 25% to 50% above the memory for Minecraft, and at least 1 GB above it: Java needs extra room beside it, and if the server reaches this limit it is stopped for running out of memory.</p>
         </div>
         <div class="rounded-md border border-line p-2.5 text-xs" id="st-headroom" data-min-room="{{server.memory.minRoomMb}}" aria-live="polite"></div>
         <div>

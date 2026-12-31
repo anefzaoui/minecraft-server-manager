@@ -64,8 +64,8 @@ function init(root) {
     // Only an admin is offered every server.
     const scopes = `
         <div class="space-y-2">
-          <label class="flex items-center gap-2"><input type="radio" name="am-scope" value="all" ${all ? 'checked' : ''}> Every Server, Including New Ones</label>
-          <label class="flex items-center gap-2"><input type="radio" name="am-scope" value="servers" ${all ? '' : 'checked'}> Only the Ones I Pick</label>
+          <label class="flex items-center gap-2"><input type="radio" class="msm-radio" name="am-scope" value="all" ${all ? 'checked' : ''}> Every Server, Including New Ones</label>
+          <label class="flex items-center gap-2"><input type="radio" class="msm-radio" name="am-scope" value="servers" ${all ? '' : 'checked'}> Only the Ones I Pick</label>
         </div>`;
     return `
       <fieldset data-am-which><legend class="label">Which Servers</legend>

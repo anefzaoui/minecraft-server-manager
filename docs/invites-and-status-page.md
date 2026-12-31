@@ -32,7 +32,7 @@ The file is built from the mods you added to the server yourself (the custom-mod
 2. Choose the **Page address**: the page lives at `/status/<address>` on your panel, and the address is 3 to 40 lowercase letters, numbers or dashes, unique across your servers.
 3. Press **Save**. **Open Page** and **Copy Link** then give you the link to share.
 
-Anyone with the link sees the server's name, its MOTD, version, whether it is running, the player count and its uptime, and nothing else. The page has no link into the panel and needs no sign-in. It reads the panel's in-memory status, so visitors never cause work on the Docker daemon.
+Anyone with the link sees the server's name, its message from the server list (the MOTD), version, whether it is running, the player count and its uptime, and nothing else. The page has no link into the panel and needs no sign-in. It reads the panel's in-memory status, so visitors never cause work on the Docker daemon.
 
 Turning the page off keeps its address, so switching it back on restores the same link. For a page or a bot of your own, the [public API](public-api.md) returns the same kind of status as JSON.
 

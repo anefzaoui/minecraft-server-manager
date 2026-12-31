@@ -100,8 +100,13 @@ function configRoots(serverId) {
   const safeLevel = /^[A-Za-z0-9 _.-]{1,64}$/.test(level) ? level : 'world';
   // Smallest, most server-relevant roots first, so a scan that hits the file
   // cap drops files from config/ rather than the per-world server configs.
-  return [`${safeLevel}/serverconfig`, 'defaultconfigs', 'config'];
+  const roots = [`${safeLevel}/serverconfig`, 'defaultconfigs', 'config'];
+  // A plugin keeps its config in a folder of its own beside the jars.
+  return mods.contentKindOf(server) === 'plugin' ? ['plugins', ...roots] : roots;
 }
+
+// The files right in a plugin's folder. Deeper ones are mostly what it stores: players, homes, languages.
+const isPluginConfig = (/** @type {string} */ rel) => rel.split('/').length === 3;
 
 function modTokens(mod, metadata) {
   const tokens = new Set();
@@ -117,7 +122,7 @@ function modTokens(mod, metadata) {
 
 async function metadataForMods(serverId) {
   const entries = await mods.listContent(serverId);
-  const modEntries = entries.filter((item) => item.kind === 'mod');
+  const modEntries = entries.filter((item) => item.kind === 'mod' || item.kind === 'plugin');
   const detected = new Array(modEntries.length);
   let nextIndex = 0;
   async function inspectNext() {
@@ -189,7 +194,10 @@ async function scanConfigs(serverId, limit) {
       const child = `${rel}/${entry.name}`;
       if (entry.isSymbolicLink()) continue;
       const childAbs = safeJoin(dataPath('servers', serverId), child);
-      if (entry.isDirectory()) await walk(child, depth + 1);
+      const inPlugins = child.startsWith('plugins/');
+      if (entry.isDirectory()) {
+        if (!inPlugins || depth === 0) await walk(child, depth + 1);
+      } else if (inPlugins && !isPluginConfig(child)) continue;
       else if (entry.isFile() && CONFIG_EXTENSIONS.has(path.extname(entry.name).toLowerCase())) {
         const stat = await fsp.stat(childAbs).catch(() => null);
         if (!stat || stat.size > MAX_CONFIG_BYTES) continue;
@@ -233,9 +241,13 @@ async function list(serverId, { limit = config.maxConfigFiles } = {}) {
   const unassigned = [];
   for (const file of files) {
     discovered.set(file.path, {});
-    const matches = groups
-      .map((group, index) => (matchesConfig(file, detected[index]) ? index : -1))
-      .filter((i) => i >= 0);
+    // A plugin's folder has the plugin's name, which says more than a word found somewhere in the path.
+    const folder = file.path.startsWith('plugins/') ? file.path.split('/')[1].toLowerCase() : '';
+    const named = folder ? detected.findIndex((mod) => mod.name.toLowerCase() === folder) : -1;
+    const matches =
+      named >= 0
+        ? [named]
+        : groups.map((group, index) => (matchesConfig(file, detected[index]) ? index : -1)).filter((i) => i >= 0);
     if (matches.length === 1) {
       groups[matches[0]].files.push(file);
       discovered.set(file.path, groups[matches[0]].descriptions);

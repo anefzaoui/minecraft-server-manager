@@ -144,7 +144,7 @@ test('the health page lists alerts, and the API dismisses and clears for the sig
   assert.match(r.text, /Health · 24h|HEALTH/);
   assert.match(r.text, new RegExp(`data-alert-id="${first}"`));
   assert.match(r.text, /href="\/health"[\s\S]*?badge-danger ml-auto">2</); // sidebar badge
-  assert.match(r.text, /Exit Code/);
+  assert.doesNotMatch(r.text, /Exit Code/, 'the sentence of the crash has it already');
   assert.match(r.text, /It will not restart on its own\./);
 
   r = await h.req('POST', `/api/alerts/${first}/dismiss`, { cookie });

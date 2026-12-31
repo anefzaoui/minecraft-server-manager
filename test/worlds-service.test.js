@@ -129,8 +129,8 @@ test('extract → library → install (alongside + replace) → copy between ser
 
   const lib = worlds.libraryWorlds();
   assert.equal(lib[0].sourceKind, 'extract');
-  assert.match(lib[0].source, /Extracted from Srv srv_wla/);
-  assert.equal(worlds.libraryWorlds({ visibleServerIds: new Set() })[0].source, 'Extracted from a server');
+  assert.match(lib[0].source, /Saved from Srv srv_wla/);
+  assert.equal(worlds.libraryWorlds({ visibleServerIds: new Set() })[0].source, 'Saved from a server');
 
   assert.match(worlds.installWarnings(row.id, b)[0], /Paper server/);
   await assert.rejects(worlds.installToServer('lib_nope', b), { status: 404 });

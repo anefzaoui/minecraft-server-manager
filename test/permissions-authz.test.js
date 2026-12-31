@@ -654,9 +654,9 @@ test('tasks, worlds library labels, modpacks, updates badge never name a hidden 
   );
   const viewerWorlds = await app.req('GET', '/api/worlds', { cookie: viewerCookie });
   const row = viewerWorlds.json.worlds.find((w) => w.id === 'lib_world_a');
-  assert.equal(row.source, 'Extracted from a server');
+  assert.equal(row.source, 'Saved from a server');
   const adminWorlds = await app.req('GET', '/api/worlds', { cookie: adminCookie });
-  assert.equal(adminWorlds.json.worlds.find((w) => w.id === 'lib_world_a').source, 'Extracted from Alpha Server');
+  assert.equal(adminWorlds.json.worlds.find((w) => w.id === 'lib_world_a').source, 'Saved from Alpha Server');
   const worldsPage = await app.req('GET', '/worlds', { cookie: viewerCookie, headers: { Accept: 'text/html' } });
   assert.ok(!worldsPage.text.includes('Alpha Server'));
 
