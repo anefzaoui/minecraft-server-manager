@@ -478,8 +478,8 @@ function listSchedules() {
       id: s.id,
       serverId: s.server_id,
       // serverNames maps id -> display name. A schedule whose server row is gone
-      // shows its id, not "global", so it is not mistaken for a panel-wide one.
-      server: s.server_id ? (server ?? s.server_id) : '- global -',
+      // shows its id, not "Whole Panel", so it is not mistaken for a panel-wide one.
+      server: s.server_id ? (server ?? s.server_id) : 'Whole Panel',
       task: TASK_TYPES[s.task_type]?.label || s.task_type,
       taskType: s.task_type,
       cron: s.cron,

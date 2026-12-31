@@ -7,6 +7,7 @@
 const asyncHandler = require('../middleware/asyncHandler');
 const express = require('express');
 const serversService = require('../../services/servers');
+const { eventLabel } = require('../../events/labels');
 const eventsService = require('../../events');
 const {
   serverVM,
@@ -1188,7 +1189,10 @@ router.get('/activity', (req, res) => {
     title: 'Activity',
     active: 'activity',
     events,
-    types: eventsService.knownTypes().filter((t) => !permissions.hiddenEventTypes(req.user).includes(t)),
+    types: eventsService
+      .knownTypes()
+      .filter((t) => !permissions.hiddenEventTypes(req.user).includes(t))
+      .sort((a, b) => eventLabel(a).localeCompare(eventLabel(b))),
     filters: { q, server, type },
     exportQs: filterQs ? `&${filterQs}` : '',
     total,
