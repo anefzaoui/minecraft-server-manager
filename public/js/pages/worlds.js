@@ -240,7 +240,10 @@ export function installWorldModal(libId, libName, { serverId = null, onDone } = 
             if (!body.newName) return refuse(name, 'Give the new world a folder name.');
           }
           content.querySelector('[data-i-progress]').classList.remove('hidden');
-          const done = await installWithConfirm(`/api/worlds/${libId}/install`, body, name);
+          const done = await installWithConfirm(`/api/worlds/${libId}/install`, body, name, {
+            world: libName,
+            from: 'the library',
+          });
           if (!done) {
             content.querySelector('[data-i-progress]').classList.add('hidden');
             return false;
@@ -255,10 +258,11 @@ export function installWorldModal(libId, libName, { serverId = null, onDone } = 
 }
 
 /**
- * POST an install/copy endpoint; on requiresConfirm show the warnings, then retry.
- * A folder name the target server refuses is marked in `nameField`.
+ * POST an install/copy endpoint; on requiresConfirm ask once, about the world it replaces
+ * and the warnings together, then retry. A folder name the target server refuses is marked
+ * in `nameField`; `world` is what is installed and `from` where it comes from.
  */
-export async function installWithConfirm(url, body, nameField) {
+export async function installWithConfirm(url, body, nameField, { world, from }) {
   const send = async (more) => {
     try {
       return await request('POST', url, { ...body, ...more }, 'install that world');
@@ -268,14 +272,23 @@ export async function installWithConfirm(url, body, nameField) {
       return null;
     }
   };
-  let res = await send();
+  let res = await send({ ask: true });
   if (!res) return null;
   if (res.requiresConfirm) {
+    const { replaces, warnings } = res;
     const ok = await confirmDialog({
-      title: 'Install it anyway?',
-      message: 'The panel found possible problems with this install:',
-      detail: res.warnings.join('\n\n'),
-      confirmLabel: 'Install Anyway',
+      ...(replaces
+        ? {
+            title: `Replace "${replaces.world}" on ${replaces.server}?`,
+            message: `"${world}" from ${from} takes its place. The panel backs up ${replaces.server} first.${warnings.length ? ' It also found possible problems:' : ''}`,
+            confirmLabel: 'Replace World',
+          }
+        : {
+            title: `Install "${world}" anyway?`,
+            message: 'The panel found possible problems with this install:',
+            confirmLabel: 'Install Anyway',
+          }),
+      detail: warnings.join('\n\n'),
       danger: true,
     });
     if (!ok) return null;

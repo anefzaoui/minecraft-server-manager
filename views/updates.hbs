@@ -2,7 +2,7 @@
 
 <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
   <span class="text-sm text-ink-faint">Last checked: {{#if lastChecked}}<span data-ts="{{lastChecked}}">{{lastChecked}}</span>{{else}}never{{/if}}</span>
-  {{#unless (eq user.role 'viewer')}}<button class="btn btn-sm" id="updates-check-all">{{{icon 'rotate-cw' 'size-3.5'}}} Check All Now</button>{{/unless}}
+  {{#if canCheck}}<button class="btn btn-sm" id="updates-check-all">{{{icon 'rotate-cw' 'size-3.5'}}} Check All Now</button>{{/if}}
 </div>
 
 <p class="mb-4 text-xs text-ink-faint">

@@ -85,6 +85,7 @@ async function checkAll({ actor = 'scheduler' } = {}) {
         });
         if (result.updateAvailable && !quiet && !isUpdateIgnored('pack', server.id, result.latest.id))
           findings.push({
+            serverId: server.id,
             server: server.display_name,
             kind: 'pack',
             subject: result.projectName,
@@ -129,6 +130,7 @@ async function checkAll({ actor = 'scheduler' } = {}) {
           // keep an ignored build out of the findings notification.
           if (isNew && !quietMods && latest.name !== row.ignored_update_version)
             findings.push({
+              serverId: server.id,
               server: server.display_name,
               kind: 'mod',
               subject: row.name,
@@ -173,6 +175,7 @@ async function checkAll({ actor = 'scheduler' } = {}) {
         });
         if (isNew && (!quiet || security) && !isUpdateIgnored('image', server.id, latestId))
           findings.push({
+            serverId: server.id,
             server: server.display_name,
             kind: 'image',
             subject: ref,
@@ -310,6 +313,7 @@ async function checkFollowingVersion(server, findings) {
   });
   if (target && !isUpdateIgnored('mc_version', server.id, target))
     findings.push({
+      serverId: server.id,
       server: server.display_name,
       kind: 'mc_version',
       subject: 'Minecraft version',
@@ -401,6 +405,7 @@ async function checkStandaloneVersion(server, findings) {
         });
         if (isNew && !isUpdateIgnored('mc_version', server.id, target))
           findings.push({
+            serverId: server.id,
             server: server.display_name,
             kind: 'mc_version',
             subject: 'Minecraft version',
@@ -455,6 +460,7 @@ async function checkStandaloneVersion(server, findings) {
     });
     if (isNew && !isUpdateIgnored('loader_build', server.id, newest.version))
       findings.push({
+        serverId: server.id,
         server: server.display_name,
         kind: 'loader_build',
         subject: `${buildLoader} build`,

@@ -166,6 +166,7 @@ const CAPABILITY_INFO = {
       'GET /api/servers/:id/integrations/invite/modpack.mrpack',
       'WRITES /api/servers/:id/inventory/*',
       'WRITES /api/servers/:id/items/*',
+      'POST /api/updates/check (on any server)',
       'POST /api/updates/ignore (this server)',
       'POST /api/worlds/extract (this server as source)',
       'POST /api/worlds/:id/install (this server as target)',
@@ -345,6 +346,16 @@ function can(user, serverId, cap) {
 }
 
 /**
+ * May the user do `cap` on at least one server? For what covers all of them at once.
+ * @param {{ id: string, role: string } | null | undefined} user
+ * @param {Capability} cap
+ */
+function canOnAnyServer(user, cap) {
+  if (user && user.role === 'admin') return true;
+  return db.all('SELECT id FROM servers WHERE deleted_at IS NULL').some((s) => can(user, s.id, cap));
+}
+
+/**
  * Ids of every server the user may see, as a Set. Soft-deleted servers are
  * included (their history and kept backups stay visible to anyone whose default
  * includes view), so the set is safe to apply to events and backups as well as
@@ -515,4 +526,5 @@ module.exports = {
   setGrant,
   hiddenEventTypes,
   hidesAnyServer,
+  canOnAnyServer,
 };

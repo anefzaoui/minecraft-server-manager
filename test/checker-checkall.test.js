@@ -134,6 +134,7 @@ test('a pending pack update is a finding and is cached with its changelog link',
   const findings = await checker.checkAll();
   assert.deepEqual(findings, [
     {
+      serverId: id,
       server: db.get('SELECT display_name FROM servers WHERE id = ?', id).display_name,
       kind: 'pack',
       subject: 'ATM',
