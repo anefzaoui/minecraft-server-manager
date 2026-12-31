@@ -67,6 +67,8 @@ try {
   } catch (err) {
     logger.error('Recording recovered restores in the history failed.', { err: serializeError(err) });
   }
+  // In the background: reading the files of a big modpack takes a while.
+  require('./services/restoredContent').matchAfterRestart();
 
   // Fast, read-only sanity check on the one file that holds all panel state.
   // A corrupt DB won't fix itself; say so loudly so the operator reaches for a

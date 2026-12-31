@@ -9,7 +9,7 @@ const config = require('../src/config');
 const db = require('../src/db');
 const { migrate } = require('../src/db/migrate');
 const { ensureDataRoot } = require('../src/storage/dataRoot');
-const { recordRecoveries } = require('../src/storage/restoreSwap');
+const { recordRecoveries, restoredServers } = require('../src/storage/restoreSwap');
 
 // A restore swaps the world with two renames: serverDir -> displaced sibling,
 // then extracted sibling -> serverDir. These tests pin what boot does with each
@@ -56,7 +56,8 @@ test('boot removes a leftover displaced copy when the restore completed', () => 
 
   assert.equal(fs.existsSync(displaced), false, 'leftover displaced dir should be removed');
   assert.equal(fs.readFileSync(path.join(serverDir, 'world', 'level.dat'), 'utf8'), 'restored-world');
-  assert.deepEqual(fs.readdirSync(serverDir), ['world'], 'the marker should be gone');
+  // The marker goes when the mod list follows the files too (test/restored-content.test.js).
+  assert.deepEqual(restoredServers(), [serverId]);
   fs.rmSync(serverDir, { recursive: true, force: true });
 });
 

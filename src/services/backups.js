@@ -338,6 +338,8 @@ async function restoreBackupCore(
   const incomingDir = dataPath('servers', names.incoming);
   const displacedDir = dataPath('servers', names.displaced);
   const releaseReservation = indexer.reserveDiskSpace(uncompressedBytes);
+  // The marker in the restored folder goes when nothing is left for the next start to do.
+  let finished = true;
   try {
     // Extracted in servers/, not tmp/: tmp/ can be another filesystem, where
     // putting the result in place would be a long copy instead of a rename.
@@ -379,12 +381,12 @@ async function restoreBackupCore(
       throw err;
     }
 
-    // The restore is done. If the old folder can't be removed now, the marker
+    // The files are in place. If the old folder can't be removed now, the marker
     // stays too, and the next start removes both.
     try {
       if (hadOldDir) await fsp.rm(displacedDir, { recursive: true, force: true });
-      await restoreSwap.clearMarker(serverDir);
     } catch (err) {
+      finished = false;
       logger.warn('Could not clean up after a completed restore; the next panel start tries again.', {
         serverId,
         err: serializeError(err, { includeStack: false }),
@@ -412,8 +414,20 @@ async function restoreBackupCore(
     try {
       await require('./restoredContent').followRestoredFiles(serverId, { actor, from: backup.server_id });
     } catch (err) {
-      logger.warn('The mod list could not be matched to the restored files.', { serverId, err: serializeError(err) });
+      finished = false;
+      logger.warn('The mod list could not be matched to the restored files; the next panel start tries again.', {
+        serverId,
+        err: serializeError(err),
+      });
     }
+  }
+  if (finished) {
+    await restoreSwap.clearMarker(serverDir).catch((err) =>
+      logger.warn('Could not remove the marker of a completed restore; the next panel start tries again.', {
+        serverId,
+        err: serializeError(err, { includeStack: false }),
+      })
+    );
   }
   if (mcVersion) {
     const changes = await require('./versionChange').settingsFor(servers.getServer(serverId), mcVersion);

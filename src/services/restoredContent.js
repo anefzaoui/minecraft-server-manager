@@ -20,9 +20,11 @@ const { pipeline } = require('node:stream/promises');
 const { nanoid } = require('nanoid');
 const db = require('../db');
 const { dataPath } = require('../storage/pathGuard');
+const restoreSwap = require('../storage/restoreSwap');
 const { recordEvent } = require('../events');
 const mods = require('./mods');
 const logger = require('../logger')(path.basename(__filename));
+const { serializeError } = require('../utils/logSanitize');
 
 const NAMES = 6;
 const nameList = (names) =>
@@ -113,7 +115,7 @@ async function followRestoredFiles(serverId, { actor = 'system', from = serverId
     }
   }
 
-  const result = db.transaction(() => matchList(serverId, folders));
+  const result = db.transaction(() => matchList(server, folders));
   const parts = [
     result.gone.length && `Not in the backup: ${nameList(result.gone)}.`,
     result.back.length && `Back again: ${nameList(result.back)}.`,
@@ -138,7 +140,8 @@ async function followRestoredFiles(serverId, { actor = 'system', from = serverId
 }
 
 /** Write the list from what is in the folders. A file without a hash is left alone. */
-function matchList(serverId, folders) {
+function matchList(server, folders) {
+  const serverId = server.id;
   const result = { gone: [], changed: [], back: [] };
   // An entry's kind can be "mod" on a server that runs plugins; the folder is the same.
   const folderOf = (kind) => folders.get(kind) || [...folders.values()][0];
@@ -194,6 +197,9 @@ function matchList(serverId, folders) {
       pointAt(row, there, there.filename, folder.get(there.filename));
       continue;
     }
+    // Somebody can have installed it since the folder was read.
+    const abs = dataPath('servers', serverId, mods.contentDir(server, row.kind), row.filename);
+    if (fs.existsSync(abs) || fs.existsSync(`${abs}.disabled`)) continue;
     db.run("DELETE FROM update_checks WHERE subject_type = 'content' AND subject_id = ?", row.id);
     db.run('DELETE FROM server_content WHERE id = ?', row.id);
     result.gone.push(row.name);
@@ -223,4 +229,33 @@ function matchList(serverId, folders) {
   return result;
 }
 
-module.exports = { followRestoredFiles };
+/**
+ * At a start: do the above for every restore that was cut off after its files were in
+ * place. What fails is tried again at the next start. Never throws.
+ */
+async function matchAfterRestart() {
+  try {
+    // An automatic mod update that went back to its backup puts its entries back itself.
+    const ownWork = new Set(
+      require('../updates/runningUpdates')
+        .interrupted()
+        .filter((run) => run.kind === 'mods')
+        .map((run) => run.server_id)
+    );
+    for (const serverId of restoreSwap.restoredServers()) {
+      try {
+        if (!ownWork.has(serverId)) await followRestoredFiles(serverId);
+        await restoreSwap.clearMarker(dataPath('servers', serverId));
+      } catch (err) {
+        logger.warn('The mod list could not be matched to the restored files; the next panel start tries again.', {
+          serverId,
+          err: serializeError(err),
+        });
+      }
+    }
+  } catch (err) {
+    logger.error('Looking for restores that were cut off failed.', { err: serializeError(err) });
+  }
+}
+
+module.exports = { followRestoredFiles, matchAfterRestart };
