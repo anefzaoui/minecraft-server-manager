@@ -2255,6 +2255,9 @@ router.use('/servers/:id/players', requireCapForWrites('players'), require('./pl
 // ---- Custom chat commands (!rtp2 …) ----
 router.use('/servers/:id/chat-commands', requireCapForWrites('console'), require('./chatCommands'));
 
+// ---- Automations (when this happens, do that) ----
+router.use('/servers/:id/automations', requireCapForWrites('console'), require('./automations'));
+
 // ---- Integrations (Discord, invites, status page) ----
 router.use('/servers/:id/integrations', requireCapForWrites('settings'), require('./integrations'));
 

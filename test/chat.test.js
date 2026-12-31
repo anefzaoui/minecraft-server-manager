@@ -4,6 +4,12 @@ require('./helpers/env'); // sets DATA_DIR/SESSION_SECRET before any src/ module
 
 const test = require('node:test');
 const assert = require('node:assert');
+const containers = require('../src/docker/containers');
+let rconAnswer = { stdout: '', exitCode: 0 };
+containers.execCaptureChecked = async () => rconAnswer;
+containers.inspectStatus = async () => ({ exists: true, status: 'running' }); // before chat.js takes it
+require('../src/db/migrate').migrate();
+const db = require('../src/db');
 const chat = require('../src/services/chat');
 
 test('buildComponent sets only the chosen style props', () => {
@@ -55,4 +61,16 @@ test('sendChat rejects empty or whitespace-only text before touching RCON', asyn
 
 test('sendChat rejects messages over the 512-char limit before touching RCON', async () => {
   await assert.rejects(() => chat.sendChat('srv_x', { text: 'x'.repeat(513) }), /too long/);
+});
+
+test('sendChat says so when the console did not answer, and does not record the message as sent', async () => {
+  const sent = () => db.get("SELECT COUNT(*) AS n FROM events WHERE type = 'chat-sent'").n;
+  rconAnswer = { stdout: 'dial tcp 127.0.0.1:25575: connect: connection refused', exitCode: 1 };
+  await assert.rejects(() => chat.sendChat(null, { text: 'hi' }), { status: 409, message: /console did not answer/ });
+  assert.equal(sent(), 0);
+  for (const exitCode of [0, null]) {
+    rconAnswer = { stdout: '', exitCode };
+    await chat.sendChat(null, { text: 'hi' });
+  }
+  assert.equal(sent(), 2, 'an unknown exit code is not a failure');
 });

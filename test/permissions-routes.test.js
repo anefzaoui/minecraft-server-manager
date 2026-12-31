@@ -234,6 +234,7 @@ test('the capability catalog names every gated route (the Permissions page canno
 // mount gate covers every write). Kept in step with the mounts in api.js.
 const SERVER_MOUNTED_FILES = new Set([
   'analytics.js',
+  'automations.js',
   'chatCommands.js',
   'crashes.js',
   'files.js',

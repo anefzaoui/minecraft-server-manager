@@ -45,6 +45,7 @@ const SERVER_TABS = [
   'console',
   'chat',
   'commands',
+  'automations',
   'players',
   'inventory',
   'analytics',
@@ -73,7 +74,7 @@ const SERVER_TABS = [
 // /integrations redirect below); only the navigation is reorganized.
 const TAB_GROUPS = [
   { key: 'overview', label: 'Overview', icon: 'layout-dashboard', tabs: ['overview'] },
-  { key: 'console', label: 'Console', icon: 'terminal', tabs: ['console', 'chat', 'commands'] },
+  { key: 'console', label: 'Console', icon: 'terminal', tabs: ['console', 'chat', 'commands', 'automations'] },
   { key: 'players', label: 'Players', icon: 'users', tabs: ['players', 'inventory', 'analytics'] },
   { key: 'mods', label: 'Mods', icon: 'puzzle', tabs: ['mods', 'configs', 'updates'] },
   { key: 'world', label: 'World', icon: 'earth', tabs: ['worlds', 'map', 'files'] },
@@ -90,6 +91,7 @@ const SUB_LABELS = {
   console: 'Console',
   chat: 'Chat',
   commands: 'Commands',
+  automations: 'Automations',
   players: 'Roster',
   inventory: 'Inventory',
   analytics: 'Stats',
@@ -110,6 +112,9 @@ const SUB_LABELS = {
 };
 // Sub-nav entries only shown to admins (the API 403s these for other roles).
 const ADMIN_ONLY_TABS = new Set(['chatbot']);
+
+// Automation history lines that need a look, on the Automations tab.
+const AUTOMATION_TROUBLE = new Set(['automation-failed', 'automation-off', 'automation-paused']);
 
 /** Build the two-level nav (top groups + contextual sub-nav) for a given active tab. */
 // Sub-nav entries that need a per-server capability beyond `view`.
@@ -845,6 +850,19 @@ router.get(
       context.chatCommandEvents = eventsService
         .listEvents({ serverId: row.id, type: 'chat-command', limit: 10, forUser: req.user })
         .map((e) => ({ ts: e.created_at, summary: e.summary, failed: e.details && e.details.success === false }));
+    } else if (tab === 'automations') {
+      const automations = require('../../automations');
+      context.automations = automations.listFor(row.id, req.user);
+      context.automationForm = automations.formData(row, req.user);
+      context.automationEvents = eventsService
+        .listEvents({
+          serverId: row.id,
+          typePrefix: 'automation-',
+          exceptType: 'automation-config',
+          limit: 10,
+          forUser: req.user,
+        })
+        .map((e) => ({ ts: e.created_at, summary: e.summary, failed: AUTOMATION_TROUBLE.has(e.type) }));
     } else if (tab === 'console') {
       const { stripAnsi } = require('../../utils/ansi');
       const raw = await fetchLogs(row.id, { tail: 300 }).catch(() => '');

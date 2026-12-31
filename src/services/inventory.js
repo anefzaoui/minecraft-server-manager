@@ -120,6 +120,22 @@ function usercacheMaps(serverId) {
 }
 
 /**
+ * Whether the world already held this player's data before `beforeMs`. The game
+ * writes the file when they leave and every few minutes, and keeps the one before
+ * as .dat_old, so someone on their very first visit has neither yet.
+ * @param {string} serverId
+ * @param {string} name
+ * @param {number} beforeMs ms epoch
+ */
+function playedBefore(serverId, name, beforeMs) {
+  const uuid = usercacheMaps(serverId).byName.get(String(name).toLowerCase());
+  if (!uuid || !UUID_RE.test(uuid)) return false;
+  const file = path.join(playerdataDir(serverId), `${uuid}.dat`);
+  if (fs.existsSync(`${file}_old`)) return true;
+  return (fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? Infinity) < beforeMs;
+}
+
+/**
  * Parse <world>/playerdata/<uuid>.dat.
  * @returns {{uuid, name, inventory:[], enderChest:[], armor:[], offhand,
  *            pos:{x,y,z,dimension}|null, health, xpLevel, lastModified}}
@@ -1249,6 +1265,7 @@ async function addItem(serverId, uuid, itemId, count = 1, { actor = 'system' } =
 
 module.exports = {
   readPlayerData,
+  playedBefore,
   listPlayersWithData,
   searchItems,
   searchAllServers,

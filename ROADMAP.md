@@ -87,6 +87,8 @@ request for it is reviewed, verified on a real panel and merged.
   ([#157](https://github.com/anefzaoui/minecraft-server-manager/issues/157))
 - ✅ A Discord bot that starts, stops and restarts servers for the people you pick
   ([#155](https://github.com/anefzaoui/minecraft-server-manager/issues/155))
+- ✅ Automations: when something happens on a server (a join, everyone leaving, a crash, a failed backup, low disk
+  space), say something, run a command, back up, restart, or tell Discord
 
 ## Released
 
