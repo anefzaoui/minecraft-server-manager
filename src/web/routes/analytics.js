@@ -81,6 +81,8 @@ router.get(
       ...params,
       query.limit
     );
+    // The target of a join is where the player connected from.
+    if (!res.locals.perms.players) for (const e of events) if (e.type === 'join') e.target = '';
     res.json({
       ok: true,
       events,

@@ -203,10 +203,17 @@ test('banned addresses are for those who manage the players there', async () => 
       { uuid: '00000000-0000-4000-8000-000000000001', name: 'Alex', reason: 'Griefing', expires: 'forever' },
     ])
   );
+  db.run(
+    "INSERT INTO player_events (server_id, ts, type, player, target, message, raw) VALUES (?, ?, 'join', 'Alex', ?, '', '')",
+    ID,
+    new Date().toISOString(),
+    IP
+  );
   const viewer = db.get("SELECT id FROM users WHERE username = 'viewer'");
   const operator = db.get("SELECT id FROM users WHERE username = 'operator'");
   permissions.setGrant(viewer.id, ID, ['view', 'files'], { actor: 'admin' });
   const pages = [
+    api('/analytics/timeline'),
     `/servers/${ID}/players`,
     api('/players'),
     `/servers/${ID}/history`,
@@ -226,10 +233,12 @@ test('banned addresses are for those who manage the players there', async () => 
   assert.deepEqual(await seenBy('viewer', [...pages, api('/events/export'), api('/events/export?format=csv')]), []);
   const list = await as('viewer', 'GET', api('/players'));
   assert.equal(list.json.players.find((p) => p.name === 'Alex').banned, true, 'who is banned stays visible');
-  assert.ok(!(await as('viewer', 'GET', pages[0])).text.includes('Banned IPs'));
+  assert.ok(!(await as('viewer', 'GET', `/servers/${ID}/players`)).text.includes('Banned IPs'));
+  const joins = (await as('viewer', 'GET', api('/analytics/timeline?type=join'))).json.events;
+  assert.deepEqual([joins[0].player, joins[0].target], ['Alex', '']);
 
   // It goes by the permission, not by the role.
-  const own = pages.slice(0, 3);
+  const own = pages.slice(0, 4);
   assert.deepEqual(await seenBy('operator', own), own);
   assert.deepEqual(await seenBy('admin', own), own);
   permissions.setGrant(viewer.id, ID, ['view', 'players'], { actor: 'admin' });
