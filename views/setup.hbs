@@ -75,26 +75,21 @@
         <h2 class="text-lg font-semibold outline-none" tabindex="-1">Panel Configuration</h2>
         <span class="badge">optional</span>
       </div>
-      <p class="mt-1 text-sm text-ink-faint">You can change all of this later in Settings.</p>
+      <p class="mt-1 text-sm text-ink-faint">Fill in what you have. You can change all of it later in Settings.</p>
 
-      <form class="mt-5" id="su-domain-form" novalidate>
+      <form id="su-config" novalidate>
+      <div class="mt-5">
         <label class="label" for="su-domain">Public domain <span class="text-ink-faint">(optional)</span></label>
-        <div class="flex flex-col sm:flex-row flex-wrap gap-2">
-          <input class="input min-w-0 flex-1" id="su-domain" inputmode="url" autocapitalize="none" placeholder="mc.example.com" autocomplete="off" spellcheck="false">
-          <button class="btn shrink-0" type="submit" id="su-domain-save">Save Domain</button>
-        </div>
+        <input class="input" id="su-domain" inputmode="url" autocapitalize="none" placeholder="mc.example.com" autocomplete="off" spellcheck="false">
         <p class="help">Shown to players instead of your IP address in connect addresses, for example <code class="code-inline">mc.example.com:25565</code>. Enter the domain only, without https:// or a port.</p>
-      </form>
+      </div>
 
-      <form class="mt-5" id="su-cf-form" novalidate>
+      <div class="mt-5">
         <label class="label" for="su-cf">CurseForge API key <span class="text-ink-faint">(optional)</span></label>
-        <div class="flex flex-col sm:flex-row flex-wrap gap-2">
-          <input class="input min-w-0 flex-1" id="su-cf" type="password" placeholder="$2a$10$…" autocomplete="off" spellcheck="false">
-          <button class="btn shrink-0" type="submit" id="su-cf-save">Test &amp; Save</button>
-        </div>
+        <input class="input" id="su-cf" type="password" placeholder="$2a$10$…" autocomplete="off" spellcheck="false">
         <p class="help">Needed only for modpacks and mods from CurseForge. Get one at
           <a class="text-link underline hover:text-link" href="https://console.curseforge.com/" target="_blank" rel="noopener">console.curseforge.com</a>.</p>
-      </form>
+      </div>
 
       <div class="mt-5">
         <span class="label">Time zone &amp; region</span>
@@ -104,12 +99,12 @@
           <select class="input" id="su-country" data-native aria-label="Country" data-label="Country"></select>
         </div>
         <p class="help">Detected from your system. Sets how dates and player-activity times are shown across the panel.</p>
-        <button class="btn mt-2" type="button" id="su-loc-save">Save Time Zone</button>
       </div>
 
       <div class="mt-6 flex flex-col sm:flex-row sm:items-center">
-        <button class="btn btn-primary sm:ml-auto" data-next>Continue {{{icon 'arrow-right' 'size-4'}}}</button>
+        <button class="btn btn-primary sm:ml-auto" type="submit">Continue {{{icon 'arrow-right' 'size-4'}}}</button>
       </div>
+      </form>
     </section>
 
     {{! ---- Step 4: Done ---- }}

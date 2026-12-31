@@ -7,7 +7,7 @@ const WORDS = {
   recreate: { title: 'Rebuild', label: 'Rebuild', then: 'They will be disconnected until the server is back.' },
 };
 
-const people = (n) => (n === 1 ? '1 person is playing.' : `${n} people are playing.`);
+export const people = (n) => (n === 1 ? '1 person is playing.' : `${n} people are playing.`);
 
 /**
  * The question before a power action, as confirmDialog takes it, or null when there is
@@ -35,13 +35,21 @@ export function powerQuestion(action, name, online) {
   };
 }
 
-/** How many play on a server right now, from the panel's own live numbers. 0 when it can't say. */
-export async function playingNow(serverId) {
+/** What the panel knows of its servers right now, by ID, or null when it can't say. */
+async function allNow() {
   try {
     const res = await fetch('/api/servers/live', { signal: AbortSignal.timeout(3000) });
-    const { servers } = await res.json();
-    return servers[serverId]?.players?.online || 0;
+    return (await res.json()).servers;
   } catch {
-    return 0; // The question is a courtesy: without a number the button does what it says.
+    return null; // The question is a courtesy: without a number the button does what it says.
   }
+}
+
+/** The same for one server: its status and players. */
+export const liveNow = async (serverId) => (await allNow())?.[serverId] || null;
+
+/** How many play on these servers right now. 0 when it can't say. */
+export async function playingNow(...serverIds) {
+  const servers = (await allNow()) || {};
+  return serverIds.reduce((n, id) => n + (servers[id]?.players?.online || 0), 0);
 }

@@ -125,7 +125,8 @@ router.get(
       ok: true,
       running: ctx.running,
       players: players.listPlayers(server.id, onlineNames),
-      bannedIps: players.listBannedIps(server.id),
+      // For those who manage the bans; the names of banned players are in the list above.
+      ...(res.locals.perms.players ? { bannedIps: players.listBannedIps(server.id) } : {}),
       whitelistEnforced: players.getWhitelistEnforced(server.id),
     });
   })

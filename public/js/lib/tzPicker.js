@@ -1,6 +1,6 @@
 // Populates a timezone <select> (from Intl.supportedValuesOf) and a country
 // <select> (ISO-3166 alpha-2 + Intl.DisplayNames for names), each with an
-// "Auto - system …" option at the top. Shared by the setup wizard and Settings.
+// "Auto: …" option at the top that names what the system says. Shared by the setup wizard and Settings.
 // The selects start data-native (they're empty at page load) and are enhanced
 // HERE, after filling - the styled searchable picker beats a native list of
 // 400 timezones, and these were the last two native selects in the app.
@@ -57,7 +57,7 @@ export function countries() {
 
 export function fillTimezoneSelect(select, current, systemTz) {
   select.innerHTML = '';
-  const auto = new Option(`Auto (use the system time zone${systemTz ? `: ${systemTz}` : ''})`, 'auto');
+  const auto = new Option(systemTz ? `Auto: ${systemTz}` : 'Auto', 'auto');
   select.add(auto);
   for (const tz of timezones()) select.add(new Option(tz, tz));
   select.value = current && current !== 'auto' ? current : 'auto';
@@ -66,9 +66,10 @@ export function fillTimezoneSelect(select, current, systemTz) {
 
 export function fillCountrySelect(select, current, systemCc) {
   select.innerHTML = '';
-  const auto = new Option(`Auto (use the system country${systemCc ? `: ${systemCc}` : ''})`, 'auto');
-  select.add(auto);
-  for (const { code, name } of countries()) select.add(new Option(`${name} (${code})`, code));
+  const all = countries();
+  const system = all.find((c) => c.code === systemCc)?.name || systemCc;
+  select.add(new Option(system ? `Auto: ${system}` : 'Auto', 'auto'));
+  for (const { code, name } of all) select.add(new Option(`${name} (${code})`, code));
   select.value = current && current !== 'auto' ? current : 'auto';
   enhance(select);
 }

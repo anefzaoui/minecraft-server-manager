@@ -21,7 +21,7 @@ Tick **Also Shrink the World Afterwards** (on the Backups tab) or **Shrink the W
 Backups are tagged by why they were taken:
 
 - **manual**: you clicked **Back Up Now**. Replacing a server's active world with one from the library also takes a `manual` backup first.
-- **scheduled**: created by a [schedule](schedules.md) or an [automation](schedules.md#automations-when-something-happens). Every new server is also seeded a daily scheduled backup automatically (staggered between 02:00 and 05:59), so a server has automatic coverage from day one, not just before updates.
+- **scheduled**: created by a [schedule](schedules.md) or an [automation](schedules.md#automations-when-something-happens). Every new server is also seeded a daily scheduled backup automatically (staggered between 02:00 and 05:59), so a server has automatic coverage from day one, not just before updates. Until the first one is made, the server's card and its **Backups** tab say when it comes.
 - **pre-update**: taken automatically before a pack update or a Minecraft version change, so an update is always reversible. [Automatic mod updates](updates.md#automatic-updates-for-mods-and-plugins) take one too. Of those the newest 3 stay, whatever the limit below, and they don't count towards it.
 - **pre-restore**: taken automatically right before a restore or a world reset, as a safety net in case the restore isn't what you wanted.
 
@@ -42,7 +42,7 @@ Two optional ceilings apply on top of the per-reason counts, both off by default
 
 ### Changing it
 
-Admins set the panel-wide policy in the **Backup Retention** card on the **Settings** page (**Fill In Built-ins** puts the defaults above back into the form, ready to save). A server can differ on any of the six values: open its **Backups** tab and expand **Retention for This Server**. Each field there is blank unless that server sets it, and a blank field follows the panel-wide value (shown inside it). So a server can, for example, keep 3 scheduled backups and use the panel-wide values for everything else; clearing a field puts it back on the panel-wide value.
+Admins set the panel-wide policy in the **Backup Retention** card on the **Settings** page (**Restore Built-Ins** puts the defaults above back into the form, ready to save). A server can differ on any of the six values: open its **Backups** tab and expand **Retention for This Server**. Each field there is blank unless that server sets it, and a blank field follows the panel-wide value (shown inside it). So a server can, for example, keep 3 scheduled backups and use the panel-wide values for everything else; clearing a field puts it back on the panel-wide value.
 
 ![The Backup Retention card in Settings](images/settings-retention.png)
 

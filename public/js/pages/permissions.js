@@ -12,7 +12,26 @@ function init() {
   const labelOf = Object.fromEntries(capabilities.map((c) => [c.key, c.label]));
 
   for (const cell of page.querySelectorAll('[data-perm-cell]')) renderCell(cell);
+  let wanted = ''; // what the box above the table looks for
+  const finds = (name) => name.toLowerCase().includes(wanted);
   for (const row of page.querySelectorAll('tr[data-user-id]')) renderRow(row);
+
+  const find = document.getElementById('perm-servers');
+  const found = document.getElementById('perm-servers-found');
+  const everyServer = found?.textContent;
+  find?.addEventListener('input', () => {
+    wanted = find.value.trim().toLowerCase();
+    let shown = 0;
+    for (const th of page.querySelectorAll('#permissions-table th[data-col^="s-"]')) {
+      const on = finds(th.querySelector('[title]').title);
+      th.classList.toggle('hidden', !on);
+      if (on) shown += 1;
+    }
+    for (const row of page.querySelectorAll('tr[data-user-id]')) renderRow(row);
+    if (!wanted) found.textContent = everyServer;
+    else if (!shown) found.textContent = `No server is called "${find.value.trim()}".`;
+    else found.textContent = `${shown} ${shown === 1 ? 'server' : 'servers'} found`;
+  });
 
   page.addEventListener('click', (e) => {
     const cell = e.target.closest('[data-perm-cell]');
@@ -57,21 +76,24 @@ function init() {
       grant === null ? 'Role default. Click to override for this server.' : 'Custom. Click to change or reset.';
   }
 
-  /** The user's own count, and on a phone which servers the card lists. */
+  /** Which servers a user has permissions of their own on, which columns are found, and on a phone what the card lists. */
   function renderRow(row) {
     const more = row.querySelector('[data-perm-more]');
     const open = more.getAttribute('aria-expanded') === 'true';
-    let custom = 0;
+    const custom = [];
     for (const cell of row.querySelectorAll('[data-perm-cell]')) {
       const usesRole = readCell(cell).grant === null;
-      if (!usesRole) custom += 1;
-      cell.closest('td').classList.toggle('max-sm:hidden', usesRole && !open);
+      if (!usesRole) custom.push(cell.dataset.serverName);
+      const td = cell.closest('td');
+      td.classList.toggle('hidden', !finds(cell.dataset.serverName));
+      td.classList.toggle('max-sm:hidden', usesRole && !open && !wanted);
     }
     const count = row.querySelector('[data-perm-custom]');
-    count.dataset.value = String(custom);
-    count.querySelector('[data-perm-count]').textContent = custom
-      ? `${custom} ${custom === 1 ? 'server' : 'servers'}`
-      : 'None';
+    count.dataset.value = String(custom.length);
+    const names = count.querySelector('[data-perm-count]');
+    names.textContent =
+      custom.length > 2 ? `${custom[0]} and ${custom.length - 1} more` : custom.join(' and ') || 'None';
+    names.title = custom.join(', ');
     more.textContent = open ? 'Show Fewer' : 'Show All Servers';
   }
 

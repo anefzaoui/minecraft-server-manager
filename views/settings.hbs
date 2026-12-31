@@ -139,7 +139,7 @@
       </div>
       <div class="mt-3 flex flex-wrap items-center gap-2">
         <button class="btn" data-retention-save>Save Retention</button>
-        <button class="btn btn-ghost" id="ret-builtins" data-values="{{jsonAttr retentionDefaults}}">Fill In Built-ins</button>
+        <button class="btn btn-ghost" id="ret-builtins" data-values="{{jsonAttr retentionDefaults}}">Restore Built-Ins</button>
       </div>
     </div>
   {{/settings/card}}
@@ -207,7 +207,7 @@
     </div>
     <div class="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
       <button class="btn" id="dflt-save">Save Defaults</button>
-      <button class="btn btn-ghost" id="dflt-restore">Restore Built-ins</button>
+      <button class="btn btn-ghost" id="dflt-restore">Restore Built-Ins</button>
       <span class="help mt-0" id="dflt-note" role="status"></span>
     </div>
     <div class="mt-4 flex flex-col gap-2 rounded-md border border-line p-3 sm:flex-row sm:items-center">
@@ -217,6 +217,10 @@
   {{/settings/card}}
 
   {{#> settings/card heading="Users" id="users-card" wide=true}}
+    <div class="mb-4 flex flex-col sm:flex-row sm:flex-wrap gap-2">
+      <button class="btn btn-primary btn-sm" id="user-add">{{{icon 'plus' 'size-3.5'}}} Add User</button>
+      <a class="btn btn-sm" href="/settings/permissions">{{{icon 'shield-check' 'size-3.5'}}} Server Permissions</a>
+    </div>
     <div class="overflow-x-auto">
       <table class="table-base table-stack" id="users-table" data-table="users" data-table-noun="user|users">
         <thead><tr>
@@ -279,10 +283,6 @@
         </tbody>
       </table>
     </div>
-    <div class="mt-4 flex flex-col sm:flex-row sm:flex-wrap gap-2">
-      <button class="btn btn-primary btn-sm" id="user-add">{{{icon 'plus' 'size-3.5'}}} Add User</button>
-      <a class="btn btn-sm" href="/settings/permissions">{{{icon 'shield-check' 'size-3.5'}}} Server Permissions</a>
-    </div>
     <p class="help mt-2 max-w-prose">Roles: <b>Admin</b> can do everything. <b>Operator</b> can manage servers, but not storage, users, or update policies. <b>Viewer</b> is read-only. Server Permissions lets you change what an operator or viewer may do on each server.</p>
   {{/settings/card}}
 
@@ -300,6 +300,7 @@
 
     <div class="mt-4 border-t border-line pt-4">
       <p class="help mt-0 max-w-prose">Each app connects with its own <b>access key</b> (sent as an <span class="font-mono">Authorization: Bearer</span> header). Make one key per app; anyone holding a key can see the servers you allow it: name, type, whether it's running, players online, and resource use. Someone holding a key that <b>can start and stop</b> can also take those servers down, so give that to as few apps as possible. Cancel a key to cut that app off straight away.</p>
+      <button class="btn btn-primary btn-sm mt-4 w-full sm:w-auto" id="api-token-add">{{{icon 'plus' 'size-3.5'}}} New Key</button>
       <div class="mt-4 overflow-x-auto">
         <table class="table-base table-stack" id="api-tokens-table" data-table="api-keys" data-table-noun="key|keys">
           <thead><tr>
@@ -339,7 +340,6 @@
           </tbody>
         </table>
       </div>
-      <button class="btn btn-primary btn-sm mt-4 w-full sm:w-auto" id="api-token-add">{{{icon 'plus' 'size-3.5'}}} New Key</button>
       <script type="application/json" id="api-token-servers">{{jsonScript serverOptions}}</script>
     </div>
   {{/settings/card}}
@@ -381,7 +381,10 @@
       </div>
 
       <div class="mt-5 border-t border-line pt-4">
-        <h4 class="text-sm font-semibold">Who May Use It</h4>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h4 class="text-sm font-semibold">Who May Use It</h4>
+          {{#if discordBotOthers.length}}<button class="btn btn-sm" type="button" id="bot-add-server">{{{icon 'plus' 'size-3.5'}}} Add Server</button>{{/if}}
+        </div>
         {{#if discordBotAccess.length}}
           <div class="mt-3 overflow-x-auto">
             <table class="table-base table-stack" data-table="bot-access" data-table-noun="server|servers">
@@ -390,18 +393,21 @@
                 {{#each discordBotAccess}}
                   <tr>
                     <td data-th="Server" class="font-medium">{{name}}</td>
-                    <td data-th="Open To" data-value="{{total}}">{{#if (or roles people)}}{{#if roles}}{{roles}} {{plural roles 'role' 'roles'}}{{#if people}}, {{/if}}{{/if}}{{#if people}}{{people}} {{plural people 'person' 'people'}}{{/if}}{{else}}<span class="text-ink-faint">Nobody</span>{{/if}}</td>
+                    <td data-th="Open To" data-value="{{total}}">{{#if roles}}{{roles}} {{plural roles 'role' 'roles'}}{{#if people}}, {{/if}}{{/if}}{{#if people}}{{people}} {{plural people 'person' 'people'}}{{/if}}</td>
                     <td data-th="" class="text-right"><a class="btn btn-ghost btn-sm" href="/servers/{{id}}/discord#ig-bot">Choose Who</a></td>
                   </tr>
                 {{/each}}
               </tbody>
             </table>
           </div>
+        {{else if discordBotOthers.length}}
+          <p class="help">Nobody yet. Add a server, then choose who may start, stop, and restart it from Discord.</p>
         {{else}}
           <p class="help">You have no servers yet. Create one, then pick who may use it from Discord.</p>
         {{/if}}
       </div>
       <script type="application/json" id="bot-data">{{jsonScript discordBot}}</script>
+      <script type="application/json" id="bot-others">{{jsonScript discordBotOthers}}</script>
     </div>
   {{/settings/card}}
 </div>

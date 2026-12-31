@@ -31,7 +31,7 @@
   {{! Who is here now. What someone may do is under Roles. players.js draws the same. }}
   <td data-th="Status" data-player-status data-value="{{#if online}}0{{else}}1{{/if}}" data-text="{{#if online}}Online{{else}}Offline{{/if}}" data-search="{{banReason}}">
     {{#if online}}
-      <span class="flex items-center gap-1.5 text-xs font-medium text-ok"><span class="status-dot relative bg-grass-500 pulse"></span> Online</span>
+      <span class="flex items-center gap-1.5 text-xs font-medium text-ok"><span class="status-dot bg-grass-500"></span> Online</span>
     {{else}}
       <span class="flex items-center gap-1.5 text-xs font-medium text-ink-soft"><span class="status-dot bg-stone-500"></span> Offline</span>
       {{#if (and enforced (not whitelisted) (not banned))}}

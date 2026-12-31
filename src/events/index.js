@@ -78,6 +78,7 @@ function listEvents({
   type = null,
   typePrefix = null,
   exceptType = null,
+  afterId = null,
   limit = 50,
   offset = 0,
 } = {}) {
@@ -100,6 +101,10 @@ function listEvents({
     where.push('type != ?');
     params.push(exceptType);
   }
+  if (afterId !== null) {
+    where.push('id > ?');
+    params.push(afterId);
+  }
   const sql = `SELECT * FROM events ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
                ORDER BY id DESC LIMIT ? OFFSET ?`;
   const { eventDetailsFor } = require('../services/permissions'); // lazy, see addUserScope
@@ -110,8 +115,8 @@ function listEvents({
 }
 
 /**
- * Append the per-user visibility clauses: server visibility and the admin-only
- * event types. Always applied, even when the query is pinned to one server,
+ * Append the per-user visibility clauses: server visibility, the admin-only
+ * event types, and the ones for whoever manages a server's players. Always applied, even when the query is pinned to one server,
  * because that id may come from a query string (activity page, global export)
  * rather than an authorised route. `user` null = no scoping (internal caller).
  * Exported for the one raw query on the activity page.
@@ -120,7 +125,12 @@ function addUserScope(where, params, user) {
   if (!user) return;
   // Lazy: services/permissions requires this module for recordEvent().
   const permissions = require('../services/permissions');
-  if (user.role !== 'admin') addServerIdsClause(where, params, permissions.visibleServerIds(user));
+  if (user.role !== 'admin') {
+    addServerIdsClause(where, params, permissions.visibleServerIds(user));
+    const types = permissions.PLAYER_ADDRESS_EVENT_TYPES;
+    where.push(`(type NOT IN (${types.map(() => '?').join(',')}) OR server_id IN (SELECT value FROM json_each(?)))`);
+    params.push(...types, JSON.stringify([...permissions.serverIdsWith(user, 'players')]));
+  }
   addHideTypesClause(where, params, permissions.hiddenEventTypes(user));
 }
 

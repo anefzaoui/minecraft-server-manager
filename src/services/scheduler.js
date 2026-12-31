@@ -30,11 +30,12 @@ const TASK_TYPES = {
   // does not stop the rest - and any failure fails the run at the end.
   'backup-all': { label: 'Back Up All Servers', serverScoped: false, adminOnly: true },
   'restart-all': { label: 'Restart All Running Servers', serverScoped: false, adminOnly: true },
-  'update-check': { label: 'Update Check', serverScoped: false },
-  'storage-scan': { label: 'Storage Re-Scan', serverScoped: false },
-  'tmp-clean': { label: 'Clear Temporary Files', serverScoped: false },
-  'ban-expiry-sweep': { label: 'Ban Expiry Sweep', serverScoped: false },
-  'content-meta-backfill': { label: 'Content Metadata Backfill', serverScoped: false },
+  // The panel's own upkeep (`own`): there from the first boot, see seedGlobalDefaults.
+  'update-check': { label: 'Update Check', serverScoped: false, own: true },
+  'storage-scan': { label: 'Storage Re-Scan', serverScoped: false, own: true },
+  'tmp-clean': { label: 'Clear Temporary Files', serverScoped: false, own: true },
+  'ban-expiry-sweep': { label: 'Ban Expiry Sweep', serverScoped: false, own: true },
+  'content-meta-backfill': { label: 'Content Metadata Backfill', serverScoped: false, own: true },
 };
 
 // A scheduled backup or start refused only because another action holds its
@@ -534,8 +535,32 @@ function listSchedules() {
   });
 }
 
+/**
+ * When the next scheduled backup of each server runs: its own schedules, and the one for all servers.
+ * @param {string[]} serverIds
+ * @returns {Map<string, number>} server ID -> epoch ms; a server without one is missing
+ */
+function nextBackups(serverIds) {
+  const out = new Map();
+  const rows = db.all(
+    "SELECT server_id, cron FROM schedules WHERE enabled = 1 AND task_type IN ('backup', 'backup-all')"
+  );
+  for (const { server_id: serverId, cron } of rows) {
+    let at;
+    try {
+      at = new Cron(cron, { timezone: getTimezone() }).nextRun()?.getTime();
+    } catch {
+      /* a broken expression never runs */
+    }
+    if (!at) continue;
+    for (const id of serverId ? [serverId] : serverIds) out.set(id, Math.min(at, out.get(id) ?? at));
+  }
+  return out;
+}
+
 module.exports = {
   startScheduler,
+  nextBackups,
   createSchedule,
   updateSchedule,
   setEnabled,

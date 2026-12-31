@@ -2,55 +2,27 @@
 {{> schedule-tabs on='schedules'}}
 
 <div class="mb-4 flex flex-col sm:flex-row sm:items-center gap-2">
-  {{#if taskTypes.length}}<button class="btn btn-primary shrink-0" id="schedule-new">{{{icon 'plus' 'size-4'}}} New Task</button>{{/if}}
+  {{#if taskTypes.length}}<button class="btn btn-primary shrink-0" id="schedule-new">{{{icon 'plus' 'size-4'}}} New Schedule</button>{{/if}}
   <p class="text-sm text-ink-faint">To react to something instead, such as a player joining, use <a class="text-link hover:underline" href="/schedules/automations">Automations</a>.</p>
 </div>
 
 {{#if schedules.length}}
-<div class="card overflow-x-auto">
-  <table class="table-base table-stack" id="schedules-table" data-table="schedules" data-table-noun="schedule|schedules">
-    <thead><tr>
-      <th data-col="server" data-filter="choice">Server</th>
-      <th data-col="task" data-filter="choice" data-quick>Task</th>
-      <th data-col="repeats" data-filter="text">Repeats</th>
-      <th data-col="next" data-type="date">Next Run</th>
-      <th data-col="last" data-type="date" data-first="desc">Last Run</th>
-      <th data-col="enabled" data-filter="choice">Enabled</th>
-      <th data-col="actions" data-type="none" class="text-right">Actions</th>
-    </tr></thead>
-    <tbody>
-      {{#each schedules}}
-        <tr data-schedule-row data-schedule-id="{{id}}" data-server-id="{{serverId}}" data-server="{{server}}" data-task-type="{{taskType}}" data-task="{{task}}" data-cron="{{cron}}" data-repeats="{{default repeats cron}}" data-payload="{{jsonAttr payload}}">
-          {{! Global rows are faint by the serverId FACT, not by matching the display string. }}
-          <td data-th="Server" class="{{#unless serverId}}text-ink-faint{{/unless}}">{{server}}</td>
-          <td data-th="Task" data-text="{{task}}" data-search="{{payload.command}}">
-            <div class="text-right sm:min-w-32 sm:text-left">
-              <div class="font-medium">{{task}}</div>
-              {{#if payload.command}}<div class="mt-0.5 font-mono text-xs text-ink-faint [overflow-wrap:anywhere]">{{payload.command}}</div>{{/if}}
-            </div>
-          </td>
-          <td data-th="Repeats" data-text="{{default repeats cron}}" data-search="{{cron}}">
-            {{#if repeats}}<span class="sm:inline-block sm:min-w-36" data-tip="Cron expression: {{cron}}">{{repeats}}</span>{{else}}<span class="font-mono text-xs">{{cron}}</span>{{/if}}
-          </td>
-          {{! nextMs + the panel-TZ hydrator: the table used to show UTC while
-              the modal preview showed panel time for the SAME schedule. }}
-          <td data-th="Next Run" class="tabular-nums text-ink-soft sm:whitespace-nowrap"><div class="text-right sm:text-left">{{#if nextMs}}<span data-ts="{{nextMs}}">{{next}}</span>{{else}}Not scheduled{{/if}}{{#if waitsAsleep}}<div class="text-xs text-ink-faint">Skipped while the server is asleep.</div>{{/if}}</div></td>
-          <td data-th="Last Run" class="tabular-nums text-ink-faint sm:whitespace-nowrap">{{#if lastRunMs}}<span data-ts="{{lastRunMs}}">{{lastRun}}</span>{{else}}Never{{/if}}</td>
-          <td data-th="Enabled" data-text="{{#if enabled}}On{{else}}Off{{/if}}">
-            {{#if canEdit}}<label class="msm-toggle"><input type="checkbox" data-schedule-toggle autocomplete="off" aria-label="{{task}}, {{default repeats cron}}" {{#if enabled}}checked{{/if}}><span></span></label>
-            {{else}}<span class="text-ink-soft">{{#if enabled}}On{{else}}Off{{/if}}</span>{{/if}}
-          </td>
-          <td data-th="" class="text-right">{{#if canEdit}}<div class="flex flex-wrap gap-1 sm:inline-flex sm:flex-nowrap">
-            <button class="btn btn-ghost btn-sm" data-schedule-edit data-tip="Edit this schedule." aria-label="Edit {{task}}, {{default repeats cron}}">{{{icon 'pencil' 'size-3.5'}}}</button>
-            <button class="btn btn-ghost btn-sm text-danger" data-schedule-delete data-tip="Delete this schedule." aria-label="Delete {{task}}, {{default repeats cron}}">{{{icon 'trash-2' 'size-3.5'}}}</button>
-          </div>{{/if}}</td>
-        </tr>
-      {{/each}}
-    </tbody>
-  </table>
-</div>
+{{> schedules/table name="schedules" list=schedules}}
 {{else}}
-  {{> empty-state iconName='calendar-clock' title='No Scheduled Tasks Yet' message='Automate restarts, backups, and console commands on a schedule. Use New Task above to create the first one.'}}
+  {{> empty-state iconName='calendar-clock' title='No Schedules Yet' message='Automate restarts, backups, and console commands on a schedule. Use New Schedule above to create the first one.'}}
+{{/if}}
+
+{{#if ownSchedules.length}}
+<div class="mt-6" data-own-schedules>
+  <label class="flex cursor-pointer items-center gap-3">
+    <span class="msm-toggle shrink-0"><input type="checkbox" id="schedules-own" autocomplete="off" aria-controls="schedules-own-list"><span></span></span>
+    <span class="min-w-0"><span class="block text-sm font-medium">Show the Panel's Own Tasks</span>
+      <span class="block text-xs text-ink-faint">Update checks and cleaning up. The panel runs these by itself.</span></span>
+  </label>
+  <div class="mt-3" id="schedules-own-list" hidden>
+    {{> schedules/table name="own-schedules" list=ownSchedules}}
+  </div>
+</div>
 {{/if}}
 
 <div id="msm-schedule-data" hidden data-servers="{{jsonAttr serverOptions}}" data-task-types="{{jsonAttr taskTypes}}"></div>

@@ -51,7 +51,7 @@
         <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3 text-sm">
           {{#if updateAvailable}}
             <span class="badge badge-warn min-w-0"><span class="truncate" title="{{pack.latest}} available">{{pack.latest}} available</span></span>
-            <button class="btn btn-sm ml-auto shrink-0" data-pack-upgrade>{{{icon 'circle-arrow-up' 'size-3.5'}}} Upgrade…</button>
+            <button class="btn btn-sm ml-auto shrink-0" data-pack-upgrade>{{{icon 'circle-arrow-up' 'size-3.5'}}} Update…</button>
           {{else}}
             <span class="min-w-0 text-xs text-ok">{{{icon 'check' 'size-3.5'}}} Newest{{#if mcVersion}} for Minecraft {{mcVersion}}{{/if}}</span>
             <span class="ml-auto flex shrink-0 gap-1">

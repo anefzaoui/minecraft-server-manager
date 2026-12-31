@@ -10,6 +10,7 @@ const fs = require('node:fs');
 const db = require('../src/db');
 const auth = require('../src/services/auth');
 const permissions = require('../src/services/permissions');
+const players = require('../src/services/players');
 const servers = require('../src/services/servers');
 const tasks = require('../src/services/tasks');
 const { dataPath } = require('../src/storage/pathGuard');
@@ -190,4 +191,83 @@ test('the task that deletes a server names it only to those who may see it', asy
   assert.ok(tasks.listTasks().some((t) => t.title.includes('Hidden One')));
   assert.ok((await as('admin', 'GET', '/api/tasks')).text.includes('Hidden One'));
   assert.ok(!(await as('operator', 'GET', '/api/tasks')).text.includes('Hidden One'));
+});
+
+test('banned addresses are for those who manage the players there', async () => {
+  const IP = '203.0.113.7';
+  await players.banIp(ID, IP, 'Testing.', { actor: 'admin' });
+  await players.pardonIp(ID, '203.0.113.8', { actor: 'admin' });
+  fs.writeFileSync(
+    dataPath('servers', ID, 'banned-players.json'),
+    JSON.stringify([
+      { uuid: '00000000-0000-4000-8000-000000000001', name: 'Alex', reason: 'Griefing', expires: 'forever' },
+    ])
+  );
+  db.run(
+    "INSERT INTO player_events (server_id, ts, type, player, target, message, raw) VALUES (?, ?, 'join', 'Alex', ?, '', '')",
+    ID,
+    new Date().toISOString(),
+    IP
+  );
+  const viewer = db.get("SELECT id FROM users WHERE username = 'viewer'");
+  const operator = db.get("SELECT id FROM users WHERE username = 'operator'");
+  permissions.setGrant(viewer.id, ID, ['view', 'files'], { actor: 'admin' });
+  const pages = [
+    api('/analytics/timeline'),
+    `/servers/${ID}/players`,
+    api('/players'),
+    `/servers/${ID}/history`,
+    `/servers/${ID}`,
+    '/',
+    '/activity',
+  ];
+  const seenBy = async (role, urls) => {
+    const seen = [];
+    for (const url of urls) {
+      const r = await as(role, 'GET', url);
+      assert.equal(r.status, 200, `${role} ${url}`);
+      if (r.text.includes('203.0.113.')) seen.push(url);
+    }
+    return seen;
+  };
+  assert.deepEqual(await seenBy('viewer', [...pages, api('/events/export'), api('/events/export?format=csv')]), []);
+  const list = await as('viewer', 'GET', api('/players'));
+  assert.equal(list.json.players.find((p) => p.name === 'Alex').banned, true, 'who is banned stays visible');
+  assert.ok(!(await as('viewer', 'GET', `/servers/${ID}/players`)).text.includes('Banned IPs'));
+  const joins = (await as('viewer', 'GET', api('/analytics/timeline?type=join'))).json.events;
+  assert.deepEqual([joins[0].player, joins[0].target], ['Alex', '']);
+
+  // It goes by the permission, not by the role.
+  const own = pages.slice(0, 4);
+  assert.deepEqual(await seenBy('operator', own), own);
+  assert.deepEqual(await seenBy('admin', own), own);
+  permissions.setGrant(viewer.id, ID, ['view', 'players'], { actor: 'admin' });
+  permissions.setGrant(operator.id, ID, ['view', 'console', 'files'], { actor: 'admin' });
+  assert.deepEqual(await seenBy('viewer', own), own);
+  assert.deepEqual(await seenBy('operator', [...pages, api('/events/export'), '/api/events/export']), []);
+});
+
+test('the log kept with a history entry goes to whoever may read the entry', async () => {
+  const rel = 'logs/test-excerpt.log';
+  fs.mkdirSync(dataPath('logs'), { recursive: true });
+  fs.writeFileSync(dataPath(rel), 'the kept log');
+  const viewer = db.get("SELECT id FROM users WHERE username = 'viewer'");
+  permissions.setGrant(viewer.id, ID, ['view'], { actor: 'admin' });
+  const read = async (role, type) => {
+    db.run(
+      "INSERT INTO events (server_id, actor, type, summary, details_json, log_excerpt_path) VALUES (?, 'system', ?, 'Test.', '{}', ?)",
+      ID,
+      type,
+      rel
+    );
+    const { id } = db.get('SELECT MAX(id) AS id FROM events');
+    return (await as(role, 'GET', `/api/events/${id}/excerpt`)).status;
+  };
+  assert.equal(await read('viewer', 'crashed'), 200);
+  assert.equal(await read('viewer', 'permissions-changed'), 404);
+  assert.equal(await read('viewer', 'player-ban-ip'), 404);
+  assert.equal(await read('admin', 'permissions-changed'), 200);
+  assert.equal(await read('admin', 'player-ban-ip'), 200);
+  permissions.setGrant(viewer.id, ID, [], { actor: 'admin' });
+  assert.equal(await read('viewer', 'crashed'), 404);
 });

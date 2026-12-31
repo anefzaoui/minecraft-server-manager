@@ -116,7 +116,7 @@ test('the Mods tab says when automatic updates wait for a person, until one has 
   const { save, NEEDS_PERSON } = require('../src/updates/runningUpdates');
   const { recordEvent } = require('../src/events');
   db.run("UPDATE servers SET mod_update_policy = 'auto' WHERE id = ?", A);
-  const onHold = async () => /Automatic mod updates are on hold/.test((await get(`/servers/${A}/mods`)).text);
+  const onHold = async () => /Automatic updates are on hold/.test((await get(`/servers/${A}/mods`)).text);
   assert.equal(await onHold(), false);
   save(A, 'mods', NEEDS_PERSON);
   assert.equal(await onHold(), true);

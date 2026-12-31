@@ -16,6 +16,7 @@
 //       data-first   desc: the first click sorts downwards
 //       data-sort    asc | desc: how the server sorted it, or the first sort
 //       data-locked  can't be moved or hidden;  data-hidden: hidden until asked for
+//       A column with nothing in any row stays out of the way until something is in it.
 // <td>  data-value   what it sorts by, when that isn't its text (bytes, a number, a rank)
 //       data-text    its words for filters, search and CSV, when the cell holds more than that
 //       data-values  several values, "Whitelisted|Operator" (names through choiceList or joinChoices);  data-search: more words to find it by
@@ -29,6 +30,7 @@
 //
 //   const table = enhanceTable(el)    the controller (the same one every time)
 //   table.matching()                  the <tr>s that match, on every page of the table (builds them all)
+//   table.sum('size')                 what those add up to, without building them
 //   table.shown()                     the <tr>s on screen;  table.reveal(tr) goes to one
 //   table.setSearch(q)  table.setFilter('status', { kind: 'choice', values: ['Online'] })
 //   el 'msm:table' event              after every change, detail { matching, total }
@@ -214,6 +216,8 @@ class DataTable {
     this.viewKey = `msm-table-view:${this.name}:${location.pathname}${location.search}`; // a folder's search isn't the next one's
     this.stamp = 1;
     this.panel = null;
+    this.blank = new Set(); // columns with nothing in any row
+    this.lookForBlank = true;
 
     this.rows = [];
     this.notes = []; // rows that aren't data, such as "Loading…" across all columns
@@ -309,6 +313,7 @@ class DataTable {
       }
     }
     if (!arrived && !changed) return;
+    this.lookForBlank = true;
     this.resortSoon ||= arrived;
     if (this.soon) return;
     this.soon = requestAnimationFrame(() => {
@@ -345,7 +350,7 @@ class DataTable {
       !Object.keys(widths).length &&
       !size &&
       !sort &&
-      this.columns.every((c) => hidden.includes(c.key) === (c.hidden && !c.locked));
+      !model.columnsChosen(hidden, this.columns);
     const seen = this.columns.map((c) => c.key);
     layouts.set(this.layoutKey, plain ? null : { order, hidden, seen, widths, size, sort });
   }
@@ -415,6 +420,7 @@ class DataTable {
   apply({ resort = false, say = true } = {}) {
     // Rows a script changed a moment ago, before the observer got to say so.
     if (this.observer) this.onChange(this.observer.takeRecords());
+    this.findBlank();
     const { state, columns } = this;
     if (resort || !this.sorted) {
       this.sorted = model.sortRows(this.rows, this.server ? [] : state.sort, columns);
@@ -529,13 +535,35 @@ class DataTable {
     this.table.focus({ preventScroll: true });
   }
 
+  /** Which columns have nothing in any row. Only this page's rows of a list the server pages are known, so all stay. */
+  findBlank() {
+    if (!this.lookForBlank) return;
+    this.lookForBlank = false;
+    const empty = (row, at) => {
+      const { text } = row.cells[at];
+      return (text === '' || text === '-') && !row.tds?.[at]?.querySelector('a, button, input, select, img, svg');
+    };
+    const blank = this.columns.filter(
+      (c, at) =>
+        !this.server && c.type !== 'none' && !c.locked && this.rows.length && this.rows.every((row) => empty(row, at))
+    );
+    if (blank.length === this.blank.size && blank.every((c) => this.blank.has(c.key))) return;
+    this.blank = new Set(blank.map((c) => c.key));
+    this.layoutChanged({ save: false });
+  }
+
+  /** Is this column off the screen, by choice or because it is empty? */
+  isHidden(key) {
+    return this.layout.hidden.includes(key) || this.blank.has(key);
+  }
+
   /** Put a row's cells in the order of the layout and hide the ones switched off. */
   arrange(tr, cells) {
     this.layout.order.forEach((key, pos) => {
       const at = this.columns.findIndex((c) => c.key === key);
       const cell = cells[at];
       if (!cell) return;
-      cell.toggleAttribute('data-dt-hide', this.layout.hidden.includes(key));
+      cell.toggleAttribute('data-dt-hide', this.isHidden(key));
       if (at === this.endAt) cell.dataset.dtEnd = '';
       if (tr.cells[pos] !== cell) tr.insertBefore(cell, tr.cells[pos] || null);
     });
@@ -703,7 +731,9 @@ class DataTable {
 
   drawBar() {
     const { state } = this;
-    const tuned = Boolean(state.q || Object.keys(state.filters).length || this.layout.hidden.length);
+    const tuned = Boolean(
+      state.q || Object.keys(state.filters).length || model.columnsChosen(this.layout.hidden, this.columns)
+    );
     const long = this.rows.length >= BAR_FROM_ROWS && this.table.dataset.tableBar !== 'none';
     this.bar.classList.toggle('hidden', !(this.server || this.own || tuned || long));
     this.clearSearch?.classList.toggle('hidden', !state.q);
@@ -1041,7 +1071,7 @@ class DataTable {
   }
 
   applyWidths() {
-    const { widths, hidden } = this.layout;
+    const { widths } = this.layout;
     const fixed = Object.keys(widths).length > 0;
     this.table.classList.toggle('dt-fixed', fixed);
     let sum = 0;
@@ -1049,7 +1079,7 @@ class DataTable {
       const { key } = this.columns[i];
       const w = fixed ? widths[key] || 140 : 0;
       th.style.width = w ? `${w}px` : '';
-      if (!hidden.includes(key)) sum += w;
+      if (!this.isHidden(key)) sum += w;
     });
     this.table.style.minWidth = sum && !phone.matches ? `${sum}px` : '';
   }
@@ -1082,7 +1112,7 @@ class DataTable {
     for (const row of this.onScreen) {
       this.columns.forEach((c, at) => {
         const td = row.tds[at];
-        if (c.type === 'none' || !td || td.dataset.values !== undefined || this.layout.hidden.includes(c.key)) return;
+        if (c.type === 'none' || !td || td.dataset.values !== undefined || this.isHidden(c.key)) return;
         const walker = document.createTreeWalker(td, NodeFilter.SHOW_TEXT);
         const texts = []; // the text nodes of one word each: a <wbr> only says where a line may end
         while (walker.nextNode()) {
@@ -1380,7 +1410,7 @@ class DataTable {
         'li',
         'dt-column',
         `${iconSvg('grip', 'dt-handle size-4')}<label class="flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-1">
-          <input type="checkbox" class="msm-check"><span class="truncate"></span></label>`
+          <input type="checkbox" class="msm-check"><span class="truncate"></span><span class="hidden text-xs text-ink-faint">(Empty)</span></label>`
       );
       li.dataset.key = c.key;
       li.classList.toggle('is-locked', c.locked);
@@ -1427,6 +1457,7 @@ class DataTable {
           const { li, box, up, down, locked } = items.get(k);
           if (list.children[i] !== li) list.insertBefore(li, list.children[i] || null);
           box.checked = !this.layout.hidden.includes(k);
+          li.querySelector('span:last-of-type').classList.toggle('hidden', !this.blank.has(k)); // why it isn't there though ticked
           up.disabled = locked || i === 0 || items.get(order[i - 1]).locked;
           down.disabled = locked || i === order.length - 1 || items.get(order[i + 1]).locked;
         });
@@ -1500,6 +1531,12 @@ class DataTable {
 
   matching() {
     return this.found.map((r) => r.el);
+  }
+
+  /** What the matching rows add up to in a column of numbers or sizes. Builds none of them. */
+  sum(key) {
+    const at = this.columns.findIndex((c) => c.key === key);
+    return this.found.reduce((n, r) => n + (Number(r.cells[at].key) || 0), 0);
   }
 
   shown() {

@@ -356,6 +356,10 @@ export function cleanLayout(saved, columns) {
   return { order, hidden, widths, sort, size: PAGE_SIZES.includes(raw.size) ? raw.size : null };
 }
 
+/** Did somebody hide or show a column? One the server sends hidden is how the table starts. */
+export const columnsChosen = (hidden, columns) =>
+  columns.some((c) => hidden.includes(c.key) !== Boolean(c.hidden && !c.locked));
+
 /** The same care for the search, filters and page kept over a reload. */
 export function cleanView(saved, columns) {
   const raw = isObject(saved) ? saved : {};

@@ -99,7 +99,7 @@ function init(root) {
     const d = row.dataset;
     const online = d.online === '1';
     const line = node('span', `flex items-center gap-1.5 text-xs font-medium ${online ? 'text-ok' : 'text-ink-soft'}`);
-    line.append(node('span', `status-dot ${online ? 'relative bg-grass-500 pulse' : 'bg-stone-500'}`));
+    line.append(node('span', `status-dot ${online ? 'bg-grass-500' : 'bg-stone-500'}`));
     line.append(online ? 'Online' : 'Offline');
     cell.replaceChildren(line);
     if (!online && enforcedNow() && d.whitelisted !== '1' && d.banned !== '1') {

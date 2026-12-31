@@ -18,6 +18,13 @@
 
   {{#if matrix.users.length}}
     {{#if matrix.servers.length}}
+      {{#if (gt matrix.servers.length 6)}}
+        {{! Not saved and not a filter of the table: it only leaves the columns of the servers it finds. }}
+        <div class="flex flex-wrap items-center gap-2">
+          <input class="input sm:max-w-xs" type="search" id="perm-servers" placeholder="Find a server…" aria-label="Find a server" autocomplete="off" spellcheck="false" data-no-guard>
+          <span class="text-xs text-ink-faint" id="perm-servers-found" role="status">{{matrix.servers.length}} servers, the ones with permissions of their own first</span>
+        </div>
+      {{/if}}
       <div class="card overflow-x-auto p-0">
         <table class="table-base table-stack" id="permissions-table" data-table="permissions" data-table-noun="user|users">
           <thead>
@@ -28,7 +35,7 @@
               <th data-col="custom" data-type="number" data-first="desc">Custom On</th>
               {{#each matrix.servers}}
                 <th data-col="s-{{id}}" data-filter="choice">
-                  <span class="inline-flex max-w-44 items-center gap-2 text-left">
+                  <span class="inline-flex max-w-44 items-center gap-2 text-left sm:min-w-40">
                     <img src="{{iconSrc icon}}" alt="" class="size-5 shrink-0 rounded-sm" style="background: {{accent}}" data-fallback-icon="/icons/servers/grass.svg">
                     <span class="line-clamp-2 wrap-break-word" title="{{name}}">{{name}}</span>
                   </span>
@@ -42,7 +49,7 @@
                 <td data-th="User" class="font-medium [overflow-wrap:anywhere] sm:sticky sm:left-0 sm:z-[1] sm:whitespace-nowrap sm:bg-surface">{{user.username}}</td>
                 <td data-th="Role"><span class="badge">{{capitalize user.role}}</span></td>
                 {{! On a phone a card lists the servers with permissions of their own, and the rest on request. }}
-                <td data-th="Custom On" class="text-ink-faint" data-perm-custom>
+                <td data-th="Custom On" class="text-ink-faint sm:whitespace-nowrap" data-perm-custom>
                   <span class="flex flex-wrap items-center justify-end gap-x-3 sm:justify-start"><span data-perm-count></span><button type="button" class="btn btn-ghost btn-sm sm:hidden" data-perm-more aria-expanded="false">Show All Servers</button></span>
                 </td>
                 {{#each servers}}
@@ -67,7 +74,7 @@
 
   <section class="card p-4 sm:p-5" id="permissions-reference">
     <h3 class="text-sm font-semibold text-ink">What Each Permission Covers</h3>
-    <p class="mt-1 max-w-prose text-xs leading-relaxed text-ink-faint">Open a permission to see what it lets a person do on a server, what people often expect but is a different permission, and the exact panel routes it unlocks. The last list is checked against the running code by the test suite, so it never drifts.</p>
+    <p class="mt-1 max-w-prose text-xs leading-relaxed text-ink-faint">Open a permission to see what it lets a person do on a server, what people often expect but is a different permission, and the exact panel routes it unlocks.</p>
     <div class="mt-4 divide-y divide-line">
       {{#each matrix.capabilities}}
         <details class="group py-3" id="permission-{{key}}">

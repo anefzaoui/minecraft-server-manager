@@ -1,64 +1,83 @@
-<a href="/servers/{{id}}" class="card group relative block overflow-hidden transition hover:border-line-strong hover:shadow-raised"
-   data-filter="{{name}} {{flavor}} {{mcVersion}} {{ports.game}}{{#each tags}} {{this}}{{/each}}" data-at="{{jsonAttr at}}"
-   style="border-top: 3px solid {{accent}}">
-  <div class="p-4">
-    <div class="flex items-start gap-3">
-      <img src="{{iconSrc this.icon}}" alt="" class="size-11 shrink-0 rounded-md" style="background: {{accent}}" data-fallback-icon="/icons/servers/grass.svg">
+{{! One server on the Dashboard and on Servers: a card, or in the list view (list:) a row of about
+    50 px. The columns of a wide row are the ones of the header in dashboard.hbs. The power buttons
+    stand beside the link, not in it; pages/dashboard.js keeps all of it current. }}
+<div class="card group relative overflow-hidden border-t-3 border-t-(--accent) transition hover:border-line-strong hover:border-t-(--accent) hover:shadow-raised list:flex list:items-center list:rounded-sm list:border-t list:border-t-line list:border-l-3 list:border-l-(--accent) list:hover:border-t-line-strong list:hover:border-l-(--accent)"
+   data-server-card="{{id}}" data-filter="{{name}} {{flavor}} {{mcVersion}} {{ports.game}}{{#each tags}} {{this}}{{/each}}" data-at="{{jsonAttr at}}"
+   style="--accent: {{accent}}">
+  <a href="/servers/{{id}}" class="block p-4 list:grid list:min-w-0 list:flex-1 list:grid-cols-[auto_auto_minmax(0,1fr)] list:items-center list:gap-x-2 list:py-0.5 list:pr-2 list:pl-3 list:@2xl:gap-x-3 list:@2xl:py-1.5 list:@2xl:grid-cols-[auto_minmax(0,1fr)_7rem_4rem_9rem_5.5rem] list:@4xl:grid-cols-[auto_minmax(0,1fr)_7rem_4rem_9rem_12rem_5.5rem]">
+    <div class="flex items-start gap-3 list:contents">
+      <img src="{{iconSrc this.icon}}" alt="" class="size-11 shrink-0 rounded-md list:row-span-3 list:size-8 list:@2xl:row-span-1" style="background: {{accent}}" data-fallback-icon="/icons/servers/grass.svg">
 
-      <div class="min-w-0 flex-1">
-        <div class="flex items-center gap-2">
-          <h3 class="truncate font-semibold group-hover:text-ok">{{name}}</h3>
+      <div class="min-w-0 flex-1 list:contents">
+        <div class="flex items-center gap-2 list:col-span-2 list:min-w-0 list:@2xl:col-span-1">
+          <h3 class="truncate font-semibold group-hover:text-ok list:text-sm/[1.125rem] list:@2xl:text-sm">{{name}}</h3>
           {{#if (and updateAvailable (ne updatePolicy 'manual'))}}<span class="badge badge-warn shrink-0" title="Update available">Update</span>{{/if}}
           {{#if crashesUnread}}<span class="badge badge-danger shrink-0" title="Unread crash reports.">{{crashesUnread}} {{plural crashesUnread 'crash' 'crashes'}}</span>{{/if}}
         </div>
-        <p class="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-ink-faint">
-          <span class="font-medium text-ink-soft">{{flavor}}</span>
-          <span>{{mcVersion}}</span>
-          <span>·</span>
-          <span>:{{ports.game}}</span>
+        <p class="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-ink-faint list:col-start-3 list:row-start-3 list:mt-0 list:min-w-0 list:flex-nowrap list:leading-[0.875rem] list:@2xl:col-start-5 list:@2xl:leading-4 list:@2xl:row-start-1">
+          <span class="font-medium text-ink-soft list:truncate">{{flavor}}</span>
+          <span class="list:shrink-0">{{mcVersion}}</span>
+          <span class="list:hidden">·</span>
+          <span class="list:hidden">:{{ports.game}}</span>
         </p>
       </div>
-      <span class="flex flex-col items-end gap-0.5">
-        <span class="flex items-center gap-1.5 text-xs font-medium {{statusText status}}">
+      <span class="hidden truncate font-mono text-xs text-ink-faint list:@4xl:col-start-6 list:@4xl:row-start-1 list:@4xl:block" title="{{address}}">{{address}}</span>
+      <span class="flex flex-col items-end gap-0.5 list:col-span-2 list:col-start-2 list:row-start-2 list:min-w-0 list:flex-row list:items-center list:gap-1.5 list:leading-[0.875rem] list:whitespace-nowrap list:@2xl:col-span-1 list:@2xl:col-start-3 list:@2xl:row-start-1 list:@2xl:flex-col list:@2xl:items-start list:@2xl:gap-0 list:@2xl:leading-4">
+        <span class="flex items-center gap-1.5 text-xs font-medium list:leading-[inherit] {{statusText status}}">
           <span class="status-dot relative {{statusDot status}} {{#if (statusPulse status)}}pulse{{/if}}"></span>
           {{statusLabel status}}
         </span>
-        <span class="max-w-40 truncate text-right text-[11px] text-warn {{#unless statusDetail}}hidden{{/unless}}" data-status-detail="{{id}}" title="{{statusDetail}}">{{statusDetail}}</span>
+        <span class="max-w-40 truncate text-right text-[11px] text-warn list:max-w-28 {{#unless statusDetail}}hidden{{/unless}}" data-status-detail="{{id}}" title="{{statusDetail}}">{{statusDetail}}</span>
         <span class="text-[11px] text-ink-faint {{#unless (eq status 'sleeping')}}hidden{{/unless}}" data-wake-note>{{#if (and wake.note (not wake.joinWakes))}}Start it to play{{else}}Join to wake it{{/if}}</span>
       </span>
     </div>
 
-    <div class="mt-3 grid grid-cols-3 gap-3 text-xs tabular-nums" data-card-stats>
-      <div class="min-w-0">
-        <div class="text-ink-faint">Players</div>
-        <div class="mt-0.5 font-semibold">{{players.online}}<span class="font-normal text-ink-faint">/{{players.max}}</span></div>
+    <div class="mt-3 grid grid-cols-3 gap-3 text-xs tabular-nums list:contents" data-card-stats>
+      <div class="min-w-0 list:col-start-2 list:row-start-3 list:@2xl:col-start-4 list:@2xl:row-start-1">
+        <div class="text-ink-faint list:sr-only">Players</div>
+        <div class="mt-0.5 font-semibold list:mt-0 list:text-xs/[0.875rem] list:@2xl:text-xs">{{players.online}}<span class="font-normal text-ink-faint">/{{players.max}}</span></div>
       </div>
-      <div class="min-w-0">
+      <div class="min-w-0 list:hidden">
         <div class="text-ink-faint">CPU</div>
         <div class="mt-0.5 font-semibold">{{#if (eq status 'running')}}{{stats.cpuPct}}%{{else}}-{{/if}}</div>
       </div>
-      <div class="min-w-0">
+      <div class="min-w-0 list:hidden">
         <div class="text-ink-faint">Memory</div>
         <div class="mt-0.5 truncate font-semibold"{{#if memory.note}} data-tip="{{memory.note}}"{{/if}}>{{#if (eq status 'running')}}{{stats.memUsedMb}}<span class="font-normal text-ink-faint"> / {{resources.containerMemoryMb}} MB</span>{{else}}-{{/if}}</div>
       </div>
     </div>
 
-    <div class="mt-3" data-card-disk>
+    <div class="mt-3 list:hidden" data-card-disk>
       <div class="mb-1 flex justify-between text-[11px] text-ink-faint">
         <span>Disk</span><span>{{bytes disk.used}}{{#if disk.quota}} of {{bytes disk.quota}}{{else}} (no quota){{/if}}</span>
       </div>
       <div class="meter"><div class="{{meterColor disk.used disk.quota}}" style="width: {{pct disk.used disk.quota}}%"></div></div>
     </div>
 
-    <div class="mt-2 flex justify-between text-[11px]" data-card-backup>
-      <span class="text-ink-faint">Last Backup</span>
+    <div class="mt-2 flex justify-between text-[11px] list:hidden list:@2xl:col-start-6 list:@2xl:row-start-1 list:@2xl:mt-0 list:@2xl:block list:@2xl:text-xs list:@4xl:col-start-7" data-card-backup>
+      {{#if (and backup.never nextBackup (not backup.stale))}}
+      <span class="text-ink-faint list:hidden">First Backup</span>
+      <span class="tabular-nums text-ink-faint list:hidden">{{capitalize nextBackup}}</span>
+      {{! The column of the list is headed Last Backup. }}
+      <span class="hidden text-ink-faint list:inline" data-tip="The first one is made by itself {{nextBackup}}."><span class="sr-only">Last Backup</span> {{backup.text}}</span>
+      {{else}}
+      <span class="text-ink-faint list:sr-only">Last Backup</span>
       <span class="tabular-nums {{#if backup.stale}}font-semibold text-warn{{else}}text-ink-faint{{/if}}"{{#if backup.stale}} data-tip="{{#if backup.never}}This server has never been backed up.{{else}}No backup in over 7 days.{{/if}}"{{/if}}>{{backup.text}}</span>
+      {{/if}}
     </div>
 
     {{#if tags.length}}
-      <div class="mt-3 flex flex-wrap gap-1.5" data-card-tags>
+      <div class="mt-3 flex flex-wrap gap-1.5 list:hidden" data-card-tags>
         {{#each tags}}<span class="chip">{{this}}</span>{{/each}}
       </div>
     {{/if}}
+  </a>
+  {{! As on the server's own page (server/chrome.hbs), and carried out by the same code in app.js. }}
+  <div class="hidden shrink-0 justify-end gap-1 pr-2 list:flex list:w-24 list:@5xl:w-48" data-card-power="{{power}}">
+    {{#if canPower}}
+      <button class="btn btn-sm" type="button" data-server-action="restart" data-server-id="{{id}}" data-server-name="{{name}}" data-tip="Restart." aria-label="Restart {{name}}" {{#unless (eq power 'up')}}hidden{{/unless}}>{{{icon 'rotate-cw' 'size-3.5'}}}<span class="hidden @5xl:inline">Restart</span></button>
+      <button class="btn btn-sm" type="button" data-server-action="start" data-server-id="{{id}}" data-server-name="{{name}}" data-tip="Start." aria-label="Start {{name}}" {{#if (eq power 'up')}}hidden{{/if}}>{{{icon 'play' 'size-3.5 text-ok'}}}<span class="hidden @5xl:inline">Start</span></button>
+      <button class="btn btn-sm" type="button" data-server-action="stop"{{#if (eq power 'asleep')}} data-server-asleep{{/if}} data-server-id="{{id}}" data-server-name="{{name}}" data-tip="Stop." aria-label="Stop {{name}}" {{#if (eq power 'down')}}hidden{{/if}}>{{{icon 'square' 'size-3.5 text-danger'}}}<span class="hidden @5xl:inline">Stop</span></button>
+    {{/if}}
   </div>
-</a>
+</div>

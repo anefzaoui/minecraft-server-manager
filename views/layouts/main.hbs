@@ -26,12 +26,13 @@
   </script>
 </head>
 <body class="min-h-screen">
+  <a class="skip-link" href="#content">Skip to Content</a>
   <div class="flex min-h-screen">
     {{> sidebar}}
 
     <div class="flex min-w-0 flex-1 flex-col">
       {{> topbar}}
-      <main class="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
+      <main id="content" tabindex="-1" class="outline-none mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
         {{#if dataNotKept}}
           <div class="notice notice-danger mb-6 text-sm" role="alert">
             {{{icon 'triangle-alert' 'size-4 mt-0.5 shrink-0 text-danger'}}}

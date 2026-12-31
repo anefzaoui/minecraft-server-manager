@@ -17,7 +17,7 @@ The **Updates** page tracks what's out of date across your fleet in one place:
 
 The panel checks each server's pinned versions against the upstream source and lists anything with a newer release. A matching count also appears on the [dashboard](dashboard.md)'s "Updates available" tile.
 
-Checks run daily on a default [schedule](schedules.md) and on demand with **Check All Now**, for anyone with the Content [permission](users-and-roles.md) on at least one server. **Ignore** on a row stops offering that particular version; a newer one is offered again. Update **policy** is per-server: the panel notifies you (the default for new servers), applies pack updates itself, or leaves everything to you; those manual servers are only named above the list, except for a Java security fix ([update policy](modpacks.md#update-policy)).
+Checks run daily on a default [schedule](schedules.md) and on demand with **Check All Now**, for anyone with the Content [permission](users-and-roles.md) on at least one server. To update several mods, plugins, datapacks, or resource packs at once, tick them and press **Update Selected**: the servers take turns, and each one that is running restarts once. Modpacks and server software are updated one by one, because each has its own questions. **Ignore** on a row stops offering that particular version; a newer one is offered again. Update **policy** is per-server: the panel notifies you (the default for new servers), applies pack updates itself, or leaves everything to you; those manual servers are only named above the list, except for a Java security fix ([update policy](modpacks.md#update-policy)).
 
 ## Minecraft version compatibility
 
@@ -59,7 +59,7 @@ The panel checks that the build exists before it asks you anything. A Forge or N
 
 ## Undoing a mod update
 
-Every build a mod is updated from stays in the shared library, so an update that breaks something is reversible. Open the **⋯** menu of its row on the **Mods** tab and choose **Revert to the Earlier Build…** to put the previous build back. There is no download, so it works even if the project has since been pulled from its registry. The build you reverted away from stops being offered until a newer one appears.
+Updating a mod or plugin yourself takes no backup, but every build it is updated from stays in the shared library, so an update that breaks something is reversible. Open the **⋯** menu of its row on the **Mods** (or **Plugins**) tab and choose **Revert to the Earlier Build…** to put the previous build back. There is no download, so it works even if the project has since been pulled from its registry. The build you reverted away from stops being offered until a newer one appears.
 
 ![Revert a mod to the build it was updated from](images/mods-revert.png)
 

@@ -179,10 +179,7 @@ test('listMatrix lists non-admin users × live servers with grant and effective 
     m.users.map((u) => u.username),
     ['op', 'view']
   );
-  assert.deepEqual(
-    m.servers.map((s) => s.id),
-    [srvA, srvB]
-  );
+  assert.deepEqual(m.servers.map((s) => s.id).sort(), [srvA, srvB].sort());
   const viewRow = m.rows.find((r) => r.user.id === viewer.id);
   assert.deepEqual(viewRow.roleDefault, ['view']);
   const cellA = viewRow.servers.find((c) => c.serverId === srvA);
@@ -191,6 +188,20 @@ test('listMatrix lists non-admin users × live servers with grant and effective 
   assert.deepEqual(cellA.effective, ['view']);
   assert.deepEqual(cellB.grant, ['view', 'power']);
   assert.deepEqual(cellB.effective, ['view', 'power']);
+});
+
+test('the servers somebody has permissions of their own on come first, then each part by name', () => {
+  db.run('DELETE FROM user_server_permissions');
+  permissions.setGrant(viewer.id, srvB, ['power'], { actor: 'test' });
+  assert.deepEqual(
+    permissions.listMatrix().servers.map((s) => s.id),
+    [srvB, srvA]
+  );
+  permissions.setGrant(viewer.id, srvA, [], { actor: 'test' }); // hidden from them is their own as well
+  assert.deepEqual(
+    permissions.listMatrix().servers.map((s) => s.id),
+    [srvA, srvB]
+  );
 });
 
 test('every grant change is written to the history log with a period-terminated summary', () => {

@@ -15,7 +15,7 @@ Across the top:
 - **Updates available**: how many servers, packs, or mods have a newer version, split into mods and whole servers ([see Updates](updates.md)).
 - **Docker**: whether the panel can reach the Docker daemon, and its version.
 
-A second row adds **Memory allotted** (and how much is in use), **Storage used** across all server data folders, and **Health · 24h** (crashes, out-of-memory stops, and auto-restarts in the last day), which opens the [Health page](#the-health-page). Your servers come right after the tiles, and below them the **Resource Overview** charts every running server's share of memory and CPU.
+A second row adds **Memory in use** (and how much all servers may use together), **CPU in use** in cores, **Storage used** across all server data folders, and **Health · 24h** (crashes, out-of-memory stops, and auto-restarts in the last day), which opens the [Health page](#the-health-page). Your servers come right after the tiles. On a phone they come before the second row.
 
 ## Server cards
 
@@ -25,7 +25,9 @@ Every card also shows a **Last Backup** line ("3 days ago"). It switches to the 
 
 Click a card to open that server. The empty **Create a Server** card and the top-bar **Create a Server** button both start the [creation wizard](servers.md).
 
-You can search your servers (by name, type, version, or tag), sort them by status, name, size, last started, or created, and switch between grid and list layouts with the toggle on the right.
+You can search your servers (by name, type, version, or tag), sort them by status, name, size, last started, or created, and switch between grid and list layouts with the toggle on the right. Sorted by status, what needs a look comes first: crashed, stalled, unhealthy, and over its disk quota, then the running servers, then the rest.
+
+The list has one short row per server, made for many of them: name, status, players, version, address, and last backup. A small screen leaves out the last ones. **Start**, **Stop**, and **Restart** are at the end of the row for everyone with the Power [permission](users-and-roles.md) on that server, and the page stays where it is.
 
 ## Recent activity
 

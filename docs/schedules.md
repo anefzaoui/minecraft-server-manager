@@ -18,7 +18,7 @@ The **Schedules** page has two parts: **Schedules** and **Automations**. A sched
 
 Each schedule targets a specific server (or the panel globally), has its own **How Often** (every hour, every few hours, every day, every week, or every month, or **Custom** to write a cron expression), and can be enabled or disabled without deleting it. The editor previews the next run times, all times follow the panel's time zone (set in **Settings**), and the table shows each schedule's next and last run. Search it, sort it, and filter it by server or task. Every firing is recorded as a history event, and so is a failed run.
 
-The panel also seeds its own maintenance schedules on first boot, which you can retime or turn off: a daily update check, a storage re-scan every six hours, a daily clear of old temporary files, a ban expiry sweep every 15 minutes (lifting temporary bans that have run out), and a nightly content metadata backfill (filling in missing mod names and icons).
+The panel also has tasks of its own: a daily update check, a storage re-scan every six hours, a daily clear of old temporary files, a ban expiry sweep every 15 minutes (lifting temporary bans that have run out), and a nightly content metadata backfill (filling in missing mod names and icons). They are out of the way until you turn on **Show the Panel's Own Tasks** under the list. You can retime them or turn them off.
 
 The two "all servers" tasks are admin-only, because a per-server permission cannot cover every server. Each server is handled on its own, so one failure does not stop the rest. If any server fails, the run is recorded as failed in the activity log with how many, and each server that failed has the reason in its own history.
 

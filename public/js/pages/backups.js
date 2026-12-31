@@ -14,6 +14,7 @@ import { askText } from '../lib/ask.js';
 import { request } from '../lib/request.js';
 import { enhanceTable } from '../lib/dataTable.js';
 import { fmtBytes } from '../lib/format.js';
+import { formatDateTime } from '../lib/datetime.js';
 import { runTask } from '../lib/progress.js';
 import { setBusy } from '../lib/loading.js';
 
@@ -221,14 +222,75 @@ async function createPanelSnapshot(btn) {
 // ---- The line above the list: everything, or what a search or filter leaves ----
 const total = document.querySelector('[data-backups-total]');
 const tableEl = document.getElementById('backups-table');
-const table = tableEl && enhanceTable(tableEl);
 
-function showTotal() {
-  const rows = table.matching();
-  const all = tableEl.querySelectorAll('[data-backup-row]').length;
-  const some = rows.length < all;
-  const count = some ? rows.length : Number(total.dataset.count);
-  const bytes = some ? rows.reduce((n, r) => n + (Number(r.dataset.size) || 0), 0) : Number(total.dataset.bytes);
+/** What the table needs to sort, filter and search a backup whose row isn't drawn yet. */
+const cellsOf = (b) => ({
+  server: { value: b.serverLabel },
+  archive: { value: `${b.file} ${b.note || ''}`.trim() },
+  reason: { value: b.reasonLabel },
+  size: { value: String(b.size || 0), shown: fmtBytes(b.size || 0) },
+  created: { value: b.ts, shown: formatDateTime(b.ts) },
+});
+
+/** The row of a backup that came as data: the `backup-row` template of list.hbs, filled in. */
+function buildRow(b) {
+  const row = document.getElementById('backup-row').content.firstElementChild.cloneNode(true);
+  const has = { deleted: b.deleted, live: !b.deleted, hint: b.hint, canManage: b.canManage };
+  for (const part of row.querySelectorAll('[data-if]')) if (!has[part.dataset.if]) part.remove();
+  const size = fmtBytes(b.size || 0);
+  Object.assign(row.dataset, {
+    backupId: b.id,
+    serverId: b.serverId,
+    serverName: b.server,
+    file: b.file,
+    size: b.size || 0,
+    note: b.note || '',
+    reason: b.reason,
+  });
+  if (b.deleted) row.dataset.serverDeleted = 'true';
+  const cell = (name) => row.querySelector(`[data-th="${name}"]`);
+  const name = row.querySelector('[data-row-server]');
+  if (name) {
+    cell('Server').dataset.text = b.serverLabel;
+    name.textContent = b.server;
+    if (name.href) name.href = `/servers/${encodeURIComponent(b.serverId)}/backups`;
+    if (b.hint) row.querySelector('[data-if="hint"]').textContent = b.hint;
+  }
+  for (const part of ['file', 'note']) {
+    const el = row.querySelector(`[data-backup-${part}]`);
+    el.textContent = b[part] || '';
+    el.title = b[part] || '';
+  }
+  const [first, ...others] = b.parts;
+  row
+    .querySelector('[data-backup-file]')
+    .replaceChildren(first, ...others.flatMap((part) => [document.createElement('wbr'), part]));
+  const reason = cell('Reason').firstElementChild;
+  reason.textContent = b.reasonLabel;
+  reason.classList.toggle('badge-warn', b.reason === 'pre-update');
+  cell('Size').dataset.value = b.size || 0;
+  cell('Size').textContent = size;
+  cell('Created').dataset.ts = b.ts;
+  cell('Created').textContent = formatDateTime(b.ts);
+  // Its buttons are named after it ("Delete survival.zip").
+  for (const el of row.querySelectorAll('[aria-label]')) {
+    el.setAttribute('aria-label', `${el.getAttribute('aria-label').trim()} ${b.file}`);
+  }
+  if (b.canManage) {
+    row.querySelector('a[href^="/api/backups/"]').href = `/api/backups/${encodeURIComponent(b.id)}/download`;
+    row.querySelector('[data-backup-action="delete"]').dataset.tip = `Delete (${size} freed).`;
+    if (b.deleted) row.querySelector('[data-backup-action="restore"]').dataset.tip = 'Restore onto another server.';
+  }
+  return row;
+}
+
+const rest = JSON.parse(document.getElementById('backups-rest')?.textContent || '[]');
+const table = tableEl && enhanceTable(tableEl, { items: rest, cells: cellsOf, build: buildRow });
+
+function showTotal({ matching, total: all }) {
+  const some = matching < all;
+  const count = some ? matching : Number(total.dataset.count);
+  const bytes = some ? table.sum('size') : Number(total.dataset.bytes);
   total.textContent = `${some ? 'Listed' : 'Total'}: ${fmtBytes(bytes)} in ${count} ${count === 1 ? 'archive' : 'archives'}.`;
 }
 
@@ -236,10 +298,10 @@ function showTotal() {
 function forget(bytes) {
   total.dataset.count -= 1;
   total.dataset.bytes -= bytes;
-  if (!tableEl.querySelector('[data-backup-row]')) setTimeout(() => location.reload(), 700);
+  if (Number(total.dataset.count) <= 0) setTimeout(() => location.reload(), 700);
 }
 
 if (table) {
-  tableEl.addEventListener('msm:table', showTotal);
-  showTotal();
+  tableEl.addEventListener('msm:table', (e) => showTotal(e.detail));
+  showTotal({ matching: table.found.length, total: table.total });
 }

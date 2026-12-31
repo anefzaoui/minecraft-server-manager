@@ -23,6 +23,9 @@
    Toggling swaps the semantic tokens below, so components only ever reference
    semantic names (surface, ink, line…) - never raw palette values. */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+/* The server cards shown as a list of rows (dashboard.hbs). A variant, because a rule in the
+   components layer can't take away what a utility on the same element sets. */
+@custom-variant list (&:where(.view-list, .view-list *));
 
 @theme {
   /* ---- Minecraft-flavored brand palette ---- */
@@ -368,6 +371,14 @@
      tooltip 70. Inside the page, a table's sticky header and a save bar take 10.
      The lightbox is a modal (60).
      Anything new picks a slot here first. ---- */
+
+  /* The first stop of the Tab key: past the menu. Out of sight until it has the focus. */
+  .skip-link {
+    @apply fixed left-3 top-3 z-[70] rounded-sm border border-line-strong bg-raised px-3 py-2 text-sm font-medium text-ink shadow-overlay;
+  }
+  .skip-link:not(:focus) {
+    @apply sr-only;
+  }
 
   /* ---- Things that open over the page (lib/modal.js, popover.js, tooltip.js,
      toast.js, lightbox.js). Each one plays its *-in keyframes on arrival, and
@@ -1811,14 +1822,6 @@
 
   .msm-select {
     @apply cursor-pointer;
-  }
-
-  /* Dashboard list view: a genuinely compact row - name, status and meta only.
-     The toggle used to change nothing but the column count. */
-  .view-list [data-card-stats],
-  .view-list [data-card-disk],
-  .view-list [data-card-tags] {
-    display: none;
   }
 
   /* Subtle "dirt" texture strip used on page headers */
