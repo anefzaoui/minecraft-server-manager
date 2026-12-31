@@ -27,7 +27,7 @@
     </label>
   {{/if}}
   <div class="overflow-x-auto">
-  <table class="table-base table-stack" id="updates-table" data-table="updates" data-table-noun="update|updates">
+  <table class="table-base table-stack table-tight" id="updates-table" data-table="updates" data-table-noun="update|updates">
     <thead><tr>
       <th data-col="server" data-filter="choice">{{#if anyTicks}}<label data-th-tool class="-my-2 -ml-2 hidden cursor-pointer items-center justify-center p-2 align-middle pointer-coarse:min-w-11 sm:inline-flex"><input type="checkbox" class="msm-check" data-update-select-all aria-label="Select every mod on this page" autocomplete="off"></label>{{/if}}Server</th>
       <th data-col="type" data-filter="choice" data-quick>Type</th>
@@ -52,16 +52,17 @@
           <td data-th="Type" data-values="{{capitalize kind}}{{#if security}}|Java Security Fix{{/if}}{{#if ignored}}|Ignored{{/if}}"><div class="flex flex-wrap justify-end gap-1 sm:justify-start"><span class="badge">{{kind}}</span>{{#if security}} <span class="badge badge-warn" data-tip="Brings the fix for a critical security hole in Java ({{security}}).">Java Security Fix</span>{{/if}}</div></td>
           {{! w-full + max-w-0 (sm+ only) so long pack/mod names truncate instead of widening the table. }}
           <td data-th="What" data-text="{{subject}}" class="sm:w-full sm:min-w-32 sm:max-w-0"><div class="min-w-0"><span class="line-clamp-2 font-medium [overflow-wrap:anywhere]" title="{{subject}}">{{subject}}</span>{{#if imageUpgrade}}<span class="block text-xs text-ink-faint">Doesn't change the Minecraft version you picked.</span>{{/if}}</div></td>
-          <td data-th="Current" data-value="{{current}}" class="truncate font-mono text-xs text-ink-faint sm:max-w-40" title="{{current}}">{{current}}</td>
-          <td data-th="Latest" data-value="{{latest}}" class="truncate font-mono text-xs sm:max-w-40 {{#if ignored}}text-ink-faint{{else}}text-warn{{/if}}" title="{{latest}}">
-            {{latest}}{{#if ignored}} <span class="badge ml-1 text-ink-faint" data-tip="This update is ignored and won't be offered.">Ignored</span>{{/if}}
+          {{! One line on a phone; in the table a long version goes on in the next line, at a "-" or "+". }}
+          <td data-th="Current" data-value="{{current}}" class="truncate font-mono text-xs text-ink-faint sm:min-w-36 sm:whitespace-normal sm:[overflow-wrap:anywhere] min-[90rem]:min-w-44" title="{{current}}">{{breakable current}}</td>
+          <td data-th="Latest" data-value="{{latest}}" class="truncate font-mono text-xs sm:min-w-36 sm:whitespace-normal sm:[overflow-wrap:anywhere] min-[90rem]:min-w-44 {{#if ignored}}text-ink-faint{{else}}text-warn{{/if}}" title="{{latest}}">
+            {{breakable latest}}{{#if ignored}} <span class="badge ml-1 text-ink-faint" data-tip="This update is ignored and won't be offered.">Ignored</span>{{/if}}
           </td>
           <td data-th="" class="text-right"><div class="flex flex-wrap gap-1 sm:inline-flex sm:flex-nowrap">
-            {{#if changelog}}<a class="btn btn-ghost btn-sm" href="{{changelog}}" target="_blank" rel="noopener">{{{icon 'external-link' 'size-3.5'}}} Changelog</a>{{/if}}
+            {{#if changelog}}<a class="btn btn-ghost btn-sm" href="{{changelog}}" target="_blank" rel="noopener" data-tip="Read what changed in {{latest}}." aria-label="Changelog of {{subject}} {{latest}}">{{{icon 'external-link' 'size-3.5'}}}<span class="sm:hidden 2xl:inline">Changelog</span></a>{{/if}}
             {{#if canIgnore}}{{#if ignored}}
-              <button class="btn btn-ghost btn-sm" data-update-unignore data-tip="Offer {{latest}} again." aria-label="Offer {{latest}} of {{subject}} again">{{{icon 'bell' 'size-3.5'}}} Un-ignore</button>
+              <button class="btn btn-ghost btn-sm" data-update-unignore data-tip="Offer {{latest}} again." aria-label="Offer {{latest}} of {{subject}} again">{{{icon 'bell' 'size-3.5'}}}<span class="sm:hidden min-[90rem]:inline">Un-ignore</span></button>
             {{else}}
-              <button class="btn btn-ghost btn-sm" data-update-ignore data-tip="Stop offering {{latest}}." aria-label="Ignore {{latest}} of {{subject}}">{{{icon 'bell-off' 'size-3.5'}}}<span class="sm:max-lg:hidden">Ignore</span></button>
+              <button class="btn btn-ghost btn-sm" data-update-ignore data-tip="Ignore {{latest}}. A newer version is offered again." aria-label="Ignore {{latest}} of {{subject}}">{{{icon 'bell-off' 'size-3.5'}}}<span class="sm:hidden min-[90rem]:inline">Ignore</span></button>
             {{/if}}{{/if}}
             {{#if (and canUpgrade (not ignored))}}
               <button class="btn btn-sm" data-update-upgrade aria-label="Update {{subject}} on {{server}}">{{{icon 'circle-arrow-up' 'size-3.5'}}} Update…</button>

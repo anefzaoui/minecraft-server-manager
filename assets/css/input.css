@@ -1416,6 +1416,15 @@
     .dt :is(th, td):last-child {
       @apply pr-4;
     }
+    /* .table-tight: for a table with many columns. On a laptop (1280 px) its cells stand closer. */
+    @media (width < 90rem) {
+      .dt .table-tight :is(th, td):not(:first-child) {
+        @apply pl-2;
+      }
+      .dt .table-tight :is(th, td):not(:last-child) {
+        @apply pr-2;
+      }
+    }
     /* Under the top bar while the page scrolls, or at the top of its own box
        when the table is wider than the card. */
     .dt th {
