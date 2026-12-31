@@ -73,3 +73,7 @@ Earlier versions of the panel opened that port for UDP only. The server keeps ru
 If another program on this machine already uses that number for TCP, the panel leaves the running server alone and says so instead of rebuilding or updating it. Pick another port in the **Bedrock Port** card, or free the port. When the panel itself runs in a container, it can only see the TCP ports of other containers, not those of programs directly on the machine.
 
 If you had added an extra port for Geyser by hand, set the same number as the Bedrock port. The panel then removes the extra port for you.
+
+## Bedrock players and sleeping servers
+
+With **Sleep When Empty** on, Bedrock players can't wake the server: Geyser runs inside it and sleeps along with it. Somebody on Java Edition has to join first, or you start it in the panel. If most of your players are on Bedrock, leave that setting off. See [Sleeping servers](servers.md#sleeping-servers).

@@ -60,6 +60,15 @@ test('of several stops since, the first one counts', async () => {
   assert.deepEqual(ended(), { Steve: at('10:45:00') });
 });
 
+test('falling asleep ends a run too', async () => {
+  open('Steve', at('10:00:00'));
+  history('asleep', '2026-05-01 10:45:00');
+  history('stopped', '2026-05-20 10:00:00');
+  info = { exists: true, startedAt: '2026-06-01T10:00:00Z', finishedAt: '2026-05-20T10:00:00Z' };
+  await gaps.closeEndedRuns(S);
+  assert.deepEqual(ended(), { Steve: at('10:45:00') });
+});
+
 test('sessions of the run that is up now stay open', async () => {
   open('Old', at('08:00:00'));
   open('Now', at('10:00:00'));

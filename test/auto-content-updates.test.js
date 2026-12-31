@@ -42,6 +42,8 @@ const curseforge = require('../src/services/curseforgeApi');
 const { runAutoContentUpdates } = require('../src/updates/contentUpgrade');
 const { resumeInterrupted } = require('../src/updates/resume');
 const { recordEvent } = require('../src/events');
+const wake = require('../src/services/wake');
+const { heldBy } = require('../src/services/opLock');
 const checker = require('../src/updates/checker');
 const { modPolicyOf } = require('../src/updates/policies');
 
@@ -455,6 +457,65 @@ test('a server somebody turned off during the backup is not started again', asyn
   assert.deepEqual(await runAutoContentUpdates(), { applied: 0, skipped: 1, failed: 0 });
   assert.equal(world.status, 'stopped');
   assert.deepEqual(onDisk(), ['jade-1.0.jar']);
+});
+
+/** The server sleeps: its container is off, and a join would start it. */
+function fallAsleep() {
+  world.status = 'stopped';
+  setServer(
+    `status = 'sleeping', wake_on_join = 1, sleeping_since = datetime('now'), env_json = '{"ENABLE_AUTOSTOP":"true"}'`
+  );
+}
+const sleeps = () => wake.isAsleep(ID);
+
+test('a sleeping server is updated too: no join from the backup on, no stop, one start', async () => {
+  seedMod('Jade');
+  fallAsleep();
+  world.onBackup = () =>
+    assert.deepEqual([sleeps(), heldBy(ID)], [true, 'mod update'], 'a panel restart now loses nothing');
+  world.onStart = () => assert.deepEqual([sleeps(), heldBy(ID)], [false, 'mod update']);
+  assert.deepEqual(await runAutoContentUpdates(), { applied: 1, skipped: 0, failed: 0 });
+  assert.deepEqual(world.calls, ['download p-jade', 'backup pre-update', 'start']);
+  assert.deepEqual(onDisk(), ['jade-1.1.jar']);
+  assert.equal(heldBy(ID), null);
+});
+
+test('an update that breaks a sleeping server goes back, and the server is up on its old files', async () => {
+  seedMod('Jade');
+  fallAsleep();
+  world.bootsWith = (files) => files.includes('jade-1.0.jar');
+  assert.deepEqual(await runAutoContentUpdates(), { applied: 0, skipped: 0, failed: 1 });
+  assert.deepEqual(onDisk(), ['jade-1.0.jar']);
+  assert.equal(world.status, 'running');
+});
+
+test('nothing changed after all: the server sleeps on, unless somebody pressed a button meanwhile', async (t) => {
+  t.after(() => wake.shutdown());
+  seedMod('Jade');
+  fallAsleep();
+  world.onBackup = () => db.run('UPDATE server_content SET update_pinned = 1');
+  await runAutoContentUpdates();
+  assert.equal(sleeps(), true, 'pinned during the backup');
+
+  db.run('UPDATE server_content SET update_pinned = 0');
+  world.onBackup = never;
+  const letGo = wake.letGoForWork;
+  let press = () => db.run('UPDATE server_content SET update_pinned = 1');
+  t.mock.method(wake, 'letGoForWork', async (id) => {
+    const sleep = await letGo(id);
+    press();
+    return sleep;
+  });
+  await runAutoContentUpdates();
+  assert.equal(sleeps(), true, 'pinned a moment later');
+
+  db.run('UPDATE server_content SET update_pinned = 0');
+  press = pressStop;
+  await runAutoContentUpdates();
+  assert.equal(sleeps(), false, 'stopped by somebody');
+  assert.ok(!world.calls.includes('start'));
+  assert.deepEqual(onDisk(), ['jade-1.0.jar']);
+  assert.equal(db.get('SELECT COUNT(*) AS n FROM running_updates').n, 0);
 });
 
 test('a mod removed while the update waits does not come back with the old files', async () => {

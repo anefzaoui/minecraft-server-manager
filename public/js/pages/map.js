@@ -3,13 +3,15 @@
 import { toast } from '../lib/toast.js';
 import { friendlyError } from '../lib/errors.js';
 import { confirmDialog } from '../lib/confirm.js';
-import { setBusy } from '../lib/loading.js';
+import { setBusy, withBusy } from '../lib/loading.js';
 
 // ---- Probe the map endpoint; swap in the styled placeholder while it's down ----
 (() => {
   const frame = document.querySelector('[data-map-frame]');
   const placeholder = document.querySelector('[data-map-placeholder]');
   if (!frame || !placeholder) return;
+  // In full size the address bar is this page's: hand a place on the map to the frame.
+  if ('mapFull' in frame.dataset && location.hash) frame.src += location.hash;
   let retry = 10000;
   async function probe() {
     let up = false;
@@ -40,6 +42,76 @@ import { setBusy } from '../lib/loading.js';
     }
   }
   probe();
+
+  // The map's frame has an address of its own that ends soon after this page is
+  // gone. Say once a minute that it's still open, and right away after a pause
+  // (the computer slept): by then the frame may need a new address.
+  let timer = 0;
+  async function renew() {
+    clearTimeout(timer);
+    if (frame.src) {
+      try {
+        const res = await fetch(`/map/${frame.dataset.serverId}/renew`, { headers: { Accept: 'application/json' } });
+        if (res.redirected || !res.ok) return; // signed out, or no longer allowed: the map has ended too
+        if (!(await res.json()).renewed) frame.src = `/map/${frame.dataset.serverId}/frame`;
+      } catch {
+        /* offline for a moment: the next turn asks again */
+      }
+    }
+    timer = setTimeout(renew, 60000);
+  }
+  timer = setTimeout(renew, 60000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) renew();
+  });
+})();
+
+// ---- Public link: the switch and address apply on Save ----
+(() => {
+  document.getElementById('pm-copy')?.addEventListener('click', async () => {
+    const href = document.getElementById('pm-link')?.getAttribute('href');
+    if (href && window.CD?.copyText && (await window.CD.copyText(new URL(href, location.origin).href))) {
+      toast('Public map link copied.');
+    }
+  });
+
+  const card = document.getElementById('public-map');
+  if (!card) return;
+  const toggle = document.getElementById('pm-enabled');
+  const slugInput = document.getElementById('pm-slug');
+  for (const el of [toggle, slugInput]) {
+    el.addEventListener('input', () => document.getElementById('pm-dirty').classList.remove('hidden'));
+  }
+  document.getElementById('pm-save').addEventListener('click', async (e) => {
+    const enabled = toggle.checked;
+    const slug = slugInput.value.trim();
+    const valid = /^[a-z0-9-]{3,40}$/.test(slug);
+    // Switching off must work whatever is in the address field.
+    if (enabled && !valid) {
+      toast('The map address must be 3 to 40 lowercase letters, numbers, or dashes.', { kind: 'error' });
+      slugInput.focus();
+      return;
+    }
+    await withBusy(e.currentTarget, 'Saving…', async () => {
+      const action = 'save the public map link';
+      try {
+        const res = await fetch(`/api/servers/${card.dataset.serverId}/integrations/public-map`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(valid ? { enabled, slug } : { enabled }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!data.ok) {
+          toast(data.error || friendlyError(res, { action }), { kind: 'error', timeout: 8000 });
+          return;
+        }
+        toast(enabled ? 'The public map link is on.' : 'The public map link is off.');
+        setTimeout(() => location.reload(), 900);
+      } catch (err) {
+        toast(friendlyError(err, { action }), { kind: 'error' });
+      }
+    });
+  });
 })();
 
 document.addEventListener('click', async (e) => {

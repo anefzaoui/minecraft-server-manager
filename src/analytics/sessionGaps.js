@@ -48,7 +48,7 @@ async function closeEndedRuns(serverId) {
     if (runBegan && began >= runBegan) continue;
     const stop = db.get(
       `SELECT MIN(created_at) AS at FROM events
-       WHERE server_id = ? AND type IN ('stopped', 'crashed', 'killed') AND created_at >= ?`,
+       WHERE server_id = ? AND type IN ('stopped', 'crashed', 'killed', 'asleep') AND created_at >= ?`,
       serverId,
       new Date(began).toISOString().slice(0, 19).replace('T', ' ')
     );

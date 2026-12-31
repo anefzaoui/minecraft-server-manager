@@ -639,7 +639,7 @@ const visits = new Map();
 const stopping = new Map();
 
 const COMING_UP = new Set(['starting', 'stalled', 'running', 'unhealthy']);
-const DOWN = new Set(['stopped', 'crashed', 'starting', 'created', 'paused']);
+const DOWN = new Set(['stopped', 'sleeping', 'crashed', 'starting', 'created', 'paused']);
 
 /**
  * Look around once.
@@ -650,12 +650,12 @@ async function tick(now = Date.now()) {
   const runs = [];
   const servers = db.all('SELECT id, status FROM servers WHERE deleted_at IS NULL');
 
-  // Stops and crashes, from the history.
+  // Stops and crashes, from the history. Falling asleep ends a run like a stop does.
   const newest = db.get('SELECT COALESCE(MAX(id), 0) AS id FROM events').id;
   if (lastEventId === null) lastEventId = newest;
   for (const evt of db.all(
     `SELECT server_id, type FROM events WHERE id > ? AND id <= ? AND server_id IS NOT NULL
-        AND type IN ('stopped', 'killed', 'crashed') ORDER BY id`,
+        AND type IN ('stopped', 'killed', 'crashed', 'asleep') ORDER BY id`,
     lastEventId,
     newest
   )) {
@@ -684,7 +684,10 @@ async function tick(now = Date.now()) {
     }
 
     if (RUNNING.has(status)) runs.push(...noticeEmpty(id, live(id).players, now));
-    else visits.delete(id);
+    // Nobody is there while it sleeps, so the minutes go on counting. It reads stopped for
+    // a moment before that, while its log is read.
+    else if (status === 'sleeping') runs.push(...noticeEmpty(id, { online: 0, at: now }, now));
+    else if (status !== 'stopped') visits.delete(id);
   }
   const known = new Set(servers.map((s) => s.id));
   for (const map of [ready, visits, stopping]) for (const id of map.keys()) if (!known.has(id)) map.delete(id);

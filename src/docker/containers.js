@@ -608,7 +608,8 @@ async function collectPublishedPorts(docker, { exceptServerId, exceptContainerId
   const used = new Set();
   const stopped = [];
   for (const c of list) {
-    const owner = c.Labels && c.Labels[LABEL];
+    // A sleeping server's port is held by its helper container, for that server.
+    const owner = c.Labels && (c.Labels[LABEL] || c.Labels['msm.wake.server']);
     if (exceptServerId && owner === exceptServerId) continue;
     if (exceptContainerId && c.Id === exceptContainerId) continue;
     for (const p of c.Ports || []) if (p.PublicPort) used.add(p.PublicPort);

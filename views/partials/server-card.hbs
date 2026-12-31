@@ -24,6 +24,7 @@
           {{statusLabel status}}
         </span>
         <span class="max-w-40 truncate text-right text-[11px] text-warn {{#unless statusDetail}}hidden{{/unless}}" data-status-detail="{{id}}" title="{{statusDetail}}">{{statusDetail}}</span>
+        <span class="text-[11px] text-ink-faint {{#unless (eq status 'sleeping')}}hidden{{/unless}}" data-wake-note>{{#if (and wake.note (not wake.joinWakes))}}Start it to play{{else}}Join to wake it{{/if}}</span>
       </span>
     </div>
 

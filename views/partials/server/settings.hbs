@@ -74,6 +74,16 @@
             <span>Auto-restart on Crash <span class="block text-xs text-ink-faint">Waits longer between each try, and gives up after 3 rapid crashes.</span></span>
             <span class="msm-toggle"><input type="checkbox" id="st-autorestart" autocomplete="off" {{#if server.autoRestart}}checked{{/if}}><span></span></span>
           </label>
+          <label class="flex items-center justify-between gap-3 text-sm">
+            <span>Sleep When Empty <span class="block text-xs text-ink-faint">Stops the server when nobody has played for a while, and starts it again when somebody joins. Players on Minecraft 1.7 and newer can wake it. Bedrock players who come in through Geyser on this server can't.</span></span>
+            <span class="msm-toggle"><input type="checkbox" id="st-wakeonjoin" autocomplete="off" {{#if server.wake.enabled}}checked{{/if}}><span></span></span>
+          </label>
+          <div class="space-y-2.5{{#unless server.wake.enabled}} hidden{{/unless}}" id="st-wake-help">
+            {{#if openToWake}}
+            <div class="notice notice-warn text-xs">{{{icon 'triangle-alert' 'size-4 mt-0.5 shrink-0 text-warn'}}}<div>This server has no whitelist, so anybody who finds its address can wake it. That includes programs that try every address on the internet. To let only your players wake it, turn on the whitelist on the <a class="text-link hover:underline" href="/servers/{{server.id}}/players">Players</a> tab.</div></div>
+            {{/if}}
+            <p class="text-xs text-ink-faint">The first player who joins is told to try again in a minute. With the whitelist on, only names on it and operators wake the server. The name isn't checked with Mojang until the server runs, so somebody who knows such a name can wake it. They can't get in, unless online mode is off: then nobody checks names at all. How long it waits is under Auto-Pause / Auto-Stop below.</p>
+          </div>
         </div>
       </div>
     </div>

@@ -236,7 +236,18 @@ async function handleEvent(evt) {
 
   if (!gaveUp && (cleanExit || (killedBySignal && stopRequested))) {
     db.run("UPDATE servers SET status = 'stopped' WHERE id = ?", serverId);
-    if (!stopRequested) {
+    const before = db.get('SELECT COALESCE(MAX(id), 0) AS id FROM events').id;
+    // Lazy: the wake service starts servers, which leads back here.
+    if (stopRequested || (await require('../services/wake').fellAsleep(serverId))) return;
+    // Asked again: deciding whether it fell asleep takes a moment, and a Stop writes its own line.
+    // A restart may even have started it again by now.
+    const stoppedMeanwhile = db.get(
+      `SELECT 1 AS x FROM events WHERE server_id = ? AND id > ?
+         AND type IN ('stop-requested', 'restart-requested', 'kill-requested') LIMIT 1`,
+      serverId,
+      before
+    );
+    if (!stoppedMeanwhile) {
       db.run('UPDATE servers SET stay_off = 1 WHERE id = ?', serverId);
       recordEvent({ serverId, type: 'stopped', summary: `Server stopped (exit code ${exitCode}).` });
     }

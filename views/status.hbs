@@ -14,6 +14,7 @@
         <span class="status-dot relative {{statusDot page.status}} {{#if (statusPulse page.status)}}pulse{{/if}}"></span>
         {{statusLabel page.status}}
       </div>
+      {{#if (eq page.status 'sleeping')}}<p class="mt-1 text-xs text-ink-faint">{{#if page.joinWakes}}Nobody is playing right now. Join to wake the server up, then try again in a minute.{{else}}Nobody is playing right now. The server's owner can start it.{{/if}}</p>{{/if}}
     </div>
     <dl class="grid grid-cols-3 gap-px border-t border-line bg-line text-center tabular-nums">
       <div class="bg-raised p-3">

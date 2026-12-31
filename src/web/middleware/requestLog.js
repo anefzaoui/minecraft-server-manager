@@ -18,8 +18,12 @@ const SKIP_PREFIX = ['/css/', '/js/', '/fonts/', '/icons/', '/vendor/', '/assets
 // dropped in favour of a fresh UUID.
 const SAFE_REQUEST_ID = /^[\w.-]{1,128}$/;
 
+// Everything below the page of a map: one visitor loads hundreds of tiles. All of
+// /map-view/, whose address is a key that doesn't belong in a log.
+const MAP_FILE = /^\/(?:live-map\/[^/]+\/.|map-view\/)/;
+
 function shouldSkip(pathname) {
-  if (SKIP_EXACT.has(pathname)) return true;
+  if (SKIP_EXACT.has(pathname) || MAP_FILE.test(pathname)) return true;
   return SKIP_PREFIX.some((p) => pathname.startsWith(p));
 }
 

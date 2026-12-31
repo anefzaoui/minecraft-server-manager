@@ -8,6 +8,7 @@ const path = require('node:path');
 const { nanoid } = require('nanoid');
 const logger = require('../logger')(path.basename(__filename));
 const { serializeError } = require('../utils/logSanitize');
+const { holdServer } = require('./opLock');
 
 const tasks = new Map(); // id -> task
 const TTL_MS = 10 * 60 * 1000; // finished tasks linger for late polls
@@ -22,8 +23,11 @@ const TTL_MS = 10 * 60 * 1000; // finished tasks linger for late polls
  * opts.adminOnly: only admins see it in the tray or by id (it has no server whose
  * permissions could decide that).
  * track(title, opts, fn) does the same but returns fn's result to an awaiting caller.
+ *
+ * changesFiles: the task changes the server's files, so nobody may start the server by
+ * joining until it is over (services/wake.js).
  */
-function createTask(title, { serverId = null, actor = 'system', adminOnly = false } = {}) {
+function createTask(title, { serverId = null, actor = 'system', changesFiles = false, adminOnly = false } = {}) {
   const id = `task_${nanoid(10)}`;
   const task = {
     id,
@@ -42,19 +46,23 @@ function createTask(title, { serverId = null, actor = 'system', adminOnly = fals
     finishedAt: null,
   };
   tasks.set(id, task);
+  const release = changesFiles && serverId ? holdServer(serverId, title) : null;
 
   const handle = {
     id,
     step(label) {
+      release?.touch();
       task.stepLabel = label;
       task.current = 0;
       task.total = 0;
     },
     progress(current, total = 0) {
+      release?.touch();
       task.current = current;
       task.total = total;
     },
     log(line) {
+      release?.touch();
       task.logs.push(String(line).slice(0, 300));
       if (task.logs.length > 50) task.logs.shift();
     },
@@ -62,6 +70,7 @@ function createTask(title, { serverId = null, actor = 'system', adminOnly = fals
       task.state = 'done';
       task.result = result;
       task.finishedAt = Date.now();
+      release?.();
       scheduleCleanup(id);
     },
     fail(error) {
@@ -76,6 +85,7 @@ function createTask(title, { serverId = null, actor = 'system', adminOnly = fals
       }
       task.extra = Object.keys(extra).length ? extra : undefined;
       task.finishedAt = Date.now();
+      release?.();
       scheduleCleanup(id);
     },
   };

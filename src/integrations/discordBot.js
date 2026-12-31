@@ -579,6 +579,7 @@ async function carryOut(mine, name, asked, member) {
  */
 function statusText(label, view, operation) {
   if (view.state === 'crashed') return `${label} has crashed.`;
+  if (view.state === 'sleeping') return `${label} is asleep.${view.joinWakes ? ' Join it to wake it up.' : ''}`;
   if (view.state !== 'running') return `${label} is ${view.state}.`;
   // The row says running until the world is saved and the server has exited.
   if (operation === 'stop') return `${label} is stopping.`;

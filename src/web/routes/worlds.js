@@ -134,7 +134,7 @@ router.post(
       return res.json({ ok: true, requiresConfirm: true, warnings });
     }
     const actor = actorOf(req);
-    const result = await tasks.track('Installing a world…', { serverId, actor }, () =>
+    const result = await tasks.track('Installing a world…', { serverId, actor, changesFiles: true }, () =>
       worlds.installToServer(req.params.id, serverId, { mode, newName, actor })
     );
     res.json({ ok: true, ...result });
@@ -249,7 +249,7 @@ serverWorlds.post(
     const actor = actorOf(req);
     res.json({
       ok: true,
-      ...(await tasks.track('Resetting the world…', { serverId: req.params.id, actor }, () =>
+      ...(await tasks.track('Resetting the world…', { serverId: req.params.id, actor, changesFiles: true }, () =>
         worlds.resetWorld(req.params.id, { ...opts, actor })
       )),
     });
@@ -286,7 +286,7 @@ serverWorlds.delete(
     const actor = actorOf(req);
     res.json({
       ok: true,
-      ...(await tasks.track('Deleting a world…', { serverId: req.params.id, actor }, () =>
+      ...(await tasks.track('Deleting a world…', { serverId: req.params.id, actor, changesFiles: true }, () =>
         worlds.deleteServerWorld(req.params.id, world, { actor })
       )),
     });

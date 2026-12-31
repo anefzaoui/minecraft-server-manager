@@ -588,6 +588,13 @@ async function createServerImpl(
 // half-restored states.
 
 const { guardOp } = require('./opLock');
+const wake = require('./wake'); // needs this module too, and loads it when it's used
+
+/**
+ * Start a built container. The one way to do it: a sleeping server's port is held
+ * by the panel's own listener, which has to let go first (services/wake.js).
+ */
+const startBuiltContainer = (id) => wake.withPortFree(id, () => containers.startContainer(id));
 
 /**
  * Ensure a server's data dir is owned by the panel user so we can manage its
@@ -663,10 +670,11 @@ async function holdWorldVersion(id) {
 
 /**
  * @param {string} id
- * @param {{ actor?: string, rebuilt?: boolean }} [opts] rebuilt: the caller just
- *   built this container (recreate of a running server), so don't build again.
+ * @param {{ actor?: string, rebuilt?: boolean, wokenBy?: string }} [opts] rebuilt: the
+ *   caller just built this container (recreate of a running server), so don't build
+ *   again. wokenBy: the unchecked name somebody tried to join a sleeping server with.
  */
-async function startServerImpl(id, { actor = 'system', rebuilt = false } = {}) {
+async function startServerImpl(id, { actor = 'system', rebuilt = false, wokenBy } = {}) {
   let server = mustGet(id);
   await ensureOwnership(id);
   const info = await containers.inspectStatus(id);
@@ -694,6 +702,7 @@ async function startServerImpl(id, { actor = 'system', rebuilt = false } = {}) {
   await startOnFreePorts(id, actor);
   keepPorts(id); // from here on players may have the address
   markStarted(id, actor);
+  if (wokenBy) wake.recordWoken(id, wokenBy);
 }
 
 /**
@@ -707,7 +716,7 @@ async function startOnFreePorts(id, actor) {
   const refused = new Set();
   for (;;) {
     try {
-      await containers.startContainer(id);
+      await startBuiltContainer(id);
       return;
     } catch (err) {
       const server = mustGet(id);
@@ -800,6 +809,19 @@ const wantsCrashRestart = (server, status) => Boolean(server.auto_restart && sta
 async function stopServerImpl(id, { actor = 'system', restarting = false } = {}) {
   mustGet(id);
   if (!restarting) setStayOff(id, true);
+  // Asked first and without a pause in between: from the event below on, the server can't fall asleep.
+  if (wake.isAsleep(id)) {
+    // Nothing to stop. It sleeps on until the start that follows has worked.
+    if (restarting) return;
+    await wake.switchOff(id);
+    recordEvent({
+      serverId: id,
+      actor,
+      type: 'stopped',
+      summary: 'The sleeping server was switched off. Joining it no longer starts it.',
+    });
+    return; // its container stopped when it fell asleep
+  }
   recordEvent({ serverId: id, actor, type: 'stop-requested', summary: 'Graceful stop requested.' });
   // A graceful stop triggers the game's own shutdown-time world save (rcon
   // `stop`, or docker's SIGTERM if that doesn't finish in time). Sharing the
@@ -888,10 +910,11 @@ async function killServerImpl(id, { actor = 'system' } = {}) {
   mustGet(id);
   setStayOff(id, true);
   recordEvent({ serverId: id, actor, type: 'kill-requested', summary: 'Force kill requested.' });
+  const slept = await wake.switchOff(id);
   try {
     await containers.killContainer(id);
   } catch (err) {
-    setStayOff(id, false); // it may well be running still, and a crash after this is a real one
+    if (!slept) setStayOff(id, false); // it may well be running still, and a crash after this is a real one
     throw err;
   }
   db.run("UPDATE servers SET status = 'stopped' WHERE id = ?", id);
@@ -1143,13 +1166,26 @@ function computeServerDiff(id, changes, { keepPins = [] } = {}) {
     sets.push('disk_quota_bytes = ?');
     params.push(changes.diskQuotaGb * 1024 ** 3);
   }
-  for (const flag of ['autoStart', 'autoRestart', 'quotaStrict']) {
-    if (changes[flag] === undefined) continue;
-    const col = { autoStart: 'auto_start', autoRestart: 'auto_restart', quotaStrict: 'quota_strict' }[flag];
-    if (Boolean(before[col]) === Boolean(changes[flag])) continue;
-    diff[flag] = [Boolean(before[col]), Boolean(changes[flag])];
+  const FLAG_COLUMNS = {
+    autoStart: 'auto_start',
+    autoRestart: 'auto_restart',
+    quotaStrict: 'quota_strict',
+    wakeOnJoin: 'wake_on_join',
+  };
+  // Sleeping is the image's auto-stop plus waking up again, so the two go together:
+  // it can't be turned on without the auto-stop, and goes off with it. Otherwise
+  // turning the auto-stop on again one day would quietly bring it back.
+  const autoStops = wake.autoStops({ env: nextEnv || before.env });
+  if (changes.wakeOnJoin && !autoStops) {
+    throw httpError(400, 'Sleep When Empty needs Auto-stop When Empty. Turn that on as well.');
+  }
+  const flags = autoStops ? changes : { ...changes, wakeOnJoin: false };
+  for (const [flag, col] of Object.entries(FLAG_COLUMNS)) {
+    if (flags[flag] === undefined) continue;
+    if (Boolean(before[col]) === Boolean(flags[flag])) continue;
+    diff[flag] = [Boolean(before[col]), Boolean(flags[flag])];
     sets.push(`${col} = ?`);
-    params.push(changes[flag] ? 1 : 0);
+    params.push(flags[flag] ? 1 : 0);
   }
 
   return { before, diff, sets, params, needsRecreate, nextEnv, clearedPins };
@@ -1184,6 +1220,7 @@ function summarizeServerChanges(id, changes) {
     autoStart: 'Start on panel boot',
     autoRestart: 'Auto-restart on crash',
     quotaStrict: 'Strict quota enforcement',
+    wakeOnJoin: 'Sleep when empty',
     tags: 'Tags',
     extraPorts: 'Extra port mappings',
     extraBinds: 'Extra volume binds',
@@ -1278,6 +1315,7 @@ function updateServer(id, changes, { actor = 'system', keepPins = [] } = {}) {
       ...(pinsCleared ? { clearedPins } : {}),
     },
   });
+  if (wake.isAsleep(id)) wake.syncSoon(id); // the switch itself, or what the listener says
   return { server: getServer(id), needsRecreate, clearedPins };
 }
 
@@ -1388,7 +1426,7 @@ async function changePort(before, change, { actor, restart }) {
       await buildContainer(change.after);
       if (running) {
         step = 'starting on the new port';
-        await containers.startContainer(id);
+        await startBuiltContainer(id);
       }
     } catch (err) {
       await putBackOnOldPort(before, { running, change, actor, err, step });
@@ -1405,6 +1443,7 @@ async function changePort(before, change, { actor, restart }) {
       details: { diff: change.diff },
     });
     logger.info('Changed the ports of a server.', { serverId: id, actor, diff: change.diff, running });
+    if (!running) await wake.sync(id); // a sleeping server listens on its new port
     return { server: getServer(id), changed: true, restarted: running };
   } finally {
     release();
@@ -1450,7 +1489,7 @@ async function putBackOnOldPort(before, { running, change, actor, err, step }) {
     await buildContainer(before);
     clearPendingRecreate(before); // the container matches the row again
     if (running) {
-      await containers.startContainer(id);
+      await startBuiltContainer(id);
       markStarted(id, actor);
     }
   } catch (backErr) {
@@ -1610,7 +1649,8 @@ async function deleteServerImpl(
   // deleted container's `die` must not be read by the watcher as an
   // unrequested crash while the row is still live (the delete transaction
   // below is what tombstones it).
-  if (!['stopped', 'crashed'].includes(server.status)) {
+  await wake.switchOff(id); // lets go of its port
+  if (!['stopped', 'crashed', 'sleeping'].includes(server.status)) {
     recordEvent({ serverId: id, actor, type: 'stop-requested', summary: 'Stop requested before deleting the server.' });
   }
   await containers.stopContainer(id).catch(() => {});
@@ -1838,7 +1878,7 @@ function endWasJudged(serverId, info) {
   const from = new Date(ended - 30_000).toISOString().slice(0, 19).replace('T', ' ');
   return Boolean(
     db.get(
-      `SELECT 1 AS x FROM events WHERE server_id = ? AND type IN ('crashed', 'stopped', 'killed') AND created_at >= ? LIMIT 1`,
+      `SELECT 1 AS x FROM events WHERE server_id = ? AND type IN ('crashed', 'stopped', 'killed', 'asleep') AND created_at >= ? LIMIT 1`,
       serverId,
       from
     )
@@ -1900,6 +1940,14 @@ async function refreshStatusesInner({ boot }) {
         }
       }
 
+      // It fell asleep while the panel was down, or the event got lost.
+      const wasUp = ['running', 'starting', 'unhealthy', 'stalled'].includes(server.status);
+      if (wasUp && ['stopped', 'crashed'].includes(status)) {
+        const cleanExit = info.exists && [0, 130, 143].includes(info.exitCode);
+        if (cleanExit && (await wake.fellAsleep(server.id))) return;
+      }
+      status = wake.restingStatus(server.id, status);
+
       // Host reboot / crash while the panel was down: the DB still says this
       // server was up, but its container isn't running now and nothing will
       // bring it back. Say so once instead of silently flipping the row to
@@ -1934,7 +1982,10 @@ async function refreshStatusesInner({ boot }) {
       // It runs although it was turned off: the stop never arrived, or it was started from outside.
       if (boot && server.stay_off && info.exists && !over.includes(info.status)) setStayOff(server.id, false);
 
-      if (status !== server.status) db.run('UPDATE servers SET status = ? WHERE id = ?', status, server.id);
+      // Only over the status this pass started from: a server that was started, woken or
+      // stopped while Docker answered has a newer one.
+      if (status !== server.status)
+        db.run('UPDATE servers SET status = ? WHERE id = ? AND status = ?', status, server.id, server.status);
     } catch (err) {
       failed += 1;
       logger.debug('Skipped a server while refreshing status.', {

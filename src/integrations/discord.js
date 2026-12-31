@@ -45,6 +45,7 @@ const COLORS = {
 const EVENT_MAP = {
   started: ['start', 'lifecycle'],
   stopped: ['stop', 'lifecycle'],
+  asleep: ['stop', 'lifecycle'],
   crashed: ['crash', 'crashes'],
   'crash-loop': ['crash', 'crashes'],
   'backup-created': ['backup', 'backups'],
@@ -68,6 +69,9 @@ const EVENT_MAP = {
   // put back from is 'port-change-reverted': not an alert.)
   'port-change-failed': ['alert', 'alerts'],
   'auto-restart-gave-up': ['alert', 'alerts'],
+  // A sleeping server that a join can't start: players are locked out until someone looks.
+  'wake-failed': ['alert', 'alerts'],
+  'wake-paused': ['alert', 'alerts'],
   // An automatic update failed and so did putting the server back.
   'auto-update-failed': ['alert', 'alerts'],
   'crash-report': ['crash', 'crashes'],
@@ -372,6 +376,7 @@ function titleFor(type) {
   const map = {
     started: 'Server started',
     stopped: 'Server stopped',
+    asleep: 'Server went to sleep',
     crashed: 'Server crashed',
     'crash-loop': 'Crash loop detected',
     'backup-created': 'Backup created',
@@ -391,6 +396,8 @@ function titleFor(type) {
     'offline-after-restart': 'Offline after panel restart',
     'port-change-failed': 'Port change left the server down',
     'auto-restart-gave-up': 'Gave up restarting after a crash',
+    'wake-failed': 'Joining cannot wake the server',
+    'wake-paused': 'Joining does not wake the server for now',
     'auto-update-failed': 'An update left the server down',
     'crash-report': 'New crash report',
   };

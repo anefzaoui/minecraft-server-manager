@@ -33,6 +33,8 @@ const STATUS_META = {
   unhealthy: { label: 'Unhealthy', color: 'gold', pulse: true },
   updating: { label: 'Updating', color: 'diamond', pulse: true },
   stopped: { label: 'Stopped', color: 'stone', pulse: false },
+  // Stopped because nobody was on it; joining starts it again (services/wake.js).
+  sleeping: { label: 'Sleeping', color: 'diamond', pulse: false },
   crashed: { label: 'Crashed', color: 'redstone', pulse: false },
   'over-quota': { label: 'Over quota', color: 'redstone', pulse: false },
 };
@@ -155,7 +157,8 @@ function createApp() {
   const compression = require('compression');
   app.use(
     compression({
-      filter: (req, res) => (req.path.startsWith('/map/') ? false : compression.filter(req, res)),
+      // originalUrl: by the time this runs, a router has cut its own prefix off req.path.
+      filter: (req, res) => (/^\/(map-view|live-map)\//.test(req.originalUrl) ? false : compression.filter(req, res)),
     })
   );
 
@@ -292,9 +295,14 @@ function createApp() {
         if (/[\\/](fonts|icons)[\\/]/.test(filePath)) {
           res.setHeader('Cache-Control', `public, max-age=${ONE_YEAR}, immutable`);
         }
+        // The panel's own pages at a map's address are closed off like the map, and
+        // a browser asks for a font as if from another website.
+        if (/[\\/]fonts[\\/]/.test(filePath)) res.setHeader('Access-Control-Allow-Origin', '*');
       },
     })
   );
+  // Browsers ask for it by themselves, signed in or not. The icon is an SVG.
+  app.get('/favicon.ico', (req, res) => res.redirect(301, '/favicon.svg'));
   // Explicit body-size cap. 256 kb comfortably covers every JSON/form payload
   // the panel sends; upload paths use multer, not these. Text-file editor routes
   // use their own parser so the global parser does not reject their larger body.
@@ -336,6 +344,11 @@ function createApp() {
   // POST under COOKIE_SAMESITE=none. Also before `app.use('/api', apiLimiter)`:
   // the router brings its own per-IP and per-token limiters. Keep this order.
   app.use('/api/v1', require('./routes/apiV1'));
+  // Public map links: opt-in per server. BEFORE the session on purpose, so a
+  // visitor never gets a cookie and nobody's sign-in is read or renewed by it.
+  app.use('/live-map', require('./routes/publicMap'));
+  // The signed-in map's own frame, which has no cookie: its address stands for the session.
+  app.use('/map-view', require('./routes/mapView'));
 
   const session = require('express-session');
   const { SqliteSessionStore } = require('./sessionStore');

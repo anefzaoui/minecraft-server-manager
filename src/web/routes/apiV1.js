@@ -70,6 +70,7 @@ router.get('/servers', briefCache, (req, res) => {
     ok: true,
     total: views.length,
     online: views.filter((v) => v.state === 'running').length,
+    sleeping: views.filter((v) => v.state === 'sleeping').length,
     servers: views,
   });
 });
@@ -93,8 +94,13 @@ router.get('/metrics', briefCache, (req, res) => {
     },
     {
       name: 'msm_server_up',
-      help: '1 when the server is running, 0 otherwise.',
-      samples: per((row, v) => (v.state === 'running' ? 1 : 0)),
+      help: '1 when the server is running, or asleep and waiting for a player. 0 otherwise.',
+      samples: per((row, v) => (v.state === 'running' || v.state === 'sleeping' ? 1 : 0)),
+    },
+    {
+      name: 'msm_server_sleeping',
+      help: '1 when the server is asleep because nobody plays, 0 otherwise.',
+      samples: per((row, v) => (v.state === 'sleeping' ? 1 : 0)),
     },
     {
       name: 'msm_server_cpu_percent',

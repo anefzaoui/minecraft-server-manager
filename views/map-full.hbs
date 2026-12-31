@@ -1,0 +1,13 @@
+{{! The live map in a tab of its own. The map runs in a closed-off frame, so this
+    page is only what holds it, and keeps it alive (map.js). Always dark, like the
+    letterbox in partials/server/map.hbs. }}
+<div class="fixed inset-0 bg-stone-950">
+  <div class="hidden h-full place-items-center px-6 text-center" data-map-placeholder>
+    <div class="text-sm text-stone-400">
+      {{{icon 'map' 'mx-auto size-6 text-stone-500'}}}
+      <p class="mt-2 max-w-sm">The map isn't up yet. It appears here once the server is running and BlueMap has rendered its first tiles. Checking again automatically…</p>
+    </div>
+  </div>
+  <iframe src="/map/{{serverId}}/frame" class="size-full border-0" title="Live world map." data-map-frame data-map-full data-server-id="{{serverId}}"></iframe>
+</div>
+<script type="module" src="/js/pages/map.js"></script>

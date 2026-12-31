@@ -131,7 +131,7 @@ module.exports = [
     key: 'ENABLE_AUTOSTOP',
     scope: 'env',
     label: 'Auto-stop When Empty',
-    help: 'Shuts the server down entirely (the container exits) after being idle. Unlike auto-pause, it does not wake automatically. You start it again from the panel. Do not combine it with auto-pause.',
+    help: 'Shuts the server down entirely after being idle. It stays off until you start it from the panel, unless Sleep When Empty is on in the server’s settings: then joining it starts it again. Do not combine it with auto-pause.',
     type: 'boolean',
     default: false,
     mode: 'advanced',

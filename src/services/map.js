@@ -158,6 +158,10 @@ async function disableMap(serverId, { actor = 'system' } = {}) {
     "UPDATE integrations SET enabled = 0, updated_at = datetime('now') WHERE server_id = ? AND kind = 'bluemap'",
     serverId
   );
+  // The public link shows this map. Switched off with it, so that turning the map
+  // on again one day doesn't quietly make it public again.
+  const publicMap = require('../integrations/publicMap');
+  if (publicMap.getPublicMap(serverId).enabled) publicMap.setPublicMap(serverId, { enabled: false });
   // Remove the BlueMap jar (overlay row) if present.
   const row = db.get(
     "SELECT filename FROM server_content WHERE server_id = ? AND managed_by = 'overlay' AND name LIKE 'BlueMap%'",

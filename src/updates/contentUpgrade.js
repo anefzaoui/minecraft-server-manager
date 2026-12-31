@@ -19,8 +19,11 @@
 //    left as they want it, and nothing is put back or blamed.
 //  - Time running out is no failure while the server is still alive. When the old
 //    files don't come up either, a person has to look before anything else goes in.
-//  - Only a server that is up is touched. One that is off stays off, and one that
-//    is already in trouble can't tell a bad update from its old problem.
+//  - Only a server that is up or asleep is touched. One that is off stays off, and one
+//    that is already in trouble can't tell a bad update from its old problem.
+//  - A sleeping server is started with the new files like any other, and falls asleep
+//    again by itself. No join starts it from the backup on, and when nothing was
+//    changed after all, it sleeps on.
 //  - Never across Minecraft versions: contentTargets.js only picks builds listed
 //    for the server's exact version, and a server that follows the newest
 //    Minecraft is left alone, since any restart can move it.
@@ -40,7 +43,8 @@ const serversService = require('../services/servers');
 const modsService = require('../services/mods');
 const library = require('../services/library');
 const backupsService = require('../services/backups');
-const { retryWhileBusy } = require('../services/opLock');
+const { retryWhileBusy, holdServer } = require('../services/opLock');
+const wake = require('../services/wake');
 const { fetchLogs } = require('../docker/logs');
 const { inspectStatus } = require('../docker/containers');
 const { parseVersion } = require('../services/javaMatrix');
@@ -477,11 +481,13 @@ async function updateServerMods(serverId, { actor = 'scheduler' } = {}) {
   // The last one is still being finished, or left something a person has to look at.
   const last = runningUpdates.get(serverId, 'mods');
   if (last && (last.step !== runningUpdates.NEEDS_PERSON || runningUpdates.waitsForPerson(serverId))) return 'skipped';
-  const isUp = async () => {
+  // 'sleeping' only while it can be woken: one whose port is taken could not be started either.
+  const isFine = async () => {
+    if (serversService.getServer(serverId)?.status === 'sleeping') return true;
     const info = await inspectStatus(serverId);
     return info.exists && info.status === 'running';
   };
-  if (!(await isUp())) return 'skipped';
+  if (!(await isFine())) return 'skipped';
 
   return asOnlyUpdate(serverId, async (step) => {
     const plan = await planFor(server);
@@ -490,6 +496,22 @@ async function updateServerMods(serverId, { actor = 'scheduler' } = {}) {
     if (!batch.length) return 'skipped';
 
     logger.info('Started an automatic mod update.', { serverId, count: batch.length });
+    const release = holdServer(serverId, 'mod update');
+    try {
+      return await install(server, batch, { actor, isFine, step: (name) => (release.touch(), step(name)) });
+    } finally {
+      release();
+    }
+  });
+}
+
+/** Backup, stop, swap, start and watch, for builds that are already downloaded. */
+async function install(server, downloaded, { actor, isFine, step }) {
+  const serverId = server.id;
+  let batch = downloaded;
+  let sleep = null;
+  let filesTouched = false;
+  try {
     step('backing-up');
     const backup = await retryWhileBusy(() =>
       backupsService.createBackup(serverId, {
@@ -499,24 +521,27 @@ async function updateServerMods(serverId, { actor = 'scheduler' } = {}) {
         note: `Before updating ${batch.length === 1 ? batch[0].row.name : `${batch.length} mods`}`,
       })
     );
-    // All that took a while. Is there still something to do, and is the server still up?
+    // All that took a while. Is there still something to do, and is the server still fine?
     batch = stillWanted(server, batch);
-    if (!batch.length || serversService.getServer(serverId).pending_recreate || !(await isUp())) return 'skipped';
+    if (!batch.length || serversService.getServer(serverId).pending_recreate || !(await isFine())) return 'skipped';
 
     /** @type {Run} */
     const run = { server, batch, backupId: backup.id, actor, step };
+    const asleepUntil = lastEventId();
+    sleep = await wake.letGoForWork(serverId);
     step('stopping');
     remember(run, 'stopping');
     try {
-      await retryWhileBusy(() => serversService.stopServer(serverId, { actor }));
+      if (!sleep.wasAsleep) await retryWhileBusy(() => serversService.stopServer(serverId, { actor }));
     } catch (err) {
       runningUpdates.clear(serverId, 'mods');
       throw err;
     }
-    const stopped = lastEventId();
-    run.batch = stillWanted(server, batch);
+    // Nothing locks a server that was only asleep, so a Start or Stop pressed since then counts.
+    const stopped = sleep.wasAsleep ? asleepUntil : lastEventId();
+    run.batch = sleep.wasAsleep && lifecycleActionAfter(serverId, stopped) ? [] : stillWanted(server, batch);
     if (!run.batch.length) {
-      await startUnlessTaken(serverId, stopped, actor);
+      if (!sleep.wasAsleep) await startUnlessTaken(serverId, stopped, actor);
       runningUpdates.clear(serverId, 'mods');
       return 'skipped';
     }
@@ -524,6 +549,7 @@ async function updateServerMods(serverId, { actor = 'scheduler' } = {}) {
     let boot;
     try {
       step('applying');
+      filesTouched = true;
       remember(run, 'swapping');
       for (const { row, build } of run.batch) await modsService.swapOverlayBuild(serverId, row, build);
       remember(run, 'starting');
@@ -540,10 +566,12 @@ async function updateServerMods(serverId, { actor = 'scheduler' } = {}) {
         'update-failed',
         `An automatic update could not be finished: ${listed(run.batch)}. Putting the old files back.`
       );
-      return undo(run, run.batch, { why: 'unfinished' });
+      return await undo(run, run.batch, { why: 'unfinished' });
     }
-    return settle(run, boot);
-  });
+    return await settle(run, boot);
+  } finally {
+    if (sleep && !filesTouched) await sleep.backToSleep();
+  }
 }
 
 /**

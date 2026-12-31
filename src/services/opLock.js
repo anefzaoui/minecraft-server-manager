@@ -41,12 +41,61 @@ function guardOp(op, fn, getId = (id) => id) {
     const promise = Promise.resolve().then(() => fn(...args));
     const entry = { op, promise };
     inFlightOps.set(id, entry);
+    tell(id);
     try {
       return await promise;
     } finally {
       if (inFlightOps.get(id) === entry) inFlightOps.delete(id);
+      tell(id);
     }
   };
+}
+
+// Work that changes a server's files in several guarded steps (a pack update: backup,
+// new files, rebuild, start), or in none (mods from a zip). It doesn't lock anybody out
+// by itself; it is there for whoever must not act in between, like a join that would
+// start the server.
+const holds = new Map(); // serverId -> Set of { label, seenAt }
+
+/** Work that hung must not count for good: this long without a sign of life, and it is over. */
+const HOLD_MAX_SILENCE_MS = 2 * 3600_000;
+
+/** @typedef {(() => void) & { touch: () => void }} Release */
+
+/**
+ * @param {string} serverId
+ * @param {string} label
+ * @returns {Release} call it when the work is over, and its touch() whenever the work gets on
+ */
+function holdServer(serverId, label) {
+  const hold = { label, seenAt: Date.now() };
+  if (!holds.has(serverId)) holds.set(serverId, new Set());
+  holds.get(serverId).add(hold);
+  tell(serverId);
+  const release = () => {
+    const all = holds.get(serverId);
+    if (!all || !all.delete(hold)) return;
+    if (!all.size) holds.delete(serverId);
+    tell(serverId);
+  };
+  return Object.assign(release, { touch: () => void (hold.seenAt = Date.now()) });
+}
+
+/** What is working on the server right now, or null. @param {string} serverId @returns {string | null} */
+function heldBy(serverId) {
+  const op = inFlightOps.get(serverId);
+  if (op) return op.op;
+  const alive = Date.now() - HOLD_MAX_SILENCE_MS;
+  for (const hold of holds.get(serverId) || []) if (hold.seenAt > alive) return hold.label;
+  return null;
+}
+
+/** @type {(serverId: string) => void} */
+let tell = () => {};
+
+/** Ask to be told whenever work on a server begins or ends. One listener: the wake service. */
+function onWork(fn) {
+  tell = fn;
 }
 
 /**
@@ -79,4 +128,4 @@ async function retryWhileBusy(fn, { retryMs = 20_000, maxWaitMs = 30 * 60_000 } 
   }
 }
 
-module.exports = { guardOp, operationOn, retryWhileBusy };
+module.exports = { guardOp, operationOn, retryWhileBusy, holdServer, heldBy, onWork, HOLD_MAX_SILENCE_MS };

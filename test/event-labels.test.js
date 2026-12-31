@@ -13,6 +13,7 @@ test('event types read as words', () => {
   assert.equal(eventLabel('api-token-created'), 'API Token Created');
   assert.equal(eventLabel('oom'), 'Out of Memory');
   assert.equal(eventLabel('mc-version-held'), 'Minecraft Version Kept');
+  assert.equal(eventLabel('asleep'), 'Fell Asleep');
   assert.equal(eventLabel('constructor'), 'Constructor', "an object's own names are no labels");
   assert.equal(eventLabel(undefined), '');
 });
