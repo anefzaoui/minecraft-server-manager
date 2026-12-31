@@ -11,6 +11,9 @@ import XpDivider from './XpDivider.astro';
 import Icon from './Icon.astro';
 import Pill from './Pill.astro';
 import ComparisonTable from './ComparisonTable.astro';
+import CallToAction from './CallToAction.astro';
+import CodeBox from './CodeBox.astro';
+import { INSTALLER } from '../data/install.js';
 import { getCopy } from '../i18n/index.js';
 import { langTag } from '../i18n/locales.js';
 import { href, absolute, breadcrumbLd, faqLd, landingByKey, LANDING_PUBLISHED, SITE_URL } from '../lib/routes.js';
@@ -115,9 +118,16 @@ const related = (page.related || []).map((k) => landingByKey(k)).filter(Boolean)
           {page.steps.items.map((s, i) => (
             <li class="flex gap-4">
               <span class="step-badge">{i + 1}</span>
-              <div>
+              <div class="min-w-0 flex-1">
                 <h3 class="text-[1.4rem]">{s.title}</h3>
                 <p class="mt-1 text-ink-soft">{s.body}</p>
+                {entry.installer === i + 1 && (
+                  <>
+                    <ul class="mt-3 flex" role="list"><Pill id="linux" size="sm" /></ul>
+                    <div class="mt-3"><CodeBox code={INSTALLER} copy={copy.tutorial.copy} copied={copy.tutorial.copied} wrap /></div>
+                    <p class="mt-3"><a class="text-link underline underline-offset-4 hover:no-underline" href={href(locale, '/install/')}>{ui.install}</a></p>
+                  </>
+                )}
               </div>
             </li>
           ))}
@@ -134,7 +144,7 @@ const related = (page.related || []).map((k) => landingByKey(k)).filter(Boolean)
           {page.faq.items.map((f) => (
             <div class="panel">
               <dt class="display text-[1.4rem] text-ink">{f.q}</dt>
-              <dd class="mt-2 text-sm leading-relaxed text-ink-soft">{f.a}</dd>
+              <dd class="mt-2 card-text text-ink-soft">{f.a}</dd>
             </div>
           ))}
         </dl>
@@ -154,7 +164,7 @@ const related = (page.related || []).map((k) => landingByKey(k)).filter(Boolean)
                 {sprite && <span class="slot slot-icon"><Image src={sprite} alt="" width={64} class="pixelated" style="width:32px;height:32px" /></span>}
                 <span class="min-w-0">
                   <span class="display block text-[1.35rem] text-ink">{rc.eyebrow || rc.title}</span>
-                  <span class="mt-1 block text-sm text-ink-soft">{copy[r.hub.hubKey].cards?.[r.key] || rc.intro}</span>
+                  <span class="mt-1 block card-text text-ink-soft">{copy[r.hub.hubKey].cards?.[r.key] || rc.intro}</span>
                 </span>
               </a>
             </li>
@@ -164,18 +174,5 @@ const related = (page.related || []).map((k) => landingByKey(k)).filter(Boolean)
     </Section>
   )}
 
-  {page.cta && (
-    <Section class="pt-0">
-      <div class="panel flex flex-col gap-5 sm:flex-row sm:items-center">
-        <div class="flex-1">
-          <h2>{page.cta.title}</h2>
-          <p class="mt-2 text-ink-soft">{page.cta.body}</p>
-        </div>
-        <div class="flex flex-wrap gap-3">
-          <a class="btn btn-primary" href={href(locale, '/install/')}><Icon name="play" size={16} />{ui.install}</a>
-          <a class="btn" href={href(locale, '/docs/')}>{ui.docs}</a>
-        </div>
-      </div>
-    </Section>
-  )}
+  {page.cta && <CallToAction locale={locale} title={page.cta.title} body={page.cta.body} />}
 </Site>

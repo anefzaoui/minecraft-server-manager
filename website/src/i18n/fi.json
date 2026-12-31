@@ -37,7 +37,7 @@
     "subtitle": "Minecraft Server Manager muuttaa Dockerin viihtyisäksi kodiksi palvelimillesi: modipaketit pysyvät kiinnitettyinä, yhden napsautuksen varmuuskopiot, aikataulut, reaaliaikainen kartta, pelaajatilastot ja selkeää englantia puhuva konsoli. Ei laskuja, ei lukitusta, koko paneelisi yhdessä kansiossa.",
     "primary": "Aloita muutamassa minuutissa",
     "secondary": "Tutustu ominaisuuksiin",
-    "pills": ["MIT licensed", "Zero paid services", "Self-hosted"],
+    "facts": ["MIT licensed", "Zero paid services", "Self-hosted"],
     "scroll": "Katso opas",
     "shotCaption": "Todellinen paneeli: sen kojelauta kuudella esimerkkipalvelimella, tummassa teemassa."
   },

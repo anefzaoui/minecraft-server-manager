@@ -19,7 +19,8 @@ const { label } = Astro.props;
 
 <script>
   // Same storage key as Starlight ('starlight-theme') so the docs and the
-  // marketing pages agree. Day is the default here; 'dark' opts in.
+  // marketing pages agree. A click is the visitor's own choice, which from then
+  // on wins over the system's setting (layouts/Site.astro).
   document.querySelectorAll('[data-theme-toggle]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const root = document.documentElement;

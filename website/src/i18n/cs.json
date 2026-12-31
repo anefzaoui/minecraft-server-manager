@@ -37,7 +37,7 @@
     "subtitle": "Minecraft Server Manager promění Docker v útulný domov pro vaše servery: modpacky, které zůstanou připnuté, zálohy jedním kliknutím, plány, živá mapa, statistiky hráčů a konzole, která mluví prostou češtinou. Žádné účty, žádné uzamčení, celý váš panel v jedné složce.",
     "primary": "Začněte během několika minut",
     "secondary": "Prozkoumejte funkce",
-    "pills": ["MIT licensed", "Zero paid services", "Self-hosted"],
+    "facts": ["MIT licensed", "Zero paid services", "Self-hosted"],
     "scroll": "Podívejte se na návod",
     "shotCaption": "Skutečný panel: jeho ovládací panel se šesti ukázkovými servery, v tmavém motivu."
   },

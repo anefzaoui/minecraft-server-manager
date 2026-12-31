@@ -41,7 +41,10 @@ const breadcrumb = {
     </>
   ))}
   <Section class="pt-0">
-    <a class="btn btn-primary btn-lg" href={href(locale, '/docs/')}>{copy.features.cta}<Icon name="arrow" size={18} /></a>
+    <p class="flex flex-wrap gap-4">
+      <a class="btn btn-primary btn-lg" href={href(locale, '/install/')}><Icon name="play" size={18} />{copy.landing.install}</a>
+      <a class="btn btn-lg" href={href(locale, '/docs/')}>{copy.features.cta}<Icon name="arrow" size={18} /></a>
+    </p>
   </Section>
   <Community copy={copy} />
 </Site>

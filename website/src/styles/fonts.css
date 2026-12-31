@@ -1,6 +1,38 @@
 /* Self-hosted fonts, shared by the marketing pages and the Starlight docs shell.
    Jersey 15 (OFL) is the display face: a genuine pixel typeface that stays legible
-   at label sizes (open C, clear Z). IBM Plex Sans (OFL, the panel's files) is the body. */
+   at label sizes (open C, clear Z). IBM Plex Sans (OFL, the panel's files) is the body.
+   While they load, the "Fallback" faces stand in: a system font scaled to the same
+   width and line height (measured against Arial), so nothing moves when they arrive.
+   Only for Latin text: every other script keeps the system's own font. */
+@font-face {
+  font-family: 'Jersey 15 Fallback';
+  src: local('Arial'), local('Liberation Sans'), local('Roboto');
+  size-adjust: 83.8%;
+  ascent-override: 92.8%;
+  descent-override: 26.5%;
+  line-gap-override: 0%;
+  unicode-range: U+0000-024F, U+2000-206F;
+}
+@font-face {
+  font-family: 'IBM Plex Sans Fallback';
+  src: local('Arial'), local('Liberation Sans'), local('Roboto');
+  font-weight: 100 500;
+  size-adjust: 100.4%;
+  ascent-override: 102.1%;
+  descent-override: 27.4%;
+  line-gap-override: 0%;
+  unicode-range: U+0000-024F, U+2000-206F;
+}
+@font-face {
+  font-family: 'IBM Plex Sans Fallback';
+  src: local('Arial Bold'), local('Liberation Sans Bold'), local('Roboto Bold');
+  font-weight: 600 700;
+  size-adjust: 96.6%;
+  ascent-override: 106.1%;
+  descent-override: 28.5%;
+  line-gap-override: 0%;
+  unicode-range: U+0000-024F, U+2000-206F;
+}
 
 @font-face {
   font-family: 'Jersey 15';

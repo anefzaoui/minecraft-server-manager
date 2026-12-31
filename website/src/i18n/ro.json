@@ -37,7 +37,7 @@
     "subtitle": "Minecraft Server Manager transformă Docker într-o casă primitoare pentru serverele tale: modpack-uri care rămân fixate, backup-uri cu un singur clic, programări, o hartă live, statistici despre jucători și o consolă care vorbește pe înțelesul tuturor. Fără facturi, fără restricții, tot panoul tău într-un singur folder.",
     "primary": "Începe în câteva minute",
     "secondary": "Explorează funcționalitățile",
-    "pills": ["MIT licensed", "Zero paid services", "Self-hosted"],
+    "facts": ["MIT licensed", "Zero paid services", "Self-hosted"],
     "scroll": "Vezi tutorialul",
     "shotCaption": "Panoul real: dashboard-ul său cu șase servere exemplu, în tema întunecată."
   },

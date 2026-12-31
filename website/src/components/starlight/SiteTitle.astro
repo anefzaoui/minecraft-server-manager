@@ -9,7 +9,8 @@ const locale = localeCode(Astro.currentLocale);
 const copy = getCopy(locale);
 ---
 
-<a href={href(locale, '/')} class="site-title-pixel">
+<a href={href(locale, '/')} class="site-title-pixel" aria-label={copy.site.name}>
   <img src="/favicon.svg" alt="" width="26" height="26" style="border-radius:6px" />
-  <span>{copy.site.name}</span>
+  <span class="full">{copy.site.name}</span>
+  <span class="short">MSM</span>
 </a>

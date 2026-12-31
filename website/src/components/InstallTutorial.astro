@@ -82,16 +82,16 @@ const TABS = [
 <div class="tabs relative" data-tutorial id={id}>
   <input type="radio" name={`${id}-mode`} id={`${id}-mode-1`} checked />
   <input type="radio" name={`${id}-mode`} id={`${id}-mode-2`} />
-  <div class="hotbar" role="tablist">
+  <div class="hotbar">
     <label class="tab-label" for={`${id}-mode-1`}><Icon name="sparkles" size={18} />{t.modes.simple}</label>
     <label class="tab-label" for={`${id}-mode-2`}><Icon name="blueprint" size={18} />{t.modes.advanced}</label>
   </div>
 
-  <div class="tab-panels mt-6 border-t-2 border-panel-lo pt-6">
+  <div class="tab-panels mt-4 border-t-2 border-panel-lo pt-4 sm:mt-6 sm:pt-6">
     <section class="tab-panel" aria-label={t.modes.simple}>
       <div class="tabs relative">
         {PLATFORMS.map((p, i) => <input type="radio" name={`${id}-os`} id={`${id}-os-${i + 1}`} checked={i === 0} />)}
-        <div class="hotbar hotbar-sm" role="tablist">
+        <div class="hotbar hotbar-sm">
           {PLATFORMS.map((p, i) => {
             const { si, px } = logo(p.key);
             return (
@@ -103,7 +103,7 @@ const TABS = [
             );
           })}
         </div>
-        <div class="tab-panels mt-6">
+        <div class="tab-panels mt-4 sm:mt-6">
           {PLATFORMS.map((p) => (
             <section class="tab-panel" aria-label={t.simple[p.key].label}>
               <ol class="grid gap-5">
@@ -113,7 +113,7 @@ const TABS = [
                     <div class="min-w-0 flex-1">
                       <h3>{t.simple[p.key].steps[i].title}</h3>
                       <p class="mt-1 text-sm text-ink-soft">{t.simple[p.key].steps[i].body}</p>
-                      <div class="mt-3"><CodeBox code={cmds.join('\n')} copy={t.copy} copied={t.copied} /></div>
+                      <div class="mt-3"><CodeBox code={cmds.join('\n')} copy={t.copy} copied={t.copied} wrap /></div>
                     </div>
                   </li>
                 ))}
@@ -122,7 +122,7 @@ const TABS = [
                   <div class="min-w-0 flex-1">
                     <h3>{t.simple[p.key].steps[p.steps.length].title}</h3>
                     <p class="mt-1 text-sm text-ink-soft">{t.simple[p.key].steps[p.steps.length].body}</p>
-                    <div class="mt-3"><CodeBox code={p.open} kind="url" copy={t.copy} copied={t.copied} /></div>
+                    <div class="mt-3"><CodeBox code={p.open} kind="url" copy={t.copy} copied={t.copied} wrap /></div>
                   </div>
                 </li>
               </ol>
@@ -152,7 +152,7 @@ const TABS = [
           </label>
         </div>
 
-        <div class="hotbar hotbar-sm mt-6" role="tablist">
+        <div class="hotbar hotbar-sm mt-6">
           {TABS.map((tab, i) => (
             <label class="tab-label" for={`${id}-tab-${i + 1}`}>
               <Icon name={tab.icon} size={18} />
@@ -173,12 +173,12 @@ const TABS = [
                       <p class="mt-1 text-sm text-ink-soft">{t.tabs[tab.key].steps[i].body}</p>
                       {cmds.some((c) => typeof c === 'string') && (
                         <div class="mt-3">
-                          <CodeBox code={cmds.filter((c) => typeof c === 'string').join('\n')} copy={t.copy} copied={t.copied} />
+                          <CodeBox code={cmds.filter((c) => typeof c === 'string').join('\n')} copy={t.copy} copied={t.copied} wrap />
                         </div>
                       )}
                       {cmds.map((c) => typeof c === 'object' && 'url' in c && (
                         <div class="mt-3">
-                          <CodeBox code={c.url} kind="url" copy={t.copy} copied={t.copied} />
+                          <CodeBox code={c.url} kind="url" copy={t.copy} copied={t.copied} wrap />
                         </div>
                       ))}
                     </div>
@@ -190,7 +190,7 @@ const TABS = [
                   </span>
                   <div class="min-w-0 flex-1">
                     <h3>{t.then}</h3>
-                    <div class="mt-3"><CodeBox code={tab.open} kind="url" copy={t.copy} copied={t.copied} /></div>
+                    <div class="mt-3"><CodeBox code={tab.open} kind="url" copy={t.copy} copied={t.copied} wrap /></div>
                     <p class="mt-2 text-sm text-ink-soft">{t.firstRun}</p>
                   </div>
                 </li>

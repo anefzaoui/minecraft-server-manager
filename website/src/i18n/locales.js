@@ -4,7 +4,9 @@
 //
 // `code` is the URL prefix and BCP-47 `lang` attribute. English is the root
 // locale (no prefix). `dir` marks right-to-left scripts. `label` is the
-// language's own name, which is what a language switcher should show.
+// language's own name, which is what a language switcher should show. `wideNav`
+// marks the languages whose menu is too long for the header of a small laptop:
+// they keep the menu button up to xl instead of lg.
 export const DEFAULT_LOCALE = 'en';
 
 export const LOCALES = [
@@ -17,10 +19,10 @@ export const LOCALES = [
   { code: 'it', label: 'Italiano', dir: 'ltr' },
   { code: 'nl', label: 'Nederlands', dir: 'ltr' },
   { code: 'pl', label: 'Polski', dir: 'ltr' },
-  { code: 'ru', label: 'Русский', dir: 'ltr' },
-  { code: 'uk', label: 'Українська', dir: 'ltr' },
+  { code: 'ru', label: 'Русский', dir: 'ltr', wideNav: true },
+  { code: 'uk', label: 'Українська', dir: 'ltr', wideNav: true },
   { code: 'tr', label: 'Türkçe', dir: 'ltr' },
-  { code: 'ja', label: '日本語', dir: 'ltr' },
+  { code: 'ja', label: '日本語', dir: 'ltr', wideNav: true },
   { code: 'ko', label: '한국어', dir: 'ltr' },
   { code: 'zh-cn', label: '简体中文', dir: 'ltr', lang: 'zh-CN' },
   { code: 'zh-tw', label: '繁體中文', dir: 'ltr', lang: 'zh-TW' },
@@ -34,7 +36,7 @@ export const LOCALES = [
   { code: 'cs', label: 'Čeština', dir: 'ltr' },
   { code: 'hu', label: 'Magyar', dir: 'ltr' },
   { code: 'ro', label: 'Română', dir: 'ltr' },
-  { code: 'el', label: 'Ελληνικά', dir: 'ltr' },
+  { code: 'el', label: 'Ελληνικά', dir: 'ltr', wideNav: true },
   { code: 'he', label: 'עברית', dir: 'rtl' },
   { code: 'fa', label: 'فارسی', dir: 'rtl' },
   { code: 'hi', label: 'हिन्दी', dir: 'ltr' },
