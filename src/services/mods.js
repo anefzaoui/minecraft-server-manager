@@ -404,6 +404,13 @@ async function listContent(serverId) {
           lib && lib.icon_rel_path ? `/${lib.icon_rel_path}` : (lib && lib.icon_url) || (row && row.icon_url) || null,
         updateAvailable: updateAvailableFor(row),
         updateIgnored: updateIgnoredFor(row),
+        // Automatic updates leave a pinned mod alone. A note says why a newer
+        // build was not installed by itself (updates/contentUpgrade.js).
+        updatePinned: Boolean(row && row.update_pinned),
+        autoNote:
+          row && row.auto_state && row.auto_version !== row.version && updateAvailableFor(row)
+            ? { state: row.auto_state, version: row.auto_version, detail: row.auto_detail }
+            : null,
         // The build this mod was updated FROM, when the panel did the update -
         // what a one-click revert would put back, and only while that build is
         // still on disk.
@@ -589,23 +596,38 @@ function pickDownloadFile(version, kind) {
   return modrinth.primaryFile(version);
 }
 
+// What each server software runs, by the tags of the registries. Folia only loads
+// plugins made for it, and a build made for Folia alone doesn't run on the others.
+const PLUGIN_TAGS = {
+  FOLIA: ['folia'],
+  PURPUR: ['purpur', 'paper', 'spigot', 'bukkit'],
+  SPIGOT: ['spigot', 'bukkit'],
+  BUKKIT: ['bukkit'],
+};
+const tagsOf = (v) => (v.loaders || []).map((l) => String(l).toLowerCase());
+
 /**
  * The builds of a Modrinth version list that really are this kind of content.
  * plugin: an unfiltered plugin query returns every build of a hybrid project
  *   (WorldEdit-style plugin+mod releases), and newest-first could hand a Paper
  *   server a Fabric jar. Builds tagged for other loaders only are dropped; untagged
  *   builds stay, because many pure plugins carry no loader tag at all.
+ *   With the server's type, only builds for that software count.
  * datapack/resourcepack: some projects publish a "+mod" version (jar-only, often
  *   newest) alongside the real one, so only versions that ship a .zip count. When
  *   the API returned no file lists at all (stubs/edge states), the list is left be.
  */
-function buildsForKind(versions, kind) {
+function buildsForKind(versions, kind, type, installed) {
   if (kind === 'plugin') {
     const { PLUGIN_LOADERS } = require('./modIdentify');
-    return versions.filter((v) => {
-      const loaders = (v.loaders || []).map((l) => String(l).toLowerCase());
-      return loaders.length === 0 || loaders.some((l) => PLUGIN_LOADERS.has(l));
-    });
+    const runs = PLUGIN_TAGS[type] || ['paper', 'spigot', 'bukkit'];
+    const had = installed ? tagsOf(installed) : [];
+    // An installed build that isn't tagged for this software runs all the same: its
+    // author tags differently, so its own tags count as well.
+    const wanted = new Set(had.length && !had.some((l) => runs.includes(l)) ? [...runs, ...had] : runs);
+    return versions.filter(
+      (v) => !tagsOf(v).length || tagsOf(v).some((l) => PLUGIN_LOADERS.has(l) && (!type || wanted.has(l)))
+    );
   }
   if (isZipOnlyKind(kind)) {
     const withZip = versions.filter((v) =>
@@ -622,6 +644,16 @@ function buildsForKind(versions, kind) {
  * and records an overlay row. onProgress passes through to the download.
  */
 async function installFromUrl(serverId, input, { actor = 'system', kind, onProgress, ignoreVersion = false } = {}) {
+  const found = await resolveDownload(serverId, input, { kind, ignoreVersion });
+  return installResolved(serverId, found, { actor, onProgress, ignoreVersion });
+}
+
+/**
+ * Turn a source reference into the one file to download for this server and
+ * what is known about it, without downloading or changing anything.
+ * @returns {Promise<{downloadUrl: string, meta: object, kind: string}>}
+ */
+async function resolveDownload(serverId, input, { kind, ignoreVersion = false } = {}) {
   const server = serversService.getServer(serverId);
   if (!server) throw httpError(404, 'Server not found.');
   let targetKind = kind || contentKindOf(server);
@@ -673,7 +705,11 @@ async function installFromUrl(serverId, input, { actor = 'system', kind, onProgr
     let versions = resolved.versionId
       ? [await modrinth.getVersion(resolved.versionId)]
       : await modrinth.getVersions(resolved.projectId, { loader: versionLoader, mcVersion });
-    if (!resolved.versionId) versions = buildsForKind(versions, targetKind);
+    if (!resolved.versionId) {
+      const fits = buildsForKind(versions, targetKind, server.type);
+      // "Install anyway" also takes a plugin for other server software, if there is no other.
+      versions = ignoreVersion && !fits.length ? buildsForKind(versions, targetKind) : fits;
+    }
     // ignoreVersion widens the query to every loader; that must not hand a
     // Fabric server the newest NeoForge jar when a Fabric build exists at all.
     // Stable-sort so builds for the server's loader family come first, newest
@@ -860,7 +896,7 @@ async function installFromUrl(serverId, input, { actor = 'system', kind, onProgr
   }
   meta.category = targetKind; // may have changed above (Modrinth datapack/resourcepack auto-detect)
 
-  return installResolved(serverId, { downloadUrl, meta, kind: targetKind }, { actor, onProgress, ignoreVersion });
+  return { downloadUrl, meta, kind: targetKind };
 }
 
 /**
@@ -1059,6 +1095,134 @@ function setIgnoredUpdate(serverId, { file, contentId }, { ignore, actor = 'syst
   return { ignored: null };
 }
 
+/** The page of one build of a library file's project, as resolveDownload reads it. */
+function buildRef(lib, versionId) {
+  switch (lib.platform) {
+    case 'modrinth':
+      return `https://modrinth.com/mod/${lib.project_id}/version/${versionId}`;
+    case 'curseforge':
+      return `https://www.curseforge.com/minecraft/mc-mods/${lib.project_id}/files/${versionId}`;
+    case 'hangar':
+      // The owner segment is decorative - Hangar's version endpoints address by slug.
+      return `https://hangar.papermc.io/p/${lib.project_id}/versions/${encodeURIComponent(versionId)}`;
+    case 'spiget':
+      return `https://www.spigotmc.org/resources/${lib.project_id}?version=${versionId}`;
+    case 'github':
+      return `https://github.com/${lib.project_id}/releases/tag/${encodeURIComponent(versionId)}`;
+    default:
+      throw httpError(409, `Cannot auto-update content from platform "${lib.platform}".`);
+  }
+}
+
+/**
+ * Put another build from the library in the place of an installed one, and
+ * point the row at it. It stays off if it was off. This neither checks nor
+ * restarts anything, and leaves the history to the caller.
+ * @param {string} serverId
+ * @param {object} row  the server_content row
+ * @param {object} lib  the library_files row to install
+ */
+async function swapOverlayBuild(serverId, row, lib) {
+  const server = serversService.getServer(serverId);
+  const dirRel = contentDir(server, row.kind);
+  const old = dataPath('servers', serverId, dirRel, assertBareContentName(row.filename));
+  const twin = db.get(
+    'SELECT name FROM server_content WHERE server_id = ? AND filename = ? AND id != ?',
+    serverId,
+    lib.filename,
+    row.id
+  );
+  if (twin) throw httpError(409, `${twin.name} is installed from that same file already. Remove one of the two first.`);
+  // The new file first: if it can't be written, the old one is still there.
+  const { filename } = await library.installToServer(lib.id, serverId, dirRel);
+  const target = dataPath('servers', serverId, dirRel, filename);
+  if (filename !== row.filename) await fsp.rm(old, { force: true });
+  await fsp.rm(`${old}.disabled`, { force: true });
+  if (!row.enabled) await fsp.rename(target, `${target}.disabled`);
+  db.run(
+    `UPDATE server_content SET library_id = ?, filename = ?, version = ?, icon_url = COALESCE(?, icon_url),
+       previous_library_id = ?, previous_version = ?, previous_at = datetime('now'),
+       auto_state = NULL, auto_version = NULL, auto_detail = NULL
+      WHERE id = ?`,
+    lib.id,
+    filename,
+    lib.version,
+    lib.icon_url,
+    row.library_id,
+    row.version,
+    row.id
+  );
+  return { filename };
+}
+
+/**
+ * After a restore: a mod updated since that backup has its old jar back, while
+ * its row still names the newer one. Point the row at the jar that is there.
+ * Otherwise the next pack update would put the newer jar beside it, and a
+ * loader refuses to start with the same mod twice.
+ * @param {string} serverId
+ * @returns {number} how many rows changed
+ */
+function followRestoredFiles(serverId) {
+  const server = serversService.getServer(serverId);
+  if (!server) return 0;
+  const fileOf = (kind, name) => {
+    const abs = dataPath('servers', serverId, contentDir(server, kind), name);
+    if (fs.existsSync(abs)) return 'on';
+    return fs.existsSync(`${abs}.disabled`) ? 'off' : null;
+  };
+  const rows = db.all(
+    `SELECT sc.id, sc.kind, sc.filename, lf.platform, lf.project_id
+       FROM server_content sc JOIN library_files lf ON lf.id = sc.library_id
+      WHERE sc.server_id = ? AND sc.managed_by = 'overlay' AND lf.project_id IS NOT NULL`,
+    serverId
+  );
+  const taken = new Set(rows.map((r) => r.filename));
+  let changed = 0;
+  for (const row of rows) {
+    if (fileOf(row.kind, row.filename)) continue;
+    const there = db
+      .all(
+        'SELECT * FROM library_files WHERE platform = ? AND project_id = ? ORDER BY created_at DESC',
+        row.platform,
+        row.project_id
+      )
+      .find((lib) => !taken.has(lib.filename) && fileOf(row.kind, lib.filename));
+    if (!there) continue;
+    db.run(
+      `UPDATE server_content SET library_id = ?, filename = ?, version = ?, enabled = ?,
+         previous_library_id = NULL, previous_version = NULL, previous_at = NULL,
+         auto_state = NULL, auto_version = NULL, auto_detail = NULL
+        WHERE id = ?`,
+      there.id,
+      there.filename,
+      there.version,
+      fileOf(row.kind, there.filename) === 'on' ? 1 : 0,
+      row.id
+    );
+    taken.add(there.filename);
+    changed += 1;
+  }
+  return changed;
+}
+
+/** Tell automatic updates to leave one overlay mod alone, or to include it again. */
+function setUpdatePinned(serverId, { file, contentId }, { pinned, actor = 'system' }) {
+  const server = serversService.getServer(serverId);
+  if (!server) throw httpError(404, 'Server not found.');
+  const row = overlayRow(serverId, { file, contentId });
+  db.run('UPDATE server_content SET update_pinned = ? WHERE id = ?', pinned ? 1 : 0, row.id);
+  recordEvent({
+    serverId,
+    actor,
+    type: pinned ? 'mod-pinned' : 'mod-unpinned',
+    summary: pinned
+      ? `Pinned ${row.name}${row.version ? ` on ${row.version}` : ''}. Automatic updates leave it alone.`
+      : `Unpinned ${row.name}. Automatic updates include it again.`,
+  });
+  return { pinned };
+}
+
 /**
  * Apply the latest checked update to one overlay mod: re-download the pinned
  * build through its platform, swap the old file, keep the enabled/disabled
@@ -1079,43 +1243,33 @@ async function applyOverlayUpdate(serverId, { file, contentId }, { actor = 'syst
     throw httpError(409, 'No newer version is known. Run an update check first.');
   }
 
-  let ref;
-  if (lib.platform === 'modrinth') {
-    ref = `https://modrinth.com/mod/${lib.project_id}/version/${check.latest_version}`;
-  } else if (lib.platform === 'curseforge') {
-    ref = `https://www.curseforge.com/minecraft/mc-mods/${lib.project_id}/files/${check.latest_version}`;
-  } else if (lib.platform === 'hangar') {
-    // The owner segment is decorative - Hangar's version endpoints address by slug.
-    ref = `https://hangar.papermc.io/p/${lib.project_id}/versions/${encodeURIComponent(check.latest_version)}`;
-  } else if (lib.platform === 'spiget') {
-    ref = `https://www.spigotmc.org/resources/${lib.project_id}?version=${check.latest_version}`;
-  } else if (lib.platform === 'github') {
-    ref = `https://github.com/${lib.project_id}/releases/tag/${encodeURIComponent(check.latest_version)}`;
-  } else {
-    throw httpError(409, `Cannot auto-update content from platform "${lib.platform}".`);
+  // Downloaded before anything is touched: when that fails, the mod stays as it is.
+  const found = await resolveDownload(serverId, buildRef(lib, check.latest_version), { kind: row.kind });
+  const build = await library.downloadToLibrary(found.downloadUrl, found.meta, { actor, serverId });
+  indexer.assertUnderQuota(server, build.size_bytes);
+  const now = db.get('SELECT * FROM server_content WHERE id = ?', row.id);
+  if (!now || now.library_id !== row.library_id) {
+    throw httpError(409, 'This mod was changed or removed while its update was downloading. Nothing was replaced.');
   }
 
-  const wasEnabled = Boolean(row.enabled);
+  // The build we leave stays in the library, which is all a revert needs when the
+  // new one turns out to break the server.
   const fromVersion = row.version || lib.version;
-  await removeContent(serverId, row.filename, { actor });
-  const result = await installFromUrl(serverId, ref, { actor, kind: row.kind });
-  if (!wasEnabled) await setEnabled(serverId, result.filename, false, { actor });
-  // The build we just left. Its library row (and the file behind it) survive -
-  // library rows are only ever deleted explicitly - so this pointer is all a
-  // revert needs when the new build turns out to break the server.
-  db.run(
-    `UPDATE server_content SET previous_library_id = ?, previous_version = ?, previous_at = datetime('now')
-      WHERE server_id = ? AND filename = ?`,
-    lib.id,
-    fromVersion,
+  const { filename } = await swapOverlayBuild(serverId, { ...now, version: fromVersion }, build);
+  recordEvent({
     serverId,
-    result.filename
-  );
+    actor,
+    type: 'mod-installed',
+    summary: `Updated ${row.name}${fromVersion ? ` from ${fromVersion}` : ''} to ${build.version || 'a newer build'}.`,
+    details: { libraryId: build.id, filename },
+  });
+  logger.info('Updated content on a server.', { serverId, actor, kind: row.kind, filename });
+  indexer.scan().catch(onRescanFailed);
   return {
-    name: result.library.name,
-    filename: result.filename,
-    version: result.library.version,
-    wasEnabled,
+    name: build.name,
+    filename,
+    version: build.version,
+    wasEnabled: Boolean(now.enabled),
     revertTo: fromVersion,
   };
 }
@@ -1157,10 +1311,10 @@ async function revertOverlayUpdate(serverId, { file, contentId }, { actor = 'sys
 
   const id = `sc_${nanoid(8)}`;
   db.run(
-    `INSERT INTO server_content (id, server_id, library_id, kind, managed_by, name, filename, version, icon_url, ignored_update_version)
-     VALUES (?, ?, ?, ?, 'overlay', ?, ?, ?, ?, ?)
+    `INSERT INTO server_content (id, server_id, library_id, kind, managed_by, name, filename, version, icon_url, ignored_update_version, update_pinned)
+     VALUES (?, ?, ?, ?, 'overlay', ?, ?, ?, ?, ?, ?)
      ON CONFLICT(server_id, filename) DO UPDATE SET library_id = excluded.library_id, version = excluded.version,
-       ignored_update_version = excluded.ignored_update_version,
+       ignored_update_version = excluded.ignored_update_version, update_pinned = excluded.update_pinned,
        previous_library_id = NULL, previous_version = NULL, previous_at = NULL`,
     id,
     serverId,
@@ -1170,7 +1324,8 @@ async function revertOverlayUpdate(serverId, { file, contentId }, { actor = 'sys
     filename,
     prev.version,
     prev.icon_url,
-    revertedFrom || null
+    revertedFrom || null,
+    row.update_pinned
   );
   if (!wasEnabled) await setEnabled(serverId, filename, false, { actor });
 
@@ -1421,9 +1576,14 @@ module.exports = {
   setEnabled,
   removeContent,
   setIgnoredUpdate,
+  setUpdatePinned,
   applyOverlayUpdate,
+  resolveDownload,
+  buildRef,
+  swapOverlayBuild,
   revertOverlayUpdate,
   reapplyOverlay,
+  followRestoredFiles,
   packManifestIndex,
   contentDir,
   contentKindOf,

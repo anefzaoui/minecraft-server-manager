@@ -135,12 +135,29 @@
     </div>
     {{/if}}
 
-    <div class="card scroll-mt-20 p-4" id="update-policy">
+    <div class="card scroll-mt-20 p-4" id="update-policy"{{#unless server.modUpdatePolicyChosen}} data-mods-follow{{/unless}}>
       <h3 class="mb-3 font-semibold">Update Policy</h3>
-      <div class="space-y-2 text-sm">
-        <label class="flex items-start gap-2.5"><input type="radio" name="up" autocomplete="off" value="manual" class="msm-radio mt-0.5 shrink-0" {{#if (eq server.updatePolicy 'manual')}}checked{{/if}}><span><span class="block font-medium">Manual Only</span><span class="block text-xs text-ink-faint">No badges, and not on the Updates page, apart from critical Java fixes; you can still change versions by hand.</span></span></label>
-        <label class="flex items-start gap-2.5"><input type="radio" name="up" autocomplete="off" value="notify" class="msm-radio mt-0.5 shrink-0" {{#if (eq server.updatePolicy 'notify')}}checked{{/if}}><span><span class="block font-medium">Notify Me</span><span class="block text-xs text-ink-faint">Shows a badge when there is an update; you apply it.</span></span></label>
-        <label class="flex items-start gap-2.5"><input type="radio" name="up" autocomplete="off" value="auto" class="msm-radio mt-0.5 shrink-0" {{#if (eq server.updatePolicy 'auto')}}checked{{/if}}><span><span class="block font-medium">Auto-Update</span><span class="block text-xs text-ink-faint">Installs modpack updates after the daily check, with a backup first and an automatic way back if the server doesn't start; never to another Minecraft version.</span></span></label>
+      <div class="space-y-4 text-sm">
+        <fieldset class="space-y-2">
+          <legend class="mb-2 text-xs font-medium text-ink-soft">{{#if server.pack}}Modpack and Server Software{{else}}Server Software{{/if}}</legend>
+          <label class="flex items-start gap-2.5"><input type="radio" name="up" autocomplete="off" value="manual" class="msm-radio mt-0.5 shrink-0" {{#if (eq server.updatePolicy 'manual')}}checked{{/if}}><span><span class="block font-medium">Manual Only</span><span class="block text-xs text-ink-faint">No badges, and not on the Updates page, apart from critical Java fixes; you can still change versions by hand.</span></span></label>
+          <label class="flex items-start gap-2.5"><input type="radio" name="up" autocomplete="off" value="notify" class="msm-radio mt-0.5 shrink-0" {{#if (eq server.updatePolicy 'notify')}}checked{{/if}}><span><span class="block font-medium">Notify Me</span><span class="block text-xs text-ink-faint">Shows a badge when there is an update; you apply it.</span></span></label>
+          {{! Only a modpack can update by itself here, so a server without one is not offered it. }}
+          {{#if (or server.pack (eq server.updatePolicy 'auto'))}}
+          <label class="flex items-start gap-2.5"><input type="radio" name="up" autocomplete="off" value="auto" class="msm-radio mt-0.5 shrink-0" {{#if (eq server.updatePolicy 'auto')}}checked{{/if}}><span><span class="block font-medium">Auto-Update</span><span class="block text-xs text-ink-faint">Installs modpack updates after the daily check, with a backup first and an automatic way back if the server doesn't start; never to another Minecraft version.{{#unless server.pack}} This server has no modpack, so it works like Notify Me.{{/unless}}</span></span></label>
+          {{/if}}
+        </fieldset>
+        <fieldset class="space-y-2 border-t border-line pt-4">
+          <legend class="float-left mb-2 w-full text-xs font-medium text-ink-soft">Mods and Plugins You Added</legend>
+          <div class="clear-both space-y-2">
+            <label class="flex items-start gap-2.5"><input type="radio" name="up-mods" autocomplete="off" value="manual" class="msm-radio mt-0.5 shrink-0" {{#if (eq server.modUpdatePolicy 'manual')}}checked{{/if}}><span><span class="block font-medium">Manual Only</span><span class="block text-xs text-ink-faint">No badges, and not on the Updates page; you can still change versions by hand.</span></span></label>
+            <label class="flex items-start gap-2.5"><input type="radio" name="up-mods" autocomplete="off" value="notify" class="msm-radio mt-0.5 shrink-0" {{#if (eq server.modUpdatePolicy 'notify')}}checked{{/if}}><span><span class="block font-medium">Notify Me</span><span class="block text-xs text-ink-faint">Shows a badge when there is an update; you apply it.</span></span></label>
+            <label class="flex items-start gap-2.5"><input type="radio" name="up-mods" autocomplete="off" value="auto" class="msm-radio mt-0.5 shrink-0" {{#if (eq server.modUpdatePolicy 'auto')}}checked{{/if}}><span><span class="block font-medium">Auto-Update</span><span class="block text-xs text-ink-faint">Installs them after the daily check while the server is running, which restarts it. A backup comes first, and the old files go back if the server doesn't start. Only builds made for this server's Minecraft version; datapacks stay with you.</span></span></label>
+          </div>
+          {{#if server.followsNewestMinecraft}}
+            <p class="notice notice-warn text-xs" id="up-mods-latest">{{{icon 'triangle-alert' 'size-4 mt-0.5 shrink-0'}}}<span>This server always moves to the newest Minecraft version, so mods can't update by themselves here. Pick a fixed Minecraft version to use Auto-Update.</span></p>
+          {{/if}}
+        </fieldset>
       </div>
     </div>
   </div>

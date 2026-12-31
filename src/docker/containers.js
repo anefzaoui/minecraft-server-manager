@@ -265,6 +265,7 @@ async function inspectStatus(serverId) {
       neverRan: s.Status === 'created',
       exitCode: s.Running ? null : s.ExitCode,
       startedAt: s.Running ? s.StartedAt : null,
+      lastStartedAt: s.StartedAt || null, // also once it is off: where its last boot begins in the log
       finishedAt: s.FinishedAt,
       oomKilled: Boolean(s.OOMKilled),
       containerId: info.Id,

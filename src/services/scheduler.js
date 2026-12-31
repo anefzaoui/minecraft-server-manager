@@ -277,6 +277,8 @@ async function runTask(schedule, task = null) {
       // "check now" buttons never apply anything (#24; the settings-page
       // policy label promises exactly this).
       await require('../updates/upgrade').runAutoUpgrades({ actor });
+      // Mods after the pack, so they are judged against what the pack just became.
+      await require('../updates/contentUpgrade').runAutoContentUpdates({ actor });
       break;
     case 'storage-scan':
       if (task) task.step('Scanning storage…');

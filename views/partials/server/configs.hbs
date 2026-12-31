@@ -11,6 +11,25 @@
         <p>Showing the first {{configsTruncated.limit}} of {{configsTruncated.total}} config files. Open the rest from the <a class="text-link hover:underline" href="/servers/{{server.id}}/files">Files tab</a>, or raise the limit by setting MAX_CONFIG_FILES and restarting the panel.</p>
       </div>
     {{/if}}
+    {{#if keptFiles.files.length}}
+      <section class="card mb-4 p-4" id="kept-files">
+        <h3 class="font-semibold">Files You Changed</h3>
+        <p class="help mb-3 mt-1">Pack updates from {{keptFiles.platform}} leave these files as they are. Before you update, the panel tells you which of them the new version changes too.</p>
+        <ul class="divide-y divide-line border-t border-line">
+          {{#each keptFiles.files}}
+            <li class="flex flex-col gap-2 py-2 sm:flex-row sm:items-center">
+              <div class="min-w-0 flex-1 break-all font-mono text-xs">{{path}}{{#if missing}} <span class="badge ml-1 font-sans" data-tip="This file is not on the server any more.">missing</span>{{/if}}</div>
+              <button class="btn btn-sm self-start sm:self-auto" type="button" data-use-pack-file data-path="{{path}}">{{{icon 'undo-2' 'size-3.5'}}} Use the Pack's</button>
+            </li>
+          {{/each}}
+        </ul>
+      </section>
+    {{else if keptFiles.reason}}
+      <div class="notice notice-warn mb-4 max-w-prose text-sm" id="kept-files-none">
+        {{{icon 'triangle-alert' 'size-4 mt-0.5 shrink-0'}}}
+        <p>{{keptFiles.reason}}</p>
+      </div>
+    {{/if}}
     {{#if configGroups.length}}
       <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {{#each configGroups}}

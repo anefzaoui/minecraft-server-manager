@@ -264,7 +264,7 @@ async function judge(projectId, project, target, { needed = false, builds = fals
     return noAnswer;
   }
   const mods = require('./mods');
-  versions = mods.buildsForKind(versions, kind);
+  versions = mods.buildsForKind(versions, kind, target.type);
   const version = versions[0];
   const file = version && mods.pickDownloadFile(version, kind);
   if (!file) return noBuild;
@@ -526,4 +526,13 @@ async function installForServer(
   return report;
 }
 
-module.exports = { parseCollectionRef, previewForServer, previewForWizard, installForServer, PAGE_SIZE };
+module.exports = {
+  parseCollectionRef,
+  previewForServer,
+  previewForWizard,
+  installForServer,
+  // What is on a server already, also for automatic mod updates (updates/contentTargets.js).
+  serverTarget,
+  plainName,
+  PAGE_SIZE,
+};

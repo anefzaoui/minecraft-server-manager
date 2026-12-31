@@ -32,10 +32,21 @@ const { serializeError } = require('../utils/logSanitize');
 // snapshots get their OWN bucket ('pre-restore') so they can't silently evict
 // backups a user deliberately created and kept (reason 'manual').
 const backupRetention = require('./backupRetention');
+// Automatic mod updates can take one every night, so they have a count of their own
+// and never push out the backup from before a pack or Minecraft version change.
+const KEEP_BEFORE_MODS = 3;
 
 async function createBackupImpl(
   serverId,
-  { reason = 'manual', actor = 'system', note = '', task = null, shrinkAfter = false, shrinkMinTicks } = {}
+  {
+    reason = 'manual',
+    actor = 'system',
+    note = '',
+    task = null,
+    shrinkAfter = false,
+    shrinkMinTicks,
+    forMods = false,
+  } = {}
 ) {
   const server = db.get('SELECT * FROM servers WHERE id = ? AND deleted_at IS NULL', serverId);
   if (!server) throw httpError(404, 'Server not found.');
@@ -150,14 +161,15 @@ async function createBackupImpl(
 
   const id = `bk_${nanoid(8)}`;
   db.run(
-    'INSERT INTO backups (id, server_id, filename, rel_path, size_bytes, reason, note) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO backups (id, server_id, filename, rel_path, size_bytes, reason, note, for_mods) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     id,
     serverId,
     filename,
     relPath,
     size,
     reason,
-    note
+    note,
+    forMods ? 1 : 0
   );
   const warnings = [
     inconsistent ? 'world saves could not be paused, archive may be slightly inconsistent' : null,
@@ -231,11 +243,21 @@ async function createBackupImpl(
  * With `setVersion` the server is set to the Minecraft version of the backup's
  * world (restoreVersion.js), still under the lock, so nothing can start it on
  * the old setting in between.
+ *
+ * `followFiles: false` leaves the mods' rows alone, for a caller that puts them
+ * back itself.
  */
 async function restoreBackupCore(
   serverId,
   backupId,
-  { actor = 'system', skipSafety = false, task = null, fromAnyServer = false, setVersion = false } = {}
+  {
+    actor = 'system',
+    skipSafety = false,
+    task = null,
+    fromAnyServer = false,
+    setVersion = false,
+    followFiles = true,
+  } = {}
 ) {
   const backup = db.get('SELECT * FROM backups WHERE id = ?', backupId);
   if (!backup || (backup.server_id !== serverId && !fromAnyServer)) throw httpError(404, 'Backup not found.');
@@ -374,6 +396,8 @@ async function restoreBackupCore(
   } finally {
     releaseReservation();
   }
+
+  if (followFiles) require('./mods').followRestoredFiles(serverId);
 
   const from =
     backup.server_id === serverId
@@ -532,7 +556,8 @@ function planPrune(serverId, cfg) {
   // not be left to insertion-order luck. `old` is computed by SQLite so the age
   // pass compares timestamps exactly as it always has.
   let rows = db.all(
-    `SELECT id, reason, size_bytes, created_at, (created_at < datetime('now', ?)) AS old
+    `SELECT id, CASE WHEN for_mods = 1 THEN 'mods' ELSE reason END AS bucket, reason, size_bytes, created_at,
+            (created_at < datetime('now', ?)) AS old
        FROM backups WHERE server_id = ? ORDER BY created_at DESC, id DESC`,
     `-${cfg.maxAgeDays || 0} days`,
     serverId
@@ -548,11 +573,12 @@ function planPrune(serverId, cfg) {
   const buckets = [
     ['scheduled', cfg.keepScheduled],
     ['pre-update', cfg.keepPreUpdate],
+    ['mods', KEEP_BEFORE_MODS],
     ['manual', cfg.keepManual],
     ['pre-restore', cfg.keepPreRestore], // restore / world-reset safety snapshots
   ];
   for (const [reason, keep] of buckets) {
-    for (const r of rows.filter((x) => x.reason === reason).slice(keep)) drop(r);
+    for (const r of rows.filter((x) => x.bucket === reason).slice(keep)) drop(r);
   }
 
   // The newest backup overall is never removed by the age or size passes below -
@@ -571,7 +597,7 @@ function planPrune(serverId, cfg) {
   if (cfg.maxTotalGb > 0) {
     const capBytes = cfg.maxTotalGb * 1024 ** 3;
     let total = rows.reduce((sum, r) => sum + (r.size_bytes || 0), 0);
-    const rank = (r) => (r.reason === 'pre-restore' ? 0 : r.reason === 'scheduled' ? 1 : 2);
+    const rank = (r) => (r.bucket === 'pre-restore' ? 0 : ['scheduled', 'mods'].includes(r.bucket) ? 1 : 2);
     // Oldest first, then stable-sorted by rank (keeps oldest-first within a rank).
     const order = [...rows].reverse().sort((a, b) => rank(a) - rank(b));
     for (const r of order) {

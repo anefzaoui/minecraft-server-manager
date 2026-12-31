@@ -300,6 +300,29 @@ test("installFromUrl with ignoreVersion still prefers a build for the server's o
   }
 });
 
+test('a build for Folia alone is not what a Paper server gets', async () => {
+  const sid = app.seedServer('srv_folia_only');
+  db.run("UPDATE servers SET type = 'PAPER', mc_version = '1.20.1' WHERE id = ?", sid);
+  const FOLIA_BUILD = { ...PAPER_BUILD, id: 'v-folia', version_number: '1.5.0-folia', loaders: ['folia'] };
+  let builds = [FOLIA_BUILD, PAPER_BUILD]; // newest first
+  stubModrinth((url) => (url.pathname.endsWith('/version') ? builds : PROJECT));
+  const picked = async (opts) => {
+    db.run("DELETE FROM api_cache WHERE key LIKE 'modrinth:%'");
+    return (await mods.resolveDownload(sid, 'https://modrinth.com/plugin/chunky', opts)).meta.fileId;
+  };
+  try {
+    assert.equal(await picked(), 'v-paper');
+    db.run("UPDATE servers SET type = 'FOLIA' WHERE id = ?", sid);
+    assert.equal(await picked(), 'v-folia', 'on Folia it is the right one');
+    db.run("UPDATE servers SET type = 'PAPER' WHERE id = ?", sid);
+    builds = [FOLIA_BUILD];
+    await assert.rejects(picked(), { status: 404 });
+    assert.equal(await picked({ ignoreVersion: true }), 'v-folia', 'unless somebody asks for it anyway');
+  } finally {
+    unstub();
+  }
+});
+
 test('teardown', async () => {
   await app.stop();
 });

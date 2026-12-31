@@ -17,6 +17,7 @@ import { confirmDialog } from '../lib/confirm.js';
 import { runTask } from '../lib/progress.js';
 import { withBusy } from '../lib/loading.js';
 import { offerRollback } from '../lib/packVersion.js';
+import { askAboutKeptFiles } from '../lib/keptFiles.js';
 import { upgradeServerImage } from '../lib/imageUpgrade.js';
 
 document.getElementById('updates-check-all')?.addEventListener('click', async () => {
@@ -113,18 +114,28 @@ async function toggleIgnore(row, btn, ignore) {
 }
 
 async function upgradePack(row, { serverId, serverName, subject, current, latest, versionId }) {
+  let kept;
+  try {
+    kept = await askAboutKeptFiles({ serverId, versionId, versionName: latest });
+  } catch (err) {
+    toast(err.message, { kind: 'error', timeout: 9000 });
+    return;
+  }
+  if (!kept) return;
   const ok = await confirmDialog({
     title: `Upgrade ${subject}?`,
     message: `${serverName} moves from ${current} to ${latest}. The panel takes an automatic backup first, applies the new version, and starts the server back up, watching that it comes back healthy.`,
     detail:
-      'Your custom mods are preserved, and you can roll back with one click if it does not come up. The server is briefly offline during the swap.',
+      `Your custom mods are preserved, and you can roll back with one click if it does not come up. The server is briefly offline during the swap. ${kept.note}`.trim(),
     confirmLabel: 'Upgrade Now',
   });
   if (!ok) return;
   try {
     const result = await runTask({
       title: `Upgrading ${subject} on ${serverName}…`,
-      start: async () => (await postJSON(`/api/servers/${serverId}/pack/upgrade`, { versionId })).taskId,
+      start: async () =>
+        (await postJSON(`/api/servers/${serverId}/pack/upgrade`, { versionId, usePackFiles: kept.usePackFiles }))
+          .taskId,
     });
     if (result && result.ok === false) {
       await offerRollback(serverId, serverName, result.error);

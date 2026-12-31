@@ -17,7 +17,9 @@ const {
   eventsVM,
   crashVM,
   safeJsonParse,
+  modRows,
 } = require('../viewModels');
+const { modPolicyOf, MODS_SHOWN_SQL } = require('../../updates/policies');
 const { fetchLogs } = require('../../docker/logs');
 const db = require('../../db');
 const { requireRole } = require('../middleware/auth');
@@ -331,6 +333,7 @@ async function renderServerList(req, res, next, { page }) {
           autoRestart: Boolean(rows[i].auto_restart),
           notes: rows[i].notes || '',
           updatePolicy: rows[i].update_policy,
+          modUpdatePolicy: modPolicyOf(rows[i]),
           pendingRecreate: false,
           lastStarted: rows[i].last_started_at || '-',
           created: rows[i].created_at,
@@ -560,9 +563,14 @@ router.get(
         .map((e) => ({ ts: e.created_at, actor: e.actor, ...e.details }))
         .reverse();
     } else if (tab === 'mods') {
-      context.mods = await require('../../services/mods')
-        .listContent(row.id)
-        .catch(() => []);
+      context.mods = modRows(
+        await require('../../services/mods')
+          .listContent(row.id)
+          .catch(() => []),
+        row
+      );
+      context.autoNotes = context.mods.filter((m) => m.autoNoteText);
+      context.modUpdatesWait = require('../../updates/runningUpdates').waitsForPerson(row.id);
       context.leftOut = require('../../services/mods').leftOutOfPack(row.id);
       // Toggles the "Update all" toolbar button (ignored updates don't count).
       context.hasModUpdates = context.mods.some((m) => m.updateAvailable);
@@ -650,6 +658,7 @@ router.get(
       context.configsAccess = Boolean(perms.files);
       if (perms.files) {
         try {
+          context.keptFiles = require('../../services/keptFiles').list(row.id);
           const listing = await require('../../services/modConfigs').list(row.id);
           context.configGroups = listing.groups;
           context.unassignedConfigs = listing.unassigned;
@@ -995,9 +1004,22 @@ router.get('/updates', (req, res) => {
     lastChecked: checker.lastCheckedAt() || null,
     manualServers: db
       .all(
-        "SELECT id, display_name AS name FROM servers WHERE deleted_at IS NULL AND update_policy = 'manual' ORDER BY display_name COLLATE NOCASE"
+        `SELECT id, display_name AS name, update_policy, mod_update_policy FROM servers s
+          WHERE deleted_at IS NULL AND (update_policy = 'manual' OR NOT (${MODS_SHOWN_SQL}))
+          ORDER BY display_name COLLATE NOCASE`
       )
-      .filter((s) => res.locals.visibleServerIds.has(s.id)),
+      .filter((s) => res.locals.visibleServerIds.has(s.id))
+      .map((s) => ({
+        id: s.id,
+        name: s.name,
+        // Said only when the two policies differ: the other half is on the list.
+        only:
+          s.update_policy !== 'manual'
+            ? 'mods and plugins'
+            : modPolicyOf(s) !== 'manual'
+              ? 'modpack and server software'
+              : null,
+      })),
   });
 });
 
