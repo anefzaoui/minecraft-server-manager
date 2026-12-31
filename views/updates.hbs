@@ -27,13 +27,13 @@
         <tr data-update-row class="{{#if ignored}}opacity-60{{/if}}" data-server-id="{{serverId}}" data-server-name="{{server}}"
             data-kind="{{kind}}" data-subject-type="{{subjectType}}" data-subject="{{subject}}" data-current="{{current}}" data-latest="{{latest}}"
             {{#if versionId}}data-version-id="{{versionId}}"{{/if}} {{#if contentId}}data-content-id="{{contentId}}"{{/if}}
-            {{#if imageUpgrade}}data-image-upgrade="1"{{/if}}
+            {{#if imageUpgrade}}data-image-upgrade="1" data-mc="{{mcSetting}}"{{/if}}
             {{#if targetVersion}}data-target-version="{{targetVersion}}"{{/if}}
             {{#if targetLoaderBuild}}data-target-build="{{targetLoaderBuild}}" data-env-key="{{envKey}}"{{/if}}>
           <td data-th="Server" class="whitespace-nowrap">{{#if serverId}}<a class="text-link hover:underline" href="/servers/{{serverId}}">{{server}}</a>{{else}}<span class="text-ink-faint">{{server}}</span>{{/if}}</td>
           <td data-th="Type" class="sm:whitespace-nowrap"><span class="badge">{{kind}}</span>{{#if security}} <span class="badge badge-warn" data-tip="Brings the fix for a critical security hole in Java ({{security}}).">Java security fix</span>{{/if}}</td>
           {{! w-full + max-w-0 (sm+ only) so long pack/mod names truncate instead of widening the table. }}
-          <td data-th="What" class="sm:w-full sm:max-w-0"><span class="block truncate font-medium" title="{{subject}}">{{subject}}</span></td>
+          <td data-th="What" class="sm:w-full sm:max-w-0"><span class="block truncate font-medium" title="{{subject}}">{{subject}}</span>{{#if imageUpgrade}}<span class="block text-xs text-ink-faint">Doesn't change the Minecraft version you picked.</span>{{/if}}</td>
           <td data-th="Current" class="truncate font-mono text-xs text-ink-faint sm:max-w-40" title="{{current}}">{{current}}</td>
           <td data-th="Latest" class="truncate font-mono text-xs sm:max-w-40 {{#if ignored}}text-ink-faint{{else}}text-warn{{/if}}" title="{{latest}}">
             {{latest}}{{#if ignored}} <span class="badge ml-1 text-ink-faint" data-tip="This update is ignored and won't be offered.">ignored</span>{{/if}}

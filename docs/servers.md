@@ -17,7 +17,7 @@ The wizard pre-fills the Java heap and disk quota from **Defaults for new server
 You choose:
 
 - A **name** (and an optional description, icon, and accent color). Tags to organize your fleet are added later, on the server's settings.
-- A **server type**: Vanilla, Paper, or Purpur on the **Vanilla** tab. For a modded server, the **From Mods** tab picks the loader (Fabric, Forge, NeoForge, or Quilt), the Minecraft version, and a loader build (the latest, or a specific one), then lets you search for mods.
+- A **server type**: Vanilla, Paper, or Purpur on the **Vanilla** tab. For a modded server, the **From Mods** tab picks the loader (Fabric, Forge, NeoForge, Quilt, or [Cleanroom](#cleanroom-servers)), the Minecraft version, and a loader build (the latest, or a specific one), then lets you search for mods.
 - A **Minecraft version**: `LATEST`, a snapshot, or a specific version (betas and alphas included).
 - A **game port**: a free one is suggested. If you leave it as suggested and something takes that port before the server first starts, the server moves to the next free one and its history says so. A port you type yourself never changes on its own. The remote console (RCON) uses the port 1000 higher (by default). You can change it later (see [Changing the game port](#changing-the-game-port)).
 - **Resources**: the Java heap (the container memory limit is set 50% above it) and a disk quota.
@@ -153,3 +153,34 @@ Use the same number twice unless you have a reason not to. Many mods tell player
 Click **Save Changes**, then **Apply Changes**: ports only open once the server is rebuilt.
 
 **Players outside your home** also need the port forwarded on your router, to this machine, with the same protocol as the row. A UDP port forwarded as TCP doesn't work. If a firewall runs on this machine, allow the port there too.
+
+## Changing the Minecraft version
+
+The **Overview** shows the Minecraft version a server is set to and, for a server that follows the newest one, what is really installed: "LATEST (26.3 installed, 26.4.1 available as beta)". **Change Version** next to it moves the server to another version. It needs the **Settings** permission.
+
+1. Pick a version. The list says which versions only have beta or alpha builds for your server type, and which have no build yet.
+2. The panel checks the move and tells you what it means before anything changes: that the world will be converted, that the build is an early one, and which mods or plugins have no build for that version.
+3. After you confirm, it takes a backup, stops the server, looks at the world once more, then rebuilds the server with the new version. If the world moved on meanwhile, nothing is changed and the server starts again as it was. A running server starts again by itself, a stopped one installs the version at its next start.
+
+- **An older version can't be picked.** Minecraft can't open a world on a version from before the one it was saved with. To go back, restore a backup from before the change, then pick the old version.
+- **LATEST can be picked again later.** The server then follows the newest finished version of its type. While that is still older than your world, for example because the world is on a beta, LATEST stays greyed out and says why.
+- **Early builds and LATEST don't go together.** Changing to LATEST switches Paper's or Folia's early builds off, because with them LATEST can go back to an older version by itself.
+- **Every start is checked.** If a start would install a version older than the world, a server on LATEST is set to the version of its world instead, with a line in its history. A server that somebody set to an older version isn't started, and the message says what to change.
+- **Other worlds** of the server that are from a newer version are named in the confirmation. You can't switch to one of them until the server is on that version.
+- **A server without a world** can go to any version, because there is nothing to lose.
+- **A Java version chosen by hand** goes back to automatic when it is too old for the new Minecraft version. A build number pinned for the old version is removed. The confirmation names both.
+- **Modpacks, custom jars and Cleanroom** don't have the button. The pack or the jar decides the version there, and Cleanroom only exists for 1.12.2.
+
+A **server image** update on the Updates page doesn't change the version a server is set to. It brings a newer Java and newer start scripts.
+
+## Cleanroom servers
+
+[Cleanroom](https://github.com/CleanroomMC/Cleanroom) runs Forge mods for Minecraft 1.12.2 on current Java. Pick **From Mods** in the wizard, then the **Cleanroom** tile. The Minecraft version is always 1.12.2, and the mod search shows Forge mods for it.
+
+- **Fugue and Scalar** are installed with it. Cleanroom needs these two for many older mods, and they appear on the **Mods** tab like any other mod. If one can't be downloaded, the server is still created, and its history says which one is missing.
+- **The first start doesn't wait for an answer.** Without those mods Cleanroom would stop and ask for `/fml confirm` in the console. The panel turns that question off in `config/forge_early.cfg`. Set `DISABLE_PATCH_MOD_CHECK` to `false` there if you want it back.
+- **Forge's question about missing blocks stays.** After you remove a mod, the server can still stop and ask before it opens a world that used its blocks. Answer in the console, and take a backup first.
+- **The first start downloads about 130 MB.** If the console stays at "Running installer" for more than ten minutes, one of the downloads is stuck. Restart the server, and it goes on with the files it already has.
+- **Java 25 or newer** is used automatically, and an older one is refused.
+- **Its builds** are on the **Versions** tab, where you can switch to another one. No other Minecraft version is ever offered.
+- **Your friends** need Cleanroom for 1.12.2 in their launcher. A client modpack file can't name it, so use the invite text, which lists the mods.

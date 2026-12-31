@@ -136,3 +136,30 @@ test('exportBlueprint round-trips a seeded server and hides secrets', async () =
     true
   );
 });
+
+test('a copy of a server open to Bedrock players gets a Bedrock port of its own', async (t) => {
+  const servers = require('../src/services/servers');
+  const db = require('../src/db');
+  const asked = [];
+  t.mock.method(servers, 'createServer', async (input) => {
+    asked.push(input);
+    throw new Error('stop here');
+  });
+  const id = app.seedServer('srv_crossplay');
+  const read = async () => (await bp.importPreview(bp.getBlueprintPath((await bp.exportBlueprint(id)).id))).manifest;
+  assert.equal((await read()).resources.bedrock, false);
+
+  db.run('UPDATE servers SET port_bedrock = 19140 WHERE id = ?', id);
+  assert.equal((await read()).resources.bedrock, true);
+  const made = await bp.exportBlueprint(id);
+  await assert.rejects(bp.importBlueprint(made.id, { name: 'Copy' }), /stop here/);
+  await assert.rejects(bp.importBlueprint(made.id, { name: 'Without', withBedrock: false }), /stop here/);
+  assert.deepEqual(
+    asked.map((a) => [a.withBedrock, a.portBedrock]),
+    [
+      [true, undefined],
+      [false, undefined],
+    ],
+    "the number stays the original's"
+  );
+});

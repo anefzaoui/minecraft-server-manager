@@ -39,6 +39,11 @@ module.exports = [
         desc: 'MinecraftForge mod loader; versions before 1.18 need the Java 8 image.',
       },
       { value: 'NEOFORGE', label: 'NeoForge', desc: 'Modern community fork of Forge.' },
+      {
+        value: 'CLEANROOM',
+        label: 'Cleanroom',
+        desc: 'Runs Forge mods for Minecraft 1.12.2 on current Java; there is no other Minecraft version.',
+      },
       { value: 'FABRIC', label: 'Fabric', desc: 'Lightweight mod loader; most mods also need the Fabric API mod.' },
       { value: 'QUILT', label: 'Quilt', desc: 'Fabric fork with its own loader and installer.' },
       {
@@ -164,6 +169,16 @@ module.exports = [
     scope: 'env',
     label: 'NeoForge version',
     help: 'The NeoForge loader version: a specific version, "latest", or "beta". When empty, the latest non-beta version for your Minecraft version is used.',
+    type: 'text',
+    mode: 'advanced',
+    section: 'flavor',
+    requiresRestart: true,
+  },
+  {
+    key: 'CLEANROOM_LOADER_VERSION',
+    scope: 'env',
+    label: 'Cleanroom version',
+    help: 'Pins a specific Cleanroom build, such as 0.7.21-alpha. Leave empty for the latest. Its Minecraft version is always 1.12.2.',
     type: 'text',
     mode: 'advanced',
     section: 'flavor',

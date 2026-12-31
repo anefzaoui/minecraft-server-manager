@@ -22,7 +22,7 @@ const { extractZip, MAX_EXTRACT_BYTES, MAX_EXTRACT_ENTRIES } = require('../utils
 const tar = require('tar');
 const { nanoid } = require('nanoid');
 const db = require('../db');
-const { dataPath } = require('../storage/pathGuard');
+const { dataPath, safeJoin } = require('../storage/pathGuard');
 const { recordEvent } = require('../events');
 const { execCapture, inspectStatus } = require('../docker/containers');
 const { serializeError } = require('../utils/logSanitize');
@@ -92,6 +92,7 @@ const FLAVOR_LABEL = {
   FORGE: 'Forge',
   NEOFORGE: 'NeoForge',
   QUILT: 'Quilt',
+  CLEANROOM: 'Cleanroom',
   AUTO_CURSEFORGE: 'CurseForge pack',
   MODRINTH: 'Modrinth pack',
   FTBA: 'FTB pack',
@@ -112,6 +113,7 @@ const FAMILY = {
   FORGE: 'modded',
   NEOFORGE: 'modded',
   QUILT: 'modded',
+  CLEANROOM: 'modded',
   AUTO_CURSEFORGE: 'modded',
   MODRINTH: 'modded',
   FTBA: 'modded',
@@ -487,6 +489,7 @@ async function installToServerImpl(libraryId, serverId, { mode = 'replace', newN
       );
     }
     targetLevel = activeLevelName(server);
+    serverWorldDims(serverId, targetLevel); // refuses a name that leads out of the server's folder
     const { createBackupUnguarded } = require('./backups');
     // Already inside the 'install' op lock - the guarded form would 409 against it.
     await createBackupUnguarded(serverId, {
@@ -703,6 +706,9 @@ async function activateWorldImpl(serverId, worldName, { actor = 'system' } = {})
   }
   const previous = activeLevelName(server);
   if (previous === worldName) return { active: worldName, changed: false };
+  // A world from a newer version can't be opened by this server.
+  const next = { ...server, env: { ...server.env, LEVEL: worldName } };
+  await require('./versionChange').assertNotOlder(next, server);
   setActiveLevel(server, worldName, { actor });
   recordEvent({
     serverId,
@@ -1013,12 +1019,17 @@ function setActiveLevel(server, levelName, { actor }) {
   if (mapService.getMapConfig(server.id).enabled) mapService.writeMapConfigs(server.id);
 }
 
-/** Existing dim dirs for a world: [main, main_nether?, main_the_end?] (absolute). */
+/**
+ * Existing dim dirs for a world: [main, main_nether?, main_the_end?] (absolute). The
+ * active world's name comes from server.properties, which anyone who may edit files can
+ * set, so it is confined to the server's folder: "../../backups/_panel" is not a world.
+ */
 function serverWorldDims(serverId, worldName) {
-  const main = dataPath('servers', serverId, worldName);
+  const base = dataPath('servers', serverId);
+  const main = safeJoin(base, worldName);
   const dims = [main];
   for (const suffix of DIM_SUFFIXES) {
-    const sibling = dataPath('servers', serverId, worldName + suffix);
+    const sibling = safeJoin(base, worldName + suffix);
     if (fs.existsSync(sibling)) dims.push(sibling);
   }
   return dims;
@@ -1042,7 +1053,16 @@ function dimBase(name) {
 /** Read the MC version name ("1.21.5") out of level.dat, or null. */
 function readLevelVersion(levelDatAbs) {
   const buf = readLevelBuffer(levelDatAbs);
-  if (!buf) return null;
+  return buf && levelVersionIn(buf);
+}
+
+/** The same for a level.dat that is not a file here (one inside a backup). @param {Buffer} raw as stored */
+function levelVersionOf(raw) {
+  return levelVersionIn(unpackLevel(raw));
+}
+
+/** @param {Buffer} buf */
+function levelVersionIn(buf) {
   // NBT string tag: 0x08, name length (2B BE) = 4, "Name", value length (2B BE), value
   const needle = Buffer.from('080004' + Buffer.from('Name').toString('hex'), 'hex');
   let idx = buf.indexOf(needle);
@@ -1051,7 +1071,7 @@ function readLevelVersion(levelDatAbs) {
     if (lenOff + 2 <= buf.length) {
       const len = buf.readUInt16BE(lenOff);
       const value = buf.slice(lenOff + 2, lenOff + 2 + len).toString('utf8');
-      if (/^\d+\.\d+/.test(value)) return value;
+      if (/^\d+\.\d+|^\d{2}w\d{2}[a-z]/.test(value)) return value;
     }
     idx = buf.indexOf(needle, idx + 1);
   }
@@ -1090,10 +1110,11 @@ function readLevelSpawn(levelDatAbs) {
   return { x, z };
 }
 
+const unpackLevel = (/** @type {Buffer} */ raw) => (raw[0] === 0x1f && raw[1] === 0x8b ? zlib.gunzipSync(raw) : raw);
+
 function readLevelBuffer(levelDatAbs) {
   try {
-    const raw = fs.readFileSync(levelDatAbs);
-    return raw[0] === 0x1f && raw[1] === 0x8b ? zlib.gunzipSync(raw) : raw;
+    return unpackLevel(fs.readFileSync(levelDatAbs));
   } catch {
     return null;
   }
@@ -1332,4 +1353,6 @@ module.exports = {
   serverWorldDims,
   compatWarnings,
   readLevelVersion,
+  levelVersionOf,
+  compareVersions,
 };

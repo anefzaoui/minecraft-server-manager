@@ -222,11 +222,12 @@ function reserveDiskSpace(bytes) {
   };
 }
 
-/** Free space under the data root, or under one of its folders (which may be a mount of its own). */
+/** Free space under the data root, or under one of its folders (which may be a mount of its own).
+ *  `free` leaves out what running operations have reserved, `unreserved` is what the disk itself says. */
 async function diskFree(relPath = '') {
   const st = await fs.statfs(path.join(config.dataDir, relPath));
   const free = st.bavail * st.bsize;
-  return { free: Math.max(0, free - reservedBytes), total: st.blocks * st.bsize };
+  return { free: Math.max(0, free - reservedBytes), unreserved: free, total: st.blocks * st.bsize };
 }
 
 /** Quota check used before disk-growing operations. Throws a friendly 409. */

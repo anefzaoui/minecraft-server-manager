@@ -20,6 +20,7 @@ const { dataPath } = require('../storage/pathGuard');
 const { recordEvent } = require('../events');
 const library = require('./library');
 const modrinth = require('./modrinthApi');
+const { effectiveMc } = require('./installedVersion');
 const curseforge = require('./curseforgeApi');
 const serversService = require('./servers');
 const indexer = require('../storage/indexer');
@@ -172,7 +173,8 @@ function detectPackLoader(serverId) {
 }
 
 function loaderOf(server) {
-  const map = { FABRIC: 'fabric', QUILT: 'quilt', FORGE: 'forge', NEOFORGE: 'neoforge' };
+  // Cleanroom runs Forge 1.12.2 mods, and no mod site has a tag for it.
+  const map = { FABRIC: 'fabric', QUILT: 'quilt', FORGE: 'forge', NEOFORGE: 'neoforge', CLEANROOM: 'forge' };
   if (map[server.type]) return map[server.type];
   if (PLUGIN_TYPES.has(server.type)) return 'paper';
   if (server.type === 'AUTO_CURSEFORGE' || server.type === 'MODRINTH' || server.type === 'FTBA') {
@@ -628,8 +630,8 @@ async function installFromUrl(serverId, input, { actor = 'system', kind, onProgr
   // the exact MC version match (e.g. the newest Fabric build only lists
   // 1.21.1 and the server runs 1.21.2) and the loader/platform match, since
   // either can be the thing a build simply isn't tagged for.
-  const mcVersion =
-    ignoreVersion || server.mc_version === 'LATEST' || server.mc_version === 'SNAPSHOT' ? undefined : server.mc_version;
+  // On LATEST the installed version counts: the newest build may be for a newer one.
+  const mcVersion = ignoreVersion ? undefined : effectiveMc(server) || undefined;
   // loader is the server's actual loader (used by the override note below to
   // report "not built for <loader>"). effectiveLoader is the one used to filter
   // builds: only a meaningful version filter for mods, since Modrinth tags
@@ -901,11 +903,8 @@ async function installResolved(
   // has no meta.loaders at all) - a direct-URL install has nothing to compare
   // against either way, so neither flag ever fires for one.
   const overrideLoader = kind === 'mod' ? loaderOf(server) : null;
-  const versionOverridden =
-    ignoreVersion &&
-    server.mc_version &&
-    Array.isArray(meta.mcVersions) &&
-    !meta.mcVersions.includes(server.mc_version);
+  const mc = effectiveMc(server);
+  const versionOverridden = ignoreVersion && mc && Array.isArray(meta.mcVersions) && !meta.mcVersions.includes(mc);
   // Only meaningful for plain mods: plugin loader categories are already
   // known-unreliable, and datapacks/resourcepacks have no loader concept.
   const loaderOverridden =
@@ -915,7 +914,7 @@ async function installResolved(
     Array.isArray(meta.loaders) &&
     !require('../utils/loaderCompat').loaderAccepts(overrideLoader, meta.loaders);
   const overrideBits = [
-    versionOverridden ? `not listed for ${server.mc_version}` : null,
+    versionOverridden ? `not listed for ${mc}` : null,
     loaderOverridden ? `not built for ${overrideLoader}` : null,
   ].filter(Boolean);
   recordEvent({

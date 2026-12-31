@@ -338,6 +338,9 @@ function startBackgroundServices(httpServer) {
       logger.error('The Docker events watcher failed to start.', { err: serializeError(err) })
     );
     await serversService.refreshStatuses({ boot: true });
+    // After the statuses are true again, so nothing that happened while the panel
+    // was down reads as happening now, and before the servers below are started.
+    require('./automations/engine').startAutomations();
     // Periodic reconcile: without it, cached statuses drift after any missed
     // docker event and healthcheck-less servers stay 'starting' forever.
     const statusThrottle = makeFailureThrottle();

@@ -113,3 +113,9 @@ What was changed in the panel after the snapshot is gone: new accounts, edited s
 **Nobody can open the snapshots in the panel**, admins included: the file manager hides `backups/_panel`, and nothing in it can be downloaded, changed or deleted there. Only the panel itself removes the oldest ones, as in the table above. They contain password hashes. The same goes for a `panel-new.db` you set aside as in step 2; delete it once you don't need it anymore. On Linux and macOS only the user the panel runs as can read the folder.
 
 **When no snapshot can be saved**, usually because the disk is full, the new version doesn't start and changes nothing. The panel's log says why. Free some space and start it again, or set the older version as in step 4: the database is still the old one, so there is nothing to copy. To upgrade without a snapshot anyway, start the panel once with the environment variable `MSM_SKIP_UPGRADE_SNAPSHOT=1`, and remove it afterwards.
+
+## Restoring a backup from another Minecraft version
+
+A backup brings the world back, but not the server's version setting. A world restored from before an update would be converted again at the next start. So the restore dialog compares the two, says when they differ, and offers to set the server to the version of the backup. That is ticked by default. It needs the **Settings** permission as well; without it, the dialog tells you which version to ask for.
+
+A modpack server's version comes from its pack, so there the dialog only warns: change the modpack version before you start the server.

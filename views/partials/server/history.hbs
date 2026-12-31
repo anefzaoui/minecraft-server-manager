@@ -1,7 +1,7 @@
 <div data-history-server="{{server.id}}" class="contents">
 {{#if events.length}}
 <div class="mb-4 flex flex-col sm:flex-row sm:items-center sm:flex-wrap gap-2">
-  <input class="input max-w-xs" id="hist-search" placeholder="Search events…">
+  <input class="input sm:max-w-xs" id="hist-search" placeholder="Search events…">
   <select class="input w-auto" id="hist-type" data-label="Filter by type"><option value="">All Types</option></select>
   <select class="input w-auto" id="hist-actor" data-label="Filter by actor"><option value="">All Actors</option></select>
   <button class="btn btn-sm ml-auto" data-menu="hist-export-menu">{{{icon 'download' 'size-3.5'}}} Export</button>
@@ -16,9 +16,9 @@
 <div class="card">
   <ol class="divide-y divide-line" id="hist-events">
     {{#each events}}
-      <li class="p-3" data-event-row data-type="{{type}}" data-actor="{{actor}}">
+      <li class="p-3" data-event-row data-type="{{eventLabel type}}" data-actor="{{actor}}">
         <div class="flex flex-wrap items-center gap-2 text-sm">
-          <span class="badge">{{type}}</span>
+          <span class="badge">{{eventLabel type}}</span>
           {{! Phones: a line of its own under the badge and time, so long words have room to wrap. }}
           <span class="order-last min-w-0 basis-full [overflow-wrap:anywhere] sm:order-none sm:flex-1">{{summary}}</span>
           <span class="text-xs text-ink-faint">{{actor}} · <span data-ts="{{ts}}">{{ts}}</span></span>

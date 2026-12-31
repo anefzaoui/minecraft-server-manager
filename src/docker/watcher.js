@@ -143,6 +143,8 @@ async function handleEvent(evt) {
   }
   if (eventStatus === 'health_status: healthy') {
     db.run("UPDATE servers SET status = 'running' WHERE id = ?", serverId);
+    // A server on LATEST may have installed a newer Minecraft just now.
+    require('../updates/checker').settleFollowingVersion(serverId);
     return;
   }
   if (eventStatus === 'health_status: unhealthy') {

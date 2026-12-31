@@ -3,6 +3,7 @@
 import { toast } from '../lib/toast.js';
 import { friendlyError } from '../lib/errors.js';
 import { confirmDialog } from '../lib/confirm.js';
+import { confirmRestore } from '../lib/restore.js';
 import { openModal } from '../lib/modal.js';
 import { runTask } from '../lib/progress.js';
 import { setBusy } from '../lib/loading.js';
@@ -65,20 +66,26 @@ function init(serverId) {
     const size = Number(row.dataset.size) || 0;
 
     if (e.target.closest('[data-backup-restore]')) {
-      const ok = await confirmDialog({
-        title: `Restore ${file}?`,
-        message:
-          'The server is stopped and its current data is replaced with this archive. Start it again when the restore finishes.',
-        detail:
-          'A running server goes offline during the restore. The panel takes a safety backup of the current data first.',
-        confirmLabel: 'Restore',
-        danger: true,
-      });
-      if (!ok) return;
+      const idle = setBusy(e.target.closest('[data-backup-restore]'));
+      const body = await confirmRestore({
+        serverId,
+        serverName: 'this server',
+        backupId,
+        dialog: {
+          title: `Restore ${file}?`,
+          message:
+            'The server is stopped and its current data is replaced with this archive. Start it again when the restore finishes.',
+          detail:
+            'A running server goes offline during the restore. The panel takes a safety backup of the current data first.',
+          confirmLabel: 'Restore',
+          danger: true,
+        },
+      }).finally(idle);
+      if (!body) return;
       try {
         await runTask({
           title: `Restoring ${file}…`,
-          start: () => postJson(`/api/servers/${serverId}/backups/${encodeURIComponent(backupId)}/restore`),
+          start: () => postJson(`/api/servers/${serverId}/backups/${encodeURIComponent(backupId)}/restore`, body),
         });
         toast('Backup restored.');
         reload();

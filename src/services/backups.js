@@ -227,11 +227,15 @@ async function createBackupImpl(
  * or a crash during extraction leaves the original untouched. The names, and
  * what the next start does after a crash at any point, are in
  * storage/restoreSwap.js.
+ *
+ * With `setVersion` the server is set to the Minecraft version of the backup's
+ * world (restoreVersion.js), still under the lock, so nothing can start it on
+ * the old setting in between.
  */
 async function restoreBackupCore(
   serverId,
   backupId,
-  { actor = 'system', skipSafety = false, task = null, fromAnyServer = false } = {}
+  { actor = 'system', skipSafety = false, task = null, fromAnyServer = false, setVersion = false } = {}
 ) {
   const backup = db.get('SELECT * FROM backups WHERE id = ?', backupId);
   if (!backup || (backup.server_id !== serverId && !fromAnyServer)) throw httpError(404, 'Backup not found.');
@@ -257,11 +261,15 @@ async function restoreBackupCore(
     throw httpError(507, `Not enough disk space to restore (~${(needed / 1024 ** 3).toFixed(1)} GB needed).`);
   }
 
+  const servers = require('./servers');
+  const mcVersion = setVersion
+    ? await require('./restoreVersion').versionToSet(servers.getServer(serverId), backup)
+    : null;
+
   if (task) task.step('Stopping server…');
   // Guarded stopServer would deadlock here (this function already holds the
   // shared op lock under 'restore' - see module.exports) - use the raw impl.
-  const { stopServerUnguarded } = require('./servers');
-  await stopServerUnguarded(serverId, { actor }).catch(() => {});
+  await servers.stopServerUnguarded(serverId, { actor }).catch(() => {});
   // NEVER rm -rf under a live container: verify the container really stopped.
   const info = await inspectStatus(serverId).catch(() => ({ exists: false }));
   if (info.exists && ['running', 'starting', 'unhealthy'].includes(info.status)) {
@@ -377,6 +385,10 @@ async function restoreBackupCore(
     type: 'backup-restored',
     summary: `Restored backup ${backup.filename}${from ? ` of ${from}` : ''}.`,
   });
+  if (mcVersion) {
+    const changes = await require('./versionChange').settingsFor(servers.getServer(serverId), mcVersion);
+    servers.updateServer(serverId, changes, { actor, keepPins: require('./versionPins').VERSION_PIN_KEYS });
+  }
   indexer.scheduleScan();
   return { ok: true };
 }
@@ -405,7 +417,19 @@ const restoreBackup = guardOp('restore', restoreBackupImpl);
 // the op lock like every other lifecycle mutation. Callers that are ALREADY
 // inside a guarded op (restore's safety backup, world install/reset) use
 // createBackupUnguarded, or the lock would 409 against itself.
-const createBackup = guardOp('backup', createBackupImpl);
+const createBackup = guardOp('backup', async (serverId, opts) => {
+  try {
+    return await createBackupImpl(serverId, opts);
+  } catch (err) {
+    tellAutomations(serverId);
+    throw err;
+  }
+});
+
+/** Automations can wait for a backup that fails. Never throws or waits. */
+function tellAutomations(serverId) {
+  void require('../automations/engine').backupFailed(serverId); // lazy - it requires this module
+}
 
 async function deleteBackup(backupId, { actor = 'system' } = {}) {
   const backup = db.get('SELECT * FROM backups WHERE id = ?', backupId);
@@ -836,6 +860,7 @@ async function verifyBackup(backupId, { actor = 'system', task = null } = {}) {
       type: 'backup-verify-failed',
       summary: `Backup ${backup.filename} failed verification and may not restore.`,
     });
+    tellAutomations(backup.server_id);
     throw httpError(422, 'This backup is damaged and may not restore correctly. Take a fresh backup.');
   }
 }
@@ -855,6 +880,12 @@ const NON_DATA_EVENT_TYPES = [
   'schedule-created',
   'schedule-toggled',
   'schedule-deleted',
+  // Commands only run while the server is up, so before the stop that counts here.
+  'automation-config',
+  'automation-ran',
+  'automation-failed',
+  'automation-paused',
+  'automation-off',
   'backup-created',
   'backup-verified',
   'backup-skipped',

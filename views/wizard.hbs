@@ -33,12 +33,14 @@
       {{! .tile carries hover + focus ring + aria-pressed selection for every
           state - the initially-selected tile used to lose its hover affordance
           after deselection, and keyboard focus was invisible on all of them. }}
-      <div class="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4" id="wz-loaders">
+      <div class="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-5" id="wz-loaders">
         <button type="button" data-loader="fabric" class="tile p-3" aria-pressed="true">{{{icon 'layers' 'size-5'}}}<span class="text-xs font-semibold">Fabric</span></button>
         <button type="button" data-loader="forge" class="tile p-3" aria-pressed="false">{{{icon 'hammer' 'size-5'}}}<span class="text-xs font-semibold">Forge</span></button>
         <button type="button" data-loader="neoforge" class="tile p-3" aria-pressed="false">{{{icon 'flame' 'size-5'}}}<span class="text-xs font-semibold">NeoForge</span></button>
         <button type="button" data-loader="quilt" class="tile p-3" aria-pressed="false">{{{icon 'grid-2x2' 'size-5'}}}<span class="text-xs font-semibold">Quilt</span></button>
+        <button type="button" data-loader="cleanroom" class="tile col-span-2 p-3 sm:col-span-1" aria-pressed="false">{{{icon 'sparkles' 'size-5'}}}<span class="text-xs font-semibold">Cleanroom</span></button>
       </div>
+      <p class="notice mb-4 hidden text-xs" id="wz-cleanroom-note">Cleanroom runs Forge mods for Minecraft 1.12.2 on current Java. Fugue and Scalar, two mods it needs for many older mods, are installed with it.</p>
 
       <div class="grid gap-4 sm:grid-cols-2">
         <div>
@@ -157,7 +159,7 @@
     <label class="label" for="wz-blueprint">Blueprint</label>
     <select class="input" id="wz-blueprint" data-label="Blueprint">
       <option value="">Choose a Blueprint…</option>
-      {{#each blueprints}}<option value="{{id}}" data-desc="{{notes}}">{{name}}</option>{{/each}}
+      {{#each blueprints}}<option value="{{id}}" data-desc="{{notes}}"{{#if manifest.resources.bedrock}} data-bedrock{{/if}}>{{name}}</option>{{/each}}
     </select>
     {{#unless blueprints.length}}
       <p class="help mt-2">No blueprints in the library yet. Export one from a server's Settings tab, or import a .mcserver.zip file on the <a href="/blueprints" class="text-link hover:underline">Blueprints page</a>.</p>
@@ -211,7 +213,7 @@
 
   <div class="card mt-4 p-5" id="wz-card-flavor">
     <h3 class="mb-4 font-semibold">Server Type &amp; Version</h3>
-    <p class="help mb-3">Vanilla and plugin servers. Want mods? Use the <b>From Mods</b> tab. That's where the mod loaders (Fabric, Forge, NeoForge, Quilt) live.</p>
+    <p class="help mb-3">Vanilla and plugin servers. Want mods? Use the <b>From Mods</b> tab. That's where the mod loaders (Fabric, Forge, NeoForge, Quilt, Cleanroom) live.</p>
     <div class="mb-4 grid grid-cols-3 gap-2" id="wz-flavors">
       <button type="button" data-type="VANILLA" data-mc-latest="{{latestRelease}}" class="tile p-3" aria-pressed="true">{{{icon 'box' 'size-5'}}}<span class="text-xs font-semibold">Vanilla</span></button>
       <button type="button" data-type="PAPER" data-mc-latest="{{#if paperLatestRelease}}{{paperLatestRelease}}{{else}}{{latestRelease}}{{/if}}" class="tile p-3" aria-pressed="false">{{{icon 'scroll-text' 'size-5'}}}<span class="text-xs font-semibold">Paper</span></button>

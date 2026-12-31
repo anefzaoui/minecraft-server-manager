@@ -186,6 +186,9 @@ function handleLine(serverId, line) {
       onPresenceError(err);
     }
   }
+  if (inserted && (evt.type === 'join' || evt.type === 'leave')) {
+    void require('../automations/engine').playerMoved(serverId, evt.type, evt.player, eventTs);
+  }
   // Custom chat commands (!rtp2 …): fire-and-forget - a broken command handler
   // must never break log ingestion. Lazy require avoids any module cycle.
   if (evt.type === 'chat' && evt.player !== '[Server]') {

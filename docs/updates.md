@@ -49,9 +49,9 @@ Opening a version lists the mods with no build for it first (the ones that decid
 
 ## Changing the mod loader version
 
-The **Versions** tab also has a **Loader Version** card. It shows which Forge, NeoForge, Fabric or Quilt build the server has installed and, where it can be changed, a picker to switch to another one.
+The **Versions** tab also has a **Loader Version** card. It shows which Forge, NeoForge, Fabric, Quilt or Cleanroom build the server has installed and, where it can be changed, a picker to switch to another one.
 
-- **A Forge, NeoForge, Fabric or Quilt server** can run any published build. The picker lists the recent builds for the server's Minecraft version, with Forge's recommended and latest builds labelled. **Other Build…** takes any older one by its number, and **Default** goes back to letting the server pick.
+- **A Forge, NeoForge, Fabric, Quilt or Cleanroom server** can run any published build. The picker lists the recent builds for the server's Minecraft version, with Forge's recommended and latest builds labelled. **Other Build…** takes any older one by its number, and **Default** goes back to letting the server pick.
 - **A Forge or Fabric CurseForge modpack** installs the loader version its own manifest declares, so the usual way to change it is to update the pack. When the pack itself lists the wrong version (a mod inside it asks for a newer Forge than the pack installs), the card can override it, and **The Modpack's Version** removes the override again. Updating the pack also removes it, because the new version declares its own loader. If the new version still lists the wrong one, set the override again.
 - **A NeoForge CurseForge modpack, or a Modrinth modpack,** shows its loader but cannot be overridden: the server image only applies the override to Forge and Fabric packs. Its loader follows the pack version, so update the pack instead. An FTB pack's loader can't be changed here either. Its card usually doesn't appear, because FTB's own installer keeps records the panel does not read.
 
@@ -73,3 +73,9 @@ Updates are never silent. When you choose to upgrade a pack (or [switch it to an
 4. Monitors the first boot, with a per-platform time budget.
 
 If it doesn't come up healthy, you roll back to the pre-update backup. A stable-tracking server is never offered a beta, and the changelog link points at the real per-version diff where the source provides one. A failed update also fires a Discord [alert](integrations.md) if the integration is configured.
+
+## Servers that follow the newest version
+
+A server set to LATEST installs the newest finished version of its type whenever it starts. The Updates page compares what is really installed with that version and lists the server when it is behind. Updating takes a backup first, and the server stays on LATEST. A stopped server installs the new version at its next start, and stays in the list until then. With mods installed, the update is only offered when every mod has a build for the new version, the same rule as for any other server.
+
+To move such a server to a version of your choice, or to a beta, see [Changing the Minecraft version](servers.md#changing-the-minecraft-version).

@@ -61,6 +61,7 @@ const KNOWN_TYPES = new Set([
   'QUILT',
   'FORGE',
   'NEOFORGE',
+  'CLEANROOM',
   'AUTO_CURSEFORGE',
   'MODRINTH',
   'FTBA',
@@ -115,6 +116,7 @@ const manifestSchema = z.object({
     diskQuotaGb: z.number().min(0).max(16384),
     quotaStrict: z.boolean().default(false),
     updatePolicy: z.enum(['manual', 'notify', 'auto']).default('manual'),
+    bedrock: z.boolean().default(false), // open to Bedrock players; the number is the new machine's
   }),
   pack: z
     .object({
@@ -194,6 +196,7 @@ async function exportBlueprint(serverId, options = {}, { actor = 'system' } = {}
       diskQuotaGb: Math.round(server.disk_quota_bytes / 1024 ** 3),
       quotaStrict: Boolean(server.quota_strict),
       updatePolicy: server.update_policy || 'manual',
+      bedrock: Boolean(server.port_bedrock),
     },
     pack: pack
       ? {
@@ -384,7 +387,7 @@ async function importBlueprint(zipRef, overrides = {}, { actor = 'system', onPro
       updatePolicy: manifest.resources.updatePolicy,
       portGame: o.portGame,
       portBedrock: o.portBedrock,
-      withBedrock: o.withBedrock,
+      withBedrock: o.withBedrock ?? manifest.resources.bedrock,
       containerName: o.containerName,
       networkName: o.networkName,
       extraPorts: o.extraPorts,

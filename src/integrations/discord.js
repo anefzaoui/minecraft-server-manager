@@ -158,7 +158,7 @@ async function testWebhook(serverId) {
 
 /**
  * Send a notification if the integration is enabled and has a webhook.
- * Never throws; failures are logged at most once per hour per server.
+ * Never throws; the same failure is logged at most once per hour per server.
  */
 async function notify(serverId, kind, payload = {}) {
   const r = row(serverId);
@@ -204,13 +204,15 @@ function post(url, body) {
   });
 }
 
-// One error log line per server per hour - a dead webhook must not spam the panel log.
-const lastErrorLog = new Map();
+// One log line per server, reason and hour: a dead webhook must not spam the panel log,
+// and a new reason (first a timeout, then a deleted webhook) must not go unsaid.
+const lastErrorLog = new Map(); // serverId -> { reason, at }
 function logThrottled(serverId, err) {
-  const last = lastErrorLog.get(serverId) || 0;
-  if (Date.now() - last < 60 * 60 * 1000) return;
-  lastErrorLog.set(serverId, Date.now());
-  logger.warn('Discord webhook delivery failed; muting this server for an hour.', {
+  const last = lastErrorLog.get(serverId);
+  const reason = String(err.message);
+  if (last && last.reason === reason && Date.now() - last.at < 60 * 60 * 1000) return;
+  lastErrorLog.set(serverId, { reason, at: Date.now() });
+  logger.warn('Could not deliver a Discord notification.', {
     serverId,
     err: serializeError(err, { includeStack: false }),
   });

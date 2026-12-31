@@ -25,3 +25,37 @@ The two "all servers" tasks are admin-only, because a per-server permission cann
 ## When the server is busy
 
 A scheduled backup or start that finds its server in the middle of another action (a restore, a backup cleanup, a port change) waits and tries again every minute until that action finishes, for up to 30 minutes. A waiting start is dropped if someone starts or stops the server in the meantime. A scheduled restart or stop is not retried: it is skipped and runs again at its next time. In the two "all servers" tasks, a server that is busy is not waited for: it counts as a failure for that run, and the other servers still go ahead.
+
+## Automations: when something happens
+
+A schedule works by the clock. An **automation** waits for something to happen on one server and then does something for you. Open a server, go to **Console**, then **Automations**. Pick a ready-made one, change what you like, and save it. It is on right away.
+
+| When                                        | It can                                                                                        |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| A player joins for the first time, or joins | Say something in chat or to that player only, run a console command, send a Discord message   |
+| A player leaves                             | Say something in chat, run a console command, send a Discord message                          |
+| Everyone has left (for 1 to 60 minutes)     | Make a backup, restart the server, run a console command, send a Discord message              |
+| The server is ready to play                 | Send a Discord message, run a console command, make a backup                                  |
+| The server stops                            | Make a backup, send a Discord message                                                         |
+| The server crashes                          | Send a Discord message. To start it again, turn on **Auto-restart on Crash** in its settings. |
+| A backup fails, or the disk is nearly full  | Send a Discord message, say something in chat, run a console command                          |
+
+**Filling in texts.** Messages can hold `{player}`, `{server}` (this server's name), `{online}` (how many are playing), and `{free}` (free disk space), where they make sense. Commands can hold only `{player}`, and never as the command's own name. There is nothing else to fill in, so a message can't give away anything the panel keeps to itself.
+
+**The Test button** asks first, then really does it once and shows the server's answer, also when the server refused.
+
+**How it went.** The list shows the last run of each automation. For a command it shows the server's own answer, to people with the Console permission, because only that says whether the command did what you wanted. When someone's login is slow, a join automation waits for them for about 20 seconds.
+
+**Limits.**
+
+- A message or a command runs at most 30 times in 10 minutes. After that the automation rests for 10 minutes, and both the list and the history say so. The same player sets it off once a minute at most.
+- A backup is made at most every 30 minutes, and only when something changed since the last one. These backups count as scheduled ones, so the same cleanup rules apply.
+- A restart happens at most every 6 hours, and only after asking the server that nobody is online. A server nobody has joined since it started does not count as one everyone left, so a restart does not lead to the next. If a backup is running at that moment, the restart waits for it and asks again before it goes ahead.
+- A Discord message that does not get through is tried twice more, after 5 and 30 seconds.
+- A nearly full disk is told once. If the message does not get through, the panel tries again every 5 minutes until it does.
+- Nothing that needs a running server happens while it is stopped. The list says it was skipped.
+- Commands can't stop or restart the server. One that a player sets off also can't hand out or take away rights (`op`, `ban`, `whitelist`, and the like), because anyone can join.
+
+**Who may.** Adding, changing, testing, and deleting an automation takes the **Console** permission on that server. One that makes backups, restarts, or sends Discord messages also takes **Backups**, **Power**, or **Settings**. An automation acts for the person who last saved it or turned it on, and the panel checks their permissions again every time it runs. When they lose one, or their account is deleted, the automation turns itself off and says why. Whoever turns it on again takes it over.
+
+**First join** means that neither the panel's records nor the world hold that player yet. **Clones, blueprints, and restored servers** start without automations, and deleting a server deletes its automations.

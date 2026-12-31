@@ -95,6 +95,7 @@ const CAPABILITY_INFO = {
       'Type commands into the console and use the quick-command chips.',
       'Send chat messages to players and use the world quick actions (time, weather, game rules).',
       'Create and edit custom chat commands.',
+      'Create, change, test, and delete automations. One that makes backups, restarts the server, or sends Discord messages also takes Backups, Power, or Settings.',
       'Schedule a console command for this server.',
     ],
     excludes:
@@ -106,6 +107,7 @@ const CAPABILITY_INFO = {
       'POST /api/servers/:id/world/quick',
       'POST /api/servers/:id/world/rule',
       'WRITES /api/servers/:id/chat-commands/*',
+      'WRITES /api/servers/:id/automations/*',
       'POST /api/schedules (rcon)',
     ],
   },
@@ -175,6 +177,7 @@ const CAPABILITY_INFO = {
     reach: [
       'POST /api/servers/:id/backups',
       'POST /api/servers/:id/backups/:backupId/restore',
+      'GET /api/servers/:id/backups/:backupId/version',
       'GET /api/backups/:backupId/download',
       'PATCH /api/backups/:backupId',
       'DELETE /api/backups/:backupId',
@@ -231,6 +234,8 @@ const CAPABILITY_INFO = {
       'GET /api/servers/:id/bedrock-port/suggest',
       'POST /api/servers/:id/icon',
       'POST /api/servers/:id/image/upgrade',
+      'GET /api/servers/:id/mcversion/options',
+      'POST /api/servers/:id/mcversion/check',
       'POST /api/servers/:id/mcversion/upgrade',
       'POST /api/servers/:id/loader-version',
       'POST /api/servers/:id/map/enable',

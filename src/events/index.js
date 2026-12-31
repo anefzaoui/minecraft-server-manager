@@ -72,7 +72,15 @@ function recordEvent({ serverId = null, actor = 'system', type, summary, details
  * it from every request handler; omit it only for internal callers (the
  * scheduler, the Discord bridge, tests) that act for the panel itself.
  */
-function listEvents({ serverId = null, forUser = null, type = null, exceptType = null, limit = 50, offset = 0 } = {}) {
+function listEvents({
+  serverId = null,
+  forUser = null,
+  type = null,
+  typePrefix = null,
+  exceptType = null,
+  limit = 50,
+  offset = 0,
+} = {}) {
   const where = [];
   const params = [];
   if (serverId) {
@@ -83,6 +91,10 @@ function listEvents({ serverId = null, forUser = null, type = null, exceptType =
   if (type) {
     where.push('type = ?');
     params.push(type);
+  }
+  if (typePrefix) {
+    where.push("type LIKE ? ESCAPE '\\'");
+    params.push(`${escapeLike(typePrefix)}%`);
   }
   if (exceptType) {
     where.push('type != ?');
