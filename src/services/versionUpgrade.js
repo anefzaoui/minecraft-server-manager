@@ -98,6 +98,8 @@ async function applyUpgrade(serverId, input, { actor, task }) {
   if (!before) throw httpError(404, 'Server not found.');
   const { versionChanging } = assertUpgradable(before, input);
 
+  await servers.assertCanRebuild(serverId); // before anything is written
+
   // A loader build swap reinstalls the server jar just like a Minecraft
   // version change does, so it gets the same backup first.
   task.step('Creating pre-update backup…');

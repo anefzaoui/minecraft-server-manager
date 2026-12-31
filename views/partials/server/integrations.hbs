@@ -292,6 +292,9 @@
         <details class="rounded-md border border-line bg-raised p-3 text-xs">
           <summary class="cursor-pointer font-medium text-sm">Playing over the Internet (port forwarding)</summary>
           <p class="mt-2 text-ink-soft">{{integrations.invite.portForwardGuidance}}</p>
+          {{#if integrations.invite.bedrockPort}}
+            <p class="mt-2 text-ink-soft">For Bedrock players, forward port {{integrations.invite.bedrockPort}} the same way, for both TCP and UDP.</p>
+          {{/if}}
           {{#if integrations.invite.publicIp}}
             <p class="mt-2">Detected public IPv4: <code class="code-inline">{{integrations.invite.publicIp}}</code></p>
           {{/if}}

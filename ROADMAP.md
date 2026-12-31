@@ -79,6 +79,10 @@ request for it is reviewed, verified on a real panel and merged.
 - ✅ The file manager can download, move, copy and delete several files and folders at once
 - ✅ The panel saves a snapshot of its own database before every upgrade, and the docs explain how to go back
 - ✅ A server that can't start says why and names the mod at fault, instead of looking like a normal stop
+- ✅ Bedrock players: one Bedrock Port setting opens TCP and UDP and tells Geyser, with a guide for the rest
+  ([#153](https://github.com/anefzaoui/minecraft-server-manager/issues/153))
+- ✅ The panel offers the port a mod like Simple Voice Chat needs, and checks extra ports before saving them
+  ([#156](https://github.com/anefzaoui/minecraft-server-manager/issues/156))
 
 ## Released
 

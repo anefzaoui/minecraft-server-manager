@@ -92,9 +92,10 @@ test('createContainer builds the full spec: ports, limits, labels, healthcheck, 
   assert.deepEqual(spec.HostConfig.PortBindings['25565/tcp'], [{ HostPort: '25570' }]);
   assert.deepEqual(spec.HostConfig.PortBindings['25565/udp'], [{ HostPort: '25570' }], 'query shares the game port');
   assert.deepEqual(spec.HostConfig.PortBindings['25575/tcp'], [{ HostPort: '26570' }]);
-  assert.deepEqual(spec.HostConfig.PortBindings['19132/udp'], [{ HostPort: '19140' }]);
+  assert.deepEqual(spec.HostConfig.PortBindings['19140/tcp'], [{ HostPort: '19140' }]);
+  assert.deepEqual(spec.HostConfig.PortBindings['19140/udp'], [{ HostPort: '19140' }]);
   assert.deepEqual(spec.HostConfig.PortBindings['8100/tcp'], [{ HostPort: '8123' }]);
-  assert.ok('8100/tcp' in spec.ExposedPorts && '19132/udp' in spec.ExposedPorts);
+  assert.deepEqual(Object.keys(spec.ExposedPorts).sort(), Object.keys(spec.HostConfig.PortBindings).sort());
   assert.equal(spec.HostConfig.Memory, 2048 * 1024 * 1024);
   assert.equal(spec.HostConfig.MemorySwap, 2560 * 1024 * 1024, 'swap is memory + swap');
   assert.equal(spec.HostConfig.NanoCpus, 1.5e9);
@@ -120,7 +121,7 @@ test('createContainer omits optional ports and limits, and honours a custom cont
   });
   const spec = created[0];
   assert.equal(spec.name, 'my-mc');
-  assert.ok(!('19132/udp' in spec.ExposedPorts));
+  assert.deepEqual(Object.keys(spec.ExposedPorts).sort(), ['25565/tcp', '25565/udp', '25575/tcp']);
   assert.equal(spec.HostConfig.NanoCpus, 0);
   assert.equal(spec.HostConfig.MemorySwap, spec.HostConfig.Memory, 'no swap');
 });

@@ -288,13 +288,23 @@
 
   {{! On every tab: a modpack server needs a port just as much. }}
   <div class="card mt-4 p-5" id="wz-card-port">
-    <h3 class="mb-4 font-semibold">Port</h3>
+    <h3 class="mb-4 font-semibold">Ports</h3>
     <label class="label" for="wz-port">Game port</label>
     <div class="flex flex-wrap items-center gap-2">
       <input class="input w-32 font-mono" id="wz-port" value="{{suggestedPort}}" inputmode="numeric">
       <button class="btn btn-sm" type="button" id="wz-port-next">{{{icon 'shuffle' 'size-3.5'}}} Use Next Free Port</button>
     </div>
     <p class="help" id="wz-port-help">A free port, suggested automatically. If you leave it as it is and something takes that port before the server first starts, the server gets the next free one. The panel's remote console (RCON) runs on the port 1000 higher than this one. You can change it later on the server's Configuration tab.</p>
+    <label class="mt-4 flex cursor-pointer items-center gap-2 text-sm font-medium"><input type="checkbox" class="msm-check" id="wz-bedrock" autocomplete="off" aria-controls="wz-bedrock-fields"> Let Bedrock Players Join</label>
+    <p class="help">For friends on phones, consoles, and Windows. It needs Geyser, a plugin for Paper or a mod for Fabric and NeoForge, which you add once the server exists. You can also turn this on later.</p>
+    <div class="mt-3 hidden" id="wz-bedrock-fields">
+      <label class="label" for="wz-bedrock-port">Bedrock port</label>
+      <div class="flex flex-wrap items-center gap-2">
+        <input class="input w-32 font-mono" id="wz-bedrock-port" inputmode="numeric" autocomplete="off" aria-describedby="wz-bedrock-port-help">
+        <button class="btn btn-sm" type="button" id="wz-bedrock-port-next">{{{icon 'shuffle' 'size-3.5'}}} Use Next Free Port</button>
+      </div>
+      <p class="help" id="wz-bedrock-port-help" aria-live="polite">Open for TCP and UDP, and Geyser needs both: forward both on your router. The panel tells Geyser which port to use.</p>
+    </div>
   </div>
 
   <div id="wz-advanced" class="mt-4 hidden space-y-3">
@@ -357,7 +367,7 @@
             <button type="button" class="btn btn-sm" id="wz-docker-port-add">{{{icon 'plus' 'size-3.5'}}} Add Port</button>
           </div>
           <div class="space-y-2" id="wz-docker-ports"></div>
-          <p class="help">For example, UDP 19132 for Bedrock or Geyser, or TCP 8100 for BlueMap.</p>
+          <p class="help">For mods and plugins that need a port of their own. The first number is the port players use on this machine, the second is the port the mod listens on. They are usually the same. For Bedrock players, use the Bedrock port under Ports instead.</p>
         </div>
 
         <div>

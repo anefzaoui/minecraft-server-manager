@@ -19,6 +19,7 @@ const permissions = require('../../services/permissions');
 const httpError = require('../../utils/httpError');
 const { dataPath } = require('../../storage/pathGuard');
 const { dockerOverridesSchema, requireAdminForOverrides } = require('./dockerOverridesSchema');
+const { newServerPortsSchema } = require('./newServerPorts');
 const logger = require('../../logger')('blueprints');
 const { serializeError } = require('../../utils/logSanitize');
 
@@ -65,6 +66,7 @@ const overridesSchema = z.object({
   containerMemoryMb: z.coerce.number().int().min(1024).max(524288).optional(),
   cpus: optNum0(128),
   diskQuotaGb: optNum0(16384),
+  ...newServerPortsSchema,
   ...dockerOverridesSchema,
 });
 

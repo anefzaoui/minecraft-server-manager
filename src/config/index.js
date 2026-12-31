@@ -260,8 +260,8 @@ function resolveMapProxyHost() {
 }
 
 /**
- * Host IP Docker publishes each server's PLAYER-facing ports on (Java game port TCP+UDP, Bedrock
- * UDP). Blank = no HostIp in the binding, so the daemon's own default applies: 0.0.0.0 on a stock
+ * Host IP Docker publishes each server's PLAYER-facing ports on (Java game port and Bedrock
+ * port, both TCP+UDP). Blank = no HostIp in the binding, so the daemon's own default applies: 0.0.0.0 on a stock
  * Docker, but 127.0.0.1 on a host whose /etc/docker/daemon.json sets "ip" (a common hardening step
  * that would otherwise leave players unable to connect). RCON and feature ports (BlueMap) never use
  * it, so they keep the daemon default. Must be an IP literal: Docker rejects host names here.
@@ -324,7 +324,7 @@ const config = {
   mdmPath: resolveMdmPath(),
 
   // Port allocation scheme: game ports first-free from PORT_GAME_START,
-  // RCON host port = game + PORT_RCON_OFFSET, Bedrock/Geyser UDP from PORT_BEDROCK_START.
+  // RCON host port = game + PORT_RCON_OFFSET, Bedrock/Geyser (TCP+UDP) from PORT_BEDROCK_START.
   ports: {
     gameStart: numFromEnv('PORT_GAME_START', 25565, { min: 1, max: 65535 }),
     rconOffset: numFromEnv('PORT_RCON_OFFSET', 1000, { min: 1, max: 64000 }),

@@ -13,6 +13,9 @@ function hostPort(host, port) {
   return net.isIPv6(host) ? `[${host}]:${port}` : `${host}:${port}`;
 }
 
+/** The host in "host:port", without an IPv6 address's brackets. */
+const hostOf = (/** @type {string} */ address) => address.replace(/:\d+$/, '').replace(/^\[|\]$/g, '');
+
 const isPrivateIPv4 = (ip) => /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip);
 const isDockerNetIPv4 = (ip) => /^172\.(1[6-9]|2\d|3[01])\./.test(ip);
 
@@ -60,4 +63,4 @@ function connectAddresses(port, { seenAs = '' } = {}) {
   return list;
 }
 
-module.exports = { connectAddresses, hostPort };
+module.exports = { connectAddresses, hostPort, hostOf };

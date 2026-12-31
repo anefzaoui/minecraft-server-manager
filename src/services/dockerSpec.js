@@ -8,7 +8,7 @@
 const path = require('node:path');
 const yaml = require('js-yaml');
 const httpError = require('../utils/httpError');
-const { isPortFree } = require('./ports');
+const { isPortFree, leadsToGeyser } = require('./ports');
 const networks = require('../docker/networks');
 
 const HEADER =
@@ -64,7 +64,7 @@ const NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}$/;
  */
 async function validateOverrides(
   { containerName, networkName, extraPorts = [], extraBinds = [] },
-  { previousExtraPorts = [] } = {}
+  { previousExtraPorts = [], bedrockPort = null } = {}
 ) {
   const errors = [];
 
@@ -117,8 +117,17 @@ async function validateOverrides(
       continue;
     }
     seenPorts.add(seenKey);
+    // Geyser listens on the Bedrock port's number inside, so no other mod can.
+    const unchanged = (previousExtraPorts || []).some(
+      (o) => o.hostPort === hostPort && o.containerPort === containerPort && o.protocol === p.protocol
+    );
+    if (bedrockPort && containerPort === bedrockPort && !leadsToGeyser(p) && !unchanged) {
+      errors.push(`An extra port can't lead to port ${containerPort}, because that is the server's Bedrock port.`);
+      continue;
+    }
     if (previousHostPorts.has(hostPort)) continue; // unchanged from this server's own current config
-    if (!(await isPortFree(hostPort))) errors.push(`Host port ${hostPort} is already in use.`);
+    if (!(await isPortFree(hostPort, { protocols: [p.protocol] })))
+      errors.push(`Host port ${hostPort} is already in use.`);
   }
 
   for (const b of extraBinds || []) {
