@@ -44,6 +44,8 @@ test("the number is the panel's own live one, and 0 when it can't say", async (t
   assert.equal(await playingNow('srv_a'), 4);
   assert.equal(await playingNow('srv_b'), 0);
   assert.equal(await playingNow('srv_c'), 0);
+  answer.servers.srv_d = { players: { online: 3 } };
+  assert.equal(await playingNow('srv_a', 'srv_b', 'srv_d'), 7, 'several servers together');
   answer = null;
   assert.equal(await playingNow('srv_a'), 0);
 });

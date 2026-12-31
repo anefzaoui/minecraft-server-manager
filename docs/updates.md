@@ -17,7 +17,7 @@ The **Updates** page tracks what's out of date across your fleet in one place:
 
 The panel checks each server's pinned versions against the upstream source and lists anything with a newer release. A matching count also appears on the [dashboard](dashboard.md)'s "Updates available" tile.
 
-Checks run daily on a default [schedule](schedules.md) and on demand with **Check All Now**, for anyone with the Content [permission](users-and-roles.md) on at least one server. **Ignore** on a row stops offering that particular version; a newer one is offered again. Update **policy** is per-server: the panel notifies you (the default for new servers), applies pack updates itself, or leaves everything to you; those manual servers are only named above the list, except for a Java security fix ([update policy](modpacks.md#update-policy)).
+Checks run daily on a default [schedule](schedules.md) and on demand with **Check All Now**, for anyone with the Content [permission](users-and-roles.md) on at least one server. To update several mods, plugins, datapacks, or resource packs at once, tick them and press **Update Selected**: the servers take turns, and each one that is running restarts once. Modpacks and server software are updated one by one, because each has its own questions. **Ignore** on a row stops offering that particular version; a newer one is offered again. Update **policy** is per-server: the panel notifies you (the default for new servers), applies pack updates itself, or leaves everything to you; those manual servers are only named above the list, except for a Java security fix ([update policy](modpacks.md#update-policy)).
 
 ## Minecraft version compatibility
 

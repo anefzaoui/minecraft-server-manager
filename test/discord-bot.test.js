@@ -534,14 +534,19 @@ test('who may use the bot is for admins only, in every list, page and export', a
 test('who may use it is counted in words, without the kind nobody is in', async () => {
   const cell = async () => {
     const { text } = await app.req('GET', '/settings', { cookie, headers: { Accept: 'text/html' } });
-    return text.match(/data-th="Open To"[^>]*>(.*?)<\/td>/)[1].replace(/<[^>]*>/g, '');
+    const others = JSON.parse(text.match(/id="bot-others">(.*?)<\/script>/s)[1]);
+    const listed = text.match(/data-th="Open To"[^>]*>(.*?)<\/td>/);
+    // A server is in the list or behind Add Server, never in both.
+    assert.equal(Boolean(listed), !others.some((s) => s.id === first.id));
+    assert.match(text, others.length ? /id="bot-add-server"/ : /Who May Use It/);
+    return listed && listed[1].replace(/<[^>]*>/g, '');
   };
   const [first] = servers.listServers();
   for (const [roleIds, userIds, shown, said] of [
     [[fake.modRole], [], '1 role', 'opened to 1 role.'],
     [[], [fake.alex, fake.steve], '2 people', 'opened to 2 people.'],
     [[fake.modRole, fake.otherRole], [fake.alex], '2 roles, 1 person', 'opened to 2 roles and 1 person.'],
-    [[], [], 'Nobody', 'closed to everybody.'],
+    [[], [], null, 'closed to everybody.'],
   ]) {
     await open(first.id, { roleIds, userIds });
     assert.equal(await cell(), shown);

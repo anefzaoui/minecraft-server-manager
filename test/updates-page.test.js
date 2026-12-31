@@ -115,3 +115,113 @@ test('checking for updates asks for the content permission on some server, and n
     checker.checkAll = realCheck;
   }
 });
+
+test('only what can be updated together has a box, and only for whoever may update it', async () => {
+  const [ignored, offered, image] = await rows(admin);
+  assert.doesNotMatch(ignored, /data-update-select/);
+  assert.match(offered, /data-update-select/);
+  assert.doesNotMatch(image, /data-update-select/);
+  const seen = (await app.req('GET', '/updates', { cookie: viewer })).text;
+  assert.doesNotMatch(seen, /data-update-select|id="updates-selection"/);
+});
+
+test('Update Selected goes through its servers one by one and restarts each once', async (t) => {
+  const mods = require('../src/services/mods');
+  const servers = require('../src/services/servers');
+  const tasks = require('../src/services/tasks');
+  const ids = ['srv_bulk1', 'srv_bulk2', 'srv_bulk3'];
+  for (const id of ids) app.seedServer(id);
+  db.run("UPDATE servers SET status = 'running' WHERE id IN ('srv_bulk1', 'srv_bulk3')");
+  const did = [];
+  const kept = {
+    listContent: mods.listContent,
+    applyOverlayUpdate: mods.applyOverlayUpdate,
+    restartServer: servers.restartServer,
+  };
+  t.after(() => {
+    servers.restartServer = kept.restartServer;
+    Object.assign(mods, { listContent: kept.listContent, applyOverlayUpdate: kept.applyOverlayUpdate });
+  });
+  const waiting = { source: 'overlay', updateAvailable: '2', kind: 'mod' };
+  mods.listContent = /** @type {any} */ (
+    async (id) => ['a', 'b', 'c'].map((x) => ({ ...waiting, id: `${id}-${x}`, name: x, file: `${x}.jar` }))
+  );
+  mods.applyOverlayUpdate = /** @type {any} */ (
+    async (id, { contentId }) => {
+      did.push(contentId);
+      if (contentId === 'srv_bulk1-b') throw new Error('no build');
+      return { name: contentId.at(-1), version: '2' };
+    }
+  );
+  servers.restartServer = /** @type {any} */ (
+    async (id) => {
+      did.push(`restart ${id}`);
+      if (id === 'srv_bulk3') throw new Error('Docker is away.');
+    }
+  );
+  const wanted = (id, ...names) => ({ serverId: id, contentIds: names.map((x) => `${id}-${x}`) });
+  const body = { servers: [wanted(ids[0], 'a', 'b'), wanted(ids[1], 'c'), wanted(ids[2], 'a')] };
+  const apply = (cookie, b = body) => app.req('POST', '/api/updates/apply', { cookie, body: b });
+
+  // One server they may not change is enough for a no, before anything happened.
+  const auth = require('../src/services/auth');
+  const login = { username: 'updbulk', password: 'operatorpass123' };
+  const { id: userId } = await auth.createUser({ ...login, role: 'operator' }, { actor: 'test' });
+  const op = (await app.req('POST', '/login', { body: login })).setCookie.map((c) => c.split(';')[0]).join('; ');
+  const grant = (perms) => app.req('PUT', `/api/permissions/${userId}/srv_bulk2`, { cookie: admin, body: { perms } });
+  await grant(['view']);
+  assert.equal((await apply(op)).status, 403);
+  await grant([]);
+  assert.equal((await apply(op)).status, 404);
+  assert.equal((await apply(viewer)).status, 403);
+  assert.equal((await apply(admin, { servers: [] })).status, 400);
+  assert.deepEqual(did, []);
+
+  const { taskId } = (await apply(admin)).json;
+  for (let i = 0; i < 200 && tasks.getTask(taskId).state === 'running'; i += 1)
+    await new Promise((r) => setTimeout(r, 10));
+  assert.deepEqual(did, [
+    'srv_bulk1-a',
+    'srv_bulk1-b',
+    'restart srv_bulk1',
+    'srv_bulk2-c', // it was stopped, so it stays so
+    'srv_bulk3-a',
+    'restart srv_bulk3',
+  ]);
+  const parts = tasks.listTasks().filter((one) => one.title.startsWith('Updating mods on') && one.serverId);
+  assert.deepEqual(
+    parts.map((one) => one.part),
+    [true, true, true],
+    'the tray says once how it went'
+  );
+  const { results } = tasks.getTask(taskId).result;
+  assert.deepEqual(
+    results.map((r) => [r.updated.length, r.failed.map((f) => f.name).join(), r.restarted, r.restartError]),
+    [
+      [1, 'b', true, null],
+      [1, '', false, null],
+      [1, '', false, 'Docker is away.'],
+    ]
+  );
+  // A viewer who was given the content permission on one server: that one, and no list with another in it.
+  const { id: viewerId } = db.get("SELECT id FROM users WHERE username = 'updviewer'");
+  const allow = (server, perms) =>
+    app.req('PUT', `/api/permissions/${viewerId}/${server}`, { cookie: admin, body: { perms } });
+  await allow('srv_bulk2', ['view', 'content']);
+  await allow('srv_bulk3', []);
+  did.length = 0;
+  assert.equal((await apply(viewer, { servers: [wanted(ids[1], 'c'), wanted(ids[0], 'a')] })).status, 403);
+  assert.equal((await apply(viewer, { servers: [wanted(ids[1], 'c'), wanted(ids[2], 'a')] })).status, 404);
+  await new Promise((r) => setTimeout(r, 50));
+  assert.deepEqual(did, [], 'nothing was started');
+  const theirs = await apply(viewer, { servers: [wanted(ids[1], 'c')] });
+  assert.equal(theirs.status, 202);
+  assert.equal((await app.req('GET', `/api/tasks/${theirs.json.taskId}`, { cookie: viewer })).status, 200);
+  for (let i = 0; i < 200 && tasks.getTask(theirs.json.taskId).state === 'running'; i += 1)
+    await new Promise((r) => setTimeout(r, 10));
+  assert.deepEqual(did, ['srv_bulk2-c']);
+  // It names srv_bulk2, which the operator can't see: not theirs to read.
+  assert.equal((await app.req('GET', `/api/tasks/${taskId}`, { cookie: op })).status, 404);
+  assert.equal((await app.req('GET', '/api/tasks', { cookie: op })).text.includes(taskId), false);
+  assert.equal((await app.req('GET', `/api/tasks/${taskId}`, { cookie: admin })).status, 200);
+});

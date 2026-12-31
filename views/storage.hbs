@@ -68,7 +68,7 @@
     </div>
   </div>
 
-  <div class="space-y-4">
+  <div>
     <div class="card">
       <h3 class="border-b border-line px-4 py-3 font-semibold">One-Click Cleanup</h3>
       <div class="divide-y divide-line">
@@ -80,39 +80,39 @@
         {{/each}}
       </div>
     </div>
-
-    <div class="card">
-      <h3 class="border-b border-line px-4 py-3 font-semibold">Server Quotas</h3>
-      {{#if servers.length}}
-      <div class="overflow-x-auto">
-        <table class="table-base table-stack" data-table="storage-quotas" data-table-noun="server|servers">
-          <thead><tr>
-            <th data-col="name" data-locked data-filter="none">Server</th>
-            <th data-col="full" data-type="number" data-first="desc" data-tip="How much of its quota the server uses.">Full</th>
-            <th data-col="used" data-type="size" data-first="desc" class="text-right">Used</th>
-            <th data-col="quota" data-type="size" data-first="desc" class="text-right">Quota</th>
-          </tr></thead>
-          <tbody>
-            {{#each servers}}
-              <tr>
-                <td data-th="" data-text="{{name}}"><a class="font-medium text-link [overflow-wrap:anywhere] hover:underline" href="/servers/{{id}}">{{name}}</a></td>
-                {{#if disk.quota}}
-                  <td data-th="Full" data-value="{{pct disk.used disk.quota}}"><div class="flex w-32 items-center gap-2"><div class="meter"><div class="{{meterColor disk.used disk.quota}}" style="width: {{pct disk.used disk.quota}}%"></div></div><span class="w-9 shrink-0 text-right text-xs tabular-nums text-ink-faint">{{pct disk.used disk.quota}}%</span></div></td>
-                {{else}}
-                  <td data-th="Full" data-value="" class="text-ink-faint">-</td>
-                {{/if}}
-                <td data-th="Used" data-value="{{disk.used}}" class="whitespace-nowrap text-right text-ink-faint">{{bytes disk.used}}</td>
-                <td data-th="Quota" data-value="{{#if disk.quota}}{{disk.quota}}{{/if}}" class="whitespace-nowrap text-right text-ink-faint">{{#if disk.quota}}{{bytes disk.quota}}{{else}}None{{/if}}</td>
-              </tr>
-            {{/each}}
-          </tbody>
-        </table>
-      </div>
-      {{else}}
-        <p class="p-6 text-center text-sm text-ink-faint">No servers yet. Per-server quotas appear here once you create one.</p>
-      {{/if}}
-    </div>
   </div>
+</div>
+
+<div class="card mt-4">
+  <h3 class="border-b border-line px-4 py-3 font-semibold">Server Quotas</h3>
+  {{#if storage.quotas.length}}
+  <div class="overflow-x-auto">
+    <table class="table-base table-stack" data-table="storage-quotas" data-table-noun="server|servers">
+      <thead><tr>
+        <th data-col="name" data-locked data-filter="none">Server</th>
+        <th data-col="full" data-type="number" data-first="desc" data-sort="desc" data-tip="How much of its quota the server uses.">Full</th>
+        <th data-col="used" data-type="size" data-first="desc" class="text-right">Used</th>
+        <th data-col="quota" data-type="size" data-first="desc" class="text-right">Quota</th>
+      </tr></thead>
+      <tbody>
+        {{#each storage.quotas}}
+          <tr>
+            <td data-th="" data-text="{{name}}"><a class="font-medium text-link [overflow-wrap:anywhere] hover:underline" href="/servers/{{id}}">{{name}}</a></td>
+            {{#if disk.quota}}
+              <td data-th="Full" data-value="{{pct disk.used disk.quota}}"><div class="flex w-32 items-center gap-2 sm:w-48"><div class="meter"><div class="{{meterColor disk.used disk.quota}}" style="width: {{pct disk.used disk.quota}}%"></div></div><span class="w-9 shrink-0 text-right text-xs tabular-nums text-ink-faint">{{pct disk.used disk.quota}}%</span></div></td>
+            {{else}}
+              <td data-th="Full" data-value="" class="text-ink-faint">-</td>
+            {{/if}}
+            <td data-th="Used" data-value="{{disk.used}}" class="whitespace-nowrap text-right text-ink-faint">{{bytes disk.used}}</td>
+            <td data-th="Quota" data-value="{{#if disk.quota}}{{disk.quota}}{{/if}}" class="whitespace-nowrap text-right text-ink-faint">{{#if disk.quota}}{{bytes disk.quota}}{{else}}None{{/if}}</td>
+          </tr>
+        {{/each}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+    <p class="p-6 text-center text-sm text-ink-faint">No servers yet. Per-server quotas appear here once you create one.</p>
+  {{/if}}
 </div>
 
 <div class="card mt-6">

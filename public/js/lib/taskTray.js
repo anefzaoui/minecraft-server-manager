@@ -79,7 +79,8 @@ function init() {
     // Completion notifications for tasks we watched go by.
     for (const t of tasks) {
       const prev = known.get(t.id);
-      if (prev === 'running' && t.state !== 'running') {
+      // The larger task a part belongs to says how it went, once.
+      if (prev === 'running' && t.state !== 'running' && !t.part) {
         // Titles end in an ellipsis while running ("Backing up Alpha…").
         const name = t.title.replace(/…$/, '');
         toast(t.state === 'done' ? `${name} finished.` : `${name} failed.${t.error ? ` ${t.error}` : ''}`, {

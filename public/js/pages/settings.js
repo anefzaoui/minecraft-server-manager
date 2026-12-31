@@ -378,6 +378,27 @@ function init() {
         }
       })
     );
+    el('bot-add-server')?.addEventListener('click', () => {
+      const content = document.createElement('div');
+      content.innerHTML = `<label class="label" for="bot-server">Server</label><select class="input" id="bot-server"></select>
+        <p class="help">You choose the roles and people on that server's own Discord page.</p>`;
+      const select = content.querySelector('select');
+      for (const s of JSON.parse(el('bot-others').textContent)) select.append(new Option(s.name, s.id));
+      openModal({
+        title: 'Add Server',
+        size: 'sm',
+        content,
+        submitOnEnter: true,
+        actions: [
+          { label: 'Cancel', kind: 'ghost' },
+          {
+            label: 'Choose Who',
+            kind: 'primary',
+            onClick: () => location.assign(`/servers/${encodeURIComponent(select.value)}/discord#ig-bot`),
+          },
+        ],
+      });
+    });
     el('bot-reconnect').addEventListener('click', (e) =>
       withBusy(e.currentTarget, 'Connecting…', async () => {
         show(await send('POST', '/api/settings/discord-bot/reconnect', {}, 'connect the Discord bot'));

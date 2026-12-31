@@ -22,7 +22,7 @@ A role is the **default** for every server. To give someone different rights on 
 
 ## Per-server permissions
 
-The **Permissions** page (in the sidebar, or **Server Permissions** under **Settings → Users**) shows a grid: every operator and viewer down the side, every server across the top. Click a cell to decide what that user may do on that one server. Admins are not listed because they always have everything.
+The **Permissions** page (in the sidebar, or **Server Permissions** under **Settings → Users**) shows a grid: every operator and viewer down the side, every server across the top. Click a cell to decide what that user may do on that one server. Admins are not listed because they always have everything. The servers where somebody has permissions of their own come first, and with more than a few servers a box above the grid finds one by name.
 
 ![Permissions](images/settings-permissions.png)
 
@@ -37,12 +37,12 @@ Each cell is a set of permissions:
 | **Content**  | Install and remove mods, plugins, packs, worlds, datapacks, and edit inventories.                   |
 | **Backups**  | Create, restore, download, and delete backups.                                                      |
 | **Files**    | Browse, edit, upload, and download server files, archived logs, and log bundles; export blueprints. |
-| **Settings** | Change server settings, properties, integrations, icon, and upgrade versions.                       |
+| **Settings** | Change server settings, properties, integrations, icon, and update versions.                        |
 | **Delete**   | Delete the server.                                                                                  |
 
 ![Permission editor](images/permissions-editor.png)
 
-Below the grid, **What Each Permission Covers** opens each permission into what a person can do, what is not included, and the exact panel routes it unlocks. That last list is checked against the running code by the test suite.
+Below the grid, **What Each Permission Covers** opens each permission into what a person can do, what is not included, and the exact panel routes it unlocks.
 
 ![Permission reference](images/permissions-reference.png)
 

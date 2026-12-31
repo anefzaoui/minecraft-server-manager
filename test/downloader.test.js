@@ -7,6 +7,7 @@
 require('./helpers/env');
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { ChildProcess } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
@@ -200,6 +201,56 @@ test('whatever goes wrong with it, the panel downloads the file itself', async (
   assert.equal((await get({ mdmFrom: 1000 })).via, 'panel');
 });
 
+test('a stopped download is over when its program has ended, however long that takes', async (t) => {
+  mdm.use(fake('stuck'));
+  const own = path.join(dir, 'own');
+  fs.mkdirSync(own);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let child;
+  const kill = t.mock.method(ChildProcess.prototype, 'kill', function () {
+    child = this; // a busy computer: the program goes on for a while
+    return true;
+  });
+  let over = false;
+  let result;
+  await new Promise((started) => {
+    result = mdm
+      .download(`${base}/x`, own, { userAgent: 'test', allowPrivate: true, stallMs: 1500, onProgress: started })
+      .catch((err) => err)
+      .finally(() => (over = true));
+  });
+  t.mock.timers.tick(1500);
+  t.mock.timers.tick(60_000);
+  await new Promise(setImmediate);
+  const tooEarly = over;
+  kill.mock.restore();
+  const ended = new Promise((r) => child.once('exit', r));
+  child.kill('SIGKILL');
+  await ended;
+  assert.equal(tooEarly, false, 'it said it was over while its program still ran in the folder');
+  assert.match((await result).message, /got stuck/);
+});
+test('what a refused download still says while it ends counts for nothing', async (t) => {
+  mdm.use(fake('ok'));
+  const own = path.join(dir, 'own');
+  fs.mkdirSync(own);
+  let child;
+  t.mock.method(ChildProcess.prototype, 'kill', function () {
+    child = this; // it goes on to its own end, and reports every part of the file
+    return true;
+  });
+  let told = 0;
+  const onProgress = () => {
+    told += 1;
+    throw new Error('too large');
+  };
+  const closed = mdm
+    .download(`${base}/x`, own, { userAgent: 'test', allowPrivate: true, onProgress })
+    .catch((err) => err);
+  assert.match((await closed).message, /too large/);
+  if (!child.stdout.destroyed) await new Promise((r) => child.once('close', r));
+  assert.equal(told, 1);
+});
 test('stuck, it is stopped', async () => {
   mdm.use(fake('stuck'));
   const own = path.join(dir, 'own');

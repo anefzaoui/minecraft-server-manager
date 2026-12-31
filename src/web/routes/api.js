@@ -30,7 +30,7 @@ const dockerSpec = require('../../services/dockerSpec');
 const consoleCommands = require('../../services/consoleCommands');
 const { dockerOverridesSchema, requireAdminForOverrides } = require('./dockerOverridesSchema');
 const { newServerPortsSchema, newServerPorts } = require('./newServerPorts');
-const { statusRank, startedOrder } = require('../cardOrder');
+const { statusRank, startedOrder, powerOf } = require('../cardOrder');
 const crypto = require('node:crypto');
 const { matchesImageType, imageDimensions } = require('../../utils/sniffImage');
 const { sanitizeSvg } = require('../../utils/svgSanitize');
@@ -416,6 +416,7 @@ router.get('/servers/live', (req, res) => {
     out[row.id] = {
       status: row.status,
       at: { status: statusRank(row.status), started: startedOrder(row.last_started_at) }, // its place on the dashboard
+      power: powerOf(row.status),
       cpuPct: e.stats ? e.stats.cpuPct : null,
       memUsedMb: e.stats ? Math.round(e.stats.memUsedBytes / 1024 / 1024) : null,
       players: e.players ? { online: e.players.online, max: e.players.max, names: e.players.names } : null,
@@ -1559,6 +1560,43 @@ router.post(
   })
 );
 
+// The mods ticked on the Updates page, on as many servers as they are on. Each server
+// restarts once. Long operation - returns {ok, taskId}; the task result is
+// what services/modUpdates.js says about each server.
+router.post(
+  '/updates/apply',
+  asyncHandler((req, res, next) => {
+    const wanted = z
+      .object({
+        servers: z
+          .array(
+            z.object({
+              serverId: z.string().trim().min(1).max(40),
+              contentIds: z.array(z.string().trim().min(1).max(40)).min(1).max(5000),
+            })
+          )
+          .min(1)
+          .max(500),
+      })
+      .parse(req.body).servers;
+    // Every one of them is asked about first: either all of it may happen, or nothing does.
+    const list = wanted.map(({ serverId, contentIds }) => {
+      const perms = permissions.effective(req.user, serverId);
+      if (!perms.includes('view')) throw httpError(404, 'Server not found.');
+      if (!perms.includes('content')) throw httpError(403, "You don't have the content permission on this server.");
+      const server = requireServer(serverId);
+      return { id: server.id, name: server.display_name, contentIds };
+    });
+    const actor = req.user.username;
+    const title = `Updating mods on ${list.length} ${list.length === 1 ? 'server' : 'servers'}…`;
+    // It names servers others may not see, so it is this person's own.
+    const taskId = tasks.run(title, { actor, actorOnly: true }, (task) =>
+      modUpdates.updateOnServers(list, { actor, task })
+    );
+    res.status(202).json({ ok: true, taskId });
+  })
+);
+
 // Ignore / un-ignore the update currently offered for one Updates-page row.
 // Content rows route to the per-mod store (server_content.ignored_update_version);
 // pack / image / mc_version / loader_build rows to update_checks.ignored_version.
@@ -2515,6 +2553,7 @@ router.use('/servers/:id/items', requireCapForWrites('content'), require('./item
 
 // ---- Mods manager ----
 const mods = require('../../services/mods');
+const modUpdates = require('../../services/modUpdates');
 const modConfigs = require('../../services/modConfigs');
 const keptFiles = require('../../services/keptFiles');
 
@@ -2575,17 +2614,6 @@ router.post(
   })
 );
 
-// Applying a mod update only swaps the jar on disk; the running JVM keeps the
-// old classes until the server restarts. Restart only when it's actually up -
-// a stopped server picks the new jars up on its next start.
-const MOD_RESTART_STATES = new Set(['running', 'starting', 'unhealthy', 'stalled']);
-async function restartAfterModUpdate(serverId, actor) {
-  const server = servers.getServer(serverId);
-  if (!server || !MOD_RESTART_STATES.has(server.status)) return false;
-  await servers.restartServer(serverId, { actor });
-  return true;
-}
-
 router.get(
   '/servers/:id/mods',
   asyncHandler(async (req, res, next) => {
@@ -2645,7 +2673,7 @@ router.post(
     const actor = req.user.username;
 
     const result = await mods.applyOverlayUpdate(server.id, { file, contentId }, { actor });
-    const restarted = await restartAfterModUpdate(server.id, actor);
+    const restarted = await modUpdates.restartAfterModUpdate(server.id, actor);
     res.json({
       ok: true,
       restarted,
@@ -2678,7 +2706,7 @@ router.post(
     const actor = req.user.username;
 
     const result = await mods.revertOverlayUpdate(server.id, { file, contentId }, { actor });
-    const restarted = await restartAfterModUpdate(server.id, actor);
+    const restarted = await modUpdates.restartAfterModUpdate(server.id, actor);
     res.json({
       ok: true,
       restarted,
@@ -2750,26 +2778,13 @@ router.post(
       `Updating ${mods.contentKindOf(server)}s on ${server.display_name}…`,
       { serverId: server.id, actor, changesFiles: true },
       async (t) => {
-        const rows = mods
-          .waitingUpdates(await mods.listContent(server.id))
-          .filter((mod) => !files || files.includes(mod.file));
-        const updated = [];
-        const failed = [];
-        for (const row of rows) {
-          t.step(`Updating ${row.name}…`);
-          try {
-            const r = await mods.applyOverlayUpdate(server.id, { contentId: row.id }, { actor });
-            updated.push({ name: r.name, version: r.version });
-          } catch (err) {
-            failed.push({ name: row.name, error: err.message });
-          }
-        }
-        let restarted = false;
-        if (updated.length) {
-          t.step('Restarting server…');
-          restarted = await restartAfterModUpdate(server.id, actor);
-        }
-        return { updated, failed, restarted };
+        const { restartError, ...done } = await modUpdates.updateWaiting(
+          server.id,
+          (mod) => !files || files.includes(mod.file),
+          { actor, step: t.step }
+        );
+        if (restartError) throw new Error(`The mods were updated, but the server did not restart. ${restartError}`);
+        return done;
       }
     );
     res.status(202).json({ ok: true, taskId });

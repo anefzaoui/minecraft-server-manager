@@ -1,5 +1,27 @@
 {{! The backups of one server, or of all of them. Params: name (the table's name), list,
-    ofAll (with a Server column). Behavior: public/js/pages/backups.js. }}
+    rest (the older ones, as data), ofAll (with a Server column). Behavior: public/js/pages/backups.js. }}
+{{! One row. With blank=true it has every part a backup may need: backups.js copies that one for
+    the backups the page sent as data, and takes away the parts (data-if) that don't apply. }}
+{{#*inline "backupRow"}}
+        <tr data-backup-row data-backup-id="{{id}}" data-server-id="{{serverId}}" data-server-name="{{server}}"{{#if deleted}} data-server-deleted="true"{{/if}} data-file="{{file}}" data-size="{{size}}" data-note="{{note}}" data-reason="{{reason}}">
+          {{#if ofAll}}
+            <td data-th="Server" data-text="{{serverLabel}}" class="sm:whitespace-nowrap"><div class="min-w-0 [overflow-wrap:anywhere]">{{#if (or blank deleted)}}<span data-if="deleted"><span data-row-server>{{server}}</span> <span class="badge ml-1" data-tip="This server was deleted and its backups were kept. You can restore them onto another server.">Deleted</span></span>{{/if}}{{#unless deleted}}<a class="text-link hover:underline" href="/servers/{{serverId}}/backups" data-if="live" data-row-server>{{server}}</a>{{/unless}}{{#if (or blank hint)}}<span class="block text-xs text-ink-faint" data-if="hint">{{hint}}</span>{{/if}}</div></td>
+          {{/if}}
+          {{! w-full + max-w-0 (sm+ only) so long archive names truncate instead of pushing Actions off-screen. }}
+          <td data-th="Archive" class="sm:w-full sm:min-w-44 sm:max-w-0"><div class="min-w-0"><span class="block min-w-0 text-right font-mono text-xs wrap-break-word sm:text-left" data-backup-file title="{{file}}">{{breakable file}}</span><span class="block min-w-0 text-right text-xs text-ink-faint empty:hidden sm:truncate sm:text-left" data-backup-note title="{{note}}">{{note}}</span></div></td>
+          <td data-th="Reason"><span class="badge whitespace-nowrap {{#if (eq reason 'pre-update')}}badge-warn{{/if}}">{{reasonLabel}}</span></td>
+          <td data-th="Size" data-value="{{size}}" class="whitespace-nowrap text-right text-ink-faint">{{bytes size}}</td>
+          <td data-th="Created" class="whitespace-nowrap text-right text-ink-faint" data-ts="{{ts}}">{{ts}}</td>
+          <td data-th="" class="text-right">{{#if (or blank canManage)}}<div data-if="canManage" class="flex flex-wrap gap-1 sm:inline-flex sm:flex-nowrap">
+            {{! Restore replaces the server's data: it must not look like the harmless Download beside it. }}
+            <button class="btn btn-ghost btn-sm text-warn" data-backup-action="restore" data-tip="{{#if deleted}}Restore onto another server.{{else}}Restore (stops the server, safety backup taken first).{{/if}}" aria-label="Restore {{file}}">{{{icon 'undo-2' 'size-3.5'}}}</button>
+            <button class="btn btn-ghost btn-sm" data-backup-action="verify" data-tip="Check that the archive is readable and undamaged." aria-label="Verify {{file}}">{{{icon 'shield-check' 'size-3.5'}}}</button>
+            <a class="btn btn-ghost btn-sm" href="/api/backups/{{id}}/download" data-tip="Download the archive." aria-label="Download {{file}}">{{{icon 'download' 'size-3.5'}}}</a>
+            <button class="btn btn-ghost btn-sm" data-backup-action="rename" data-tip="Change the name or the note." aria-label="Rename {{file}}">{{{icon 'square-pen' 'size-3.5'}}}</button>
+            <button class="btn btn-ghost btn-sm text-danger" data-backup-action="delete" data-tip="Delete ({{bytes size}} freed)." aria-label="Delete {{file}}">{{{icon 'trash-2' 'size-3.5'}}}</button>
+          </div>{{/if}}</td>
+        </tr>
+{{/inline}}
 <p class="mb-2 text-sm text-ink-faint" data-backups-total data-count="{{totals.count}}" data-bytes="{{totals.bytes}}" aria-live="polite">Total: {{bytes totals.bytes}} in {{totals.count}} {{plural totals.count "archive" "archives"}}.</p>
 <div class="card overflow-x-auto">
   <table class="table-base table-stack" id="backups-table" data-table="{{name}}" data-table-noun="backup|backups">
@@ -13,28 +35,16 @@
     </tr></thead>
     <tbody>
       {{#each list}}
-        <tr data-backup-row data-backup-id="{{id}}" data-server-id="{{serverId}}" data-server-name="{{server}}"{{#if deleted}} data-server-deleted="true"{{/if}} data-file="{{file}}" data-size="{{size}}" data-note="{{note}}" data-reason="{{reason}}">
-          {{#if ../ofAll}}
-            <td data-th="Server" data-text="{{serverLabel}}" class="sm:whitespace-nowrap"><div class="min-w-0 [overflow-wrap:anywhere]">{{#if deleted}}{{server}} <span class="badge ml-1" data-tip="This server was deleted and its backups were kept. You can restore them onto another server.">Deleted</span>{{else}}<a class="text-link hover:underline" href="/servers/{{serverId}}/backups">{{server}}</a>{{/if}}{{#if hint}}<span class="block text-xs text-ink-faint">{{hint}}</span>{{/if}}</div></td>
-          {{/if}}
-          {{! w-full + max-w-0 (sm+ only) so long archive names truncate instead of pushing Actions off-screen. }}
-          <td data-th="Archive" class="sm:w-full sm:min-w-44 sm:max-w-0"><div class="min-w-0"><span class="block min-w-0 text-right font-mono text-xs wrap-break-word sm:text-left" data-backup-file title="{{file}}">{{breakable file}}</span><span class="block min-w-0 text-right text-xs text-ink-faint empty:hidden sm:truncate sm:text-left" data-backup-note title="{{note}}">{{note}}</span></div></td>
-          <td data-th="Reason"><span class="badge whitespace-nowrap {{#if (eq reason 'pre-update')}}badge-warn{{/if}}">{{reasonLabel}}</span></td>
-          <td data-th="Size" data-value="{{size}}" class="whitespace-nowrap text-right text-ink-faint">{{bytes size}}</td>
-          <td data-th="Created" class="whitespace-nowrap text-right text-ink-faint" data-ts="{{ts}}">{{ts}}</td>
-          <td data-th="" class="text-right">{{#if canManage}}<div class="flex flex-wrap gap-1 sm:inline-flex sm:flex-nowrap">
-            {{! Restore replaces the server's data: it must not look like the harmless Download beside it. }}
-            <button class="btn btn-ghost btn-sm text-warn" data-backup-action="restore" data-tip="{{#if deleted}}Restore onto another server.{{else}}Restore (stops the server, safety backup taken first).{{/if}}" aria-label="Restore {{file}}">{{{icon 'undo-2' 'size-3.5'}}}</button>
-            <button class="btn btn-ghost btn-sm" data-backup-action="verify" data-tip="Check that the archive is readable and undamaged." aria-label="Verify {{file}}">{{{icon 'shield-check' 'size-3.5'}}}</button>
-            <a class="btn btn-ghost btn-sm" href="/api/backups/{{id}}/download" data-tip="Download the archive." aria-label="Download {{file}}">{{{icon 'download' 'size-3.5'}}}</a>
-            <button class="btn btn-ghost btn-sm" data-backup-action="rename" data-tip="Change the name or the note." aria-label="Rename {{file}}">{{{icon 'square-pen' 'size-3.5'}}}</button>
-            <button class="btn btn-ghost btn-sm text-danger" data-backup-action="delete" data-tip="Delete ({{bytes size}} freed)." aria-label="Delete {{file}}">{{{icon 'trash-2' 'size-3.5'}}}</button>
-          </div>{{/if}}</td>
-        </tr>
+        {{> backupRow this ofAll=../ofAll}}
       {{/each}}
     </tbody>
   </table>
 </div>
-{{#if (gt totals.count list.length)}}
-  <p class="mt-3 text-xs text-ink-faint">Showing the newest {{list.length}} of {{totals.count}} backups. Delete some to see the rest.</p>
+{{#if rest}}
+  <noscript><p class="mt-3 text-sm text-ink-soft">Showing the newest {{list.length}} backups. <a class="text-link hover:underline" href="?all=1">Show more.</a></p></noscript>
+  <template id="backup-row">{{> backupRow blank=true ofAll=ofAll}}</template>
+  <script type="application/json" id="backups-rest">{{jsonScript rest}}</script>
+{{/if}}
+{{#if (gt totals.count backupsListed)}}
+  <p class="mt-3 text-xs text-ink-faint">Showing the newest {{backupsListed}} of {{totals.count}} backups. Delete some to see the rest.</p>
 {{/if}}

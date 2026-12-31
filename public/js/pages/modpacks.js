@@ -93,7 +93,7 @@ function renderPackDetails(pack) {
     <div>
       <label class="label" for="pd-version">Version to pin</label>
       <select class="input" id="pd-version" data-label="Pack version"></select>
-      <p class="help">Installs are always pinned to this exact version, so a restart can never silently upgrade the pack.</p>
+      <p class="help">Installs are always pinned to this exact version, so a restart can never silently update the pack.</p>
     </div>
     <div data-mods class="hidden">
       <div class="label" data-mods-title>Pack contents</div>
@@ -401,16 +401,16 @@ function initPage() {
         if (!kept) return;
       }
       const ok = await confirmDialog({
-        title: `Upgrade ${packName}?`,
+        title: `Update ${packName}?`,
         message: `${serverName} moves from ${current} to ${latest}. The panel takes an automatic backup first, applies the new version, and starts the server back up, watching that it comes back healthy.`,
         detail:
           `Your custom mods are preserved, and you can roll back with one click from the Updates page if it does not come up. The server is briefly offline during the swap. ${kept.note}`.trim(),
-        confirmLabel: 'Upgrade Now',
+        confirmLabel: 'Update Now',
       });
       if (!ok) return;
       try {
         const result = await runTask({
-          title: `Upgrading ${packName} on ${serverName}…`,
+          title: `Updating ${packName} on ${serverName}…`,
           // Post the exact version the card showed as "latest" (belt and braces -
           // the server independently re-resolves and honours the pin's channel;
           // this just makes the request name what the user actually confirmed).
@@ -424,16 +424,16 @@ function initPage() {
         });
         if (result && result.ok === false) {
           toast(
-            `The upgrade failed: ${result.error || 'the server did not come back healthy'}. You can roll back from the Updates page.`,
+            `The update failed: ${result.error || 'the server did not come back healthy'}. You can roll back from the Updates page.`,
             { kind: 'error', timeout: 12000 }
           );
           return;
         }
-        toast(`Upgraded: ${result.from} → ${result.to}.`);
+        toast(`Updated: ${result.from} → ${result.to}.`);
         setTimeout(() => location.reload(), 900);
       } catch (err) {
         if (err.dismissed) return; // progress hidden - the task tray takes over
-        toast(err.message || 'The upgrade could not be completed. Please try again.', {
+        toast(err.message || 'The update could not be completed. Please try again.', {
           kind: 'error',
           timeout: 12000,
         });

@@ -381,7 +381,10 @@
       </div>
 
       <div class="mt-5 border-t border-line pt-4">
-        <h4 class="text-sm font-semibold">Who May Use It</h4>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h4 class="text-sm font-semibold">Who May Use It</h4>
+          {{#if discordBotOthers.length}}<button class="btn btn-sm" type="button" id="bot-add-server">{{{icon 'plus' 'size-3.5'}}} Add Server</button>{{/if}}
+        </div>
         {{#if discordBotAccess.length}}
           <div class="mt-3 overflow-x-auto">
             <table class="table-base table-stack" data-table="bot-access" data-table-noun="server|servers">
@@ -390,18 +393,21 @@
                 {{#each discordBotAccess}}
                   <tr>
                     <td data-th="Server" class="font-medium">{{name}}</td>
-                    <td data-th="Open To" data-value="{{total}}">{{#if (or roles people)}}{{#if roles}}{{roles}} {{plural roles 'role' 'roles'}}{{#if people}}, {{/if}}{{/if}}{{#if people}}{{people}} {{plural people 'person' 'people'}}{{/if}}{{else}}<span class="text-ink-faint">Nobody</span>{{/if}}</td>
+                    <td data-th="Open To" data-value="{{total}}">{{#if roles}}{{roles}} {{plural roles 'role' 'roles'}}{{#if people}}, {{/if}}{{/if}}{{#if people}}{{people}} {{plural people 'person' 'people'}}{{/if}}</td>
                     <td data-th="" class="text-right"><a class="btn btn-ghost btn-sm" href="/servers/{{id}}/discord#ig-bot">Choose Who</a></td>
                   </tr>
                 {{/each}}
               </tbody>
             </table>
           </div>
+        {{else if discordBotOthers.length}}
+          <p class="help">Nobody yet. Add a server, then choose who may start, stop, and restart it from Discord.</p>
         {{else}}
           <p class="help">You have no servers yet. Create one, then pick who may use it from Discord.</p>
         {{/if}}
       </div>
       <script type="application/json" id="bot-data">{{jsonScript discordBot}}</script>
+      <script type="application/json" id="bot-others">{{jsonScript discordBotOthers}}</script>
     </div>
   {{/settings/card}}
 </div>

@@ -136,11 +136,8 @@ async function download(url, dir, { userAgent, onProgress = () => {}, allowPriva
         if (!err) return resolve(saved);
         if (child.pid === undefined || child.exitCode !== null || child.signalCode) return reject(err);
         // Its folder is removed next, and Windows keeps a running program's folder: wait for the end.
-        const over = setTimeout(() => reject(err), 5000);
-        child.once('exit', () => {
-          clearTimeout(over);
-          reject(err);
-        });
+        // Without a limit: on a busy computer it took 8 seconds, and a killed program does end.
+        child.once('exit', () => reject(err));
         child.kill('SIGKILL');
       };
       const alive = () => {
@@ -150,6 +147,7 @@ async function download(url, dir, { userAgent, onProgress = () => {}, allowPriva
       alive();
 
       const onLine = (line) => {
+        if (settled) return; // what it still says while it ends must not start the timer again
         let event;
         try {
           event = JSON.parse(line);

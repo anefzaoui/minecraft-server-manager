@@ -6,7 +6,8 @@ const permissions = require('../../services/permissions');
 
 const router = express.Router();
 
-const maySee = (user, task) => !task.adminOnly || user.role === 'admin';
+const maySee = (user, task) =>
+  user.role === 'admin' || (!task.adminOnly && (!task.onlyFor || task.onlyFor === user.username));
 
 // A task's title names its server ("Backing up Alpha…"), so a server the user
 // may not view is left out of the list and answers "unknown" by id.
