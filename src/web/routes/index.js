@@ -44,6 +44,8 @@ function pageDegraded(what, err) {
 
 const router = express.Router();
 
+const PLAYER_ROWS = 100; // rendered on the players page; the rest goes along as data
+
 const SERVER_TABS = [
   'overview',
   'console',
@@ -846,11 +848,18 @@ router.get(
       }
       try {
         context.players = playersService.listPlayers(row.id, online);
+        // The page draws the first rows; its script builds the others as they are asked for.
+        context.playersCut = context.players.length > PLAYER_ROWS && req.query.all !== '1';
+        context.playersShown = context.playersCut ? context.players.slice(0, PLAYER_ROWS) : context.players;
+        context.playersData = context.players.map((p) =>
+          Object.fromEntries(Object.entries(p).filter(([, v]) => v !== null && v !== false))
+        );
         context.bannedIps = playersService.listBannedIps(row.id);
         context.whitelistEnforced = playersService.getWhitelistEnforced(row.id);
       } catch (err) {
         pageDegraded('server-players-tab', err);
         context.players = [];
+        context.playersData = [];
         context.bannedIps = [];
         context.whitelistEnforced = false;
       }
@@ -891,7 +900,10 @@ router.get(
         });
       context.wsConsole = true;
     } else if (tab === 'history') {
-      context.events = eventsVM(eventsService.listEvents({ serverId: row.id, limit: 100, forUser: req.user }));
+      const LISTED = 500; // the table searches and sorts these in the browser
+      const events = eventsService.listEvents({ serverId: row.id, limit: LISTED + 1, forUser: req.user });
+      context.eventsCut = events.length > LISTED;
+      context.events = eventsVM(events.slice(0, LISTED));
     } else if (tab === 'crashes') {
       const asked = String(req.query.report || '');
       const data = await require('../../crashes').tabData(row.id, {

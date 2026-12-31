@@ -8,6 +8,7 @@
 
 import { openModal } from './modal.js';
 import { escapeHtml } from './format.js';
+import { fieldError } from './forms.js';
 
 export function confirmDialog({
   title = 'Are you sure?',
@@ -45,20 +46,22 @@ export function confirmDialog({
     content.append(...extra);
 
     let input = null;
-    let mismatch = null;
+    const mismatch = () => {
+      fieldError(input, "That name doesn't match.");
+      input.focus();
+    };
     if (requireText) {
       const wrap = document.createElement('div');
       const label = document.createElement('label');
       label.className = 'label';
       label.innerHTML = `Type <b class="font-mono">${escapeHtml(requireText)}</b> to confirm`;
       input = document.createElement('input');
-      input.className = 'input font-mono';
+      input.className = 'input mt-1 font-mono';
       input.autocomplete = 'off';
       input.spellcheck = false;
-      mismatch = document.createElement('p');
-      mismatch.className = 'mt-1 hidden text-xs text-danger';
-      mismatch.textContent = "That name doesn't match.";
-      wrap.append(label, input, mismatch);
+      input.dataset.noGuard = '';
+      label.append(input); // the label names the field
+      wrap.append(label);
       content.appendChild(wrap);
     }
 
@@ -74,9 +77,7 @@ export function confirmDialog({
           kind: danger ? 'danger' : 'primary',
           onClick: () => {
             if (input && input.value !== requireText) {
-              input.classList.add('border-danger');
-              mismatch.classList.remove('hidden');
-              input.focus();
+              mismatch();
               return false; // keep open
             }
             settle(true);
@@ -90,8 +91,6 @@ export function confirmDialog({
       confirmBtn.disabled = true;
       input.addEventListener('input', () => {
         confirmBtn.disabled = input.value !== requireText;
-        input.classList.remove('border-danger');
-        mismatch.classList.add('hidden');
       });
       // Enter in the field confirms once the name matches (and shows the
       // mismatch hint when it doesn't) - typing the name then hitting Enter
@@ -100,8 +99,7 @@ export function confirmDialog({
         if (e.key !== 'Enter') return;
         e.preventDefault();
         if (confirmBtn.disabled) {
-          input.classList.add('border-danger');
-          mismatch.classList.remove('hidden');
+          mismatch();
           return;
         }
         confirmBtn.click();

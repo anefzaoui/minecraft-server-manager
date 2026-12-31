@@ -6,11 +6,15 @@ import { friendlyError } from './lib/errors.js';
 import { openModal } from './lib/modal.js';
 import { confirmDialog } from './lib/confirm.js';
 import { enhanceAll } from './lib/select.js';
-import { setBusy, withBusy } from './lib/loading.js';
+import { flashDone, setBusy, withBusy } from './lib/loading.js';
 import { formatDateTime, timeAgo } from './lib/datetime.js';
 import { escapeHtml } from './lib/format.js';
+import { fieldError } from './lib/forms.js';
+import { focusables, lockScroll, pushLayer } from './lib/overlay.js';
+import { onAdded } from './lib/added.js';
 import './lib/tooltip.js';
 import './lib/dropdown.js';
+import './lib/combobox.js';
 import './lib/taskTray.js';
 import './lib/seg.js';
 import './lib/twoFactor.js';
@@ -21,6 +25,28 @@ window.CD = { toast, openModal, confirmDialog, setBusy, withBusy };
 
 // ---- Custom selects everywhere ----
 enhanceAll();
+
+// ---- Loaded only where a page has them ----
+onAdded('table[data-table]', (table) => {
+  if (table.dataset.dtState) return;
+  table.dataset.dtState = 'loading';
+  import('./lib/dataTable.js')
+    .then(({ enhanceTable }) => enhanceTable(table))
+    .catch((err) => {
+      // It stays the full table the server sent, and its own buttons stay in reach.
+      table.dataset.dtState = 'plain';
+      document.querySelector(`[data-table-tools="${CSS.escape(table.dataset.table)}"]`)?.classList.remove('hidden');
+      throw err;
+    });
+});
+document.addEventListener('click', async (e) => {
+  const trigger = e.target.closest('[data-lightbox]');
+  if (!trigger || e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  e.preventDefault();
+  const { openLightbox, seriesOf } = await import('./lib/lightbox.js');
+  const { items, index } = seriesOf(trigger);
+  openLightbox(items, index);
+});
 
 // ---- Icon fallback: replaces per-image inline onerror="" attributes (which
 // script-src's CSP nonce doesn't cover) with one delegated listener. `error`
@@ -116,40 +142,22 @@ for (const strip of document.querySelectorAll('[data-tab-strip]')) {
   const desktop = window.matchMedia('(min-width: 1024px)');
   const isOpen = () => !sidebar.classList.contains('-translate-x-full');
 
-  const focusables = () =>
-    [...sidebar.querySelectorAll('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])')].filter(
-      (el) => el.offsetParent !== null
-    );
-
-  const onKeydown = (e) => {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      close();
-      return;
-    }
-    if (e.key !== 'Tab') return;
-    const items = focusables();
-    if (!items.length) return;
-    const first = items[0];
-    const last = items[items.length - 1];
-    if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault();
-      first.focus();
-    }
-  };
+  let release = null; // takes the overlay state back: the scroll lock and the focus trap
 
   function open() {
     sidebar.classList.remove('-translate-x-full');
     backdrop.classList.remove('hidden');
     toggle.setAttribute('aria-expanded', 'true');
     // Only lock scroll / trap focus while it's an overlay (below lg).
-    if (!desktop.matches) {
-      document.documentElement.style.overflow = 'hidden';
-      document.addEventListener('keydown', onKeydown);
-      focusables()[0]?.focus();
+    if (!desktop.matches && !release) {
+      const unlock = lockScroll();
+      const pop = pushLayer({ el: sidebar, trap: true, onEscape: close });
+      release = () => {
+        unlock();
+        pop();
+        release = null;
+      };
+      focusables(sidebar)[0]?.focus();
     }
   }
 
@@ -158,8 +166,7 @@ for (const strip of document.querySelectorAll('[data-tab-strip]')) {
     sidebar.classList.add('-translate-x-full');
     backdrop.classList.add('hidden');
     toggle.setAttribute('aria-expanded', 'false');
-    document.documentElement.style.overflow = '';
-    document.removeEventListener('keydown', onKeydown);
+    release?.();
     toggle.focus();
   }
 
@@ -174,8 +181,7 @@ for (const strip of document.querySelectorAll('[data-tab-strip]')) {
     if (e.matches) {
       sidebar.classList.remove('-translate-x-full');
       backdrop.classList.add('hidden');
-      document.documentElement.style.overflow = '';
-      document.removeEventListener('keydown', onKeydown);
+      release?.();
       toggle.setAttribute('aria-expanded', 'false');
     } else {
       sidebar.classList.add('-translate-x-full');
@@ -228,16 +234,7 @@ for (const strip of document.querySelectorAll('[data-tab-strip]')) {
   });
 })();
 
-// ---- Plain form posts: spinner + disable the submit on the way out ----
-// (fetch-based flows use setBusy directly; this covers full-page posts like
-// login, where a slow round-trip otherwise allows double submits)
-document.addEventListener('submit', (e) => {
-  const form = e.target.closest('form[data-disable-on-submit]');
-  if (!form) return;
-  const btn = form.querySelector('button[type="submit"], input[type="submit"]');
-  if (btn) setBusy(btn);
-});
-
+// (Plain form posts can't be sent twice: lib/forms.js sees to it.)
 // (Console behavior lives in pages/console.js - no bindings here.)
 
 // ---- Range sliders: live value readout ----
@@ -384,13 +381,16 @@ function confirmDelete({ name }) {
     label.className = 'label';
     label.innerHTML = `Type <b class="font-mono">${escapeHtml(name)}</b> to confirm`;
     const input = document.createElement('input');
-    input.className = 'input font-mono';
+    input.className = 'input mt-1 font-mono';
     input.autocomplete = 'off';
     input.spellcheck = false;
-    const mismatch = document.createElement('p');
-    mismatch.className = 'mt-1 hidden text-xs text-danger';
-    mismatch.textContent = "That name doesn't match.";
-    wrap.append(label, input, mismatch);
+    input.dataset.noGuard = '';
+    label.append(input); // the label names the field
+    wrap.append(label);
+    const mismatch = () => {
+      fieldError(input, "That name doesn't match.");
+      input.focus();
+    };
     content.appendChild(wrap);
 
     const modal = openModal({
@@ -405,9 +405,7 @@ function confirmDelete({ name }) {
           kind: 'danger',
           onClick: () => {
             if (input.value !== name) {
-              input.classList.add('border-danger');
-              mismatch.classList.remove('hidden');
-              input.focus();
+              mismatch();
               return false;
             }
             settle({ deleteFiles: delFiles.checked, deleteBackups: delBackups.checked });
@@ -420,15 +418,12 @@ function confirmDelete({ name }) {
     confirmBtn.disabled = true;
     input.addEventListener('input', () => {
       confirmBtn.disabled = input.value !== name;
-      input.classList.remove('border-danger');
-      mismatch.classList.add('hidden');
     });
     input.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter') return;
       e.preventDefault();
       if (confirmBtn.disabled) {
-        input.classList.add('border-danger');
-        mismatch.classList.remove('hidden');
+        mismatch();
         return;
       }
       confirmBtn.click();
@@ -494,7 +489,9 @@ document.addEventListener('click', async (e) => {
     value = src ? (src.value ?? src.textContent) : '';
   }
   if (!value) value = el.value || el.textContent;
-  if (await copyText(value)) toast('Copied to clipboard.');
+  if (!(await copyText(value))) return;
+  if (el.querySelector('svg')) flashDone(el);
+  toast('Copied to clipboard.');
 });
 
 // ---- Boot-phase hydration: keep status-detail chips live on any page ----

@@ -15,9 +15,9 @@ export function runTask({ title, start, cancel, pollMs = 700 }) {
     const content = document.createElement('div');
     content.className = 'space-y-3 text-sm';
     content.innerHTML = `
-      <p data-step class="font-medium">Starting…</p>
-      <div class="meter"><div data-bar class="bg-grass-500 transition-[width]" style="width:3%"></div></div>
-      <p data-detail class="text-xs text-ink-faint"></p>
+      <p data-step class="min-h-5 font-medium" role="status">Starting…</p>
+      <div data-meter class="meter meter-indeterminate" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div data-bar class="bg-grass-500" style="width:25%"></div></div>
+      <p data-detail class="min-h-4 text-xs tabular-nums text-ink-faint"></p>
       <pre data-logs class="console hidden max-h-32 overflow-y-auto whitespace-pre-wrap text-[11px]"></pre>`;
     let closed = false;
     let settled = false;
@@ -28,6 +28,7 @@ export function runTask({ title, start, cancel, pollMs = 700 }) {
       title,
       content,
       size: 'sm',
+      actions: [{ label: 'Keep in the Background', kind: 'ghost' }],
       onClose: () => {
         closed = true;
         if (!settled) {
@@ -40,11 +41,19 @@ export function runTask({ title, start, cancel, pollMs = 700 }) {
       },
     });
     const stepEl = content.querySelector('[data-step]');
+    const meterEl = content.querySelector('[data-meter]');
     const barEl = content.querySelector('[data-bar]');
     const detailEl = content.querySelector('[data-detail]');
     const logsEl = content.querySelector('[data-logs]');
 
-    let creep = 3; // gentle creep while total is unknown, so it never looks frozen
+    meterEl.setAttribute('aria-label', title.replace(/…$/, ''));
+    /** A real share fills the bar; an unknown one (null) shows the sliding block instead of a made-up number. */
+    function setBar(percent) {
+      meterEl.classList.toggle('meter-indeterminate', percent == null);
+      barEl.style.width = percent == null ? '25%' : `${Math.max(3, percent)}%`;
+      if (percent == null) meterEl.removeAttribute('aria-valuenow');
+      else meterEl.setAttribute('aria-valuenow', String(Math.round(percent)));
+    }
 
     (async () => {
       let taskId;
@@ -99,23 +108,24 @@ export function runTask({ title, start, cancel, pollMs = 700 }) {
         // Byte-format only byte-shaped totals; a count-based task (files,
         // chunks…) opts out with unit:'count' and gets plain numbers.
         const val = t.unit === 'count' ? (n) => Number(n).toLocaleString() : fmt;
-        stepEl.textContent = t.step || t.title;
+        const step = t.step || t.title;
+        if (stepEl.textContent !== step) stepEl.textContent = step; // read out once per step, not per poll
+        setBar(t.percent);
         if (t.percent != null) {
-          barEl.style.width = `${Math.max(3, t.percent)}%`;
           detailEl.textContent = t.total ? `${val(t.current)} / ${val(t.total)} (${t.percent}%)` : '';
         } else {
-          creep = Math.min(90, creep + 1.5);
-          barEl.style.width = `${creep}%`;
           detailEl.textContent = `${Math.round(t.elapsedMs / 1000)}s elapsed`;
         }
         if (t.logs && t.logs.length) {
           logsEl.classList.remove('hidden');
+          // Follow the newest line, unless someone scrolled up to read.
+          const atEnd = logsEl.scrollTop + logsEl.clientHeight >= logsEl.scrollHeight - 8;
           logsEl.textContent = t.logs.join('\n');
-          logsEl.scrollTop = logsEl.scrollHeight;
+          if (atEnd) logsEl.scrollTop = logsEl.scrollHeight;
         }
         if (t.state === 'done') {
           settled = true; // before the closing beat - a dismiss inside it must not reject
-          barEl.style.width = '100%';
+          setBar(100);
           setTimeout(() => {
             modal.close();
             resolve(t.result);

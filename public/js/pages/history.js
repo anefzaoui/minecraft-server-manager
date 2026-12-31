@@ -1,4 +1,4 @@
-// History tab: client-side event filtering and captured-log excerpt viewing.
+// History tab: the captured log of an event. The list itself is a data table (lib/dataTable.js).
 
 import { openModal } from '../lib/modal.js';
 import { toast } from '../lib/toast.js';
@@ -9,47 +9,6 @@ const root = document.querySelector('[data-history-server]');
 if (root) init();
 
 function init() {
-  // ---- Event list filters ------------------------------------------------
-  const search = document.getElementById('hist-search');
-  const typeSel = document.getElementById('hist-type');
-  const actorSel = document.getElementById('hist-actor');
-  const noMatch = document.getElementById('hist-no-match');
-  const rows = [...document.querySelectorAll('[data-event-row]')];
-
-  // Populate the type/actor dropdowns from what is actually rendered.
-  if (rows.length) {
-    const addOptions = (select, values) => {
-      if (!select) return;
-      for (const v of values) {
-        const opt = document.createElement('option');
-        opt.value = v;
-        opt.textContent = v;
-        select.appendChild(opt);
-      }
-    };
-    addOptions(typeSel, [...new Set(rows.map((r) => r.dataset.type))].sort());
-    addOptions(actorSel, [...new Set(rows.map((r) => r.dataset.actor))].sort());
-  }
-
-  function applyFilter() {
-    const q = (search?.value || '').trim().toLowerCase();
-    const type = typeSel?.value || '';
-    const actor = actorSel?.value || '';
-    let visible = 0;
-    for (const row of rows) {
-      const show =
-        (!q || row.textContent.toLowerCase().includes(q)) &&
-        (!type || row.dataset.type === type) &&
-        (!actor || row.dataset.actor === actor);
-      row.classList.toggle('hidden', !show);
-      if (show) visible += 1;
-    }
-    if (noMatch) noMatch.classList.toggle('hidden', visible > 0 || !rows.length);
-  }
-  search?.addEventListener('input', applyFilter);
-  typeSel?.addEventListener('change', applyFilter);
-  actorSel?.addEventListener('change', applyFilter);
-
   // ---- Captured log excerpts ----------------------------------------------
   document.querySelectorAll('[data-event-log]').forEach((btn) => {
     btn.addEventListener('click', () =>
