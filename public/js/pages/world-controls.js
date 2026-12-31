@@ -8,6 +8,30 @@ import { fieldError } from '../lib/forms.js';
 import { request } from '../lib/request.js';
 
 const root = document.querySelector('[data-world-controls]');
+
+// The button that folds the rail to a strip and opens it again (wide screens). This
+// browser remembers it for every tab; rail-choice.hbs applies it before the page is drawn.
+const fold = document.querySelector('[data-wc-fold]');
+const page = fold?.closest('[data-rail]');
+if (page) {
+  const sync = () => {
+    const open = page.dataset.rail === 'open';
+    fold.setAttribute('aria-expanded', String(open));
+    if (open) fold.dataset.tip = 'Fold these controls away.';
+    else delete fold.dataset.tip; // the strip says its name
+  };
+  sync();
+  fold.addEventListener('click', () => {
+    page.dataset.rail = page.dataset.rail === 'open' ? 'folded' : 'open';
+    sync();
+    try {
+      localStorage.setItem('msm-world-controls', page.dataset.rail);
+    } catch {
+      // Not remembered, then: private windows may refuse it.
+    }
+  });
+}
+
 if (root) init(root.dataset.worldControls, root.dataset.running === '1');
 
 function init(serverId, running) {
@@ -67,7 +91,7 @@ function init(serverId, running) {
     // so there is nothing to read (an empty list would otherwise mean "all
     // ~40 rules", one RCON round trip each, every poll, on every phone).
     const rail = root.closest('details#wc-rail') || document.getElementById('wc-rail');
-    if (rail && rail.tagName === 'DETAILS' && !rail.open) return;
+    if (rail && rail.tagName === 'DETAILS' && (!rail.open || !rail.getClientRects().length)) return; // closed, or folded
     try {
       const rules = visibleRules();
       const qs = rules.length ? `?rules=${encodeURIComponent(rules.join(','))}` : '';
@@ -299,6 +323,7 @@ function init(serverId, running) {
   document.getElementById('wc-rail')?.addEventListener('toggle', (e) => {
     if (e.target.open) refreshState();
   });
+  fold?.addEventListener('click', refreshState); // folding reads nothing
   if (running) {
     // Local tick: one real second ≈ 20 game ticks. Resync over RCON every 30s.
     setInterval(() => {

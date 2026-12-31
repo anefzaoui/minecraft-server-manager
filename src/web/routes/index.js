@@ -97,6 +97,9 @@ const TAB_GROUPS = [
     tabs: ['settings', 'discord', 'status-page', 'invites', 'chatbot'],
   },
 ];
+// Tabs that open with World Controls beside them. Everywhere else the list or the
+// form gets the width and the rail starts folded, until somebody chooses.
+const RAIL_OPEN_TABS = new Set(['overview', 'console', 'chat', 'players', 'worlds']);
 const SUB_LABELS = {
   console: 'Console',
   chat: 'Chat',
@@ -1033,6 +1036,7 @@ router.get(
       context.retentionGlobal = backupRetention.globalConfig();
     }
 
+    context.railFolded = !RAIL_OPEN_TABS.has(tab);
     res.render('server-detail', context);
   })
 );

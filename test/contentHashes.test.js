@@ -16,6 +16,7 @@ const db = require('../src/db');
 const contentHashes = require('../src/utils/contentHashes');
 const library = require('../src/services/library');
 const { stubHttpRequest } = require('./helpers/fakeHttp');
+const { jarBuffer } = require('./helpers/zipfix');
 
 // ---- pure helpers -----------------------------------------------------------
 
@@ -101,9 +102,15 @@ test('a hash mismatch aborts the install and leaves nothing behind', async () =>
   assert.deepEqual(leftovers, []);
 });
 
-test('no published hashes means no verification (unchanged behavior)', async () => {
-  stubDownload();
+test('without published hashes a mod only has to be a file that can be opened', async () => {
+  const jar = await jarBuffer({ 'fabric.mod.json': '{}' });
+  const get = (body) => {
+    restoreHttp = stubHttpRequest(() => ({ status: 200, body }));
+    return library.downloadToLibrary(`${URL_BASE}/plain.jar`, { category: 'mod', filename: 'plain.jar' });
+  };
   db.run('DELETE FROM library_files');
-  const row = await library.downloadToLibrary(`${URL_BASE}/plain.jar`, { category: 'mod', filename: 'plain.jar' });
-  assert.equal(row.sha256, digest('sha256'));
+  assert.equal((await get(jar)).sha256, crypto.createHash('sha256').update(jar).digest('hex'));
+  restoreHttp();
+  await assert.rejects(get(jar.subarray(0, 60)), { status: 400, message: /cut off.*check the link/ });
+  assert.equal(db.get('SELECT COUNT(*) AS n FROM library_files').n, 1, 'the broken one is not kept');
 });

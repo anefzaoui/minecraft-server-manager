@@ -1,0 +1,10 @@
+{{! First thing inside .wc-page: whether World Controls is folded there. The page's own
+    default stands in data-rail; what this browser chose before wins, and is known
+    before anything below is drawn, so nothing jumps. The button is in
+    world-controls-rail.hbs, its script in pages/world-controls.js. }}
+<script nonce="{{cspNonce}}">
+  try {
+    var c = localStorage.getItem('msm-world-controls');
+    if (c === 'open' || c === 'folded') document.currentScript.parentNode.dataset.rail = c;
+  } catch (e) {}
+</script>

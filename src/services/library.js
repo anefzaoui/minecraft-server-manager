@@ -17,6 +17,7 @@ const { dataPath } = require('../storage/pathGuard');
 const { recordEvent } = require('../events');
 const { safeFetch } = require('../utils/urlGuard');
 const contentHashes = require('../utils/contentHashes');
+const { assertReadableZip } = require('../utils/zipCheck');
 const downloader = require('./downloader');
 const logger = require('../logger')(path.basename(__filename));
 
@@ -30,6 +31,9 @@ const CATEGORY_DIR = {
   icon: 'library/icons',
 };
 
+// What a server opens as a .jar or .zip.
+const ZIP_CATEGORIES = new Set(['mod', 'plugin', 'datapack', 'resourcepack']);
+
 // No single library download may exceed this - a lying/hostile server can't
 // fill the disk through an endless stream.
 const MAX_DOWNLOAD_BYTES = 8 * 1024 ** 3;
@@ -39,7 +43,8 @@ const MAX_DOWNLOAD_BYTES = 8 * 1024 ** 3;
  * onProgress({receivedBytes, totalBytes}) fires during download.
  * When meta.expectedHashes ({sha512?/sha256?/sha1?/md5?} from the registry
  * that published the file) is set, the streamed bytes are verified against the
- * strongest digest and a mismatch aborts the install.
+ * strongest digest and a mismatch aborts the install. Without one, a mod has to be
+ * a file that can be opened.
  * Returns the library_files row (existing row when the hash already exists).
  */
 async function downloadToLibrary(url, meta, { onProgress = () => {}, actor = 'system', serverId = null } = {}) {
@@ -81,6 +86,12 @@ async function downloadToLibrary(url, meta, { onProgress = () => {}, actor = 'sy
         `Download failed integrity check: ${expected.algo} of the received file does not match what ` +
           `${new URL(url).host} published (expected ${expected.hex.slice(0, 12)}…, got ${actual.slice(0, 12)}…). ` +
           'Nothing was installed. Try again.'
+      );
+    }
+    if (!expected && ZIP_CATEGORIES.has(category)) {
+      await assertReadableZip(
+        got.file,
+        'The download was cut off, or it is not a .jar or .zip file. Try again, or check the link.'
       );
     }
     return await addToLibrary(url, got.file, got.digests.sha256, { ...meta, category }, actor);
