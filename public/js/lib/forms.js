@@ -12,6 +12,8 @@
 //   checkFields(root, { editedOnly })          check every field in root, true when all are fine
 //   showErrors(root, { name: 'Too long.' })    the same for errors a server sent, by name or id
 //   trackUnsaved(root, { onSave })             warn before leaving, with a bar to save or discard
+//   'msm:uncover' on a field                   it is wrong and out of sight: a page that hides fields
+//                                              (a search) listens for it and shows them again
 
 import { onAdded } from './added.js';
 import { validityMessage, fileAccepted, wasEdited } from './formRules.js';
@@ -19,6 +21,7 @@ import { iconSvg } from './icons.js';
 import { setBusy } from './loading.js';
 import { leaveAndRemove, nudge } from './motion.js';
 import { toast } from './toast.js';
+import { uncover } from './uncover.js';
 
 const FIELD = 'input, select, textarea';
 let ids = 0;
@@ -112,10 +115,7 @@ function messageFor(field, { strict = false } = {}) {
 
 const focusField = (field) => {
   const face = faceOf(field);
-  // A field in a closed section can't take the focus.
-  for (let el = face.closest('details:not([open])'); el; el = el.parentElement?.closest('details:not([open])')) {
-    el.open = true;
-  }
+  uncover(face); // out of sight it can't take the focus
   face.focus();
   nudge(face);
 };

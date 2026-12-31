@@ -202,7 +202,13 @@ function setAccess(serverId, input, { actor }) {
 function listAccess() {
   return servers.listServers().map((s) => {
     const { roleIds, userIds } = getAccess(s.id);
-    return { id: s.id, name: s.display_name, roles: roleIds.length, people: userIds.length };
+    return {
+      id: s.id,
+      name: s.display_name,
+      roles: roleIds.length,
+      people: userIds.length,
+      total: roleIds.length + userIds.length,
+    };
   });
 }
 

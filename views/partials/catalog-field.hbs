@@ -25,7 +25,7 @@
   </label>
 {{else}}
   <div class="space-y-1.5 py-3.5 first:pt-1 last:pb-1">
-    <label class="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm font-medium text-ink">
+    <label class="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm font-medium text-ink" for="cf-{{scope}}-{{key}}">
       {{label}}
       <span class="font-mono text-[11px] font-normal text-ink-faint">{{key}}</span>
       {{#if unit}}<span class="text-xs font-normal text-ink-faint">({{unit}})</span>{{/if}}
@@ -35,23 +35,23 @@
     </label>
 
     {{#if (eq type 'enum')}}
-      <select class="input max-w-sm" autocomplete="off" data-catalog-key="{{key}}" data-catalog-scope="{{scope}}" data-catalog-type="enum" data-catalog-default="{{this.default}}" {{#if (isDefined preset)}}data-catalog-preset{{/if}} {{#if types}}data-catalog-types="{{types}}"{{/if}} data-label="{{label}}">
+      <select id="cf-{{scope}}-{{key}}" class="input max-w-sm" autocomplete="off" data-catalog-key="{{key}}" data-catalog-scope="{{scope}}" data-catalog-type="enum" data-catalog-default="{{this.default}}" {{#if (isDefined preset)}}data-catalog-preset{{/if}} {{#if types}}data-catalog-types="{{types}}"{{/if}} data-label="{{label}}">
         {{#unless (isDefined default)}}<option value="">Use the Default</option>{{/unless}}
         {{#each options}}
           <option value="{{value}}" {{#if (isDefined ../preset)}}{{#if (eq value ../preset)}}selected{{/if}}{{else if (eq value ../default)}}selected{{/if}} {{#if desc}}data-desc="{{desc}}"{{/if}}>{{label}}</option>
         {{/each}}
       </select>
     {{else if (or (eq type 'number') (or (eq type 'size-mb') (eq type 'range')))}}
-      <input class="input max-w-48 font-mono" type="number" inputmode="numeric"
+      <input id="cf-{{scope}}-{{key}}" class="input max-w-48 font-mono" type="number" inputmode="numeric"
         autocomplete="off" data-catalog-key="{{key}}" data-catalog-scope="{{scope}}" data-catalog-type="number" data-catalog-default="{{this.default}}" value="{{preset}}" {{#if (isDefined preset)}}data-catalog-preset{{/if}} {{#if types}}data-catalog-types="{{types}}"{{/if}}
         {{#if (isDefined min)}}min="{{min}}"{{/if}} {{#if (isDefined max)}}max="{{max}}"{{/if}} {{#if (isDefined step)}}step="{{step}}"{{/if}}
         placeholder="{{#if (isDefined default)}}{{this.default}}{{else}}Default{{/if}}">
     {{else if (eq type 'list')}}
-      <textarea class="input max-w-xl font-mono text-xs" rows="2"
+      <textarea id="cf-{{scope}}-{{key}}" class="input max-w-xl font-mono text-xs" rows="2"
         autocomplete="off" data-catalog-key="{{key}}" data-catalog-scope="{{scope}}" data-catalog-type="list" {{#if (isDefined preset)}}data-catalog-preset{{/if}} {{#if types}}data-catalog-types="{{types}}"{{/if}}
         placeholder="{{#if (isDefined default)}}{{this.default}}{{else}}One entry per line{{/if}}">{{preset}}</textarea>
     {{else}}
-      <input class="input max-w-xl font-mono" type="text"
+      <input id="cf-{{scope}}-{{key}}" class="input max-w-xl font-mono" type="text"
         autocomplete="off" data-catalog-key="{{key}}" data-catalog-scope="{{scope}}" data-catalog-type="text" data-catalog-default="{{this.default}}" value="{{preset}}" {{#if (isDefined preset)}}data-catalog-preset{{/if}} {{#if types}}data-catalog-types="{{types}}"{{/if}}
         placeholder="{{#if (isDefined default)}}{{this.default}}{{else}}Default{{/if}}">
     {{/if}}

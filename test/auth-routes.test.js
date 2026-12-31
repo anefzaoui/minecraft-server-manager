@@ -45,6 +45,7 @@ test('setup validates the username and password with friendly messages', async (
   const weak = await app.req('POST', '/setup', { body: { username: 'admin', password: 'short' } });
   assert.equal(weak.status, 400);
   assert.match(weak.json.error, /at least 8 characters/);
+  assert.equal(weak.json.field, 'password'); // the page shows it beside that box
   const missing = await app.req('POST', '/setup', { body: {} });
   assert.equal(missing.status, 400);
   assert.ok(!/Invalid input|Expected|Required/.test(missing.json.error), 'raw zod text must not leak');
@@ -80,6 +81,20 @@ test('login: bad password and unknown user both read the same 401', async () => 
   assert.equal(ghost.status, 401);
   assert.match(bad.text, /Wrong username or password/);
   assert.match(ghost.text, /Wrong username or password/);
+});
+
+test('login: a refused sign-in keeps the username, escaped, and where the visitor was going', async () => {
+  const wrong = await app.req('POST', '/login', {
+    body: { username: '"><b>x', password: 'nope-nope', next: '/health' },
+  });
+  assert.equal(wrong.status, 401);
+  assert.match(wrong.text, /value="&quot;&gt;&lt;b&gt;x"/);
+  assert.match(wrong.text, /name="next" value="\/health"/);
+  const empty = await app.req('POST', '/login', { body: { username: 'root', password: '', next: '//evil.example' } });
+  assert.equal(empty.status, 400);
+  assert.match(empty.text, /name="username"[^>]*value="root"/);
+  assert.doesNotMatch(empty.text, /evil\.example/);
+  assert.doesNotMatch(wrong.text, /nope-nope/);
 });
 
 test('login: empty fields are rejected with a friendly message', async () => {

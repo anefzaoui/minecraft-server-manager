@@ -6,6 +6,7 @@ import { openModal } from '../lib/modal.js';
 import { runTask } from '../lib/progress.js';
 import { attachMotdEditor, toSectionCodes } from '../lib/motd.js';
 import { setBusy } from '../lib/loading.js';
+import { reveal } from '../lib/motion.js';
 import { checkFields } from '../lib/forms.js';
 import { initDockerSettings } from '../lib/dockerSettings.js';
 import { wireCatalogConflicts } from '../lib/catalogConflicts.js';
@@ -64,8 +65,12 @@ function init(serverId) {
   // ---- dirty tracking: Save always works, but Discard/leave now warn instead
   // of silently dropping edits ----
   let dirty = false;
-  const markDirty = () => {
+  let counting = 0;
+  const markDirty = (e) => {
+    if (e?.target.id === 'st-search') return; // finding a setting changes none
     dirty = true;
+    clearTimeout(counting);
+    counting = setTimeout(countChanges, 0);
   };
   root.addEventListener('input', markDirty);
   root.addEventListener('change', markDirty);
@@ -115,7 +120,7 @@ function init(serverId) {
     const sleep = document.getElementById('st-wakeonjoin');
     const autoStop = advPanel?.querySelector('[data-catalog-key="ENABLE_AUTOSTOP"]');
     if (!sleep || !autoStop) return;
-    const showHelp = () => document.getElementById('st-wake-help')?.classList.toggle('hidden', !sleep.checked);
+    const showHelp = () => reveal(document.getElementById('st-wake-help'), sleep.checked);
     sleep.addEventListener('change', () => {
       showHelp();
       if (autoStop.checked === sleep.checked) return;
@@ -208,6 +213,7 @@ function init(serverId) {
       btn.addEventListener('click', () => {
         picker.querySelectorAll('[data-pick-accent]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
         accent = btn.dataset.pickAccent;
+        markDirty();
       });
     }
   })();
@@ -232,14 +238,20 @@ function init(serverId) {
       tagWrap.insertBefore(chip, tagInput);
     }
   }
+  const typedTag = () => tagInput?.value.trim().toLowerCase() || '';
+  /** What stands in the field becomes a tag: with Enter, on leaving the field, and when the form is saved. */
+  function takeTypedTag() {
+    if (!typedTag()) return;
+    tags.add(typedTag());
+    tagInput.value = '';
+    renderTags();
+  }
   tagInput?.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && tagInput.value.trim()) {
-      tags.add(tagInput.value.trim().toLowerCase());
-      tagInput.value = '';
-      renderTags();
-      e.preventDefault();
-    }
+    if (e.key !== 'Enter' || !typedTag()) return;
+    takeTypedTag();
+    e.preventDefault();
   });
+  tagInput?.addEventListener('change', takeTypedTag);
   renderTags();
 
   // The tab's own fields as the page loaded them; Save sends only the ones
@@ -254,7 +266,7 @@ function init(serverId) {
       notes: value('st-notes'),
       icon: icon || '',
       accent: accent || '',
-      tags: JSON.stringify([...tags]),
+      tags: JSON.stringify([...new Set([...tags, typedTag()])].filter(Boolean)), // typed counts already
       heapMb: value('st-heap'),
       containerMemoryMb: value('st-cmem'),
       cpus: value('st-cpu').trim(),
@@ -267,6 +279,53 @@ function init(serverId) {
       quotaStrict: checked('st-quota-strict'),
     };
   }
+
+  // How much would be saved, next to the buttons. A value put back doesn't count.
+  function countChanges() {
+    let n = changedKeys(initialFields, readFields()).length;
+    n += mergeEnvChanges(parseSettingsEnv(), initialEnvFields, readEnvFields()).changed.length;
+    if (document.getElementById('st-docker-name')) {
+      const now = dockerSettings.collectOverrides({ forUpdate: true });
+      const was = { ...initialDocker, extraPorts: shownPorts };
+      n += Object.keys(was).filter((key) => JSON.stringify(now[key]) !== JSON.stringify(was[key])).length;
+      if (dockerSettings.halfFilled()) n = Math.max(n, 1); // typed, but not a whole row yet
+    }
+    dirty = n > 0;
+    document.getElementById('st-status').textContent = n ? `${n} unsaved ${n === 1 ? 'change' : 'changes'}.` : '';
+  }
+
+  // ---- Find one of the many advanced settings ----
+  const search = document.getElementById('st-search');
+  const sections = [...root.querySelectorAll('[data-st-section]')];
+  search?.addEventListener('input', () => {
+    const words = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    let shown = 0;
+    for (const section of sections) {
+      let hits = 0;
+      for (const field of section.lastElementChild.children) {
+        const text = field.textContent.toLowerCase();
+        field.hidden = !words.every((w) => text.includes(w));
+        if (!field.hidden) hits += 1;
+      }
+      section.hidden = !hits;
+      // A search opens what it found; without one, only what it opened closes again.
+      if (words.length && !section.open) {
+        section.open = true;
+        section.dataset.opened = '';
+      } else if (!words.length && 'opened' in section.dataset) {
+        section.open = false;
+        delete section.dataset.opened;
+      }
+      shown += hits;
+    }
+    document.getElementById('st-search-empty').hidden = shown > 0;
+  });
+  // A setting that is wrong shows, whatever was searched for.
+  root.addEventListener('msm:uncover', () => {
+    if (!search?.value) return;
+    search.value = '';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+  });
 
   // ------------------------------------------------- live headroom feedback
   const heapEl = document.getElementById('st-heap');
@@ -769,6 +828,7 @@ function init(serverId) {
 
   document.getElementById('st-save')?.addEventListener('click', async (e) => {
     const saveBtn = e.currentTarget; // capture before await - currentTarget is null afterwards
+    takeTypedTag();
     if (!checkFields(root, { editedOnly: true })) return;
     // Only what changed since the page loaded is sent: an untouched control
     // never rewrites its setting, whatever it shows (#113).

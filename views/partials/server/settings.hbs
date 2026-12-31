@@ -288,8 +288,10 @@
       {{{icon 'info' 'size-3.5 mt-0.5 shrink-0'}}}
       <div>Every environment variable this server's image supports, taken straight from its documentation. It's the same list as the create wizard's Advanced mode, pre-filled with what's currently set. Leave a field empty to use that variable's default; only values you change are sent. Takes effect after the container is rebuilt.</div>
     </div>
+    <input class="input scroll-mb-28 scroll-mt-20" type="search" id="st-search" data-no-guard placeholder="Search these settings… e.g. time zone, pause, flight" aria-label="Search the advanced settings" autocomplete="off">
+    <p class="card p-6 text-center text-sm text-ink-faint" id="st-search-empty" role="status" hidden>No setting matches that search. Try another word.</p>
     {{#each advancedSections}}
-      <details class="card group">
+      <details class="card group" data-st-section>
         <summary class="flex cursor-pointer items-center gap-2.5 p-4 font-semibold marker:content-none">
           {{{icon icon 'size-4 text-ink-faint'}}} {{label}}
           <span class="badge ml-1">{{fields.length}}</span>
@@ -307,7 +309,8 @@
 </div>
 
 {{! Stays in reach while scrolling: this page is long. }}
-<div class="sticky bottom-0 z-10 -mx-1 mt-4 flex justify-end gap-2 border-t border-line bg-surface px-1 py-3">
+<div class="sticky bottom-0 z-10 -mx-1 mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-surface px-1 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+  <span class="mr-auto text-xs text-warn" id="st-status" role="status"></span>
   <button class="btn" id="st-discard">Discard</button>
   <button class="btn btn-primary" id="st-save">Save Changes</button>
 </div>

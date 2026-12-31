@@ -5,6 +5,7 @@ import { friendlyError } from '../lib/errors.js';
 import { confirmDialog } from '../lib/confirm.js';
 import { fmtBytes } from '../lib/format.js';
 import { runTask } from '../lib/progress.js';
+import { checkFields, showErrors } from '../lib/forms.js';
 import { withBusy } from '../lib/loading.js';
 
 const $ = (id) => document.getElementById(id);
@@ -86,7 +87,7 @@ function card(c) {
     c.composeProject && `Compose: ${c.composeProject}`,
   ];
   text.append(head, el('p', 'mt-1 break-words text-xs text-ink-faint', facts.filter(Boolean).join(' · ')));
-  const btn = el('button', 'btn btn-sm self-start sm:self-auto', 'See What Comes Along');
+  const btn = el('button', 'btn btn-sm self-end sm:self-auto', 'See What Comes Along');
   btn.type = 'button';
   btn.setAttribute('aria-label', `See what comes along from ${c.name}`);
   btn.addEventListener('click', () =>
@@ -250,13 +251,13 @@ async function follow(start, name) {
 
 $('di-detail').addEventListener('submit', async (e) => {
   e.preventDefault();
-  for (const input of [$('di-new-name'), $('di-port'), $('di-quota')]) if (!input.reportValidity()) return;
+  $('di-new-name').value = $('di-new-name').value.trim();
+  if (!checkFields($('di-form'))) return;
   const quotaGb = Number($('di-quota').value);
   if (quotaGb && size.bytes > quotaGb * 1024 ** 3) {
-    toast(`The files take ${fmtBytes(size.bytes)}, which is more than that disk quota. Raise it, or enter 0.`, {
-      kind: 'error',
+    showErrors($('di-form'), {
+      'di-quota': `The files take ${fmtBytes(size.bytes)}, which is more than this. Raise it, or enter 0.`,
     });
-    $('di-quota').focus();
     return;
   }
   const c = picked;

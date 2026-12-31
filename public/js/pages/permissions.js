@@ -12,10 +12,16 @@ function init() {
   const labelOf = Object.fromEntries(capabilities.map((c) => [c.key, c.label]));
 
   for (const cell of page.querySelectorAll('[data-perm-cell]')) renderCell(cell);
+  for (const row of page.querySelectorAll('tr[data-user-id]')) renderRow(row);
 
   page.addEventListener('click', (e) => {
     const cell = e.target.closest('[data-perm-cell]');
     if (cell) openEditor(cell);
+    const more = e.target.closest('[data-perm-more]');
+    if (more) {
+      more.setAttribute('aria-expanded', String(more.getAttribute('aria-expanded') !== 'true'));
+      renderRow(more.closest('tr'));
+    }
   });
 
   function readCell(cell) {
@@ -28,7 +34,7 @@ function init() {
   function summarize(list) {
     if (list.length === 0) return 'Hidden';
     if (list.length === capabilities.length) return 'Everything';
-    if (list.length === 1 && list[0] === 'view') return 'View only';
+    if (list.length === 1 && list[0] === 'view') return 'View Only';
     return list
       .filter((c) => c !== 'view')
       .map((c) => labelOf[c] || c)
@@ -39,12 +45,34 @@ function init() {
     const { grant, effective } = readCell(cell);
     const summary = cell.querySelector('[data-perm-summary]');
     summary.textContent = summarize(effective);
+    // The words on a button aren't data to the table, so its search and filters get them here.
+    cell.closest('td').dataset.text = summary.textContent;
+    const user = cell.closest('tr').dataset.username;
+    cell.setAttribute('aria-label', `${summary.textContent}: ${user} on ${cell.dataset.serverName}. Change it.`);
     cell.classList.toggle('text-ink-faint', grant === null);
     cell.classList.toggle('text-danger', grant !== null && grant.length === 0);
     // Custom grants get the pressed (green) border; a hidden cell reads in red on a neutral border instead.
     cell.setAttribute('aria-pressed', grant !== null && grant.length > 0 ? 'true' : 'false');
     cell.dataset.tip =
       grant === null ? 'Role default. Click to override for this server.' : 'Custom. Click to change or reset.';
+  }
+
+  /** The user's own count, and on a phone which servers the card lists. */
+  function renderRow(row) {
+    const more = row.querySelector('[data-perm-more]');
+    const open = more.getAttribute('aria-expanded') === 'true';
+    let custom = 0;
+    for (const cell of row.querySelectorAll('[data-perm-cell]')) {
+      const usesRole = readCell(cell).grant === null;
+      if (!usesRole) custom += 1;
+      cell.closest('td').classList.toggle('max-sm:hidden', usesRole && !open);
+    }
+    const count = row.querySelector('[data-perm-custom]');
+    count.dataset.value = String(custom);
+    count.querySelector('[data-perm-count]').textContent = custom
+      ? `${custom} ${custom === 1 ? 'server' : 'servers'}`
+      : 'None';
+    more.textContent = open ? 'Show Fewer' : 'Show All Servers';
   }
 
   function openEditor(cell) {
@@ -65,8 +93,35 @@ function init() {
         : `Custom permissions for ${serverName}. Reset to go back to the ${role} default.`;
     content.appendChild(status);
 
+    const presets = document.createElement('div');
+    presets.className = 'flex flex-wrap gap-1.5';
+    const every = capabilities.map((c) => c.key);
+    for (const [label, keys] of [
+      ['Everything', every],
+      ['View Only', ['view']],
+      ['Hidden', []],
+    ]) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'chip';
+      chip.textContent = label;
+      chip.addEventListener('click', () => {
+        for (const box of boxes()) box.checked = keys.includes(box.value);
+        sync();
+      });
+      presets.append(chip);
+    }
+    content.appendChild(presets);
+
     const list = document.createElement('div');
     list.className = 'divide-y divide-line';
+    const boxes = () => [...list.querySelectorAll('input[data-cap]')];
+    /** Mark the quick choice that says the same as the switches. */
+    const sync = () => {
+      const on = boxes().filter((b) => b.checked).length;
+      const same = [on === every.length, on === 1 && boxes()[0].checked, on === 0];
+      [...presets.children].forEach((chip, i) => chip.setAttribute('aria-pressed', String(same[i])));
+    };
     for (const cap of capabilities) {
       const label = document.createElement('label');
       label.className = 'flex cursor-pointer items-start justify-between gap-4 py-2';
@@ -95,11 +150,12 @@ function init() {
     list.addEventListener('change', (e) => {
       const input = e.target.closest('input[data-cap]');
       if (!input) return;
-      const boxes = [...list.querySelectorAll('input[data-cap]')];
-      const view = boxes.find((b) => b.value === 'view');
-      if (input.value === 'view' && !input.checked) boxes.forEach((b) => (b.checked = false));
+      const view = boxes().find((b) => b.value === 'view');
+      if (input.value === 'view' && !input.checked) boxes().forEach((b) => (b.checked = false));
       else if (input.checked) view.checked = true;
+      sync();
     });
+    sync();
 
     const actions = [{ label: 'Cancel', kind: 'ghost' }];
     if (grant !== null) {
@@ -139,6 +195,7 @@ function init() {
     cell.dataset.grant = JSON.stringify(res.grant);
     cell.dataset.effective = JSON.stringify(res.effective);
     renderCell(cell);
+    renderRow(cell.closest('tr'));
   }
 
   async function save(userId, serverId, perms) {

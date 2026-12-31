@@ -30,6 +30,7 @@ const dockerSpec = require('../../services/dockerSpec');
 const consoleCommands = require('../../services/consoleCommands');
 const { dockerOverridesSchema, requireAdminForOverrides } = require('./dockerOverridesSchema');
 const { newServerPortsSchema, newServerPorts } = require('./newServerPorts');
+const statusRank = require('../statusRank');
 const crypto = require('node:crypto');
 const { matchesImageType, imageDimensions } = require('../../utils/sniffImage');
 const { sanitizeSvg } = require('../../utils/svgSanitize');
@@ -402,6 +403,7 @@ router.get('/servers/live', (req, res) => {
     const e = all[row.id] || {};
     out[row.id] = {
       status: row.status,
+      rank: statusRank(row.status),
       cpuPct: e.stats ? e.stats.cpuPct : null,
       memUsedMb: e.stats ? Math.round(e.stats.memUsedBytes / 1024 / 1024) : null,
       players: e.players ? { online: e.players.online, max: e.players.max, names: e.players.names } : null,
@@ -3005,12 +3007,13 @@ router.post(
 
 // ---- Events: export, excerpts, retention ----
 
-function sendEventExport(req, res, serverId) {
+function sendEventExport(req, res, serverId, filter = null) {
   const { filename, contentType, body } = eventsService.exportEvents(serverId, {
     format: req.query.format,
-    q: String(req.query.q || '').trim(),
+    q: filter ? '' : String(req.query.q || '').trim(),
     type: String(req.query.type || '').trim(),
     forUser: req.user,
+    filter,
   });
   res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
   res.type(contentType).send(body);
@@ -3024,7 +3027,10 @@ router.get(
   requireRoleKeys('admin', 'operator'),
   require('../middleware/auth').rejectCrossSiteGet,
   asyncHandler((req, res, next) => {
-    sendEventExport(req, res, String(req.query.server || '') || null);
+    // The same address as the Activity page, so a file holds what the page lists.
+    const { activityChoices, readActivityQuery } = require('../../events/activityQuery');
+    const known = { ...activityChoices(req.user), timeZone: settingsService.getTimezone() };
+    sendEventExport(req, res, String(req.query.server || '') || null, readActivityQuery(req.query, known));
   })
 );
 

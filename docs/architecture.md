@@ -407,8 +407,10 @@ without JavaScript it stays the full table.
 first one, no second submit, a show button on passwords, growing text areas, and dropped files.
 `data-stepper` gives a number field minus and plus buttons, and `input[list]` gets the panel's own
 suggestions (`combobox.js`). Scripts use `fieldError(field, text)`, `showErrors(root, errors)`,
-`checkFields(root, { editedOnly })`, and `trackUnsaved(root, { onSave })`. A toast is for what
-happened, never for what is wrong with a field. `askText({ … })` (`ask.js`) is the dialog for one
+`checkFields(root, { editedOnly })`, and `trackUnsaved(root, { onSave })`. A field that is wrong and
+out of sight hears `msm:uncover`: a closed `<details>` opens by itself, and a page that hides fields
+(a search over its settings) listens and shows them again. `data-no-guard` keeps a field out of the
+unsaved changes. A toast is for what happened, never for what is wrong with a field. `askText({ … })` (`ask.js`) is the dialog for one
 line of text, and `request(method, url, body, action)` (`request.js`) the API call that throws a
 sentence with its `status`.
 

@@ -133,7 +133,7 @@ router.post(
       if (!setupGate.check(pin, req.ip)) {
         const msg = "That setup PIN is wrong. Check the panel's console output for the 6-digit PIN.";
         return wantsJson
-          ? res.status(403).json({ ok: false, error: msg })
+          ? res.status(403).json({ ok: false, error: msg, field: 'pin' })
           : res.status(403).render('setup', { title: 'Welcome', layout: 'bare', needsPin: true, error: msg });
       }
       const user = await authService.createUser({ username, password, role: 'admin' }, { actor: 'setup' });
@@ -168,7 +168,10 @@ router.post(
         status: err.status || 400,
         err: serializeError(err, { includeStack: !err.status }),
       });
-      if (wantsJson) return res.status(err.status || 400).json({ ok: false, error: firstIssue(err) });
+      if (wantsJson) {
+        const field = err.issues?.[0]?.path?.[0]; // which box on the page it is about
+        return res.status(err.status || 400).json({ ok: false, error: firstIssue(err), ...(field ? { field } : {}) });
+      }
       res.status(err.status || 400).render('setup', {
         title: 'Welcome',
         layout: 'bare',
@@ -225,6 +228,7 @@ router.post(
           title: 'Sign In',
           layout: 'bare',
           error: 'Wrong username or password.',
+          username,
           next: safeNext(next),
         });
       }
@@ -264,7 +268,15 @@ router.post(
       });
     } catch (err) {
       logger.warn('A login request was rejected.', { status: err.status || 400, ip: req.ip });
-      res.status(err.status || 400).render('login', { title: 'Sign In', layout: 'bare', error: firstIssue(err) });
+      // Locked out or left empty: what was typed, and where they were going, stay.
+      const typed = (key) => (typeof req.body?.[key] === 'string' ? req.body[key] : '');
+      res.status(err.status || 400).render('login', {
+        title: 'Sign In',
+        layout: 'bare',
+        error: firstIssue(err),
+        username: typed('username').slice(0, 64),
+        next: safeNext(typed('next')),
+      });
     }
   })
 );

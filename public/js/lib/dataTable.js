@@ -69,6 +69,7 @@ const h = (tag, className = '', html = '') => {
   const el = document.createElement(tag);
   if (className) el.className = className;
   if (html) el.innerHTML = html;
+  if (tag === 'input' || tag === 'select') el.dataset.noGuard = ''; // finding a row changes nothing that could be saved
   return el;
 };
 const button = (className, html, attrs = {}) => {
