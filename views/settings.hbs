@@ -213,42 +213,107 @@
     <button class="btn btn-sm mt-4 hidden w-full sm:w-auto" id="lockouts-clear-all">{{{icon 'lock-open' 'size-3.5'}}} Clear All Locks</button>
   {{/settings/card}}
 
-  {{#> settings/card heading="Public API" id="api-tokens-card" wide=true desc="Let another app or website read your servers' status, players, and backup history, like a live status page, an uptime monitor, or a Discord bot. It is read-only: nothing outside can start, stop, or change anything."}}
+  {{#> settings/card heading="Public API" id="api-tokens-card" wide=true desc="Let another app or website read your servers' status, players, and backup history, like a live status page or an uptime monitor. A key only reads, unless you let it start, stop, and restart the servers you pick."}}
     {{> settings/toggle-row
-        label="Let Outside Apps Read Status"
+        label="Let Outside Apps Connect"
         help="Switches on by itself when you make your first key below. Turn it off any time to pause outside access without losing your keys."
         inputId="public-api-enabled"
         checked=publicApiEnabled}}
 
     <div class="mt-4 border-t border-line pt-4">
-      <p class="help mt-0 max-w-prose">Each app connects with its own <b>access key</b> (sent as an <span class="font-mono">Authorization: Bearer</span> header). Make one key per app; anyone holding a key can see the servers you allow it: name, type, whether it's running, players online, and resource use. Cancel a key to cut that app off straight away.</p>
+      <p class="help mt-0 max-w-prose">Each app connects with its own <b>access key</b> (sent as an <span class="font-mono">Authorization: Bearer</span> header). Make one key per app; anyone holding a key can see the servers you allow it: name, type, whether it's running, players online, and resource use. Someone holding a key that <b>can start and stop</b> can also take those servers down, so give that to as few apps as possible. Cancel a key to cut that app off straight away.</p>
       <div class="mt-4 overflow-x-auto">
         <table class="table-base table-stack" id="api-tokens-table">
-          <thead><tr><th>Name</th><th>Key</th><th>Can See</th><th>Created</th><th>Last Used</th><th>Expires</th><th>Status</th><th class="text-right">Actions</th></tr></thead>
+          <thead><tr><th>Name</th><th>Key</th><th>Can Do</th><th>Servers</th><th>Created</th><th>Last Used</th><th>Expires</th><th>Status</th><th class="text-right">Actions</th></tr></thead>
           <tbody>
             {{#each apiTokens}}
               <tr data-token-id="{{id}}">
                 <td data-th="Name" class="font-medium">{{label}}</td>
                 <td data-th="Key" class="font-mono text-xs">{{tokenPrefix}}&hellip;</td>
-                <td data-th="Can See">{{#if scope.all}}Every server{{else}}{{scope.serverIds.length}} server(s){{/if}}</td>
+                <td data-th="Can Do">{{#if canPower}}<span class="badge badge-warn">Read, Start, and Stop</span>{{else}}<span class="badge">Read Only</span>{{/if}}</td>
+                <td data-th="Servers">{{#if scope.all}}Every server{{else}}{{#each serverNames}}{{#unless @first}}, {{/unless}}{{this}}{{else}}None left{{/each}}{{/if}}</td>
                 <td data-th="Created" class="whitespace-nowrap text-xs text-ink-faint" data-ts="{{createdAt}}">{{createdAt}}</td>
                 <td data-th="Last Used" class="whitespace-nowrap text-xs text-ink-faint">{{#if lastUsedAt}}<span data-ts="{{lastUsedAt}}">{{lastUsedAt}}</span>{{else}}never{{/if}}</td>
                 <td data-th="Expires" class="whitespace-nowrap text-xs text-ink-faint">{{#if expiresAt}}<span data-ts="{{expiresAt}}">{{expiresAt}}</span>{{else}}never{{/if}}</td>
                 <td data-th="Status">{{#if (eq status 'active')}}<span class="badge badge-ok">Active</span>{{else}}<span class="badge">{{status}}</span>{{/if}}</td>
                 <td data-th="" class="text-right">
+                  {{#if (eq status 'active')}}
+                    <button class="btn btn-ghost btn-sm" data-token-edit data-token="{{jsonAttr this}}">Change</button>
+                  {{/if}}
                   {{#unless revokedAt}}
                     <button class="btn btn-ghost btn-sm text-danger" data-token-revoke data-token-id="{{id}}" data-label="{{label}}">Cancel</button>
                   {{/unless}}
                 </td>
               </tr>
             {{else}}
-              <tr><td data-th="" colspan="8" class="text-sm text-ink-faint">No keys yet. Make one for each app that needs access.</td></tr>
+              <tr><td data-th="" colspan="9" class="text-sm text-ink-faint">No keys yet. Make one for each app that needs access.</td></tr>
             {{/each}}
           </tbody>
         </table>
       </div>
       <button class="btn btn-primary btn-sm mt-4 w-full sm:w-auto" id="api-token-add">{{{icon 'plus' 'size-3.5'}}} New Key</button>
       <script type="application/json" id="api-token-servers">{{jsonScript serverOptions}}</script>
+    </div>
+  {{/settings/card}}
+
+  {{#> settings/card heading="Discord Bot" id="discord-bot-card" wide=true desc="Let people you choose start, stop, and restart servers from Discord with /start, /stop, /restart, and /status. Off until you turn it on. Notifications are separate: each server has its own under Settings, then Discord."}}
+    <div data-bot-state="{{discordBot.state}}" id="bot-card">
+      <div class="flex flex-wrap items-center gap-2" role="status">
+        <span class="badge" id="bot-badge"></span>
+        <span class="min-w-0 text-sm text-ink-soft" id="bot-reason"></span>
+      </div>
+
+      <div class="mt-4 border-t border-line pt-4">
+        {{> settings/toggle-row
+            label="Turn On the Discord Bot"
+            help="Nobody can use it until you also pick who may, for each server below."
+            inputId="bot-enabled"
+            checked=discordBot.enabled}}
+      </div>
+
+      <div class="mt-4 grid gap-4 lg:grid-cols-2">
+        <div class="min-w-0">
+          <label class="label" for="bot-token">Bot token</label>
+          <input class="input font-mono text-xs" id="bot-token" type="password" autocomplete="new-password" spellcheck="false" placeholder="{{#if discordBot.hasToken}}Stored, leave blank to keep{{else}}Paste the token from the Developer Portal{{/if}}">
+          <p class="help">Make an app in the <a class="text-link hover:underline" href="https://discord.com/developers/applications" target="_blank" rel="noopener">Discord Developer Portal</a>, open its Bot page, and choose Reset Token. It is stored encrypted and never shown again. Treat it like a password.</p>
+        </div>
+        <div class="min-w-0">
+          <label class="label" for="bot-guild">Discord server ID</label>
+          <input class="input font-mono text-xs" id="bot-guild" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="123456789012345678" value="{{discordBot.guildId}}">
+          <p class="help">In Discord, turn on Developer Mode (User Settings, then Advanced), right-click your server, and choose Copy Server ID. The bot answers in this one server only.</p>
+        </div>
+      </div>
+
+      <div class="mt-4 flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2">
+        <button class="btn btn-primary" id="bot-save">Save</button>
+        <a class="btn hidden" id="bot-invite" target="_blank" rel="noopener">{{{icon 'external-link' 'size-4'}}} Invite the Bot</a>
+        <button class="btn hidden" id="bot-reconnect">Connect Again</button>
+        <button class="btn btn-ghost text-danger hidden" id="bot-remove">Remove Token</button>
+        <span class="hidden text-xs text-warn" id="bot-dirty">Unsaved changes</span>
+      </div>
+
+      <div class="mt-5 border-t border-line pt-4">
+        <h4 class="text-sm font-semibold">Who May Use It</h4>
+        {{#if discordBotAccess.length}}
+          <div class="mt-3 overflow-x-auto">
+            <table class="table-base table-stack">
+              <thead><tr><th>Server</th><th>Open To</th><th class="text-right">Actions</th></tr></thead>
+              <tbody>
+                {{#each discordBotAccess}}
+                  <tr>
+                    <td data-th="Server" class="font-medium">{{name}}</td>
+                    <td data-th="Open To">{{#if (or roles people)}}{{#if roles}}{{roles}} {{plural roles 'role' 'roles'}}{{#if people}}, {{/if}}{{/if}}{{#if people}}{{people}} {{plural people 'person' 'people'}}{{/if}}{{else}}<span class="text-ink-faint">Nobody</span>{{/if}}</td>
+                    <td data-th="" class="text-right"><a class="btn btn-ghost btn-sm" href="/servers/{{id}}/discord#ig-bot">Choose Who</a></td>
+                  </tr>
+                {{/each}}
+              </tbody>
+            </table>
+          </div>
+        {{else}}
+          <p class="help">You have no servers yet. Create one, then pick who may use it from Discord.</p>
+        {{/if}}
+      </div>
+      <script type="application/json" id="bot-data">{{jsonScript discordBot}}</script>
     </div>
   {{/settings/card}}
 </div>

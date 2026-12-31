@@ -1,7 +1,16 @@
 'use strict';
 
-// Public read-only API tokens (Bearer) for GET /api/v1. Admin-generated,
-// scopable, revocable, optionally time-limited. Storage is `api_tokens`
+// Public API tokens (Bearer) for /api/v1, called "access keys" in the panel.
+// Admin-generated, scopable, revocable, optionally time-limited. Two kinds:
+//
+//   - read (`["read"]`, the default): status, players and backup history of every
+//     server, or of the picked ones.
+//   - power (`["read","power"]`): the same, plus start, stop and restart, and only
+//     ever for servers picked one by one. "Every server, including future ones" is
+//     refused when such a key is made or changed, and mayPower() below refuses it
+//     again when it is used.
+//
+// Storage is `api_tokens`
 // (migration 015) - NOT `api_keys`, which is the outbound CurseForge key.
 //
 // Only the sha256 hash of the secret is stored. The token is 256-bit
@@ -17,6 +26,7 @@ const crypto = require('node:crypto');
 const nodePath = require('node:path');
 const { nanoid } = require('nanoid');
 const db = require('../db');
+const httpError = require('../utils/httpError');
 const { recordEvent } = require('../events');
 const { generatePassword } = require('./secrets');
 const { serializeError } = require('../utils/logSanitize');
@@ -100,16 +110,36 @@ function safeJsonArray(json) {
 }
 
 /**
+ * What a key may do and where, in the form it is stored. The one place that
+ * decides which combinations exist.
+ * @param {{ power?: boolean, scopeAll?: boolean, serverIds?: string[] }} spec
+ */
+function grantFor({ power = false, scopeAll = false, serverIds = [] }) {
+  const ids = scopeAll ? [] : [...new Set(serverIds)];
+  if (power && (scopeAll || ids.length === 0)) {
+    throw httpError(400, 'A key that can start and stop servers needs the servers picked one by one.');
+  }
+  return { ids, permissions: power ? ['read', 'power'] : ['read'] };
+}
+
+/** "It can start, stop, and restart 2 servers." for history. */
+function grantSentence({ ids, permissions }, scopeAll) {
+  const where = scopeAll ? 'every server' : `${ids.length} server${ids.length === 1 ? '' : 's'}`;
+  return permissions.includes('power') ? `It can start, stop, and restart ${where}.` : `It can only read ${where}.`;
+}
+
+/**
  * Mint a new token. The plaintext `token` is returned exactly once here and
  * never stored or logged.
- * @param {{ label: string, scopeAll?: boolean, serverIds?: string[], expiresAt?: string | null }} spec
+ * @param {{ label: string, power?: boolean, scopeAll?: boolean, serverIds?: string[], expiresAt?: string | null }} spec
  * @param {{ actor: string }} ctx
  * @returns {PublicApiToken & { token: string }}
  */
-function createToken({ label, scopeAll = false, serverIds = [], expiresAt = null }, { actor }) {
+function createToken({ label, power = false, scopeAll = false, serverIds = [], expiresAt = null }, { actor }) {
+  const grant = grantFor({ power, scopeAll, serverIds });
+  const { ids, permissions } = grant;
   const secret = TOKEN_PREFIX + generatePassword(TOKEN_BYTES);
   const id = `pat_${nanoid(8)}`;
-  const ids = scopeAll ? [] : serverIds;
   db.run(
     `INSERT INTO api_tokens
        (id, label, token_hash, token_prefix, scope_all, scope_server_ids_json, permissions_json, created_by, expires_at)
@@ -120,24 +150,62 @@ function createToken({ label, scopeAll = false, serverIds = [], expiresAt = null
     secret.slice(0, PREFIX_STORE_LEN),
     scopeAll ? 1 : 0,
     JSON.stringify(ids),
-    JSON.stringify(['read']),
+    JSON.stringify(permissions),
     actor,
     expiresAt || null
   );
   recordEvent({
     actor,
     type: 'api-token-created',
-    summary: `Public API token "${label}" created.`,
-    details: { tokenId: id, scopeAll: Boolean(scopeAll), serverCount: ids.length },
+    summary: `Public API token "${label}" created. ${grantSentence(grant, scopeAll)}`,
+    details: { tokenId: id, permissions, scopeAll: Boolean(scopeAll), serverIds: ids, serverCount: ids.length },
   });
-  logger.info('Created a read-only API token.', {
+  logger.info('Created an API token.', {
     tokenId: id,
+    permissions,
     scopeAll: Boolean(scopeAll),
     serverCount: ids.length,
     actor,
   });
   const row = db.get('SELECT * FROM api_tokens WHERE id = ?', id);
   return { ...toPublic(row), token: secret };
+}
+
+/**
+ * Change what an existing key may do and where. The secret, the name and the
+ * expiry stay. Only a key that still works can be changed.
+ * @param {string} id
+ * @param {{ power?: boolean, scopeAll?: boolean, serverIds?: string[] }} spec
+ * @param {{ actor: string }} ctx
+ * @returns {PublicApiToken}
+ */
+function updateGrant(id, { power = false, scopeAll = false, serverIds = [] }, { actor }) {
+  const row = db.get('SELECT * FROM api_tokens WHERE id = ?', id);
+  if (!row || toPublic(row).status !== 'active') {
+    throw httpError(404, 'That key no longer works, so it cannot be changed. Make a new one.');
+  }
+  const grant = grantFor({ power, scopeAll, serverIds });
+  db.run(
+    'UPDATE api_tokens SET permissions_json = ?, scope_all = ?, scope_server_ids_json = ? WHERE id = ?',
+    JSON.stringify(grant.permissions),
+    scopeAll ? 1 : 0,
+    JSON.stringify(grant.ids),
+    id
+  );
+  recordEvent({
+    actor,
+    type: 'api-token-changed',
+    summary: `Public API token "${row.label}" changed. ${grantSentence(grant, scopeAll)}`,
+    details: { tokenId: id, permissions: grant.permissions, scopeAll: Boolean(scopeAll), serverIds: grant.ids },
+  });
+  logger.info('Changed what an API token may do.', {
+    tokenId: id,
+    permissions: grant.permissions,
+    scopeAll: Boolean(scopeAll),
+    serverCount: grant.ids.length,
+    actor,
+  });
+  return toPublic(db.get('SELECT * FROM api_tokens WHERE id = ?', id));
 }
 
 /** @returns {PublicApiToken[]} newest first */
@@ -157,7 +225,7 @@ function revokeToken(id, { actor }) {
     throw Object.assign(new Error('API token not found'), { status: 404 });
   }
   recordEvent({ actor, type: 'api-token-revoked', summary: 'Public API token revoked.', details: { tokenId: id } });
-  logger.info('Revoked a read-only API token.', { tokenId: id, actor });
+  logger.info('Revoked an API token.', { tokenId: id, actor });
 }
 
 /**
@@ -206,11 +274,24 @@ function scopeAllowsServer(scope, serverId) {
   return Boolean(scope) && (scope.all || scope.serverIds.includes(serverId));
 }
 
+/**
+ * May this key start, stop and restart the server? Only with the permission AND
+ * the server named in its list: an "every server" scope never counts here, even
+ * if a row says both.
+ * @param {{ permissions: string[], scope: ApiTokenScope }} token
+ * @param {string} serverId
+ */
+function mayPower(token, serverId) {
+  return token.permissions.includes('power') && !token.scope.all && token.scope.serverIds.includes(serverId);
+}
+
 module.exports = {
   createToken,
+  updateGrant,
   listTokens,
   revokeToken,
   verifyToken,
   touchLastUsed,
   scopeAllowsServer,
+  mayPower,
 };

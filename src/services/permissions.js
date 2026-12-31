@@ -218,7 +218,7 @@ const CAPABILITY_INFO = {
       'Configure Discord, the public status page, and invites.',
     ],
     excludes:
-      'Advanced Docker overrides and the chatbot, which stay admin-only. Rebuilding the container after a change (Power).',
+      'Advanced Docker overrides, the chatbot, and who may use the Discord bot, which stay admin-only. Rebuilding the container after a change (Power).',
     reach: [
       'PATCH /api/servers/:id',
       'POST /api/servers/:id/changes-preview',
@@ -235,6 +235,7 @@ const CAPABILITY_INFO = {
       'POST /api/servers/:id/loader-version',
       'POST /api/servers/:id/map/enable',
       'POST /api/servers/:id/map/disable',
+      'PUT /api/servers/:id/discord-bot (admins only)',
       'WRITES /api/servers/:id/integrations/*',
     ],
   },
@@ -456,15 +457,25 @@ function setGrant(userId, serverId, perms, { actor = 'system' } = {}) {
   return { grant: list, effective: list };
 }
 
+// Who may do what: changes of a grant, of an API key's servers, and of who may
+// use the Discord bot. Their details name servers, roles, and people.
+const ADMIN_EVENT_TYPES = [
+  'permissions-changed',
+  'api-token-created',
+  'api-token-changed',
+  'discord-bot-access-changed',
+];
+
 /**
  * Event types only admins may read in listings and exports. Grant changes are
  * recorded against the server they concern, but who may do what is admin
- * business, not something every viewer of that server should see.
+ * business, not something every viewer of that server should see. An API key's
+ * entry would also name servers that are hidden from the reader.
  * @param {{ id: string, role: string } | null | undefined} user
  * @returns {string[]}
  */
 function hiddenEventTypes(user) {
-  return user && user.role === 'admin' ? [] : ['permissions-changed'];
+  return user && user.role === 'admin' ? [] : [...ADMIN_EVENT_TYPES];
 }
 
 /**

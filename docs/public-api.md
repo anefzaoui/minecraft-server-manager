@@ -2,10 +2,13 @@
 
 [← Back to docs index](README.md)
 
-A small, read-only HTTP API for fetching server status from outside the panel: a
+A small HTTP API for fetching server status from outside the panel: a
 status dashboard, an uptime monitor, a Discord bot, a home-automation rule. It is
 served by the panel itself and returns the same live data the panel's own pages
 show (from the in-memory cache), so polling it never touches Docker.
+
+A key only reads, unless an admin lets it start, stop, and restart servers picked for it. See
+[Starting, stopping, and restarting](#starting-stopping-and-restarting) at the end of this page.
 
 It is **off until an admin uses it** and **admin-gated**. Nothing is exposed
 until a token exists.
@@ -19,8 +22,8 @@ is kept afterwards, for identification in the list.
 
 ![Public API settings](images/settings-public-api.png)
 
-Creating the first key turns the API on automatically (the **Let outside apps
-read status** switch is a pause control: turn it off to stop serving without
+Creating the first key turns the API on automatically (the **Let Outside Apps
+Connect** switch is a pause control: turn it off to stop serving without
 cancelling any keys). Cancel a key from the same table at any time; clients using it lose
 access immediately.
 
@@ -41,7 +44,7 @@ callers, not browser apps on another origin. If the panel is behind a reverse
 proxy, make sure the proxy forwards the `Authorization` header.
 
 Failures return `401` with `{ "ok": false, "error": "..." }`. Anything other than `GET`
-(or `HEAD`) returns `405`. Unknown paths return `404`. When the API is disabled, every route
+(or `HEAD`) returns `405`, except on the three addresses that start, stop, and restart a server. Unknown paths return `404`. When the API is disabled, every route
 returns `404`.
 
 ## Rate limit
@@ -176,3 +179,67 @@ scrape_configs:
 curl -s https://panel.example.com/api/v1/servers \
   -H "Authorization: Bearer $MSM_TOKEN" | jq
 ```
+
+## Starting, stopping, and restarting
+
+There are two kinds of key:
+
+| Kind                               | What it can do                                             | Which servers                                                  |
+| ---------------------------------- | ---------------------------------------------------------- | -------------------------------------------------------------- |
+| **Read Only** (the default)        | Everything above on this page. It changes nothing.         | Every server, including ones you create later, or a chosen few |
+| **Read, Start, Stop, and Restart** | The same, plus the three requests below, and nothing more. | Only the servers you picked for it, never a new one by itself  |
+
+Keys made before this existed stay read-only. Only an admin can make a key that starts and stops
+servers, or change what a key may do: **Settings → Public API → New Key**, or **Change** next to a
+key. The key itself stays the same when you change it, so the app that uses it needs no update.
+
+Whoever holds such a key can take those servers down. Give each app its own key, pick only the
+servers it needs, set an end date if you can, and cancel the key when you no longer use it.
+
+### `POST /api/v1/servers/:id/start`
+
+### `POST /api/v1/servers/:id/stop`
+
+### `POST /api/v1/servers/:id/restart`
+
+They do exactly what the buttons in the panel do. No body is needed.
+
+```sh
+curl -X POST https://panel.example.com/api/v1/servers/srv_ab12cd34/restart \
+  -H "Authorization: Bearer msm_your_key_here"
+```
+
+The answer comes when the action has finished, with the server in the same form as
+`GET /api/v1/servers/:id`. A stop waits for the world to save, which can take a minute or more on a
+big server, so give your client a generous timeout. If it gives up earlier, the action still
+finishes; ask for the status to see how it went.
+
+```json
+{ "ok": true, "server": { "id": "srv_ab12cd34", "name": "SMP", "state": "starting" } }
+```
+
+(Shortened here.) After a start or restart the state is `starting` until players can join. To wait
+for it:
+
+```sh
+until curl -s https://panel.example.com/api/v1/servers/srv_ab12cd34 \
+  -H "Authorization: Bearer msm_your_key_here" | grep -q '"state":"running"'; do sleep 10; done
+```
+
+| Answer | Meaning                                                                                                              |
+| ------ | -------------------------------------------------------------------------------------------------------------------- |
+| `200`  | Done. Starting a server that already runs, or stopping a stopped one, is also a `200`.                               |
+| `401`  | The key is missing, wrong, cancelled, or expired.                                                                    |
+| `403`  | The key covers this server but can only read.                                                                        |
+| `404`  | There is no such server, **or** the key does not cover it. The answer is the same on purpose.                        |
+| `409`  | Something else is running on this server, like a backup or another restart (`"code": "BUSY"`), or its port is taken. |
+| `429`  | Too many requests. The `Retry-After` header says how many seconds to wait.                                           |
+| `502`  | The action failed. The server's history and the panel's log say why.                                                 |
+
+These requests have their own, lower limit: 10 a minute for each key
+(`RATE_LIMIT_OUTSIDE_POWER_PER_MIN`; `0` turns it off). Refused requests count too. They also count
+toward the key's normal limit.
+
+Every request that is let through is written to the server's history before anything happens, with
+the key's name as the one who did it, and so is a failure. Pausing the API with the
+**Let Outside Apps Connect** switch stops these requests as well.

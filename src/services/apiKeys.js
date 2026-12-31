@@ -10,6 +10,10 @@ const secrets = require('./secrets');
 const { recordEvent } = require('../events');
 const logger = require('../logger')(nodePath.basename(__filename));
 
+// How history names a provider that isn't a plain service name.
+const PROVIDER_LABEL = { 'discord-bot': 'the Discord bot' };
+const labelOf = (provider) => PROVIDER_LABEL[provider] || provider;
+
 function getKey(provider) {
   const row = db.get('SELECT key_cipher FROM api_keys WHERE provider = ?', provider);
   if (!row) return null;
@@ -29,7 +33,7 @@ function setKey(provider, key, { actor = 'system' } = {}) {
     provider,
     secrets.encrypt(key)
   );
-  recordEvent({ actor, type: 'api-key-set', summary: `API key updated for ${provider}.` });
+  recordEvent({ actor, type: 'api-key-set', summary: `API key updated for ${labelOf(provider)}.` });
 
   // Containers bake the key into their env at create time - a rotated key
   // only reaches CurseForge servers after a recreate. Flag them.
@@ -49,7 +53,7 @@ function setKey(provider, key, { actor = 'system' } = {}) {
 
 function deleteKey(provider, { actor = 'system' } = {}) {
   db.run('DELETE FROM api_keys WHERE provider = ?', provider);
-  recordEvent({ actor, type: 'api-key-removed', summary: `API key removed for ${provider}.` });
+  recordEvent({ actor, type: 'api-key-removed', summary: `API key removed for ${labelOf(provider)}.` });
 }
 
 function maskedKey(provider) {

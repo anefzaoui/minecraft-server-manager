@@ -801,6 +801,11 @@ router.get(
       context.integrations = {};
       if (tab === 'discord') {
         context.integrations.discord = require('../../integrations/discord').getConfig(row.id);
+        if (req.user.role === 'admin') {
+          // Who may start and stop servers from Discord is an admin's choice.
+          const discordBot = require('../../integrations/discordBot');
+          context.integrations.bot = { ...discordBot.getState(), access: discordBot.getAccess(row.id) };
+        }
       } else if (tab === 'status-page') {
         context.integrations.statusPage = require('../../integrations/statusPage').getStatusPage(row.id);
       } else if (tab === 'invites') {
@@ -1225,6 +1230,7 @@ router.get(
     const config = require('../../config');
     const settings = require('../../services/settings');
     const publicHost = settings.getPublicHost();
+    const allServers = require('../../services/servers').listServers();
     res.render('settings', {
       title: 'Settings',
       active: 'settings',
@@ -1244,10 +1250,17 @@ router.get(
       retention: backupRetention.globalConfig(),
       retentionDefaults: backupRetention.DEFAULTS,
       publicApiEnabled: settings.isPublicApiEnabled(),
-      apiTokens: require('../../services/apiTokens').listTokens(),
-      serverOptions: require('../../services/servers')
-        .listServers()
-        .map((s) => ({ id: s.id, name: s.display_name })),
+      apiTokens: require('../../services/apiTokens')
+        .listTokens()
+        .map((t) => ({
+          ...t,
+          canPower: t.permissions.includes('power'),
+          // Names, so an admin sees what a key reaches. A deleted server drops out.
+          serverNames: allServers.filter((s) => t.scope.serverIds.includes(s.id)).map((s) => s.display_name),
+        })),
+      discordBot: require('../../integrations/discordBot').getState(),
+      discordBotAccess: require('../../integrations/discordBot').listAccess(),
+      serverOptions: allServers.map((s) => ({ id: s.id, name: s.display_name })),
     });
   })
 );

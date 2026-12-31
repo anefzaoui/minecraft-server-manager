@@ -186,6 +186,31 @@ try {
   bailOut(1);
 }
 
+// The Discord bot connects on its own; without settings it does nothing. On a
+// shutdown it says goodbye first, so it doesn't show as online for minutes after.
+// Each signal is handled once and then sent again, so the process ends the way it
+// would have without this. As process 1 that would do nothing: Linux drops a signal
+// process 1 has no handler for, and the Docker image starts node without an init.
+function startDiscordBot() {
+  const bot = require('./integrations/discordBot');
+  try {
+    bot.start();
+  } catch (err) {
+    logger.error('Starting the Discord bot failed.', { err: serializeError(err) });
+  }
+  for (const signal of /** @type {const} */ (['SIGTERM', 'SIGINT'])) {
+    process.once(signal, () => {
+      bot
+        .stop()
+        .catch(() => {})
+        .finally(() => {
+          if (process.pid === 1) process.exit(0);
+          process.kill(process.pid, signal);
+        });
+    });
+  }
+}
+
 // Everything that runs once the panel is listening. Split out so a throw here is
 // clearly a post-boot background failure, not a startup failure.
 function startBackgroundServices(httpServer) {
@@ -194,6 +219,7 @@ function startBackgroundServices(httpServer) {
   require('./crashes').startCrashWatcher({});
   require('./services/scheduler').startScheduler();
   require('./integrations/discord').startEventBridge();
+  startDiscordBot();
   require('./services/inventory').startSnapshotWatcher();
   require('./services/wizard').startOutreachWatcher();
 

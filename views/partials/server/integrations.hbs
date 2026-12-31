@@ -194,6 +194,39 @@
       </div>
     </div>
   </div>
+
+  {{#with integrations.bot}}
+  <div class="card p-4 lg:col-span-2" id="ig-bot">
+    <div class="mb-1 flex flex-wrap items-center justify-between gap-3">
+      <h3 class="flex items-center gap-2 font-semibold">{{{icon 'bot' 'size-4 text-link'}}} Discord Bot</h3>
+      {{#if (eq state 'connected')}}<span class="badge badge-ok">Connected</span>
+      {{else if (eq state 'off')}}<span class="badge">Off</span>
+      {{else if (eq state 'connecting')}}<span class="badge badge-info">Connecting…</span>
+      {{else}}<span class="badge badge-danger">Not Connected</span>{{/if}}
+    </div>
+    <p class="help mt-0 max-w-prose">Who may see this server's status and start, stop, and restart it from Discord. If nobody is listed, nobody may. Only admins see this.</p>
+    {{#if (ne state 'connected')}}
+      <p class="notice notice-info mt-3"><span>The bot is not connected. You can still pick who may use it here. Set it up under <a class="text-link hover:underline" href="/settings#discord-bot-card">Settings, Discord Bot</a>.</span></p>
+    {{/if}}
+    <div class="mt-4 grid gap-4 lg:grid-cols-2">
+      <div class="min-w-0">
+        <label class="label" for="ig-bot-roles">Role IDs, one per line</label>
+        <textarea class="input min-h-24 resize-y font-mono text-xs" id="ig-bot-roles" spellcheck="false" placeholder="123456789012345678">{{{joinLines access.roleIds}}}</textarea>
+        <div class="mt-2 hidden flex-wrap gap-2" id="ig-bot-role-names" role="group" aria-label="Roles in your Discord server"></div>
+        <p class="help">Everyone with one of these roles may. {{#if (eq state 'connected')}}Click a role to add or remove it.{{else}}In Discord, turn on Developer Mode, open Server Settings, then Roles, right-click a role, and choose Copy Role ID.{{/if}}</p>
+      </div>
+      <div class="min-w-0">
+        <label class="label" for="ig-bot-users">People's user IDs, one per line</label>
+        <textarea class="input min-h-24 resize-y font-mono text-xs" id="ig-bot-users" spellcheck="false" placeholder="123456789012345678">{{{joinLines access.userIds}}}</textarea>
+        <p class="help">These people may, whatever their roles. In Discord, turn on Developer Mode, right-click the person, and choose Copy User ID.</p>
+      </div>
+    </div>
+    <div class="mt-4 flex flex-wrap items-center gap-2">
+      <button class="btn btn-primary" id="ig-bot-save">Save</button>
+      <span class="hidden text-xs text-warn" data-ig-dirty="bot">Unsaved changes</span>
+    </div>
+  </div>
+  {{/with}}
   {{/if}}
 
   {{#if (eq sub 'status-page')}}

@@ -83,6 +83,10 @@ request for it is reviewed, verified on a real panel and merged.
   ([#153](https://github.com/anefzaoui/minecraft-server-manager/issues/153))
 - ✅ The panel offers the port a mod like Simple Voice Chat needs, and checks extra ports before saving them
   ([#156](https://github.com/anefzaoui/minecraft-server-manager/issues/156))
+- ✅ API keys that can start, stop and restart the servers picked for them
+  ([#157](https://github.com/anefzaoui/minecraft-server-manager/issues/157))
+- ✅ A Discord bot that starts, stops and restarts servers for the people you pick
+  ([#155](https://github.com/anefzaoui/minecraft-server-manager/issues/155))
 
 ## Released
 

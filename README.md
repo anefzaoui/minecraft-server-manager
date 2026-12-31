@@ -393,16 +393,18 @@ Not affiliated with any of them.
   per-event toggles, plus an **Alerts** category (out of memory, unhealthy, stalled boot, stop
   failed, failed schedule, quota stop, offline after a restart, crash restarts given up, a port change
   that left the server down) that's on by default. URLs
-  stored encrypted. See the [integrations guide](docs/integrations.md).
+  stored encrypted. An optional **bot** lets the roles and people you pick start, stop, and restart
+  a server from Discord. See the [integrations guide](docs/integrations.md).
 - **Invites & client modpacks**: a paste-ready invite block plus a generated client `.mrpack` with
   the server pre-added to the in-game server list.
 - **Pick-mods-first solver**: choose the mods you want; the solver intersects Modrinth metadata to
   propose the newest fully-compatible loader + MC version pair and installs the set on creation.
 - **Public status page**: optional unauthenticated `/status/<slug>` per server: live status, MOTD,
   version, flavor, icon, uptime, and player count, styled with the server's accent.
-- **Public API**: optional read-only `/api/v1`, authenticated with admin-minted Bearer tokens that
-  are scopable per server, revocable, and expiring; server list + live status, per-server players
-  and backup history, and a Prometheus `/metrics` endpoint for Grafana or Uptime Kuma. See
+- **Public API**: optional `/api/v1`, authenticated with admin-minted Bearer tokens that are
+  scopable per server, revocable, and expiring; server list + live status, per-server players and
+  backup history, and a Prometheus `/metrics` endpoint for Grafana or Uptime Kuma. Tokens only read,
+  unless an admin lets one start, stop, and restart the servers picked for it. See
   [docs/public-api.md](docs/public-api.md).
 
 ---
@@ -547,6 +549,7 @@ Exposing the raw panel port on the internet means logins travel over **plain HTT
 | `SESSION_SECRET`                                                                         | auto-generated             | Signs session cookies. Auto-created and persisted at `$DATA_DIR/.session-secret` if unset. At-rest encryption uses a **separate** auto-generated `$DATA_DIR/.secret-key`, so rotating this no longer invalidates stored secrets.                                                                                                                                                                                                                                                                                                   |
 | `TRUST_PROXY` / `COOKIE_SECURE` / `COOKIE_SAMESITE`                                      | - / - / `lax`              | Set when behind a TLS-terminating reverse proxy. `TRUST_PROXY` (hop count, `loopback`, or IP/CIDR list) is required for `req.ip` to see the real client, which the rate limiters key on. A bare `true` is deprecated and treated as `1` with a boot warning, because it trusts a spoofable `X-Forwarded-For`. `COOKIE_SECURE` is `true`/`false`/`auto` (`auto` only works together with `TRUST_PROXY`; the panel warns at boot when it is set alone). `COOKIE_SAMESITE` is `lax`/`strict`/`none`; `none` requires `COOKIE_SECURE`. |
 | `RATE_LIMIT_API_PER_MIN` / `RATE_LIMIT_AUTH_PER_15MIN` / `RATE_LIMIT_PUBLIC_API_PER_MIN` | `1200` / `100` / `120`     | Per-client-IP request ceilings: all of `/api`, login / 2FA / setup POSTs, and per-token requests to the public `/api/v1`. `0` disables that limiter. A volume backstop on top of the per-account login lockout.                                                                                                                                                                                                                                                                                                                    |
+| `RATE_LIMIT_OUTSIDE_POWER_PER_MIN`                                                       | `10`                       | Start, stop, and restart requests per minute from outside the panel, for each API token and each Discord member. `0` disables that limiter.                                                                                                                                                                                                                                                                                                                                                                                        |
 | `MSM_EXIT_ON_FATAL`                                                                      | -                          | `1`/`true`/`yes` makes the post-boot runtime guard hard-exit on an uncaught exception/rejection instead of logging and staying up. Meant for supervised deployments (`systemd`, Docker `restart:`).                                                                                                                                                                                                                                                                                                                                |
 | `DOCKER_HOST`                                                                            | auto-detected              | Docker endpoint override for rootless Docker, Podman, or a remote daemon (per-OS socket/pipe otherwise).                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `PODMAN_HOST`                                                                            | auto-detected              | Podman socket override: a `unix://` URL or a bare socket path. Wins over the default socket probes when it points at an existing socket; `DOCKER_HOST` still takes precedence.                                                                                                                                                                                                                                                                                                                                                     |
@@ -652,8 +655,8 @@ Server When Over Quota** on the Resources card) gracefully stops a server more t
 
 ### Secrets at rest
 
-API keys, RCON passwords, TOTP secrets, and the Discord webhook URL are encrypted with AES-256-GCM
-using a **dedicated** random key at `$DATA_DIR/.secret-key` (auto-generated on first run, mode
+API keys, RCON passwords, TOTP secrets, the Discord webhook URL, and the Discord bot token are
+encrypted with AES-256-GCM using a **dedicated** random key at `$DATA_DIR/.secret-key` (auto-generated on first run, mode
 `0600`). It's independent of `SESSION_SECRET`, so rotating the cookie secret no longer invalidates
 stored credentials. Values written before this key existed used a `SESSION_SECRET`-derived key,
 kept as a decrypt-only fallback and re-encrypted under the dedicated key automatically on boot.
@@ -717,7 +720,7 @@ src/
   docker/      dockerode: connect, containers, logs, stats, images, event watcher
   services/    domain logic (servers, ports, library, mods, packs, backups, players, …)
   analytics/   player-event ingestion, log classifier, stats + scoreboard
-  integrations/ Discord webhooks, invites, mclo.gs, public status pages
+  integrations/ Discord webhooks + bot, invites, mclo.gs, public status pages
   updates/     update checker + safe-upgrade orchestrator (rollback)
   crashes/     crash watcher + parser
   blueprints/  export / import / clone + starter blueprints
