@@ -81,14 +81,17 @@ function row(serverId) {
   return db.get('SELECT * FROM integrations WHERE server_id = ? AND kind = ?', serverId, KIND);
 }
 
-/** Masked, UI-safe view of the config. Never returns the webhook URL. */
-function getConfig(serverId) {
+/**
+ * Masked, UI-safe view of the config. Never returns the webhook URL. The id in it, which
+ * tells an editor which webhook is stored, is left out for whoever can't edit it.
+ */
+function getConfig(serverId, { canEdit = true } = {}) {
   const r = row(serverId);
   const cfg = r ? JSON.parse(r.config_json || '{}') : {};
   return {
     enabled: Boolean(r && r.enabled),
     hasWebhook: Boolean(r && r.config_cipher),
-    webhookMasked: r && r.config_cipher ? maskWebhook(webhookUrl(serverId)) : null,
+    webhookMasked: r && r.config_cipher ? (canEdit ? maskWebhook(webhookUrl(serverId)) : MASKED_WEBHOOK) : null,
     events: { ...DEFAULT_EVENTS, ...(cfg.events || {}) },
   };
 }
@@ -104,11 +107,13 @@ function webhookUrl(serverId) {
   }
 }
 
+const MASKED_WEBHOOK = 'https://discord.com/api/webhooks/••••••••';
+
 function maskWebhook(url) {
   if (!url) return null;
   // Keep scheme/host/webhook id, hide the token entirely.
   const m = /^(https:\/\/(?:discord|discordapp)\.com\/api\/webhooks\/\d+)\//.exec(url);
-  return m ? `${m[1]}/••••••••` : 'https://discord.com/api/webhooks/••••••••';
+  return m ? `${m[1]}/••••••••` : MASKED_WEBHOOK;
 }
 
 /**

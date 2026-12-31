@@ -123,7 +123,7 @@ router.post(
     const input = createSchema.parse(req.body);
     requireAdminForOverrides(req, input);
     const server = await servers.createServer(input, { actor: req.user.username, start: input.start !== false });
-    res.status(201).json({ ok: true, server: publicServer(server) });
+    res.status(201).json({ ok: true, server: publicServer(server, req.user) });
   })
 );
 
@@ -185,9 +185,17 @@ for (const action of Object.keys(POWER_TITLES)) {
       await tasks.track(`${POWER_TITLES[action]} ${name}…`, { serverId: req.params.id, actor }, () =>
         servers[`${action}Server`](req.params.id, { actor })
       );
-      res.json({ ok: true, server: publicServer(servers.getServer(req.params.id)) });
+      res.json({ ok: true, server: publicServer(servers.getServer(req.params.id), req.user) });
     })
   );
+}
+
+/** The settings only an admin may read and change (permissions.ADMIN_SETTINGS). */
+function requireAdminForSettings(req, changes) {
+  requireAdminForOverrides(req, changes);
+  if (changes.notes !== undefined && req.user.role !== 'admin') {
+    throw httpError(403, 'Private notes require the admin role.');
+  }
 }
 
 /**
@@ -208,7 +216,7 @@ router.patch(
   requireCap('settings'),
   asyncHandler(async (req, res, next) => {
     const changes = serverPatchSchema.parse(req.body);
-    requireAdminForOverrides(req, changes);
+    requireAdminForSettings(req, changes);
     await assertVersionFits(requireServer(req.params.id), changes);
     if (
       changes.containerName !== undefined ||
@@ -230,7 +238,7 @@ router.patch(
     const { server, needsRecreate, clearedPins } = servers.updateServer(req.params.id, changes, {
       actor: req.user.username,
     });
-    res.json({ ok: true, needsRecreate, clearedPins, server: publicServer(server) });
+    res.json({ ok: true, needsRecreate, clearedPins, server: publicServer(server, req.user) });
   })
 );
 
@@ -242,7 +250,7 @@ router.post(
   requireCap('settings'),
   asyncHandler(async (req, res, next) => {
     const changes = serverPatchSchema.parse(req.body);
-    requireAdminForOverrides(req, changes);
+    requireAdminForSettings(req, changes);
     const { warning } = await assertVersionFits(requireServer(req.params.id), changes);
     if (
       changes.containerName !== undefined ||
@@ -327,7 +335,7 @@ router.delete(
     const actor = req.user.username;
     const { freedBytes } = await tasks.track(
       `Deleting ${servers.getServer(req.params.id).display_name}…`,
-      { actor },
+      { serverId: req.params.id, actor }, // the name is for those who may see the server
       () =>
         servers.deleteServer(req.params.id, {
           actor,
@@ -545,7 +553,7 @@ router.put(
       isAdmin: req.user.role === 'admin',
       restart: restart === true,
     });
-    res.json({ ok: true, changed, restarted, server: publicServer(server) });
+    res.json({ ok: true, changed, restarted, server: publicServer(server, req.user) });
   })
 );
 
@@ -586,7 +594,7 @@ router.put(
       isAdmin: req.user.role === 'admin',
       restart: restart === true,
     });
-    res.json({ ok: true, changed, restarted, server: publicServer(server) });
+    res.json({ ok: true, changed, restarted, server: publicServer(server, req.user) });
   })
 );
 
@@ -3067,7 +3075,8 @@ router.get(
   '/events/:id/excerpt',
   asyncHandler(async (req, res, next) => {
     const event = eventsService.getEvent(Number(req.params.id));
-    if (!event || (event.server_id && !permissions.can(req.user, event.server_id, 'view'))) {
+    const hidden = event && permissions.hiddenEventTypes(req.user).includes(event.type);
+    if (!event || hidden || (event.server_id && !permissions.can(req.user, event.server_id, 'view'))) {
       throw Object.assign(new Error('Event not found'), { status: 404 });
     }
     const text = await eventsService.readExcerpt(event);
@@ -3916,10 +3925,14 @@ router.post(
   })
 );
 
-function publicServer(s) {
+/** A server as an answer has it. The admin settings (permissions.ADMIN_SETTINGS) only go to admins. */
+function publicServer(s, user) {
   if (!s) return null;
   const { rcon_password_cipher, env_json, notes, env, ...rest } = s;
-  return rest;
+  if (user.role === 'admin') return rest;
+  const { container_name, network_name, extra_ports_json, extra_binds_json, ...open } = rest;
+  for (const key of permissions.ADMIN_SETTINGS) delete open[key];
+  return open;
 }
 
 router.use(makeJsonErrorHandler('api', { fileTooLarge: 'That image is too large (max 16 MB).' }));

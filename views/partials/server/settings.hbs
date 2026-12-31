@@ -61,10 +61,12 @@
             <input class="input w-28" id="st-tag-input" placeholder="add tag…" autocomplete="off">
           </div>
         </div>
+        {{#if (eq user.role 'admin')}}
         <div>
           <label class="label" for="st-notes">Private notes <span class="badge ml-1">admin only</span></label>
-          <textarea class="input font-mono text-xs" id="st-notes" rows="2" autocomplete="off" placeholder="Scratchpad, never shown to viewers">{{server.notes}}</textarea>
+          <textarea class="input font-mono text-xs" id="st-notes" rows="2" autocomplete="off" placeholder="Scratchpad, only for admins">{{server.notes}}</textarea>
         </div>
+        {{/if}}
         <div class="space-y-2.5 border-t border-line pt-3">
           <label class="flex items-center justify-between gap-3 text-sm">
             <span>Start on Panel Boot</span>

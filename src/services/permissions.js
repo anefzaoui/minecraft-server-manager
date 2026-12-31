@@ -501,6 +501,26 @@ function hiddenEventTypes(user) {
 }
 
 /**
+ * Settings of a server that are an admin's to read and to change, by their names in
+ * the settings API. Nobody else gets them, wherever a server or its history is shown.
+ */
+const ADMIN_SETTINGS = ['notes', 'containerName', 'networkName', 'extraPorts', 'extraBinds'];
+
+/**
+ * What the user may read of a history entry's details: changes to admin settings are left out.
+ * @template {Record<string, any>} T
+ * @param {{ role: string } | null | undefined} user null for the panel itself
+ * @param {T} details
+ * @returns {T}
+ */
+function eventDetailsFor(user, details) {
+  if (!user || user.role === 'admin' || !details || !details.diff) return details;
+  const shown = Object.entries(details.diff).filter(([key]) => !ADMIN_SETTINGS.includes(key));
+  const { diff, ...rest } = details;
+  return /** @type {T} */ (shown.length ? { ...rest, diff: Object.fromEntries(shown) } : rest);
+}
+
+/**
  * True when at least one server is hidden from the user. Callers use it to
  * skip per-row visibility work for the common case where nothing is hidden.
  * @param {{ id: string, role: string } | null | undefined} user
@@ -525,6 +545,8 @@ module.exports = {
   listMatrix,
   setGrant,
   hiddenEventTypes,
+  ADMIN_SETTINGS,
+  eventDetailsFor,
   hidesAnyServer,
   canOnAnyServer,
 };
