@@ -14,7 +14,7 @@
 {{#if manualServers.length}}
 <p class="mb-4 text-xs text-ink-faint">
   Not listed here, because their update policy is Manual Only:
-  {{#each manualServers}}<a class="text-link hover:underline" href="/servers/{{id}}/settings#update-policy">{{name}}</a>{{#unless @last}}, {{/unless}}{{/each}}.
+  {{#each manualServers}}<a class="text-link hover:underline" href="/servers/{{id}}/settings#update-policy">{{name}}</a>{{#if only}} ({{only}}){{/if}}{{#unless @last}}, {{/unless}}{{/each}}.
 </p>
 {{/if}}
 

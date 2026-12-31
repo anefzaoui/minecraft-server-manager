@@ -34,6 +34,26 @@
     </div>
   {{/if}}
 
+  {{#if (eq server.modUpdatePolicy 'auto')}}
+    <div class="notice {{#if (or server.followsNewestMinecraft modUpdatesWait)}}notice-warn{{else}}notice-info{{/if}} mb-4 max-w-prose text-xs" id="mods-auto-note">
+      {{{icon 'refresh-cw' 'size-4 mt-0.5 shrink-0'}}}
+      <div>{{#if server.followsNewestMinecraft}}Auto-Update is on, but this server always moves to the newest Minecraft version, so mods can't update by themselves.{{else if modUpdatesWait}}Automatic mod updates are on hold: after the last one the server didn't come up again, not even with the old files. The History tab says what happened. They go on once you have started or restarted the server.{{else}}Mods and plugins you added update by themselves after the daily check, while the server is running. Pin one to keep it on its version.{{/if}}
+      {{#if perms.settings}}<a class="text-link hover:underline" href="/servers/{{server.id}}/settings#update-policy">Update Policy</a>{{/if}}</div>
+    </div>
+  {{/if}}
+
+  {{#if autoNotes.length}}
+    <div class="card mb-4 p-4" id="mods-auto-waiting">
+      <h3 class="font-semibold">Not Updated Automatically</h3>
+      <p class="help mb-3 mt-1">You can still install any of these with the Update button on its row.</p>
+      <ul class="space-y-2 text-sm">
+        {{#each autoNotes}}
+          <li><b class="font-medium">{{name}}</b> <span class="{{#if autoNotePutBack}}text-warn{{else}}text-ink-soft{{/if}}" data-auto-note>{{autoNoteText}}</span></li>
+        {{/each}}
+      </ul>
+    </div>
+  {{/if}}
+
   {{#if leftOut.length}}
     <div class="card mb-4 p-4">
       <h3 class="font-semibold">Left Out of the Pack</h3>
@@ -88,6 +108,7 @@
               {{default version '-'}}
               {{#if updateAvailable}}<span class="badge badge-warn ml-1 whitespace-nowrap normal-case" data-tip="Update available">→ {{updateAvailable}}</span>{{/if}}
               {{#if updateIgnored}}<span class="badge ml-1 text-ink-faint" data-tip="This update is ignored and won't be applied.">ignored → {{updateIgnored}}</span>{{/if}}
+              {{#if updatePinned}}<span class="badge ml-1" data-tip="Automatic updates leave this one alone.">pinned</span>{{/if}}
               {{#if revertTo}}<div class="mt-1 text-[11px] text-ink-faint">updated from {{revertTo}}</div>{{/if}}
             </td>
             <td data-th="Size" class="whitespace-nowrap text-right text-ink-faint">{{bytes size}}</td>
@@ -108,6 +129,11 @@
                 {{/if}}
                 {{#if updateIgnored}}
                   <button class="btn btn-ghost btn-sm" data-mod-unignore-update data-tip="Offer {{updateIgnored}} again.">{{{icon 'bell' 'size-3.5'}}} Un-ignore</button>
+                {{/if}}
+                {{#if updatePinned}}
+                  <button class="btn btn-ghost btn-sm" data-mod-pin="false" data-tip="Unpin: let automatic updates include it again." aria-label="Unpin {{name}}">{{{icon 'pin-off' 'size-3.5'}}}</button>
+                {{else if canPin}}
+                  <button class="btn btn-ghost btn-sm" data-mod-pin="true" data-tip="Pin: automatic updates leave it on this version." aria-label="Pin {{name}} on this version">{{{icon 'pin' 'size-3.5'}}}</button>
                 {{/if}}
                 {{#if revertTo}}
                   <button class="btn btn-ghost btn-sm" data-mod-revert data-revert-to="{{revertTo}}" data-tip="Put this mod back on {{revertTo}}, then restart the server.">{{{icon 'undo-2' 'size-3.5'}}} Revert</button>

@@ -110,6 +110,20 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
         toast(`Update no longer ignored for ${row.dataset.name || file}.`, { kind: 'success' });
         setTimeout(() => location.reload(), 600);
       }
+    } else if (e.target.closest('[data-mod-pin]')) {
+      const btn = e.target.closest('[data-mod-pin]');
+      const pinned = btn.dataset.modPin === 'true';
+      const res = await withBusy(btn, () => post(`/api/servers/${serverId}/mods/pin`, { file, pinned }));
+      if (res) {
+        const name = row.dataset.name || file;
+        toast(
+          pinned
+            ? `${name} is pinned. Automatic updates leave it alone.`
+            : `${name} is unpinned. Automatic updates include it again.`,
+          { kind: 'success' }
+        );
+        setTimeout(() => location.reload(), 600);
+      }
     } else if (e.target.closest('[data-mod-toggle]')) {
       const btn = e.target.closest('[data-mod-toggle]');
       const enable = row.dataset.enabled !== 'true';

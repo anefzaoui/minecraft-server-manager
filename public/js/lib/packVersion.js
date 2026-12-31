@@ -14,6 +14,7 @@ import { confirmDialog } from './confirm.js';
 import { runTask } from './progress.js';
 import { openModal } from './modal.js';
 import { escapeHtml } from './format.js';
+import { askAboutKeptFiles } from './keptFiles.js';
 
 /**
  * Open the picker for a server's pack, or (versionId given) go straight to
@@ -31,8 +32,22 @@ export async function changePackVersion({ serverId, serverName, versionId = null
     toast(olderReason(picked, list), { kind: 'error', timeout: 9000 });
     return;
   }
-  if (!(await confirmSwitch({ serverName, list, picked }))) return;
-  await runSwitch({ serverId, serverName, list, picked, allowVersionChange: picked.mcRelation === 'newer' });
+  let kept;
+  try {
+    kept = await askAboutKeptFiles({ serverId, versionId: picked.id, versionName: picked.name });
+  } catch (err) {
+    toast(err.message, { kind: 'error', timeout: 9000 });
+    return;
+  }
+  if (!kept || !(await confirmSwitch({ serverName, list, picked, note: kept.note }))) return;
+  await runSwitch({
+    serverId,
+    serverName,
+    list,
+    picked,
+    usePackFiles: kept.usePackFiles,
+    allowVersionChange: picked.mcRelation === 'newer',
+  });
 }
 
 async function loadVersions(serverId) {
@@ -131,14 +146,16 @@ function pickVersion(list) {
   });
 }
 
-function confirmSwitch({ serverName, list, picked }) {
+function confirmSwitch({ serverName, list, picked, note = '' }) {
+  const also = note ? ` ${note}` : '';
   const from = list.current ? list.current.name : 'its current version';
   if (picked.mcRelation === 'newer') {
     return confirmDialog({
       title: `Move ${serverName} to Minecraft ${picked.mcVersion}?`,
       message: `${picked.name} runs Minecraft ${picked.mcVersion}, and this world is on ${list.mcVersion}. Starting it converts the world to Minecraft ${picked.mcVersion} for good.`,
       detail:
-        'The panel takes an automatic backup first, and that backup is the only way back to the old world. Your custom mods are preserved.',
+        'The panel takes an automatic backup first, and that backup is the only way back to the old world. Your custom mods are preserved.' +
+        also,
       confirmLabel: 'Convert and Switch',
       danger: true,
     });
@@ -149,16 +166,18 @@ function confirmSwitch({ serverName, list, picked }) {
     title: `Switch to ${picked.name}?`,
     message: `${serverName} moves from ${from} to ${picked.name}. The panel takes an automatic backup first, applies the version, and starts the server back up, watching that it comes back healthy.`,
     // No recorded version means nothing to re-pin on rollback: only the backup.
-    detail: !list.current
-      ? 'Your custom mods are preserved. If it does not come up, restore the automatic backup from the Backups tab.'
-      : goingBack
-        ? 'Going back to an older pack version can drop blocks and items from mods it does not have. If it does not come up, you can roll back with one click, and the backup stays in the Backups tab.'
-        : 'Your custom mods are preserved, and you can roll back with one click if it does not come up. The server is briefly offline during the swap.',
+    detail:
+      (!list.current
+        ? 'Your custom mods are preserved. If it does not come up, restore the automatic backup from the Backups tab.'
+        : goingBack
+          ? 'Going back to an older pack version can drop blocks and items from mods it does not have. If it does not come up, you can roll back with one click, and the backup stays in the Backups tab.'
+          : 'Your custom mods are preserved, and you can roll back with one click if it does not come up. The server is briefly offline during the swap.') +
+      also,
     confirmLabel: 'Switch Version',
   });
 }
 
-async function runSwitch({ serverId, serverName, list, picked, allowVersionChange }) {
+async function runSwitch({ serverId, serverName, list, picked, usePackFiles, allowVersionChange }) {
   try {
     const result = await runTask({
       title: `Switching ${list.projectName || 'the pack'} to ${picked.name}…`,
@@ -167,6 +186,7 @@ async function runSwitch({ serverId, serverName, list, picked, allowVersionChang
           await postJSON(`/api/servers/${encodeURIComponent(serverId)}/pack/upgrade`, {
             versionId: picked.id,
             allowVersionChange,
+            usePackFiles,
           })
         ).taskId,
     });
@@ -177,7 +197,7 @@ async function runSwitch({ serverId, serverName, list, picked, allowVersionChang
         list: { ...list, mcVersion: result.fromMcVersion },
         picked: { ...picked, mcVersion: result.toMcVersion, mcRelation: 'newer' },
       });
-      if (ok) await runSwitch({ serverId, serverName, list, picked, allowVersionChange: true });
+      if (ok) await runSwitch({ serverId, serverName, list, picked, usePackFiles, allowVersionChange: true });
       return;
     }
     if (result && result.ok === false) {

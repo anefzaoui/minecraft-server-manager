@@ -2,6 +2,8 @@ import { toast } from '../lib/toast.js';
 import { friendlyError } from '../lib/errors.js';
 import { openModal } from '../lib/modal.js';
 import { escapeHtml } from '../lib/format.js';
+import { confirmDialog } from '../lib/confirm.js';
+import { runTask } from '../lib/progress.js';
 
 const root = document.querySelector('[data-mod-configs]');
 root?.addEventListener('click', (event) => {
@@ -166,8 +168,9 @@ function showEditor(filePath, original, descriptions) {
             });
             toast(
               saved.protectedFromPackOverrides
-                ? 'Config saved. The panel will preserve it across Modrinth restarts and pack updates.'
-                : 'Config saved.'
+                ? `Config saved. Restarts and pack updates from ${saved.platform} leave it as it is.`
+                : `Config saved.${saved.packReplaces ? ` ${saved.packReplaces}` : ''}`,
+              saved.packReplaces ? { kind: 'warn', timeout: 12000 } : undefined
             );
           } catch (error) {
             toast(error.message || friendlyError(error, { action: 'save this config' }), { kind: 'error' });
@@ -242,3 +245,39 @@ function renderFields(parsed) {
       .join('') || '<p class="help">No editable settings were found in this file.</p>'
   );
 }
+
+// Files You Changed: give one back to the pack, as the installed version has it.
+root?.addEventListener('click', async (event) => {
+  const button = event.target.closest('[data-use-pack-file]');
+  if (!button) return;
+  const { path } = button.dataset;
+  const ok = await confirmDialog({
+    title: "Use the pack's file?",
+    message: `${path} goes back to what the installed pack version has, and pack updates change it again. What you changed in it is lost.`,
+    confirmLabel: "Use the Pack's",
+    danger: true,
+  });
+  if (!ok) return;
+  try {
+    const result = await runTask({
+      title: "Getting the pack's file…",
+      start: async () =>
+        (
+          await request(`/api/servers/${root.dataset.serverId}/configs/use-pack`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ path }),
+          })
+        ).taskId,
+    });
+    toast(
+      result.restored
+        ? `${path} is the pack's again. Restart the server to use it.`
+        : `The installed pack version has no ${path}, so your file stays. Pack updates can change it from now on.`
+    );
+    setTimeout(() => location.reload(), 900);
+  } catch (error) {
+    if (error.dismissed) return; // progress hidden: the task tray takes over
+    toast(error.message || "The pack's file could not be fetched. Please try again.", { kind: 'error', timeout: 9000 });
+  }
+});

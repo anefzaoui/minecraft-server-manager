@@ -79,3 +79,42 @@ If it doesn't come up healthy, you roll back to the pre-update backup. A stable-
 A server set to LATEST installs the newest finished version of its type whenever it starts. The Updates page compares what is really installed with that version and lists the server when it is behind. Updating takes a backup first, and the server stays on LATEST. A stopped server installs the new version at its next start, and stays in the list until then. With mods installed, the update is only offered when every mod has a build for the new version, the same rule as for any other server.
 
 To move such a server to a version of your choice, or to a beta, see [Changing the Minecraft version](servers.md#changing-the-minecraft-version).
+
+## Automatic updates for mods and plugins
+
+The **Update Policy** card on a server's **Settings → Configuration** tab has a part of its own for the mods and plugins you added: **Manual Only**, **Notify Me** or **Auto-Update**. Until you choose one, mods behave as they always did: quiet when the server's other policy is **Manual Only**, a badge otherwise. Only an **Auto-Update** chosen here ever installs a mod by itself.
+
+After the scheduled daily check (never after **Check All Now**), and after a pack update if there is one, the panel then:
+
+1. Downloads the new builds while the server keeps running.
+2. Takes a **pre-update backup**. These are counted apart: the newest 3 stay, and they never push out the backup from before a pack update.
+3. Stops the server, players or not, swaps the files and starts it again: one restart, however many mods there are. Move the [daily check](schedules.md) to a quiet hour if that suits your players better. A mod you removed, disabled, pinned or changed in the meantime is left as you made it.
+4. Watches until the server is up. If it goes down instead, the old files go back and the server starts on them.
+
+The world stays as it is when an update is put back, with one exception: if the server had already opened the world with the new files and then went down, a mod may have changed it, so the backup is restored too. That undoes what was played since the backup, and the history says so.
+
+Paper and its relatives also start with a broken plugin. The panel therefore reads the server's log after a plugin update and puts back the plugins that report an error, while the others stay. When the log doesn't settle it, the history says that too.
+
+The history names every mod with its old and new version, or says what was put back. A failed update also reaches Discord if the integration is set up.
+
+When several mods went in together and the server went down, nobody knows yet which one it was. All of them go back, and on the following days the panel tries them one at a time. A build that fails alone isn't tried again. The **Mods** tab says so under **Not Updated Automatically**, and a newer build gets a new chance.
+
+Some cases are left to you:
+
+- **You stop or restart the server while the update waits for it.** It stays the way you want it. Nothing is put back, and the history says the update couldn't be confirmed.
+- **The server is still loading when the time is up** (10 minutes, 20 for a modpack). It may just be slow, so nothing is put back. You get an alert and decide.
+- **The server doesn't come up with the old files either.** You get an alert, and no mod updates itself on this server until somebody has started or restarted it.
+- **The panel itself is restarted in the middle.** It finishes when it is back: the old files go back if the swap wasn't complete, and the server is started again. It never restores a world at that point, because people may have played since.
+
+Some updates always wait for you. The **Mods** tab lists them under **Not Updated Automatically**, with the reason:
+
+- A build that needs another mod which isn't on the server.
+- Mods from **GitHub** and **SpigotMC**, and builds on **Hangar** without a version, because nothing says which Minecraft version they are for. CurseForge files whose author only allows downloads by hand wait too.
+- A mod whose installed build is no longer on its site, so the panel can't tell which one is newer.
+- **Datapacks and resource packs**. A broken one doesn't stop a server from starting, so the panel could not notice.
+
+A build that isn't made for your Minecraft version, your loader or your server software (one for Folia only, on a Paper server) isn't offered at all, and neither is one older than what you have. A beta or alpha is only offered while you run one yourself. This goes for the badge as well as for automatic updates.
+
+Nothing is updated while the server is off, is not healthy, or has saved settings waiting for a rebuild. A server that follows the newest Minecraft version is left alone too: pick a fixed version first.
+
+To keep one mod out, use the pin on its row on the **Mods** tab. An update you ignored is skipped as well, until a newer one appears.

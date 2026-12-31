@@ -101,6 +101,8 @@ const createSchema = z
     cpus: optNum0(128),
     diskQuotaGb: optNum0(16384),
     updatePolicy: z.enum(['manual', 'notify', 'auto']).optional(),
+    // Mods and plugins; left out, they follow updatePolicy (see updates/policies.js).
+    modUpdatePolicy: z.enum(['manual', 'notify', 'auto']).optional(),
     autoStart: z.coerce.boolean().optional(),
     start: z.coerce.boolean().optional(),
     ...dockerOverridesSchema,
@@ -144,6 +146,8 @@ const serverPatchSchema = z
     diskQuotaGb: optNum0(16384),
     quotaStrict: z.coerce.boolean().optional(),
     updatePolicy: z.enum(['manual', 'notify', 'auto']).optional(),
+    // Mods and plugins; left out, they follow updatePolicy (see updates/policies.js).
+    modUpdatePolicy: z.enum(['manual', 'notify', 'auto']).optional(),
     autoStart: z.coerce.boolean().optional(),
     autoRestart: z.coerce.boolean().optional(),
     env: z.record(z.string(), z.string()).optional(),
@@ -434,6 +438,7 @@ router.get(
       'crash-report',
       'offline-after-restart',
       'update-failed',
+      'auto-update-failed',
     ];
 
     // Alerts use the full visibility set (deleted servers included) so a
@@ -1043,6 +1048,11 @@ router.post(
   })
 );
 
+const packVersionIdSchema = z
+  .string()
+  .trim()
+  .regex(/^[\w.-]{1,64}$/);
+
 const UPGRADE_STEP_LABELS = {
   resolving: 'Resolving target version…',
   'backing-up': 'Creating pre-update backup…',
@@ -1066,6 +1076,33 @@ router.get(
   })
 );
 
+// The files of the pack that people changed on this server, which updates leave alone.
+router.get(
+  '/servers/:id/pack/kept-files',
+  requireCap('content'),
+  asyncHandler(async (req, res) => {
+    const server = requireServer(req.params.id);
+    res.json({ ok: true, ...keptFiles.list(server.id) });
+  })
+);
+
+// Which of them another pack version changes too. Downloads both versions' archives
+// the first time, so it is a task: {ok, taskId}.
+router.post(
+  '/servers/:id/pack/kept-files/compare',
+  requireCap('content'),
+  asyncHandler(async (req, res) => {
+    const { versionId } = z.object({ versionId: packVersionIdSchema }).parse(req.body);
+    const server = requireServer(req.params.id);
+    const taskId = tasks.run(
+      'Comparing your files with the new version…',
+      { serverId: server.id, actor: req.user.username },
+      () => keptFiles.compare(server.id, versionId)
+    );
+    res.status(202).json({ ok: true, taskId });
+  })
+);
+
 // Long operation - returns {ok, taskId}; poll /api/tasks/:id (client: runTask).
 // Serves both "upgrade to latest" and the version picker (any version id).
 // On failure with a rollback path, the task RESOLVES with
@@ -1076,17 +1113,15 @@ router.post(
   '/servers/:id/pack/upgrade',
   requireCap('content'),
   asyncHandler((req, res, next) => {
-    const { versionId, skipBackup, allowVersionChange } = z
+    const { versionId, skipBackup, allowVersionChange, usePackFiles } = z
       .object({
         // Same shape constraint as the other pack versionId fields: this one
         // reaches the exact same GTNH_PACK_VERSION/CF_FILE_ID/etc. container
         // env path via upgradePack.
-        versionId: z
-          .string()
-          .trim()
-          .regex(/^[\w.-]{1,64}$/)
-          .optional(),
+        versionId: packVersionIdSchema.optional(),
         skipBackup: z.coerce.boolean().optional(),
+        // Files the person changed that take the new version's content after all.
+        usePackFiles: z.array(z.string().min(1).max(1024)).max(500).optional(),
         // A real boolean, not coerced: "false" must never read as consent to
         // convert a world.
         allowVersionChange: z.boolean().optional(),
@@ -1102,6 +1137,7 @@ router.post(
           versionId,
           skipBackup,
           allowVersionChange,
+          usePackFiles,
           actor,
           onStep: (s) => t.step(UPGRADE_STEP_LABELS[s] || s),
         });
@@ -1125,8 +1161,8 @@ router.post(
   })
 );
 
-// Long operation - returns {ok, taskId}. Without an explicit backupId the most
-// recent pre-update backup for this server is restored alongside the re-pin.
+// Long operation - returns {ok, taskId}. Without an explicit backupId the backup
+// taken for the last pack change is restored alongside the re-pin.
 router.post(
   '/servers/:id/pack/rollback',
   requireCap('content'),
@@ -1134,13 +1170,7 @@ router.post(
     const body = z.object({ backupId: z.string().trim().max(40).optional() }).parse(req.body);
     const server = requireServer(req.params.id);
     const actor = req.user.username;
-    const backupId =
-      body.backupId ||
-      db.get(
-        "SELECT id FROM backups WHERE server_id = ? AND reason = 'pre-update' ORDER BY created_at DESC LIMIT 1",
-        server.id
-      )?.id ||
-      null;
+    const backupId = body.backupId || upgrade.backupForRollback(server.id);
     const taskId = tasks.run(
       `Rolling back pack on ${server.display_name}…`,
       { serverId: server.id, actor },
@@ -2366,6 +2396,7 @@ router.use('/servers/:id/items', requireCapForWrites('content'), require('./item
 // ---- Mods manager ----
 const mods = require('../../services/mods');
 const modConfigs = require('../../services/modConfigs');
+const keptFiles = require('../../services/keptFiles');
 
 router.get(
   '/servers/:id/configs',
@@ -2393,6 +2424,25 @@ router.put(
       .object({ path: z.string().min(1).max(1024), content: z.string().max(2 * 1024 * 1024) })
       .parse(req.body);
     res.json({ ok: true, ...(await modConfigs.write(req.params.id, filePath, content, { actor: req.user.username })) });
+  })
+);
+
+// Give a file somebody changed back to the modpack: the installed version's own
+// content. It can mean downloading the pack, so it is a task: {ok, taskId}.
+router.post(
+  '/servers/:id/configs/use-pack',
+  requireCap('files'),
+  asyncHandler(async (req, res) => {
+    const { path: filePath } = z.object({ path: z.string().min(1).max(1024) }).parse(req.body);
+    const server = requireServer(req.params.id);
+    keptFiles.assertKept(server.id, [filePath]);
+    if (upgrade.upgradeStatus(server.id))
+      throw httpError(409, 'An update is running for this server. Try again when it is done.');
+    const actor = req.user.username;
+    const taskId = tasks.run("Getting the pack's file…", { serverId: server.id, actor }, () =>
+      keptFiles.usePackFile(server.id, filePath, { actor })
+    );
+    res.status(202).json({ ok: true, taskId });
   })
 );
 
@@ -2529,6 +2579,25 @@ router.post(
       .parse(req.body);
     const server = requireServer(req.params.id);
     const out = mods.setIgnoredUpdate(server.id, { file, contentId }, { ignore, actor: req.user.username });
+    res.json({ ok: true, ...out });
+  })
+);
+
+// Keep one mod or plugin out of automatic updates, or let them include it again.
+router.post(
+  '/servers/:id/mods/pin',
+  requireCap('content'),
+  asyncHandler(async (req, res) => {
+    const { file, contentId, pinned } = z
+      .object({
+        file: z.string().min(1).max(200).optional(),
+        contentId: z.string().trim().max(40).optional(),
+        pinned: z.boolean(),
+      })
+      .refine((v) => Boolean(v.file) || Boolean(v.contentId), { message: 'Provide either a file or a content ID.' })
+      .parse(req.body);
+    const server = requireServer(req.params.id);
+    const out = mods.setUpdatePinned(server.id, { file, contentId }, { pinned, actor: req.user.username });
     res.json({ ok: true, ...out });
   })
 );

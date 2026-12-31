@@ -21,6 +21,26 @@ test.afterEach(() => {
   db.run('DELETE FROM servers');
 });
 
+test('backups from before mod updates have a count of their own and never push out the others', () => {
+  seedServer('srv_mods');
+  seedBackups('srv_mods', 'pre-update', 10);
+  for (let i = 0; i < 12; i++) {
+    db.run(
+      `INSERT INTO backups (id, server_id, filename, rel_path, size_bytes, reason, for_mods, created_at)
+       VALUES (?, 'srv_mods', ?, ?, 1, 'pre-update', 1, datetime('2026-02-01 00:00:00', '+' || ? || ' days'))`,
+      `bk_mods_${10 + i}`,
+      `m${i}`,
+      `m${i}`,
+      i
+    );
+  }
+  const doomed = planPrune('srv_mods', backupRetention.effective('srv_mods')).map((b) => b.id);
+  assert.deepEqual(
+    doomed.sort(),
+    [...Array(9).keys()].map((i) => `bk_mods_${10 + i}`)
+  );
+});
+
 function seedServer(id) {
   db.run(
     `INSERT INTO servers (id, display_name, type, port_game, port_rcon, rcon_password_cipher, heap_mb, container_memory_mb, status)

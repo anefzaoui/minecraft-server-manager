@@ -301,10 +301,39 @@ function lifecycleActionSince(serverId, sinceMs) {
   );
 }
 
+/** The newest line of the history: a mark to ask lifecycleActionAfter() about later. */
+function lastEventId() {
+  return db.get('SELECT COALESCE(MAX(id), 0) AS id FROM events').id;
+}
+
+/**
+ * Whether somebody (a person, a schedule) asked for a stop, a restart or a start of a
+ * server after the history line `eventId`. For an update that stops and starts the
+ * server itself: with a mark taken after its own action, its own lines don't count.
+ * The automatic restart after a crash doesn't either: nobody asked for that one.
+ * @param {string} serverId
+ * @param {number} eventId from lastEventId()
+ * @param {{ peopleOnly?: boolean }} [opts] peopleOnly: leave out the panel's own schedules too
+ */
+function lifecycleActionAfter(serverId, eventId, { peopleOnly = false } = {}) {
+  return Boolean(
+    db.get(
+      `SELECT 1 AS x FROM events WHERE server_id = ? AND id > ?
+         AND type IN ('stop-requested', 'kill-requested', 'restart-requested', 'started')
+         AND actor NOT IN (SELECT value FROM json_each(?))`,
+      serverId,
+      eventId,
+      JSON.stringify(peopleOnly ? ['watcher', 'scheduler', 'system'] : ['watcher'])
+    )
+  );
+}
+
 module.exports = {
   escapeLike,
   recordEvent,
   lifecycleActionSince,
+  lastEventId,
+  lifecycleActionAfter,
   listEvents,
   addUserScope,
   getEvent,

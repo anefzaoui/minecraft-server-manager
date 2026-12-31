@@ -12,15 +12,35 @@ const serversService = require('../services/servers');
 const logger = require('../logger')(path.basename(__filename));
 const { serializeError } = require('../utils/logSanitize');
 const packsService = require('../services/packs');
+const keptFiles = require('../services/keptFiles');
 const backupsService = require('../services/backups');
 const { fetchLogs } = require('../docker/logs');
-const { inspectStatus } = require('../docker/containers');
 const { retryWhileBusy } = require('../services/opLock');
+const { lastEventId } = require('../events');
+const runningUpdates = require('./runningUpdates');
+const { watchBoot, startUnlessTaken } = require('./bootWatch');
 
 const activeUpgrades = new Map(); // serverId -> {step, startedAt}
 
 function upgradeStatus(serverId) {
   return activeUpgrades.get(serverId) || null;
+}
+
+/**
+ * Run `fn` as this server's one update in flight (a pack or mod update, or a rollback).
+ * @param {string} serverId
+ * @param {(step: (name: string) => void) => Promise<any>} fn
+ */
+async function asOnlyUpdate(serverId, fn) {
+  if (activeUpgrades.has(serverId)) throw httpError(409, 'An upgrade or rollback is already running for this server.');
+  const startedAt = Date.now();
+  const step = (name) => activeUpgrades.set(serverId, { step: name, startedAt });
+  step('resolving');
+  try {
+    return await fn(step);
+  } finally {
+    activeUpgrades.delete(serverId);
+  }
 }
 
 /**
@@ -30,6 +50,8 @@ function upgradeStatus(serverId) {
  * opts.allowVersionChange must be true to move to a newer MC version (409
  * otherwise); a version on an OLDER MC version than the world is always
  * refused, since the game can't load a world a newer version has saved.
+ * opts.usePackFiles: files the person changed that should take the new version's
+ * content after all (services/keptFiles.js); every other one stays as it is.
  * opts.task: optional tasks.js handle - step() calls are mirrored to it.
  */
 async function upgradePack(
@@ -38,6 +60,7 @@ async function upgradePack(
     versionId = null,
     skipBackup = false,
     allowVersionChange = false,
+    usePackFiles = [],
     actor = 'system',
     onStep = () => {},
     task = null,
@@ -51,6 +74,7 @@ async function upgradePack(
   const pack = packsService.packIdentity(serverId);
   if (!pack) throw httpError(400, 'This server has no managed modpack.');
   const fromName = pack.pinned_version_name || 'an unpinned version';
+  if (usePackFiles.length) keptFiles.assertKept(serverId, usePackFiles);
 
   const STEP_LABELS = {
     resolving: 'Resolving target version…',
@@ -112,6 +136,10 @@ async function upgradePack(
       throw err;
     }
 
+    const releasing = usePackFiles.length
+      ? await keptFiles.assertReleasable(serverId, usePackFiles, resolved.versionId)
+      : [];
+
     let backupId = null;
     if (!skipBackup) {
       step('backing-up');
@@ -129,40 +157,57 @@ async function upgradePack(
     // stopped too, or applyPack() below rewrites mod/pack files on disk while
     // the still-live JVM may be concurrently reading/writing the same directory.
     const wasRunning = ['running', 'starting', 'unhealthy', 'stalled'].includes(server.status);
+    // For a panel that is restarted before this is through (resume.js).
+    const remember = (at) =>
+      runningUpdates.save(serverId, 'pack', at, {
+        backupId,
+        data: { from: fromName, to: resolved.versionName, versionId: resolved.versionId, wasRunning },
+      });
+    remember('stopping');
     if (wasRunning) await serversService.stopServer(serverId, { actor });
+    const stoppedAt = lastEventId();
 
     step('applying');
+    remember('applying');
     // The pre-update backup above is the safety net; still require the caller
     // to have confirmed cross-MC-version upgrades (checked before backup by
     // the route via resolvePack diff) - here we proceed.
     const { previous } = await packsService.applyPack(serverId, resolved, { actor, force: true });
+    rememberBackup(serverId, backupId);
+    if (releasing.length) await keptFiles.releaseForUpdate(serverId, releasing, actor);
+    await keptFiles.untrackKept(serverId);
 
     step('recreating');
     // Each step is locked on its own; a short action landing between them
     // (a port change, a backup cleanup) must delay this, not break it halfway.
     await retryWhileBusy(() => serversService.recreateServer(serverId, { actor, quiet: true }));
-    await retryWhileBusy(() => serversService.startServer(serverId, { actor }));
+    const started = await startUnlessTaken(serverId, stoppedAt, actor);
 
     step('monitoring');
+    remember('monitoring');
     // CF/Modrinth installs download the whole pack on first boot - give them
     // twice the window. GTNH downloads a ~1-2 GB server pack and then builds a
     // 1.7.10 world with several hundred mods, which routinely outlasts both.
     const INSTALL_TIMEOUTS_MS = { gtnh: 30 * 60 * 1000, curseforge: 20 * 60 * 1000, modrinth: 20 * 60 * 1000 };
     const timeoutMs = INSTALL_TIMEOUTS_MS[pack.platform] || 10 * 60 * 1000;
-    const healthy = await waitForHealthy(serverId, { timeoutMs });
+    const { outcome } = started ? await watchBoot(serverId, { timeoutMs }) : { outcome: 'taken' };
     const excerpt = await fetchLogs(serverId, { tail: 200 }).catch(() => '');
+    const minutes = timeoutMs / 60_000;
 
-    if (!healthy) {
+    if (outcome === 'down' || outcome === 'waiting') {
       // Rollback re-pins the recorded previous version; a server pinned here
       // for the first time has none, so only its backup is left to restore.
       const canRollBack = Boolean(backupId && previous);
+      // Still alive when the time was up: maybe just slow, so it isn't called a failure.
+      const waiting = outcome === 'waiting';
+      const what = waiting
+        ? `The server was not up ${minutes} minutes after the change to pack version ${resolved.versionName}. It may still be starting.`
+        : `Pack version ${resolved.versionName} failed to start.`;
       recordEvent({
         serverId,
         actor,
         type: 'update-failed',
-        summary: canRollBack
-          ? `Pack version ${resolved.versionName} failed to start. A rollback is available.`
-          : `Pack version ${resolved.versionName} failed to start.`,
+        summary: canRollBack && !waiting ? `${what} A rollback is available.` : what,
         details: { backupId, previousVersion: previous ? previous.pinned_version_id : null },
         logExcerpt: excerpt || null,
       });
@@ -171,13 +216,20 @@ async function upgradePack(
         toVersion: resolved.versionName,
         backupId,
         canRollBack,
+        outcome,
       });
       const err = httpError(
         502,
-        canRollBack
-          ? `The server did not come up healthy on ${resolved.versionName}. Roll back to restore ${fromName}.`
-          : `The server did not come up healthy on ${resolved.versionName}.${backupId ? ' Its pre-update backup can be restored from the Backups tab.' : ''}`
+        (waiting
+          ? `${what} Look at its console before you decide.`
+          : `The server did not come up healthy on ${resolved.versionName}.`) +
+          (canRollBack
+            ? ` Roll back to restore ${fromName}.`
+            : backupId
+              ? ' Its pre-update backup can be restored from the Backups tab.'
+              : '')
       );
+      err.stillWaiting = waiting;
       err.rollbackAvailable = canRollBack;
       // The unattended auto-update path needs the id to roll back without a
       // human in the loop; the interactive path keeps offering the button.
@@ -188,12 +240,16 @@ async function upgradePack(
     step('overlay');
     await packsService.afterPackOperation(serverId, { actor });
 
+    const changed = `Pack version changed: ${pack.project_name || resolved.projectName} ${fromName} → ${resolved.versionName}.`;
     recordEvent({
       serverId,
       actor,
       type: 'update-applied',
-      summary: `Pack version changed: ${pack.project_name || resolved.projectName} ${fromName} → ${resolved.versionName}.`,
-      details: { backupId, from: pack.pinned_version_id, to: resolved.versionId },
+      summary:
+        outcome === 'taken'
+          ? `${changed} Somebody stopped or restarted the server before it was up, so the panel left it as it is and does not know yet whether this version starts.`
+          : changed,
+      details: { backupId, from: pack.pinned_version_id, to: resolved.versionId, confirmed: outcome === 'up' },
       logExcerpt: excerpt || null,
     });
     logger.info('Finished a pack version change.', {
@@ -205,6 +261,7 @@ async function upgradePack(
     });
     return { ok: true, from: fromName, to: resolved.versionName, backupId };
   } finally {
+    runningUpdates.clear(serverId, 'pack');
     activeUpgrades.delete(serverId);
   }
 }
@@ -224,7 +281,7 @@ async function runAutoUpgrades({ actor = 'scheduler' } = {}) {
   for (const server of serversService.listServers()) {
     if (server.update_policy !== 'auto') continue;
     const pack = packsService.getPack(server.id);
-    if (!pack) continue; // packs only for now; images/loaders stay manual
+    if (!pack) continue; // the pack only: mods have contentUpgrade.js, images and loaders stay manual
     const check = db.get(
       "SELECT * FROM update_checks WHERE subject_type = 'pack' AND subject_id = ? AND latest_version IS NOT NULL",
       server.id
@@ -237,9 +294,16 @@ async function runAutoUpgrades({ actor = 'scheduler' } = {}) {
       results.skipped += 1;
       continue;
     }
+    // Neither does one that was rolled back come again every night, with the same end.
+    if (pack.rolled_back_version != null && String(pack.rolled_back_version) === String(check.latest_version)) {
+      results.skipped += 1;
+      continue;
+    }
     try {
+      const compared = await keptFiles.compare(server.id, String(check.latest_version));
       await upgradePack(server.id, { versionId: check.latest_version, actor });
       results.applied += 1;
+      noteKeptFiles(server.id, check.latest_name || check.latest_version, compared, actor);
     } catch (err) {
       if (err.requiresVersionConfirm) {
         results.skipped += 1;
@@ -267,7 +331,16 @@ async function runAutoUpgrades({ actor = 'scheduler' } = {}) {
         toVersion: check.latest_name || check.latest_version,
         err: serializeError(err, { includeStack: false }),
       });
-      if (err.rollbackAvailable && err.backupId) {
+      if (err.stillWaiting) {
+        // Taking it back would undo what is played by the time it is up.
+        recordEvent({
+          serverId: server.id,
+          actor,
+          type: 'auto-update-failed',
+          summary: `The server is still not up after the automatic update to ${check.latest_name || check.latest_version}, but it has not stopped either, so nothing was put back. Look at its console. The backup from before the update is on the Backups tab.`,
+          details: { backupId: err.backupId },
+        });
+      } else if (err.rollbackAvailable && err.backupId) {
         try {
           await rollbackPack(server.id, { backupId: err.backupId, actor });
         } catch (rbErr) {
@@ -294,6 +367,54 @@ async function runAutoUpgrades({ actor = 'scheduler' } = {}) {
   return results;
 }
 
+/** Nobody was asked before an automatic update, so the history says which of their files the pack changed too. */
+function noteKeptFiles(serverId, versionName, { compared, files }, actor) {
+  const both = compared ? files.filter((f) => f.change === 'changed' || f.change === 'added') : [];
+  if (!both.length) return;
+  const named = both.slice(0, 5).map((f) => f.path);
+  const more = both.length - named.length;
+  recordEvent({
+    serverId,
+    actor,
+    type: 'pack-files-kept',
+    summary: `Kept your version of ${named.join(', ')}${more ? ` and ${more} more` : ''}. Pack version ${versionName} changes ${both.length === 1 ? 'it' : 'them'} too, so check on the Configs tab whether you want the pack's.`,
+    details: { files: both },
+  });
+}
+
+/** Note which backup belongs to the pack change that was just made ('' = none was taken). */
+function rememberBackup(serverId, backupId) {
+  require('../db').run('UPDATE server_packs SET backup_id = ? WHERE server_id = ?', backupId || '', serverId);
+}
+
+/**
+ * The backup a rollback of the last pack change restores: the one taken for that very
+ * change, never a newer one from another update. Null when that change had none.
+ * @returns {string | null}
+ */
+function backupForRollback(serverId) {
+  const db = require('../db');
+  const pack = packsService.getPack(serverId);
+  if (!pack || pack.backup_id === '') return null;
+  if (pack.backup_id == null) {
+    // Changed before the panel noted it down: known by its note and its time.
+    const row = db.get(
+      `SELECT id FROM backups WHERE server_id = ? AND reason = 'pre-update' AND for_mods = 0 AND note LIKE 'Before pack %'
+         AND created_at <= ? ORDER BY created_at DESC, id DESC LIMIT 1`,
+      serverId,
+      pack.installed_at
+    );
+    return row ? row.id : null;
+  }
+  if (!db.get('SELECT 1 AS x FROM backups WHERE id = ? AND server_id = ?', pack.backup_id, serverId)) {
+    throw httpError(
+      409,
+      'The backup from before this pack change is gone, so it cannot be rolled back. Pick the pack version you want on the Overview tab instead.'
+    );
+  }
+  return pack.backup_id;
+}
+
 /** Roll back: restore the pre-update backup + re-pin the previous version. */
 async function rollbackPack(serverId, { backupId, actor = 'system' } = {}) {
   // Same activeUpgrades guard as upgradePack - without it, a rollback fired
@@ -309,6 +430,7 @@ async function rollbackPack(serverId, { backupId, actor = 'system' } = {}) {
   logger.info('Started a pack rollback.', { serverId, actor, toVersion: pack.previous_version_name, backupId });
   try {
     await serversService.assertCanRebuild(serverId);
+    runningUpdates.save(serverId, 'pack', 'rolling-back', { backupId, data: { to: pack.previous_version_name } });
     await serversService.stopServer(serverId, { actor }).catch((err) => {
       logger.debug('A stop before rollback failed; continuing.', {
         serverId,
@@ -323,65 +445,36 @@ async function rollbackPack(serverId, { backupId, actor = 'system' } = {}) {
       versionId: pack.previous_version_id,
     });
     await packsService.applyPack(serverId, resolved, { actor, force: true }); // backup restore precedes this
+    rememberBackup(serverId, null); // the way back from here has no backup of its own
+    require('../db').run(
+      'UPDATE server_packs SET rolled_back_version = ? WHERE server_id = ?',
+      pack.pinned_version_id,
+      serverId
+    );
+    // The backup brought back files that had been handed to the pack for the update.
+    if (backupId) await keptFiles.keepReleased(serverId, pack.released_files, actor);
+    await keptFiles.untrackKept(serverId);
     // Each step is locked on its own; a short action landing between them
     // (a port change, a backup cleanup) must delay this, not break it halfway.
     await retryWhileBusy(() => serversService.recreateServer(serverId, { actor, quiet: true }));
     await retryWhileBusy(() => serversService.startServer(serverId, { actor }));
 
+    const back = `Rolled back to ${pack.previous_version_name}${backupId ? ' (backup restored). Anything played since that backup is undone' : ''}.`;
     recordEvent({
       serverId,
       actor,
       type: 'update-rolled-back',
-      summary: `Rolled back to ${pack.previous_version_name}${backupId ? ' (backup restored)' : ''}.`,
+      summary:
+        serversService.getServer(serverId)?.update_policy === 'auto'
+          ? `${back} ${pack.pinned_version_name} is not installed automatically again. A newer version is, and you can still upgrade to this one yourself.`
+          : back,
     });
     logger.info('Finished a pack rollback.', { serverId, actor, toVersion: pack.previous_version_name, backupId });
     return { ok: true, version: pack.previous_version_name };
   } finally {
+    runningUpdates.clear(serverId, 'pack');
     activeUpgrades.delete(serverId);
   }
 }
 
-/**
- * Wait until the server is genuinely up.
- * With a Docker healthcheck: 3 consecutive 'running' (healthy) checks (~15s).
- * WITHOUT one (health null), inspect says 'running' the instant the process
- * starts - require 6 consecutive checks (~30s) AND a 'Done (' line in recent
- * logs, or slow-booting packs get a false OK (and false failures on rollback).
- */
-async function waitForHealthy(serverId, { timeoutMs = 10 * 60 * 1000 } = {}) {
-  const deadline = Date.now() + timeoutMs;
-  let stableChecks = 0;
-  while (Date.now() < deadline) {
-    await sleep(5000);
-    const info = await inspectStatus(serverId).catch(() => null);
-    if (!info || !info.exists) return false;
-    if (info.status === 'crashed') return false;
-    if (info.status === 'running') {
-      stableChecks += 1;
-      const hasHealthcheck = info.health != null;
-      if (hasHealthcheck && stableChecks >= 3) return true; // ~15s stable + healthy
-      if (!hasHealthcheck && stableChecks >= 6) {
-        const tail = await fetchLogs(serverId, { tail: 100 }).catch(() => '');
-        if (/Done \(/.test(tail)) return true;
-        // keep polling: the process is alive but the MC server isn't done booting
-      }
-    } else {
-      stableChecks = 0;
-      // Healthcheck still inside its (long) StartPeriod: the container reports
-      // 'starting', not 'running', even after the server is genuinely up. Accept
-      // once the MC server itself says it's done, so a slow pack boot with a
-      // lagging mc-health probe isn't falsely called a failed upgrade.
-      if (info.status === 'starting') {
-        const tail = await fetchLogs(serverId, { tail: 100 }).catch(() => '');
-        if (/Done \(/.test(tail)) return true;
-      }
-    }
-  }
-  return false;
-}
-
-function sleep(ms) {
-  return new Promise((r) => setTimeout(r, ms).unref());
-}
-
-module.exports = { upgradePack, rollbackPack, upgradeStatus, runAutoUpgrades };
+module.exports = { upgradePack, rollbackPack, backupForRollback, upgradeStatus, runAutoUpgrades, asOnlyUpdate };

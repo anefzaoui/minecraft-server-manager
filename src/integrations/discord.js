@@ -68,6 +68,8 @@ const EVENT_MAP = {
   // put back from is 'port-change-reverted': not an alert.)
   'port-change-failed': ['alert', 'alerts'],
   'auto-restart-gave-up': ['alert', 'alerts'],
+  // An automatic update failed and so did putting the server back.
+  'auto-update-failed': ['alert', 'alerts'],
   'crash-report': ['crash', 'crashes'],
 };
 
@@ -389,6 +391,7 @@ function titleFor(type) {
     'offline-after-restart': 'Offline after panel restart',
     'port-change-failed': 'Port change left the server down',
     'auto-restart-gave-up': 'Gave up restarting after a crash',
+    'auto-update-failed': 'An update left the server down',
     'crash-report': 'New crash report',
   };
   return map[type] || type;

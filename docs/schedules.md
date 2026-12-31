@@ -12,7 +12,7 @@ The **Schedules** page automates recurring tasks with cron expressions. No exter
 - **Stops and starts**: take a server down overnight and bring it back in the morning.
 - **Backups**: regular snapshots (tagged `scheduled` on the [Backups](backups.md) page). A backup schedule can also shrink the world after each backup ([shrinking a world](world-shrink.md)). Every new server gets a daily backup schedule automatically.
 - **Commands**: run any server command on a schedule.
-- **Update checks**: periodically refresh what's out of date. The scheduled check is also what applies updates for servers set to [Auto-Update](modpacks.md#update-policy).
+- **Update checks**: periodically refresh what's out of date. The scheduled check is also what applies updates for servers set to Auto-Update, for the [modpack](modpacks.md#update-policy) or for [mods and plugins](updates.md#automatic-updates-for-mods-and-plugins).
 - **Back up all servers**: one schedule that backs up every server in turn, skipping stopped servers that are already backed up.
 - **Restart all running servers**: one schedule that restarts every running server in turn. Servers that are still starting up or stopped are left alone.
 

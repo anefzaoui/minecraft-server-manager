@@ -22,7 +22,7 @@ Backups are tagged by why they were taken:
 
 - **manual**: you clicked **Back Up Now**. Replacing a server's active world with one from the library also takes a `manual` backup first.
 - **scheduled**: created by a [schedule](schedules.md). Every new server is also seeded a daily scheduled backup automatically (staggered between 02:00 and 05:59), so a server has automatic coverage from day one, not just before updates.
-- **pre-update**: taken automatically before a pack upgrade or a Minecraft version change, so an upgrade is always reversible.
+- **pre-update**: taken automatically before a pack upgrade or a Minecraft version change, so an upgrade is always reversible. [Automatic mod updates](updates.md#automatic-updates-for-mods-and-plugins) take one too. Of those the newest 3 stay, whatever the limit below, and they don't count towards it.
 - **pre-restore**: taken automatically right before a restore or a world reset, as a safety net in case the restore isn't what you wanted.
 
 ## Retention
@@ -71,7 +71,7 @@ Backups can be **renamed** from the backup list (the rename button on each row).
 
 ## Restoring
 
-Restoring a backup stops the server (verifying the container really stopped before touching any files), takes a `pre-restore` safety backup, replaces the **whole server directory** with the snapshot, and leaves it stopped for you to start again. The archive is unpacked next to the server's folder first and swapped in only once it has fully extracted, so a restore that fails partway leaves the current files untouched. That needs free space for the unpacked backup on the disk that holds the `servers` folder. Because pack upgrades always take a `pre-update` backup first, you can always roll back a bad upgrade.
+Restoring a backup stops the server (verifying the container really stopped before touching any files), takes a `pre-restore` safety backup, replaces the **whole server directory** with the snapshot, and leaves it stopped for you to start again. The archive is unpacked next to the server's folder first and swapped in only once it has fully extracted, so a restore that fails partway leaves the current files untouched. That needs free space for the unpacked backup on the disk that holds the `servers` folder. A mod you updated since that backup is back on the build from it, and the **Mods** tab shows that one. Because pack upgrades always take a `pre-update` backup first, you can always roll back a bad upgrade.
 
 Backups you kept from a **deleted server** stay on the **Backups** page. **Restore** there asks which server the files go onto; you need the Backups permission on that server, and its own files are saved as a `pre-restore` backup first.
 

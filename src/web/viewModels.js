@@ -6,6 +6,61 @@ const { getVersionManifest } = require('../services/mojang');
 const db = require('../db');
 const { describeBackupAge } = require('../utils/backupAge');
 const { installedMc, effectiveMc } = require('../services/installedVersion');
+const { modPolicyOf } = require('../updates/policies');
+const { parseVersion } = require('../services/javaMatrix');
+
+/** Why a newer build of a mod was not installed by itself, in words (states: updates/contentUpgrade.js). */
+function autoNoteText({ state, version, detail }) {
+  switch (state) {
+    case 'put-back':
+      return `${version} was put back: the server didn't start with it.`;
+    case 'put-back-together':
+      return `${version} was put back: the server didn't start with ${detail} updates together. They are tried one at a time now, one a day.`;
+    case 'needs-mod':
+      return `${version} waits for you: it needs ${detail}, which isn't on this server.`;
+    case 'put-back-unsure':
+      return `${version} was put back, but the server had trouble with the old build too. The panel doesn't try it again by itself.`;
+    case 'put-back-unfinished':
+      return `${version} was put back: installing it could not be finished. The panel doesn't try it again by itself.`;
+    case 'by-hand':
+      return `${version} waits for you: its author only allows downloads by hand.`;
+    case 'unknown-minecraft':
+      return `${version} waits for you: its site doesn't say which Minecraft version it's for.`;
+    case 'installed-gone':
+      return `${version} waits for you: its site no longer has the build you run, so the panel can't tell which one is newer.`;
+    case 'pack-content':
+      return `${version} waits for you: the server also starts with a broken ${detail}, so the panel couldn't tell whether the update worked.`;
+    default:
+      return null;
+  }
+}
+
+const WAITING_KINDS = { datapack: 'datapack', resourcepack: 'resource pack' };
+// Worth knowing before pressing Update, whatever the policy says now.
+const STAYS_NOTED = new Set(['put-back', 'put-back-unsure']);
+
+/** The Mods tab's rows: what listContent() found, plus what automatic updates say about each. */
+function modRows(mods, server) {
+  const auto = modPolicyOf(server) === 'auto';
+  return mods.map((mod) => {
+    // Datapacks and resource packs are never tried, so nothing is stored about them.
+    const waits = auto && mod.updateAvailable && WAITING_KINDS[mod.kind];
+    const m = waits
+      ? { ...mod, autoNote: { state: 'pack-content', version: mod.updateAvailable, detail: waits } }
+      : mod;
+    const putBack = Boolean(m.autoNote && m.autoNote.state.startsWith('put-back'));
+    return {
+      ...m,
+      // Waiting only means something while the panel would update by itself.
+      autoNoteText:
+        m.autoNote && ((auto && !m.updatePinned) || STAYS_NOTED.has(m.autoNote.state))
+          ? autoNoteText(m.autoNote)
+          : null,
+      autoNotePutBack: putBack,
+      canPin: auto && m.source === 'overlay' && (m.kind === 'mod' || m.kind === 'plugin'),
+    };
+  });
+}
 
 /**
  * UX rule (user-mandated): LATEST/SNAPSHOT are never shown bare - always
@@ -212,6 +267,10 @@ async function serverVM(s, { withLive = true, ctx = null } = {}) {
     autoRestart: Boolean(s.auto_restart),
     notes: s.notes,
     updatePolicy: s.update_policy,
+    modUpdatePolicy: modPolicyOf(s),
+    modUpdatePolicyChosen: Boolean(s.mod_update_policy),
+    // Automatic mod updates need a Minecraft version that stays put.
+    followsNewestMinecraft: !parseVersion(s.mc_version),
     // True only for a server the boot sweep could not repair (no recorded or
     // installed version to pin to) - the settings page warns and asks for a
     // manual version pick (#22).
@@ -473,6 +532,7 @@ function crashVM(c) {
 }
 
 module.exports = {
+  modRows,
   serverVM,
   serverVMs,
   buildServerContext,

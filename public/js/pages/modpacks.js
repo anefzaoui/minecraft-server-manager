@@ -5,6 +5,7 @@ import { toast } from '../lib/toast.js';
 import { friendlyError } from '../lib/errors.js';
 import { confirmDialog } from '../lib/confirm.js';
 import { runTask } from '../lib/progress.js';
+import { askAboutKeptFiles } from '../lib/keptFiles.js';
 import { openModal } from '../lib/modal.js';
 import { escapeHtml } from '../lib/format.js';
 import { changePackVersion } from '../lib/packVersion.js';
@@ -378,11 +379,21 @@ function initPage() {
     }
 
     if (e.target.closest('[data-pack-upgrade]')) {
+      let kept = { usePackFiles: [], note: '' };
+      if (versionId) {
+        try {
+          kept = await askAboutKeptFiles({ serverId, versionId, versionName: latest });
+        } catch (err) {
+          toast(err.message, { kind: 'error', timeout: 9000 });
+          return;
+        }
+        if (!kept) return;
+      }
       const ok = await confirmDialog({
         title: `Upgrade ${packName}?`,
         message: `${serverName} moves from ${current} to ${latest}. The panel takes an automatic backup first, applies the new version, and starts the server back up, watching that it comes back healthy.`,
         detail:
-          'Your custom mods are preserved, and you can roll back with one click from the Updates page if it does not come up. The server is briefly offline during the swap.',
+          `Your custom mods are preserved, and you can roll back with one click from the Updates page if it does not come up. The server is briefly offline during the swap. ${kept.note}`.trim(),
         confirmLabel: 'Upgrade Now',
       });
       if (!ok) return;
@@ -393,7 +404,12 @@ function initPage() {
           // the server independently re-resolves and honours the pin's channel;
           // this just makes the request name what the user actually confirmed).
           start: async () =>
-            (await postJSON(`/api/servers/${serverId}/pack/upgrade`, versionId ? { versionId } : {})).taskId,
+            (
+              await postJSON(
+                `/api/servers/${serverId}/pack/upgrade`,
+                versionId ? { versionId, usePackFiles: kept.usePackFiles } : {}
+              )
+            ).taskId,
         });
         if (result && result.ok === false) {
           toast(

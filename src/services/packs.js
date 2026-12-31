@@ -300,7 +300,7 @@ async function applyPack(serverId, resolved, { actor = 'system', force = false }
        platform = excluded.platform, project_ref = excluded.project_ref, project_name = excluded.project_name,
        pinned_version_id = excluded.pinned_version_id, pinned_version_name = excluded.pinned_version_name,
        previous_version_id = excluded.previous_version_id, previous_version_name = excluded.previous_version_name,
-       max_java_version = excluded.max_java_version, channel = excluded.channel,
+       max_java_version = excluded.max_java_version, channel = excluded.channel, released_files = NULL,
        installed_at = datetime('now')`,
     serverId,
     resolved.platform,
@@ -511,4 +511,5 @@ module.exports = {
   latestFor,
   afterPackOperation,
   packEnv,
+  normalizeCurseforgeRef,
 };
