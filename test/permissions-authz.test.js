@@ -833,12 +833,19 @@ test('PUT /api/permissions without a perms field gets a friendly 400', async () 
 test('events scoped by user in one place: query-string server ids cannot bypass visibility', async () => {
   await app.req('PUT', `/api/permissions/${viewerId}/${A}`, { cookie: adminCookie, body: { perms: [] } });
   recordEvent({ serverId: A, actor: 'test', type: 'crash-report', summary: 'Alpha query leak probe.' });
-  const activity = await app.req('GET', `/activity?server=${A}`, {
-    cookie: viewerCookie,
-    headers: { Accept: 'text/html' },
-  });
-  assert.equal(activity.status, 200);
-  assert.ok(!activity.text.includes('Alpha query leak probe'));
+  const page = (url, cookie) => app.req('GET', url, { cookie, headers: { Accept: 'text/html' } });
+  const { display_name: name } = db.get('SELECT display_name FROM servers WHERE id = ?', A);
+  // An address with an id leads to the one with the server's name, which only a user who may see it gets.
+  const old = await page(`/activity?server=${A}`, viewerCookie);
+  assert.equal(old.status, 302);
+  assert.equal(old.headers.get('location'), '/activity');
+  for (const url of ['/activity', `/activity?f.server=${encodeURIComponent(name)}`, '/activity?q=probe']) {
+    const activity = await page(url, viewerCookie);
+    assert.equal(activity.status, 200);
+    assert.ok(!activity.text.includes('Alpha query leak probe'), url);
+  }
+  const adminPage = await page(`/activity?f.server=${encodeURIComponent(name)}&q=probe`, adminCookie);
+  assert.ok(adminPage.text.includes('Alpha query leak probe'), 'the same address does list it for who may see it');
   const exp = await app.req('GET', `/api/events/export?format=json&server=${A}`, { cookie: operatorCookie });
   assert.equal(exp.status, 200);
   assert.ok(!exp.text.includes('Alpha query leak probe'), 'operator hidden on A: export pinned to A is empty');
@@ -944,7 +951,9 @@ test('updates badge uses one predicate for everyone; activity filter hides admin
   assert.equal(scopedAll, all, 'scoping to every server equals the unscoped count');
   assert.equal(checker.countOutdated({ serverIds: [] }), 0);
   const viewerActivity = await app.req('GET', '/activity', { cookie: viewerCookie, headers: { Accept: 'text/html' } });
-  assert.ok(!viewerActivity.text.includes('permissions-changed'), 'type filter does not offer admin-only types');
+  const offered = ({ text }) => /data-choices="([^"]*)" *[^>]*>Type</.exec(text)[1].split('|');
+  const label = require('../src/events/labels').eventLabel('permissions-changed');
+  assert.ok(!offered(viewerActivity).includes(label), 'type filter does not offer admin-only types');
   const adminActivity = await app.req('GET', '/activity', { cookie: adminCookie, headers: { Accept: 'text/html' } });
-  assert.ok(adminActivity.text.includes('permissions-changed'));
+  assert.ok(offered(adminActivity).includes(label));
 });

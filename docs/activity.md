@@ -2,7 +2,7 @@
 
 [← Back to docs index](README.md)
 
-The **Activity** page is the full audit trail: a searchable, chronological record of everything that happened in the panel. Filter it by server or by event type, search the summaries, and export what you filtered as CSV or JSON. Entries that captured a log (a crash, for example) open it in place.
+The **Activity** page is the full audit trail: a searchable, chronological record of everything that happened in the panel. Search it, filter it by server, type, person, or days, sort it by any column, and pick the columns you want to see. The address holds all of that, so you can bookmark a view or send it to somebody. **Export** saves what you filtered as CSV or JSON (admins and operators). Entries that captured a log (a crash, for example) open it in place.
 
 ![Activity](images/activity.png)
 

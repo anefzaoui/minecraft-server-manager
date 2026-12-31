@@ -2,16 +2,16 @@
   <div class="mb-6 flex items-center justify-center gap-2.5">
     {{> brand-lockup}}
   </div>
-  {{#if error}}<div class="notice notice-danger mb-4">{{{icon 'triangle-alert' 'size-4 mt-0.5 shrink-0 text-danger'}}}<div>{{error}}</div></div>{{/if}}
+  {{#if error}}<div class="notice notice-danger mb-4" role="alert">{{{icon 'triangle-alert' 'size-4 mt-0.5 shrink-0 text-danger'}}}<div>{{error}}</div></div>{{/if}}
   <form method="post" action="/login" class="space-y-4" data-disable-on-submit>
     <input type="hidden" name="next" value="{{next}}">
     <div>
       <label class="label" for="li-user">Username</label>
-      <input class="input" id="li-user" name="username" autocomplete="username" required>
+      <input class="input" id="li-user" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64" value="{{username}}" required{{#unless username}} autofocus{{/unless}}>
     </div>
     <div>
       <label class="label" for="li-pass">Password</label>
-      <input class="input" id="li-pass" name="password" type="password" autocomplete="current-password" required>
+      <input class="input" id="li-pass" name="password" type="password" autocomplete="current-password" required{{#if username}} autofocus{{/if}}>
     </div>
     <label class="flex cursor-pointer items-center gap-2 text-sm">
       <input type="checkbox" class="msm-check" name="remember" value="1" checked>

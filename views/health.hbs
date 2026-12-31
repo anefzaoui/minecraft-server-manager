@@ -2,16 +2,22 @@
 
 <div id="health-page">
   {{#if alerts.length}}
-    <div class="mb-4 flex flex-wrap items-center gap-2">
-      <span class="text-sm text-ink-faint" data-health-summary>
-        {{counts.crashes}} {{plural counts.crashes 'crash' 'crashes'}}, {{counts.oom}} out of memory, {{counts.autoRestarted}} {{plural counts.autoRestarted 'auto-restart' 'auto-restarts'}}
+    <div class="mb-4 flex flex-wrap items-center gap-2" data-health-bar>
+      {{! A long list can be narrowed; each kind is a button with its number. }}
+      {{#if (gt alerts.length 5)}}
+        <input class="input w-full sm:w-64" type="search" data-alert-search placeholder="Search alerts…" aria-label="Search alerts" autocomplete="off">
+      {{/if}}
+      <span class="flex flex-wrap gap-1.5" role="group" aria-label="Kinds of alerts" data-alert-kinds>
+        {{#if counts.crashes}}<button type="button" class="chip" data-kind="crashed" aria-pressed="false"><b class="tabular-nums" data-kind-count>{{counts.crashes}}</b> {{plural counts.crashes 'Crash' 'Crashes'}}</button>{{/if}}
+        {{#if counts.oom}}<button type="button" class="chip" data-kind="oom" aria-pressed="false"><b class="tabular-nums" data-kind-count>{{counts.oom}}</b> Out of Memory</button>{{/if}}
+        {{#if counts.autoRestarted}}<button type="button" class="chip" data-kind="auto-restarted" aria-pressed="false"><b class="tabular-nums" data-kind-count>{{counts.autoRestarted}}</b> {{plural counts.autoRestarted 'Auto-Restart' 'Auto-Restarts'}}</button>{{/if}}
       </span>
       <button type="button" class="btn btn-sm ml-auto" data-clear-all>Dismiss All</button>
     </div>
 
-    <ul class="card divide-y divide-line p-0" data-alert-list>
+    <ul class="card divide-y divide-line p-0" data-alert-list data-total="{{counts.total}}">
       {{#each alerts}}
-        <li class="flex flex-col gap-3 p-4 sm:flex-row sm:items-start sm:p-5" data-alert-id="{{id}}">
+        <li class="flex items-start gap-3 p-4 sm:p-5" data-alert-id="{{id}}" data-alert-type="{{type}}">
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-2">
               {{#if (eq type 'crashed')}}<span class="badge badge-danger">Crash</span>
@@ -40,10 +46,11 @@
               </div>
             {{/if}}
           </div>
-          <button type="button" class="btn btn-ghost btn-sm shrink-0 self-start" data-dismiss aria-label="Dismiss this alert">Dismiss</button>
+          <button type="button" class="btn btn-ghost btn-sm shrink-0" data-dismiss aria-label="Dismiss this alert">{{{icon 'x' 'size-3.5 sm:hidden'}}}<span class="hidden sm:inline">Dismiss</span></button>
         </li>
       {{/each}}
     </ul>
+    <p class="card hidden p-6 text-center text-sm text-ink-faint" data-alert-none role="status">No alerts match.</p>
     {{#if (gt counts.total alerts.length)}}
       <p class="mt-3 text-xs text-ink-faint">Showing the newest {{alerts.length}} of {{counts.total}} alerts. Dismiss some to see the rest.</p>
     {{/if}}

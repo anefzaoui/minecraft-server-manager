@@ -7,6 +7,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const app = require('./helpers/app');
 const db = require('../src/db');
+const browserModule = require('./helpers/browserModule');
 const analytics = require('../src/analytics/global');
 const settings = require('../src/services/settings');
 
@@ -291,4 +292,28 @@ test('daily play time uses the panel time zone (New York evening lands on its lo
   } finally {
     settings.setTimezone('auto');
   }
+});
+
+test('a search on a list that is not complete gets exactly the players it lacks', async () => {
+  const { listedHits, searchWords } = await browserModule('playerSearch');
+  const id = 'srv_ga_long';
+  seedServer(id, 'Long', 5);
+  const names = ['FoxOne', 'Bear', 'FoxTwo', 'Cool Guy', 'Owl', 'foxthree', 'Bearfox', 'Lynx'];
+  for (const [i, name] of names.entries()) sess(id, name, null, iso(20 - i), iso(10)); // less play time each
+  const page = (await get(admin, `/players?servers=${id}&limit=3`)).json;
+  assert.equal(page.nextCursor, 3);
+
+  const lacking = async (search) => {
+    const found = [];
+    for (const word of searchWords(search)) {
+      const cursor = listedHits(page.rows, word);
+      const url = `/players?servers=${id}&q=${encodeURIComponent(word)}&cursor=${cursor}`;
+      found.push(...(await get(admin, url)).json.rows.map((p) => p.name));
+    }
+    return found;
+  };
+  assert.deepEqual(await lacking('FOX'), ['foxthree', 'Bearfox']);
+  assert.deepEqual(await lacking('  "cool guy" '), ['Cool Guy']);
+  assert.deepEqual(await lacking('bear owl'), ['Bearfox', 'Owl']);
+  assert.deepEqual(await lacking('two'), [], 'nobody comes twice');
 });

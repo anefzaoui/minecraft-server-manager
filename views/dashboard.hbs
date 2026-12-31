@@ -57,10 +57,9 @@
 
 {{#unless noServers}}
 <div class="mb-4 flex flex-wrap items-center gap-2">
-  <input class="input sm:max-w-xs" placeholder="Search servers, tags…" id="server-filter">
-  {{! Visible "Sort" label: only the first option carried a "Sort:" prefix, so
-      the closed trigger read context-free once anything else was picked. }}
-  <label class="text-xs text-ink-faint" for="server-sort">Sort</label>
+  <input class="input sm:max-w-xs" type="search" placeholder="Search names, tags, versions, or a status…" aria-label="Search servers" autocomplete="off" id="server-filter">
+  {{! Visible label: the closed picker says only "Status", which reads like a filter. }}
+  <label class="text-xs text-ink-faint" for="server-sort">Sort By</label>
   <select class="input w-auto" id="server-sort" data-label="Sort servers">
     <option value="status" {{#if (eq sort 'status')}}selected{{/if}}>Status</option>
     <option value="name" {{#if (eq sort 'name')}}selected{{/if}}>Name</option>
@@ -69,8 +68,8 @@
     <option value="created" {{#if (eq sort 'created')}}selected{{/if}}>Created</option>
   </select>
   <div class="seg ml-auto" role="group" aria-label="View">
-    <button class="seg-btn" id="view-grid" aria-pressed="false" data-tip="Grid view.">{{{icon 'layout-grid' 'size-4'}}}</button>
-    <button class="seg-btn" id="view-list" aria-pressed="false" data-tip="List view.">{{{icon 'list' 'size-4'}}}</button>
+    <button class="seg-btn" id="view-grid" aria-pressed="false" aria-label="Grid view" data-tip="Grid view.">{{{icon 'layout-grid' 'size-4'}}}</button>
+    <button class="seg-btn" id="view-list" aria-pressed="false" aria-label="List view" data-tip="List view.">{{{icon 'list' 'size-4'}}}</button>
   </div>
 </div>
 
@@ -84,7 +83,7 @@
     {{> server-card}}
   {{/each}}
 
-  <a href="/servers/new" class="grid min-h-44 place-items-center rounded-lg border-2 border-dashed border-line text-ink-faint transition hover:border-grass-600 hover:text-ok">
+  <a href="/servers/new" data-create-tile class="grid min-h-44 place-items-center rounded-lg border-2 border-dashed border-line text-ink-faint transition hover:border-grass-600 hover:text-ok">
     <div class="grid place-items-center text-center">
       {{{icon 'plus' 'size-8'}}}
       <div class="mt-2 text-sm font-medium">Create a Server</div>

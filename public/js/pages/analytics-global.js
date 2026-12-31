@@ -3,6 +3,7 @@
 // tab, sort, an open server or player) can be linked and survives back/forward.
 // Chart.js is loaded globally from /vendor/chart.umd.js by the view.
 // (The per-server Analytics tab lives in analytics.js; the two share nothing.)
+import { enhanceTable } from '../lib/dataTable.js';
 import { toast } from '../lib/toast.js';
 import { friendlyError } from '../lib/errors.js';
 import { confirmDialog } from '../lib/confirm.js';
@@ -10,12 +11,12 @@ import { withBusy } from '../lib/loading.js';
 import { escapeHtml as esc } from '../lib/format.js';
 import { timeAgo, formatDate, formatDateTime } from '../lib/datetime.js';
 import { renderPlayerHead } from '../lib/playerHead.js';
+import { listedHits, searchWords } from '../lib/playerSearch.js';
 
 const RANGES = ['24h', '7d', '30d', '90d', 'all'];
 const TABS = ['overview', 'servers', 'players'];
-const SERVER_SORTS = ['playtime', 'players', 'peak', 'lastActive', 'name'];
-const PLAYER_SORTS = ['playtime', 'lastSeen', 'name', 'serverCount'];
-const PAGE_SIZE = 50;
+const PAGE_SIZE = 200;
+const PLAYERS_AT_ONCE = 2000; // the table sorts and filters these; Load More fetches as many again
 const DAY_MS = 86_400_000;
 
 /** 'YYYY-MM-DD' as the panel writes dates. */
@@ -51,6 +52,8 @@ const num = (n) => Number(n || 0).toLocaleString(panelLocale());
 const timeTag = (iso, text, title) => `<time datetime="${esc(iso)}" title="${esc(title)}">${esc(text)}</time>`;
 const relTime = (iso) => (iso ? timeTag(iso, timeAgo(iso), formatDateTime(iso)) : 'Never');
 const absTime = (iso) => (iso ? timeTag(iso, formatDateTime(iso), timeAgo(iso)) : 'Never');
+// Whoever is online was seen just now: the date columns sort by it.
+const seenAt = (iso, online) => `data-value="${online ? new Date().toISOString() : esc(iso || '')}"`;
 const seenTime = (iso, online) => (online ? 'Online now' : relTime(iso));
 
 // ---- Activity heatmap (weekday x hour), shared by Overview, server and player views ----
@@ -134,9 +137,6 @@ function init(el) {
     deleted: false,
     range: '30d',
     tab: 'overview',
-    ssort: 'playtime',
-    psort: 'playtime',
-    q: '',
     server: '',
     player: '',
   };
@@ -226,9 +226,6 @@ function init(el) {
     state.deleted = p.get('deleted') === '1';
     state.range = RANGES.includes(p.get('range')) ? p.get('range') : '30d';
     state.tab = TABS.includes(p.get('tab')) ? p.get('tab') : 'overview';
-    state.ssort = SERVER_SORTS.includes(p.get('ssort')) ? p.get('ssort') : 'playtime';
-    state.psort = PLAYER_SORTS.includes(p.get('psort')) ? p.get('psort') : 'playtime';
-    state.q = (p.get('q') || '').slice(0, 64);
     state.server = p.get('server') || '';
     state.player = p.get('player') || '';
     // A detail link implies its tab.
@@ -251,9 +248,6 @@ function init(el) {
     if (state.deleted) p.set('deleted', '1');
     if (state.range !== '30d') p.set('range', state.range);
     if (state.tab !== 'overview') p.set('tab', state.tab);
-    if (state.ssort !== 'playtime') p.set('ssort', state.ssort);
-    if (state.psort !== 'playtime') p.set('psort', state.psort);
-    if (state.q) p.set('q', state.q);
     if (state.server) p.set('server', state.server);
     if (state.player) p.set('player', state.player);
     const qs = p.toString();
@@ -307,23 +301,6 @@ function init(el) {
       t.classList.toggle('text-ink-faint', !on);
     }
     for (const p of el.querySelectorAll('[data-panel]')) p.hidden = p.dataset.panel !== state.tab;
-    $('ag-q').value = state.q;
-    $('ag-ssort').value = state.ssort;
-    $('ag-psort').value = state.psort;
-    for (const [table, sort] of [
-      ['ag-servers-body', state.ssort],
-      ['ag-players-body', state.psort],
-    ]) {
-      for (const b of $(table).closest('table').querySelectorAll('[data-sort]')) {
-        const on = b.dataset.sort === sort;
-        const up = sort === 'name';
-        b.classList.toggle('text-ok', on);
-        const th = b.closest('th');
-        if (on) th.setAttribute('aria-sort', up ? 'ascending' : 'descending');
-        else th.removeAttribute('aria-sort');
-        b.innerHTML = esc(th.dataset.th) + (on ? ` <span aria-hidden="true">${up ? '↑' : '↓'}</span>` : '');
-      }
-    }
   }
 
   // ---- API ----
@@ -517,7 +494,7 @@ function init(el) {
       return;
     }
     body.innerHTML = emptyRow(5, 'Loading…');
-    const data = await api('/servers', { sort: state.ssort });
+    const data = await api('/servers');
     if (stale('servers', t)) return;
     if (!data) {
       body.innerHTML = emptyRow(5, 'Could not load servers.');
@@ -530,12 +507,12 @@ function init(el) {
     body.innerHTML = data.servers
       .map(
         (s) => `<tr>
-        <td data-th="Server"><button type="button" class="flex items-center gap-2 text-left font-medium hover:underline" data-open-server="${esc(s.id)}">
+        <td data-th="Server" data-text="${esc(s.name)}"><button type="button" class="flex items-center gap-2 text-left font-medium hover:underline" data-open-server="${esc(s.id)}">
           <span class="truncate">${esc(s.name)}</span>${s.deleted ? '<span class="badge">Deleted</span>' : ''}</button></td>
-        <td class="text-right tabular-nums" data-th="Players">${num(s.players)}</td>
-        <td class="text-right tabular-nums" data-th="Play Time">${esc(fmtDuration(s.playSeconds))}</td>
-        <td class="text-right tabular-nums" data-th="Peak Online">${num(s.peakOnline)}</td>
-        <td class="text-right" data-th="Last Active">${seenTime(s.lastActive, s.online)}</td></tr>`
+        <td class="whitespace-nowrap text-right tabular-nums" data-th="Players" data-value="${Number(s.players)}">${num(s.players)}</td>
+        <td class="whitespace-nowrap text-right tabular-nums" data-th="Play Time" data-value="${Number(s.playSeconds)}">${esc(fmtDuration(s.playSeconds))}</td>
+        <td class="whitespace-nowrap text-right tabular-nums" data-th="Peak Online" data-value="${Number(s.peakOnline)}">${num(s.peakOnline)}</td>
+        <td class="whitespace-nowrap text-right" data-th="Last Active" ${seenAt(s.lastActive, s.online)}>${seenTime(s.lastActive, s.online)}</td></tr>`
       )
       .join('');
   }
@@ -661,58 +638,125 @@ function init(el) {
   }
 
   // ---- Players tab ----
-  let playerRows = [];
   let nextCursor = null;
+  let listed = []; // the players with the most play time, as far as they are loaded
+  let found = new Map(); // key -> row of a player that only the search brought here
+  let asked = ''; // the search the server was asked for them
 
+  function playerRow(p) {
+    const live = (p.servers || []).find((s) => !s.deleted);
+    const chips = (p.servers || [])
+      .map(
+        (s) =>
+          `<span class="chip max-w-40"><span class="truncate">${esc(s.name)}</span>${s.deleted ? '<span class="badge">Deleted</span>' : ''}</span>`
+      )
+      .join('');
+    const names = (p.servers || []).map((s) => s.name.replaceAll('|', '/')).join('|');
+    return `<tr>
+      <td data-th="Player" data-text="${esc(p.name)}"><button type="button" class="text-left font-medium hover:underline" data-open-player="${esc(p.key)}">${playerCell(p, live && live.id)}</button></td>
+      <td class="whitespace-nowrap text-right tabular-nums" data-th="Play Time" data-value="${Number(p.playSeconds)}">${esc(fmtDuration(p.playSeconds))}</td>
+      <td data-th="Servers" data-values="${esc(names)}"><span class="flex flex-wrap gap-1">${chips}</span></td>
+      <td class="whitespace-nowrap text-right" data-th="Last Seen" ${seenAt(p.lastSeen, p.online)}>${seenTime(p.lastSeen, p.online)}</td></tr>`;
+  }
+
+  function addPlayers(players) {
+    const body = $('ag-players-body');
+    const before = body.rows.length;
+    body.insertAdjacentHTML('beforeend', players.map(playerRow).join(''));
+    const rows = [...body.rows].slice(before);
+    for (const row of rows) paintHeads(row);
+    return rows;
+  }
+
+  function dropFound() {
+    fresh('players-found'); // what is on its way comes too late
+    for (const row of found.values()) row.remove();
+    found = new Map();
+    asked = '';
+  }
+
+  const sayRest = (text) => {
+    $('ag-more').querySelector('span').textContent =
+      text ||
+      `These are the ${num(listed.length)} players with the most play time. A search by name finds the others too. Sorting and filters cover only the players listed here.`;
+  };
+
+  // The list comes in pages, one after the other: the first is on screen at once,
+  // and the table can search and sort everything that has arrived.
   async function loadPlayers({ more = false } = {}) {
     if (state.player) return loadPlayerDetail();
     showDetail('player', false);
     const t = fresh('players');
     const body = $('ag-players-body');
-    if (noneSelected()) {
-      body.innerHTML = emptyRow(4, 'Select at least one server.');
-      $('ag-more').hidden = true;
-      return;
-    }
+    const rest = $('ag-more');
+    dropFound();
     if (!more) {
-      playerRows = [];
-      body.innerHTML = emptyRow(4, 'Loading…');
+      nextCursor = '';
+      listed = [];
+      rest.hidden = true;
+      body.innerHTML = emptyRow(4, noneSelected() ? 'Select at least one server.' : 'Loading…');
     }
-    const data = await api('/players', {
-      sort: state.psort,
-      q: state.q,
-      limit: PAGE_SIZE,
-      cursor: more ? nextCursor : '',
-    });
-    if (stale('players', t)) return;
-    if (!data) {
-      if (!more) body.innerHTML = emptyRow(4, 'Could not load players.');
+    if (noneSelected()) return;
+    for (let loaded = 0; loaded < PLAYERS_AT_ONCE; loaded += PAGE_SIZE) {
+      const data = await api('/players', { limit: PAGE_SIZE, cursor: nextCursor });
+      if (stale('players', t)) return;
+      const first = nextCursor === '';
+      if (!data) {
+        if (first) body.innerHTML = emptyRow(4, 'Could not load players.');
+        else break; // what arrived stays, and Load More tries again
+        return;
+      }
+      nextCursor = data.nextCursor;
+      if (first) body.innerHTML = data.rows.length ? '' : emptyRow(4, 'No players recorded in this range.');
+      dropFound(); // they come with their page now
+      listed.push(...data.rows.map(({ key, name }) => ({ key, name })));
+      addPlayers(data.rows);
+      if (nextCursor == null) break;
+    }
+    rest.hidden = nextCursor == null;
+    sayRest();
+    findOthers();
+  }
+
+  // While the list isn't complete, a search asks the server for the players it lacks.
+  let playersTable = null;
+  let waiting = 0;
+  function findOthers() {
+    const query = playersTable?.state.q.trim() || '';
+    if ($('ag-more').hidden || query === asked) return;
+    clearTimeout(waiting);
+    if (!query) {
+      dropFound();
+      sayRest();
       return;
     }
-    playerRows = playerRows.concat(data.rows);
-    nextCursor = data.nextCursor;
-    $('ag-more').hidden = nextCursor == null;
-    if (!playerRows.length) {
-      body.innerHTML = emptyRow(4, state.q ? 'No players match that search.' : 'No players recorded in this range.');
-      return;
-    }
-    body.innerHTML = playerRows
-      .map((p) => {
-        const live = (p.servers || []).find((s) => !s.deleted);
-        const chips = (p.servers || [])
-          .map(
-            (s) =>
-              `<span class="chip max-w-40"><span class="truncate">${esc(s.name)}</span>${s.deleted ? '<span class="badge">Deleted</span>' : ''}</span>`
-          )
-          .join('');
-        return `<tr>
-          <td data-th="Player"><button type="button" class="text-left font-medium hover:underline" data-open-player="${esc(p.key)}">${playerCell(p, live && live.id)}</button></td>
-          <td class="text-right tabular-nums" data-th="Play Time">${esc(fmtDuration(p.playSeconds))}</td>
-          <td data-th="Servers"><span class="flex flex-wrap gap-1">${chips}</span></td>
-          <td class="text-right" data-th="Last Seen">${seenTime(p.lastSeen, p.online)}</td></tr>`;
-      })
-      .join('');
-    paintHeads(body);
+    asked = query; // the rows it adds end up here again
+    const t = fresh('players-found');
+    waiting = setTimeout(async () => {
+      if (stale('players-found', t)) return;
+      sayRest('Searching all players…');
+      let left = PLAYERS_AT_ONCE;
+      let more = false;
+      for (const word of searchWords(query)) {
+        // The server's order is the list's, so its next hits start after the ones listed.
+        let cursor = listedHits(listed, word);
+        while (cursor != null && left > 0) {
+          const data = await api('/players', { q: word, limit: PAGE_SIZE, cursor });
+          if (stale('players-found', t)) return;
+          if (!data) {
+            asked = ''; // the next letter tries again
+            return sayRest();
+          }
+          const known = new Set(listed.map((p) => p.key));
+          const others = data.rows.filter((p) => !known.has(p.key) && !found.has(p.key));
+          for (const [i, row] of addPlayers(others).entries()) found.set(others[i].key, row);
+          left -= data.rows.length;
+          cursor = data.nextCursor;
+        }
+        more ||= cursor != null;
+      }
+      sayRest(more ? 'More players match this search. Type more of the name to see them all.' : '');
+    }, 250);
   }
 
   async function loadPlayerDetail() {
@@ -732,18 +776,18 @@ function init(el) {
     main.innerHTML = `
       <div class="card flex items-center gap-3 p-3 text-lg font-semibold">${playerCell(p, live && live.id)}</div>
       <div class="card overflow-x-auto">
-        <table class="table-base table-stack">
-          <thead><tr><th data-th="Server">Server</th><th class="text-right" data-th="Play Time">Play Time</th><th class="text-right" data-th="Sessions">Sessions</th><th class="text-right" data-th="First Seen">First Seen</th><th class="text-right" data-th="Last Seen">Last Seen</th></tr></thead>
+        <table class="table-base table-stack" data-table="analytics-player" data-table-noun="server|servers">
+          <thead><tr><th data-col="server" data-locked>Server</th><th class="text-right" data-col="playtime" data-type="number" data-first="desc" data-filter="none">Play Time</th><th class="text-right" data-col="sessions" data-type="number" data-first="desc">Sessions</th><th class="text-right" data-col="first" data-type="date" data-first="desc">First Seen</th><th class="text-right" data-col="last" data-type="date" data-first="desc">Last Seen</th></tr></thead>
           <tbody>${
             data.servers.length
               ? data.servers
                   .map(
                     (s) => `<tr>
               <td data-th="Server"><span class="flex items-center gap-2"><span class="truncate">${esc(s.name)}</span>${s.deleted ? '<span class="badge">Deleted</span>' : ''}</span></td>
-              <td class="text-right tabular-nums" data-th="Play Time">${esc(fmtDuration(s.playSeconds))}</td>
-              <td class="text-right tabular-nums" data-th="Sessions">${num(s.sessions)}</td>
-              <td class="text-right" data-th="First Seen">${absTime(s.firstSeen)}</td>
-              <td class="text-right" data-th="Last Seen">${seenTime(s.lastSeen, s.online)}</td></tr>`
+              <td class="whitespace-nowrap text-right tabular-nums" data-th="Play Time" data-value="${Number(s.playSeconds)}">${esc(fmtDuration(s.playSeconds))}</td>
+              <td class="whitespace-nowrap text-right tabular-nums" data-th="Sessions">${num(s.sessions)}</td>
+              <td class="whitespace-nowrap text-right" data-th="First Seen">${absTime(s.firstSeen)}</td>
+              <td class="whitespace-nowrap text-right" data-th="Last Seen" ${seenAt(s.lastSeen, s.online)}>${seenTime(s.lastSeen, s.online)}</td></tr>`
                   )
                   .join('')
               : emptyRow(5, 'No play time recorded in this range.')
@@ -829,11 +873,6 @@ function init(el) {
       state.player = '';
       return change({ push: true });
     }
-    const sort = e.target.closest('[data-sort]');
-    if (sort) {
-      state[state.tab === 'servers' ? 'ssort' : 'psort'] = sort.dataset.sort;
-      return change();
-    }
     const os = e.target.closest('[data-open-server]');
     if (os) {
       e.preventDefault();
@@ -856,7 +895,8 @@ function init(el) {
       change({ push: true });
       return el.querySelector(`[data-tab="${state.tab}"]`).focus();
     }
-    if (e.target.closest('#ag-more')) loadPlayers({ more: true });
+    const rest = e.target.closest('#ag-more button');
+    if (rest) withBusy(rest, 'Loading…', () => loadPlayers({ more: true }));
   });
 
   $('ag-tabs').addEventListener('keydown', (e) => {
@@ -868,15 +908,6 @@ function init(el) {
     button.click();
     button.focus();
   });
-  for (const [id, key] of [
-    ['ag-ssort', 'ssort'],
-    ['ag-psort', 'psort'],
-  ]) {
-    $(id).addEventListener('change', (e) => {
-      state[key] = e.target.value;
-      change();
-    });
-  }
   $('ag-deleted').addEventListener('change', (e) => {
     state.deleted = e.target.checked;
     applyDeletedVisibility();
@@ -907,25 +938,20 @@ function init(el) {
     $('ag-servers-label').focus();
   });
 
-  let qTimer;
-  $('ag-q').addEventListener('input', (e) => {
-    clearTimeout(qTimer);
-    qTimer = setTimeout(() => {
-      state.q = e.target.value.trim();
-      writeUrl(false);
-      loadPlayers();
-    }, 300);
-  });
-
   window.addEventListener('popstate', () => {
     readUrl();
     syncControls();
     refresh();
   });
 
+  // A link from before the table had its own search.
+  const linked = new URLSearchParams(location.search).get('q');
   readUrl();
   syncControls();
   writeUrl(false);
+  playersTable = enhanceTable($('ag-players-body').closest('table')); // now: it keeps its search by the address
+  if (linked) playersTable?.setSearch(linked.slice(0, 64));
+  playersTable?.table.addEventListener('msm:table', findOthers);
   refresh();
 }
 

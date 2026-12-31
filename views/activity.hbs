@@ -1,54 +1,67 @@
 {{> page-header heading="ACTIVITY" sub="Every action across every server: who did what, when, with the details on record."}}
 
-{{#if (or events.length (or filters.q (or filters.server filters.type)))}}
-<form class="mb-4 flex flex-wrap items-center gap-2" method="get" action="/activity" id="activity-filters">
-  <input class="input sm:max-w-xs" name="q" value="{{filters.q}}" placeholder="Search events…" autocomplete="off">
-  <select class="input w-auto" name="server" data-label="Filter by server">
-    <option value="">All Servers</option>
-    {{#each servers}}<option value="{{id}}" {{#if (eq id ../filters.server)}}selected{{/if}}>{{name}}</option>{{/each}}
-  </select>
-  <select class="input w-auto" name="type" data-label="Filter by type">
-    <option value="">All Types</option>
-    {{#each types}}<option value="{{this}}" {{#if (eq this ../filters.type)}}selected{{/if}}>{{eventLabel this}}</option>{{/each}}
-  </select>
-  <button class="btn btn-sm" type="submit">{{{icon 'search' 'size-3.5'}}} Apply Filters</button>
-  <div class="ml-auto flex gap-1">
-    <a class="btn btn-sm" href="/api/events/export?format=csv{{exportQs}}" data-tip="Export the filtered events as CSV.">{{{icon 'download' 'size-3.5'}}} CSV</a>
-    <a class="btn btn-sm" href="/api/events/export?format=json{{exportQs}}" data-tip="Export the filtered events as JSON.">{{{icon 'download' 'size-3.5'}}} JSON</a>
-  </div>
-</form>
+{{#if (or events.length filtered)}}
+{{! Without JavaScript: the same filters as a plain form, and links from page to page. }}
+<noscript>
+  <form class="mb-4 flex flex-wrap items-center gap-2" method="get" action="/activity">
+    <input class="input sm:max-w-xs" name="q" value="{{q}}" placeholder="Search events…" aria-label="Search events" autocomplete="off">
+    <select class="input w-auto" name="f.server" aria-label="Filter by server">
+      <option value="">All Servers</option>
+      {{#each serverNames}}<option value="{{value}}">{{name}}</option>{{/each}}
+    </select>
+    <select class="input w-auto" name="f.type" aria-label="Filter by type">
+      <option value="">All Types</option>
+      {{#each typeNames}}<option value="{{value}}">{{name}}</option>{{/each}}
+    </select>
+    <button class="btn btn-sm" type="submit">{{{icon 'search' 'size-3.5'}}} Apply Filters</button>
+  </form>
+</noscript>
 
-<div class="card">
-  <ol class="divide-y divide-line">
-    {{#each events}}
-      <li class="flex flex-wrap items-center gap-2 p-3 text-sm">
-        <span class="badge shrink-0">{{eventLabel type}}</span>
-        {{! Phones: a line of its own under the badge, so long words have room to wrap. }}
-        <span class="order-last min-w-0 basis-full [overflow-wrap:anywhere] sm:order-none sm:flex-1">{{summary}}</span>
-        {{#if serverId}}
-          <a href="/servers/{{serverId}}" class="shrink-0 text-xs text-link hover:underline">{{server}}</a>
-        {{else}}
-          <span class="shrink-0 text-xs text-ink-faint">{{server}}</span>
-        {{/if}}
-        <span class="shrink-0 text-xs text-ink-faint">{{actor}} · <span data-ts="{{ts}}">{{ts}}</span></span>
-        {{#if hasLog}}<button class="btn btn-ghost btn-sm shrink-0" data-event-excerpt data-event-id="{{id}}" data-event-type="{{eventLabel type}}" data-tip="View the captured log.">{{{icon 'file-text' 'size-3.5'}}}</button>{{/if}}
-      </li>
-    {{else}}
-      <li class="p-10 text-center text-sm text-ink-faint">No events match these filters.</li>
-      {{! wording kept in sync with the History tab's empty state }}
-    {{/each}}
-  </ol>
-  {{#if events.length}}
-  <div class="flex items-center justify-between border-t border-line p-3 text-xs text-ink-faint">
-    <span>Showing {{from}} to {{to}} of {{total}} events</span>
-    <div class="flex items-center gap-2">
-      {{#if prevHref}}<a class="btn btn-ghost btn-sm" href="{{prevHref}}" aria-label="Previous page">{{{icon 'chevron-left' 'size-4'}}}</a>{{else}}<button class="btn btn-ghost btn-sm" disabled aria-label="Previous page">{{{icon 'chevron-left' 'size-4'}}}</button>{{/if}}
-      <span class="tabular-nums">Page {{page}} of {{pages}}</span>
-      {{#if nextHref}}<a class="btn btn-ghost btn-sm" href="{{nextHref}}" aria-label="Next page">{{{icon 'chevron-right' 'size-4'}}}</a>{{else}}<button class="btn btn-ghost btn-sm" disabled aria-label="Next page">{{{icon 'chevron-right' 'size-4'}}}</button>{{/if}}
+<div class="card overflow-x-auto">
+  {{#if canExport}}
+    <div class="hidden" data-table-tools="activity">
+      <button class="btn btn-sm" data-menu="activity-export-menu">{{{icon 'download' 'size-3.5'}}} Export</button>
+      <template id="activity-export-menu">
+        <a href="/api/events/export?format=csv{{exportQs}}">{{{icon 'download' 'size-3.5'}}} {{#if filtered}}Found Events{{else}}All Events{{/if}} as CSV</a>
+        <a href="/api/events/export?format=json{{exportQs}}">{{{icon 'file-text' 'size-3.5'}}} {{#if filtered}}Found Events{{else}}All Events{{/if}} as JSON</a>
+      </template>
     </div>
-  </div>
   {{/if}}
+  <table class="table-base table-stack" data-table="activity" data-table-noun="event|events" data-table-server="search" data-total="{{total}}" data-page="{{page}}" data-size="{{size}}">
+    <thead><tr>
+      <th data-col="when" data-type="date" data-first="desc" data-sort="desc" data-server-sort data-server-filter>When</th>
+      <th data-col="type" data-filter="choice" data-server-sort data-server-filter data-choices="{{typeChoices}}">Type</th>
+      <th data-col="what" data-locked>What Happened</th>
+      <th data-col="server" data-filter="choice" data-server-sort data-server-filter data-choices="{{serverChoices}}">Server</th>
+      <th data-col="who" data-filter="text" data-server-sort data-server-filter>Who</th>
+    </tr></thead>
+    <tbody>
+      {{#each events}}
+        <tr>
+          <td data-th="When" class="whitespace-nowrap text-xs text-ink-faint" data-ts="{{ts}}">{{ts}}</td>
+          <td data-th="Type"><span class="badge">{{eventLabel type}}</span></td>
+          {{! A line of its own on phones, so long words have room to wrap. }}
+          <td data-th="" class="sm:w-full">
+            <div class="flex w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+              <span class="min-w-0 [overflow-wrap:anywhere]">{{summary}}</span>
+              {{#if hasLog}}<button class="btn btn-ghost btn-sm sm:-my-1" data-event-excerpt data-event-id="{{id}}" data-event-type="{{eventLabel type}}">{{{icon 'file-text' 'size-3.5'}}} View Captured Log</button>{{/if}}
+            </div>
+          </td>
+          <td data-th="Server" class="text-xs sm:min-w-36">{{#if serverId}}<a href="/servers/{{serverId}}" class="text-link [overflow-wrap:anywhere] hover:underline">{{server}}</a>{{else}}<span class="text-ink-faint">{{server}}</span>{{/if}}</td>
+          <td data-th="Who" class="text-xs text-ink-faint sm:whitespace-nowrap">{{actor}}</td>
+        </tr>
+      {{/each}}
+    </tbody>
+  </table>
 </div>
+<noscript>
+  {{#unless events.length}}<p class="mt-4 text-sm text-ink-faint">No events match these filters.</p><a class="btn btn-sm mt-2" href="/activity">Show All Events</a>{{/unless}}
+  <div class="mt-3 flex flex-wrap items-center gap-3 text-sm text-ink-faint">
+    <p>Showing {{from}} to {{to}} of {{total}} events, page {{page}} of {{pages}}.</p>
+    {{#if prevHref}}<a class="btn btn-sm" href="{{prevHref}}">Previous Page</a>{{/if}}
+    {{#if nextHref}}<a class="btn btn-sm" href="{{nextHref}}">Next Page</a>{{/if}}
+  </div>
+</noscript>
 {{else}}
   {{> empty-state iconName='history' title='No Activity Yet' message='Every action across every server lands here: starts and stops, backups, updates, and player management.'}}
 {{/if}}

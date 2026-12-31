@@ -2,7 +2,9 @@
 // optional config (public domain + CurseForge key) → done.
 import { toast } from '../lib/toast.js';
 import { friendlyError } from '../lib/errors.js';
+import { fieldError, showErrors } from '../lib/forms.js';
 import { withBusy } from '../lib/loading.js';
+import { reveal } from '../lib/motion.js';
 import { fillTimezoneSelect, fillCountrySelect } from '../lib/tzPicker.js';
 
 const wizard = document.getElementById('setup-wizard');
@@ -17,25 +19,27 @@ function init() {
 
   function goTo(i) {
     step = Math.max(0, Math.min(sections.length - 1, i));
-    sections.forEach((s) => (s.hidden = Number(s.dataset.step) !== step));
+    sections.forEach((s) => Number(s.dataset.step) !== step && (s.hidden = true));
+    if (sections[step].hidden) reveal(sections[step], true);
+    document.getElementById('setup-at').textContent = `Step ${step + 1} of ${sections.length}`;
     dots.forEach((d, di) => d.classList.toggle('bg-grass-500', di <= step));
     dots.forEach((d, di) => d.classList.toggle('bg-line', di > step));
     if (step === 1 && !checksLoaded) loadChecks();
     if (step === 3 && !localizationLoaded) loadLocalization();
-    const focusable = sections[step].querySelector('input, button, a');
-    if (focusable) focusable.focus();
+    // The box to fill in, or the heading: a screen reader starts at what the step is about.
+    (sections[step].querySelector('#setup-admin input') || sections[step].querySelector('h2')).focus();
   }
 
   wizard.addEventListener('click', (e) => {
     if (e.target.closest('[data-next]')) {
       // Step 3 fields save individually - Continue must not silently discard
       // something typed but never saved.
-      if (step === 3 && unsavedStep3()) {
-        toast('You have unsaved values above. Press their Save buttons, or clear the fields to skip.', {
-          kind: 'warn',
-          timeout: 8000,
-        });
-        return;
+      if (step === 3) {
+        const waiting = unsavedStep3();
+        if (Object.keys(waiting).length) {
+          showErrors(wizard, waiting);
+          return;
+        }
       }
       goTo(step + 1);
     } else if (e.target.closest('[data-back]')) goTo(step - 1);
@@ -43,12 +47,15 @@ function init() {
   });
 
   // ---- Step 3 dirty tracking (domain + CF key) ----
-  let savedDomain = null; // set on first visit to step 3
+  let savedDomain = '';
   function unsavedStep3() {
     const domain = document.getElementById('su-domain');
     const cf = document.getElementById('su-cf');
-    if (savedDomain === null) savedDomain = '';
-    return (domain && domain.value.trim() !== savedDomain) || (cf && cf.value.trim() !== '');
+    const text = 'Not saved yet. Save it, or clear the field to go on without it.';
+    return {
+      ...(domain.value.trim() !== savedDomain ? { 'su-domain': text } : {}),
+      ...(cf.value.trim() ? { 'su-cf': text } : {}),
+    };
   }
 
   // ---- Step 1: system checks ----
@@ -89,7 +96,7 @@ function init() {
       checksLoaded = true;
     } catch {
       list.innerHTML =
-        '<div class="notice notice-danger text-danger">The system checks could not be run. Use Re-check to try again.</div>';
+        '<div class="notice notice-danger text-danger">The system checks could not be run. Press Check Again.</div>';
       return;
     } finally {
       // Docker being down must not trap setup (the panel works without it) -
@@ -103,7 +110,7 @@ function init() {
     const d = checks.docker;
     const dDetail = d.available
       ? `${esc(d.version)} · ${esc(d.os || 'Docker')} · ${d.ncpu ?? '?'} CPUs${gb(d.memTotal) ? ` · ${gb(d.memTotal)} RAM` : ''}`
-      : `Not reachable. Creating, starting, and stopping servers stay disabled until Docker is running, but the panel works fine in the meantime.${d.installed === false ? " Docker doesn't appear to be installed." : ' Start Docker Desktop, then re-check.'}`;
+      : `Not reachable. Creating, starting, and stopping servers stay disabled until Docker is running, but the panel works fine in the meantime.${d.installed === false ? " Docker doesn't appear to be installed." : ' Start Docker, then check again.'}`;
     list.appendChild(row(d.level, 'Docker', dDetail));
 
     // Node
@@ -117,7 +124,7 @@ function init() {
     list.appendChild(
       row(
         dd.level,
-        'Data directory',
+        'Data folder',
         dd.level === 'pass'
           ? `${esc(dd.path)} is writable.`
           : `${esc(dd.path)} is not writable. Fix the folder permissions.`
@@ -159,6 +166,12 @@ function init() {
         adminError.classList.remove('hidden');
         return;
       }
+      const about =
+        data.field && document.getElementById({ username: 'su-user', password: 'su-pass', pin: 'su-pin' }[data.field]);
+      if (!data.ok && about) {
+        showErrors(adminForm, { [about.id]: data.error });
+        return;
+      }
       if (!data.ok) {
         adminError.textContent = data.error || 'Could not create the account.';
         adminError.classList.remove('hidden');
@@ -170,27 +183,31 @@ function init() {
   });
 
   // ---- Step 3: optional config (domain + CurseForge key), both authed now ----
-  document.getElementById('su-domain-save').addEventListener('click', async (e) => {
-    const btn = e.currentTarget;
+  document.getElementById('su-domain-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('su-domain-save');
     const publicHost = document.getElementById('su-domain').value.trim();
     await withBusy(btn, 'Saving…', async () => {
-      const data = await post('/api/settings', { publicHost });
+      const data = await post('/api/settings', { publicHost }, 'su-domain');
       if (data) {
         savedDomain = data.publicHost || '';
+        document.getElementById('su-domain').value = savedDomain;
+        fieldError(document.getElementById('su-domain'));
         toast(publicHost ? `Public domain set to ${data.publicHost}.` : 'Public domain cleared.');
       }
     });
   });
 
-  document.getElementById('su-cf-save').addEventListener('click', async (e) => {
-    const btn = e.currentTarget;
+  document.getElementById('su-cf-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('su-cf-save');
     const key = document.getElementById('su-cf').value.trim();
     if (!key) {
-      toast('Paste a CurseForge API key first, or skip this step.', { kind: 'error' });
+      showErrors(wizard, { 'su-cf': 'Paste a key first, or go on without one.' });
       return;
     }
     await withBusy(btn, 'Checking…', async () => {
-      const data = await post('/api/keys/curseforge', { key });
+      const data = await post('/api/keys/curseforge', { key }, 'su-cf');
       if (data) {
         toast('Key verified with CurseForge and saved (encrypted).');
         const cf = document.getElementById('su-cf');
@@ -237,7 +254,8 @@ function init() {
     });
   });
 
-  async function post(url, body) {
+  /** `field`: the id of the field a refusal is about. */
+  async function post(url, body, field = '') {
     try {
       const res = await fetch(url, {
         method: 'POST',
@@ -246,7 +264,9 @@ function init() {
       });
       const data = await res.json();
       if (!res.ok || data.ok === false) {
-        toast(data.error || friendlyError(res, { action: 'save that setting' }), { kind: 'error', timeout: 8000 });
+        const text = data.error || friendlyError(res, { action: 'save that setting' });
+        if (field) showErrors(wizard, { [field]: text });
+        else toast(text, { kind: 'error', timeout: 8000 });
         return null;
       }
       return data;

@@ -4,7 +4,7 @@ import { friendlyError } from '../lib/errors.js';
 import { openModal } from '../lib/modal.js';
 import { confirmDialog } from '../lib/confirm.js';
 import { withBusy } from '../lib/loading.js';
-import { showErrors } from '../lib/forms.js';
+import { checkFields, fieldError, showErrors, trackUnsaved } from '../lib/forms.js';
 import { fillTimezoneSelect, fillCountrySelect } from '../lib/tzPicker.js';
 import { initRetentionForm } from '../lib/retention.js';
 import { initPanelUpdate } from '../lib/panelUpdate.js';
@@ -18,27 +18,33 @@ function init() {
   // ---- CurseForge key ----
   document.getElementById('set-cf-save')?.addEventListener('click', async (e) => {
     const btn = e.currentTarget; // capture before await - currentTarget is null afterwards
-    const key = document.getElementById('set-cf-key').value.trim();
+    const field = document.getElementById('set-cf-key');
+    const key = field.value.trim();
     if (!key) {
-      toast('Paste a key first.', { kind: 'error' });
+      showErrors(page, { 'set-cf-key': 'Paste a key first.' });
       return;
     }
     await withBusy(btn, 'Saving…', async () => {
-      const res = await post('/api/keys/curseforge', { key });
+      const res = await post('/api/keys/curseforge', { key }, { field });
       if (res) {
         toast('Key verified with CurseForge and saved (encrypted).');
-        document.getElementById('set-cf-key').value = '';
+        field.value = '';
+        field.placeholder = 'Stored, paste another to replace it';
       }
     });
   });
+  enterSaves('set-cf-key', 'set-cf-save');
+  enterSaves('set-domain', 'set-domain-save');
+
   // ---- Public domain ----
   document.getElementById('set-domain-save')?.addEventListener('click', async (e) => {
     const btn = e.currentTarget;
-    const publicHost = document.getElementById('set-domain').value.trim();
+    const field = document.getElementById('set-domain');
+    const publicHost = field.value.trim();
     await withBusy(btn, 'Saving…', async () => {
-      const res = await post('/api/settings', { publicHost });
+      const res = await post('/api/settings', { publicHost }, { field });
       if (res) {
-        document.getElementById('set-domain').value = res.publicHost || '';
+        field.value = res.publicHost || '';
         toast(res.publicHost ? `Public domain set to ${res.publicHost}.` : 'Public domain cleared.');
         if (res.cookieSecureWarning) {
           toast(
@@ -168,7 +174,7 @@ function init() {
           <label class="flex items-center gap-2"><input type="radio" name="at-scope" value="all" ${all ? 'checked' : ''}> Every Server, Including New Ones</label>
           <label class="flex items-center gap-2"><input type="radio" name="at-scope" value="some" ${all ? '' : 'checked'}> Only the Ones I Pick</label>
         </div>
-        <div class="mt-2 max-h-48 space-y-2 overflow-y-auto rounded-md border border-line bg-inset p-3 text-sm" id="at-servers">
+        <div class="mt-2 max-h-48 space-y-2 overflow-y-auto rounded-md border border-line bg-inset p-3 text-sm" id="at-servers" tabindex="-1">
           ${
             servers
               .map(
@@ -194,9 +200,18 @@ function init() {
       content.querySelector('#at-scope-choice').classList.toggle('hidden', canPower);
       content.querySelector('#at-servers').classList.toggle('hidden', !canPower && chosen('at-scope') === 'all');
     };
-    content.addEventListener('change', sync);
+    const serversError = document.createElement('p');
+    serversError.className = 'field-error hidden';
+    serversError.setAttribute('role', 'alert');
+    serversError.textContent = 'Pick at least one server.';
+    content.querySelector('#at-servers').after(serversError);
+    content.addEventListener('change', () => {
+      sync();
+      serversError.classList.add('hidden');
+    });
     sync();
     openModal({
+      submitOnEnter: true,
       title: token ? `Change "${token.label}"` : 'New Access Key',
       content,
       actions: [
@@ -217,7 +232,8 @@ function init() {
               return false;
             }
             if (!scopeAll && !serverIds.length) {
-              toast('Pick at least one server.', { kind: 'error' });
+              serversError.classList.remove('hidden');
+              (content.querySelector('#at-servers input') || content.querySelector('#at-servers')).focus();
               return false;
             }
             const access = { power: canPower, scopeAll, serverIds };
@@ -227,7 +243,12 @@ function init() {
               setTimeout(() => location.reload(), 600);
               return true;
             }
-            const expiresRaw = content.querySelector('#at-expires').value;
+            const expires = content.querySelector('#at-expires');
+            const expiresRaw = expires.value;
+            if (expires.validity.badInput || (expiresRaw && new Date(expiresRaw) <= new Date())) {
+              showErrors(content, { 'at-expires': 'Pick a day and time that is still to come.' });
+              return false;
+            }
             const res = await post('/api/api-tokens', {
               label,
               ...access,
@@ -241,7 +262,20 @@ function init() {
     });
   }
 
-  async function send(method, url, body, action) {
+  /** Enter in a field presses the button that saves it. */
+  function enterSaves(fieldId, buttonId) {
+    document.getElementById(fieldId)?.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || e.isComposing) return;
+      e.preventDefault();
+      document.getElementById(buttonId).click();
+    });
+  }
+
+  /**
+   * The answer, or null after saying why not: under `field` when the panel
+   * refused what is in it, in a toast otherwise. `field` may pick by status.
+   */
+  async function send(method, url, body, action, { field = null } = {}) {
     try {
       const res = await fetch(url, {
         method,
@@ -250,6 +284,12 @@ function init() {
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.ok !== false) return data;
+      const at = typeof field === 'function' ? field(res.status) : [400, 409].includes(res.status) && field;
+      if (at && data.error) {
+        fieldError(at, data.error);
+        at.focus();
+        return null;
+      }
       toast(data.error || friendlyError(res, { action }), { kind: 'error', timeout: 8000 });
     } catch (err) {
       toast(friendlyError(err, { action }), { kind: 'error' });
@@ -316,17 +356,20 @@ function init() {
         ? 'Stored, leave blank to keep'
         : 'Paste the token from the Developer Portal';
       el('bot-guild').value = bot.guildId;
-      el('bot-dirty').classList.add('hidden');
+      unsaved.saved();
       render();
       return true;
     }
     render();
 
-    for (const id of ['bot-enabled', 'bot-token', 'bot-guild']) {
-      el(id).addEventListener('input', () => el('bot-dirty').classList.remove('hidden'));
-    }
+    const unsaved = trackUnsaved(card, {
+      onChange: (dirty) => el('bot-dirty').classList.toggle('hidden', !dirty),
+    });
+    enterSaves('bot-token', 'bot-save');
+    enterSaves('bot-guild', 'bot-save');
     el('bot-save').addEventListener('click', (e) =>
       withBusy(e.currentTarget, 'Saving…', async () => {
+        if (!checkFields(card)) return;
         const body = { enabled: el('bot-enabled').checked, guildId: el('bot-guild').value.trim() };
         const token = el('bot-token').value.trim();
         if (token) body.token = token; // blank = keep the stored one
@@ -416,6 +459,7 @@ function init() {
       const res = await post(`/api/users/${row.dataset.userId}/role`, { role: select.value });
       if (res) {
         select.dataset.prevRole = select.value;
+        select.closest('td').dataset.text = select.selectedOptions[0].textContent.trim();
         toast(`${row.dataset.username} is now ${select.value}.`);
       } else {
         // Revert in place - the old reload wiped the error toast before it
@@ -517,9 +561,9 @@ function init() {
     const content = document.createElement('div');
     content.className = 'space-y-3';
     content.innerHTML = `
-      <div><label class="label">Username</label><input class="input" id="nu-name" autocomplete="off"></div>
-      <div><label class="label">Password</label><input class="input" id="nu-pass" type="password" autocomplete="new-password"><p class="help">At least 8 characters.</p></div>
-      <div><label class="label">Role</label>
+      <div><label class="label" for="nu-name">Username</label><input class="input" id="nu-name" autocomplete="off" autocapitalize="off" spellcheck="false" required minlength="2" maxlength="32" pattern="[a-zA-Z0-9_.\\-]+" data-error="Use letters, numbers, underscores, periods, and hyphens only."></div>
+      <div><label class="label" for="nu-pass">Password</label><input class="input" id="nu-pass" type="password" autocomplete="new-password" required minlength="8" maxlength="200"><p class="help">At least 8 characters.</p></div>
+      <div><label class="label" for="nu-role">Role</label>
         <select class="input" id="nu-role" data-label="Role">
           <option value="viewer">Viewer (read-only)</option>
           <option value="operator">Operator (manage servers)</option>
@@ -527,6 +571,7 @@ function init() {
         </select>
       </div>`;
     openModal({
+      submitOnEnter: true,
       title: 'Add User',
       content,
       actions: [
@@ -541,7 +586,8 @@ function init() {
               password: content.querySelector('#nu-pass').value,
               role: content.querySelector('#nu-role').value,
             };
-            const res = await post('/api/users', body);
+            if (!checkFields(content)) return false;
+            const res = await post('/api/users', body, { field: content.querySelector('#nu-name') });
             if (!res) return false;
             toast(`User ${body.username} created.`);
             setTimeout(() => location.reload(), 600);
@@ -552,29 +598,18 @@ function init() {
   });
 
   function passwordModal(userId, username) {
-    const content = document.createElement('div');
-    // Build with textContent for the (user-controlled) username so it can't inject markup.
-    const label = document.createElement('label');
-    label.className = 'label';
     const isSelf = userId === selfUserId;
-    label.textContent = isSelf ? 'Set your new password' : `New password for ${username}`;
-    content.appendChild(label);
-    content.insertAdjacentHTML(
-      'beforeend',
-      '<input class="input" id="pw-new" type="password" autocomplete="new-password"><p class="help">At least 8 characters.</p>'
-    );
-    // Re-verify the acting admin's own password before any password mutation
-    // (mirrors the account 2FA routes) - a hijacked-but-live admin session can't
-    // silently take over accounts / itself without knowing the real password.
-    const curLabel = document.createElement('label');
-    curLabel.className = 'label mt-3';
-    curLabel.textContent = 'Confirm with your current password';
-    content.appendChild(curLabel);
-    content.insertAdjacentHTML(
-      'beforeend',
-      '<input class="input" id="pw-current" type="password" autocomplete="current-password">'
-    );
+    const content = document.createElement('div');
+    content.className = 'space-y-3';
+    // The acting admin's own password is asked for before any password changes, like the
+    // account 2FA routes do: a stolen session alone can't take over accounts.
+    content.innerHTML = `
+      <div><label class="label" for="pw-new"></label><input class="input" id="pw-new" type="password" autocomplete="new-password" required minlength="8" maxlength="200"><p class="help">At least 8 characters.${isSelf ? ' You sign in again with it everywhere.' : ''}</p></div>
+      <div><label class="label" for="pw-current">Confirm with your current password</label><input class="input" id="pw-current" type="password" autocomplete="current-password" required></div>`;
+    // textContent: a username is typed by a person.
+    content.querySelector('label').textContent = isSelf ? 'Set your new password' : `New password for ${username}`;
     openModal({
+      submitOnEnter: true,
       title: isSelf ? 'Change Your Password' : 'Set Password',
       size: 'sm',
       content,
@@ -585,10 +620,14 @@ function init() {
           kind: 'primary',
           busyLabel: 'Saving…',
           onClick: async () => {
-            const res = await post(`/api/users/${userId}/password`, {
-              password: content.querySelector('#pw-new').value,
-              currentPassword: content.querySelector('#pw-current').value,
-            });
+            const next = content.querySelector('#pw-new');
+            const current = content.querySelector('#pw-current');
+            if (!checkFields(content)) return false;
+            const res = await post(
+              `/api/users/${userId}/password`,
+              { password: next.value, currentPassword: current.value },
+              { field: (status) => ({ 400: next, 401: current })[status] }
+            );
             if (!res) return false;
             if (res.signedOutAll) {
               toast('Password updated. Sign in again with your new password.', { timeout: 4000 });
@@ -596,17 +635,17 @@ function init() {
                 location.href = '/login';
               }, 800);
             } else {
-              toast('Password updated.');
+              toast(`Password for ${username} changed. They sign in again with it.`);
             }
-            return false;
+            return true;
           },
         },
       ],
     });
   }
 
-  function post(url, body) {
-    return send('POST', url, body, 'save that change');
+  function post(url, body, options) {
+    return send('POST', url, body, 'save that change', options);
   }
 
   initPanelUpdate();
@@ -626,17 +665,36 @@ function init() {
     const inputs = Object.fromEntries(FIELDS.map(([id, key]) => [key, document.getElementById(id)]));
     const apply = (res) => {
       if (!res) return;
+      kept = res.defaults;
       for (const [key, el] of Object.entries(inputs)) el.value = res.defaults[key];
       const customized = FIELDS.some(([, key]) => Number(inputs[key].value) !== Number(inputs[key].dataset.default));
       note.textContent = customized
         ? 'Custom defaults are set. The wizard and new servers use these.'
         : 'Using the built-in defaults from .env and this machine.';
+      unsaved.saved();
     };
+    const defaultsCard = document.getElementById('defaults-card');
+    const unsaved = trackUnsaved(defaultsCard);
+    // The API leaves the setting of an emptied field as it is, so the field says that too.
+    let kept = Object.fromEntries(FIELDS.map(([, key]) => [key, inputs[key].value]));
+    const refill = () => {
+      for (const [key, el] of Object.entries(inputs)) {
+        if (el.value === '' && !el.validity.badInput) el.value = kept[key];
+      }
+    };
+    for (const el of Object.values(inputs)) el.addEventListener('change', refill);
+    for (const [id] of FIELDS) enterSaves(id, 'dflt-save');
     dfltSave.addEventListener('click', async (e) => {
       const btn = e.currentTarget;
+      refill();
+      if (!checkFields(defaultsCard)) return;
+      if (Number(inputs.quotaWarnPct.value) >= Number(inputs.quotaCriticalPct.value)) {
+        showErrors(defaultsCard, { 'dflt-warnpct': 'Keep the warning below the critical value.' });
+        return;
+      }
       await withBusy(btn, 'Saving…', async () => {
         const body = Object.fromEntries(FIELDS.map(([, key]) => [key, inputs[key].value]));
-        const res = await post('/api/settings/defaults', body);
+        const res = await post('/api/settings/defaults', body, { field: inputs.heapMb });
         if (res) {
           apply(res);
           toast('Defaults for new servers saved.');
@@ -697,16 +755,16 @@ function init() {
       }
       clearAllBtn.classList.remove('hidden');
       lockBody.innerHTML = `
-        <div class="overflow-x-auto"><table class="table-base table-stack"><thead><tr>
-          <th>Account</th><th>Scope</th><th>Address</th><th>Fails</th><th>Clears in</th><th class="text-right"></th>
+        <div class="overflow-x-auto"><table class="table-base table-stack" data-table="lockouts" data-table-noun="lock|locks"><thead><tr>
+          <th data-col="account" data-locked>Account</th><th data-col="scope" data-filter="choice">Scope</th><th data-col="address">Address</th><th data-col="fails" data-type="number" data-first="desc">Fails</th><th data-col="clears" data-type="number">Clears In</th><th data-type="none" class="text-right">Actions</th>
         </tr></thead><tbody>${list
           .map(
             (l) => `<tr>
               <td data-th="Account" class="font-medium">${esc(l.username)}</td>
-              <td data-th="Scope">${l.scope === 'account' ? 'Whole account' : 'This address'}</td>
+              <td data-th="Scope">${l.scope === 'account' ? 'Whole Account' : 'This Address'}</td>
               <td data-th="Address" class="font-mono text-xs">${esc(l.ip || '-')}</td>
               <td data-th="Fails" class="tabular-nums">${l.count}</td>
-              <td data-th="Clears in" class="tabular-nums">${l.minutesLeft} min</td>
+              <td data-th="Clears In" class="tabular-nums" data-value="${l.minutesLeft}">${l.minutesLeft} min</td>
               <td data-th="" class="text-right"><button class="btn btn-ghost btn-sm" data-unlock data-username="${esc(l.username)}" ${l.ip ? `data-ip="${esc(l.ip)}"` : ''}>Unlock</button></td>
             </tr>`
           )

@@ -177,13 +177,14 @@ function safeParse(json) {
 const EXPORT_LIMIT = 10000;
 
 /**
- * Export events as a downloadable JSON or CSV string.
+ * Export events as a downloadable JSON or CSV string. `filter` takes what the
+ * Activity page's address asks for (activityQuery.js).
  * @returns {{ filename: string, contentType: string, body: string }}
  */
-function exportEvents(serverId, { format = 'json', q = '', type = '', forUser = null } = {}) {
+function exportEvents(serverId, { format = 'json', q = '', type = '', forUser = null, filter = null } = {}) {
   const fmt = format === 'csv' ? 'csv' : 'json';
-  const where = [];
-  const params = [];
+  const where = [...(filter?.where || [])];
+  const params = [...(filter?.params || [])];
   if (serverId) {
     where.push('server_id = ?');
     params.push(serverId);

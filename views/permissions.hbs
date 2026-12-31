@@ -19,13 +19,16 @@
   {{#if matrix.users.length}}
     {{#if matrix.servers.length}}
       <div class="card overflow-x-auto p-0">
-        <table class="table-base table-stack" id="permissions-table">
+        <table class="table-base table-stack" id="permissions-table" data-table="permissions" data-table-noun="user|users">
           <thead>
             <tr>
-              <th>User</th>
+              {{! The name stays in view while the servers scroll away under it. }}
+              <th data-col="user" data-locked class="sm:left-0 sm:z-[12]">User</th>
+              <th data-col="role" data-filter="choice" data-quick>Role</th>
+              <th data-col="custom" data-type="number" data-first="desc">Custom On</th>
               {{#each matrix.servers}}
-                <th>
-                  <span class="inline-flex items-center gap-2">
+                <th data-col="s-{{id}}" data-filter="choice">
+                  <span class="inline-flex max-w-44 items-center gap-2">
                     <img src="{{iconSrc icon}}" alt="" class="size-5 rounded-sm" style="background: {{accent}}" data-fallback-icon="/icons/servers/grass.svg">
                     <span class="truncate" title="{{name}}">{{name}}</span>
                   </span>
@@ -36,14 +39,17 @@
           <tbody>
             {{#each matrix.rows}}
               <tr data-user-id="{{user.id}}" data-username="{{user.username}}" data-role="{{user.role}}">
-                <td data-th="User" class="whitespace-nowrap font-medium">
-                  {{user.username}}
-                  <span class="badge ml-1">{{capitalize user.role}}</span>
+                <td data-th="User" class="font-medium [overflow-wrap:anywhere] sm:sticky sm:left-0 sm:z-[1] sm:whitespace-nowrap sm:bg-surface">{{user.username}}</td>
+                <td data-th="Role"><span class="badge">{{capitalize user.role}}</span></td>
+                {{! On a phone a card lists the servers with permissions of their own, and the rest on request. }}
+                <td data-th="Custom On" class="text-ink-faint" data-perm-custom>
+                  <span class="flex flex-wrap items-center justify-end gap-x-3 sm:justify-start"><span data-perm-count></span><button type="button" class="btn btn-ghost btn-sm sm:hidden" data-perm-more aria-expanded="false">Show All Servers</button></span>
                 </td>
                 {{#each servers}}
-                  <td data-th="{{lookup (lookup ../../matrix.servers @index) 'name'}}">
-                    <button type="button" class="chip" data-perm-cell data-server-id="{{serverId}}" data-server-name="{{lookup (lookup ../../matrix.servers @index) 'name'}}" data-grant="{{jsonAttr grant}}" data-effective="{{jsonAttr effective}}" aria-label="Permissions for {{../user.username}} on {{lookup (lookup ../../matrix.servers @index) 'name'}}">
-                      <span data-perm-summary></span>
+                  {{! A long server name wraps beside its button on a phone. }}
+                  <td data-perm-td data-th="{{lookup (lookup ../../matrix.servers @index) 'name'}}" class="before:min-w-0 before:shrink before:content-[attr(data-th)] before:[overflow-wrap:anywhere] sm:before:content-none">
+                    <button type="button" class="chip max-w-56 shrink-0 max-sm:max-w-[60%]" data-perm-cell data-server-id="{{serverId}}" data-server-name="{{lookup (lookup ../../matrix.servers @index) 'name'}}" data-grant="{{jsonAttr grant}}" data-effective="{{jsonAttr effective}}">
+                      <span class="truncate" data-perm-summary></span>
                     </button>
                   </td>
                 {{/each}}

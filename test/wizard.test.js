@@ -49,8 +49,8 @@ test('chatbot configuration and transcripts are admin-only', async () => {
   const operatorPage = await app.req('GET', `/servers/${serverId}/chatbot`, { cookie: operatorCookie });
   assert.match(adminPage.text, /Chatbot Settings/);
   assert.match(adminPage.text, /Basic users/);
-  assert.match(adminPage.text, /Refresh This Server's Transcripts/);
-  assert.match(adminPage.text, /Refresh Power Audit/);
+  assert.match(adminPage.text, /Show Conversations/);
+  assert.match(adminPage.text, /Show Used Powers/);
   assert.match(adminPage.text, /Player Outreach/);
   assert.match(adminPage.text, /@wizard chat/);
   assert.match(adminPage.text, /Power controllers/);

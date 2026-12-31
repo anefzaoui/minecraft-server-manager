@@ -1,9 +1,12 @@
-// Dashboard: live card hydration (/api/servers/live), Docker status, sort
-// (server-side via ?sort=), grid/list view toggle, and the create-tile fix for
-// the text filter.
+// Dashboard: live card hydration (/api/servers/live), Docker status, sort,
+// grid/list view toggle.
+
+import { byPlace } from '../lib/cardOrder.js';
+import { reducedMotion } from '../lib/motion.js';
 
 const grid = document.getElementById('server-grid');
 const sortSel = document.getElementById('server-sort');
+const placeOf = new Map(); // card -> its place in every order
 
 // Docker status hydrates on every dashboard, including the first-run empty state
 // (which has no server grid, so init() below doesn't run).
@@ -12,11 +15,20 @@ hydrateDocker();
 if (grid && sortSel) init();
 
 function init() {
-  // ---- Sort: server-side, driven by the URL ----
+  // ---- Sort: each card knows its place in every order (data-at). The address
+  // keeps the choice, so a reload or a link shows the same. ----
+  const cards = [...grid.querySelectorAll('[data-at]')];
+  for (const card of cards) placeOf.set(card, JSON.parse(card.dataset.at));
   sortSel.addEventListener('change', () => {
+    const key = sortSel.value;
+    const before = new Map(cards.map((card) => [card, card.getBoundingClientRect()]));
+    const order = byPlace(key);
+    cards.sort((a, b) => order(placeOf.get(a), placeOf.get(b)));
+    grid.prepend(...cards);
+    glide(before);
     const url = new URL(location.href);
-    url.searchParams.set('sort', sortSel.value);
-    location.href = url.toString();
+    url.searchParams.set('sort', key);
+    history.replaceState(null, '', url);
   });
 
   // ---- Grid / list view (persisted) ----
@@ -42,15 +54,6 @@ function init() {
   } catch {}
   applyView(saved === 'list' ? 'list' : 'grid');
 
-  // ---- Filter fix: the shared filter hides every card, including the
-  // "Create a server" tile. Document-level listeners run after the element's
-  // own handler, so re-showing here always wins. ----
-  document.addEventListener('input', (e) => {
-    if (e.target && e.target.id === 'server-filter') {
-      grid.querySelector('a[href="/servers/new"]')?.classList.remove('hidden');
-    }
-  });
-
   // ---- Live stats hydration ----
   // First paint fetches directly; after that we piggyback on app.js's shared
   // /api/servers/live poll (msm:servers-live) instead of running our own
@@ -60,6 +63,21 @@ function init() {
     applyLiveData(e.detail);
     applyCombinedLive(e.detail);
   });
+}
+
+/** Cards on screen slide from where they were; the rest is simply there. */
+function glide(before) {
+  if (reducedMotion()) return;
+  for (const [card, was] of before) {
+    const now = card.getBoundingClientRect();
+    const seen = [was, now].some((r) => r.height && r.bottom > 0 && r.top < innerHeight);
+    if (!seen || (was.top === now.top && was.left === now.left)) continue;
+    const from = `translate(${was.left - now.left}px, ${was.top - now.top}px)`;
+    card.animate([{ transform: from }, { transform: 'none' }], {
+      duration: 200,
+      easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+    });
+  }
 }
 
 // Combined resource overview: mirrors src/web/routes/index.js buildCombinedOverview.
@@ -201,14 +219,12 @@ async function hydrateDocker() {
       el.className = 'mt-1 flex items-center gap-2 text-sm font-semibold text-danger';
       el.innerHTML = '<span class="status-dot relative bg-redstone-500"></span> ';
       el.append('Unreachable');
-      el.title = d.error || 'Docker is not reachable. Is Docker running?';
-      // Surface the fix inline, not just in a tooltip - the reason is visible.
+      // The notice says what to do; Docker's own error code only helps someone who looks for it.
       const warn = document.getElementById('docker-warning');
       if (warn) {
         warn.classList.remove('hidden');
         warn.classList.add('flex');
-        const reason = document.getElementById('docker-warning-reason');
-        if (reason && d.error) reason.textContent = d.error;
+        if (d.error) warn.title = d.error;
       }
     }
   } catch {
@@ -271,6 +287,7 @@ function applyLiveData(data) {
     const card = grid.querySelector(`a[href="/servers/${id}"]`);
     if (!card) continue;
     if (live.status) applyStatus(card, live.status);
+    if (live.rank != null && placeOf.has(card)) placeOf.get(card).status = live.rank;
     const cells = card.querySelectorAll('.grid.grid-cols-3 > div');
     if (cells.length !== 3) continue;
     const [playersCell, cpuCell, memCell] = [...cells].map((c) => c.children[1]);

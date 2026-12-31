@@ -210,17 +210,20 @@ for (const strip of document.querySelectorAll('[data-tab-strip]')) {
   const grid = document.getElementById('server-grid');
   if (!input || !grid) return;
   input.addEventListener('input', () => {
-    const q = input.value.trim().toLowerCase();
+    const words = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     let shown = 0;
     // Match against data-filter (name/flavor/version/tags) - matching the full
     // card text made "cpu" or "memory" match every card via the stat labels.
     grid.querySelectorAll('[data-filter]').forEach((card) => {
-      const hide = Boolean(q) && !(card.dataset.filter || '').toLowerCase().includes(q);
+      // The status is read off the card: it changes while the page is open.
+      const status = card.querySelector('.status-dot')?.parentElement.textContent || '';
+      const text = `${card.dataset.filter || ''} ${status}`.toLowerCase();
+      const hide = !words.every((w) => text.includes(w));
       card.classList.toggle('hidden', hide);
       if (!hide) shown += 1;
     });
     let empty = grid.querySelector('[data-filter-empty]');
-    if (q && !shown) {
+    if (words.length && !shown) {
       if (!empty) {
         empty = document.createElement('p');
         empty.dataset.filterEmpty = '';

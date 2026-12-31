@@ -8,6 +8,14 @@ const asyncHandler = require('../middleware/asyncHandler');
 const express = require('express');
 const serversService = require('../../services/servers');
 const { eventLabel } = require('../../events/labels');
+const {
+  readActivityQuery,
+  activityAddress,
+  activityChoices,
+  choiceName,
+  encodeChoice,
+  PANEL,
+} = require('../../events/activityQuery');
 const eventsService = require('../../events');
 const {
   serverVM,
@@ -23,6 +31,7 @@ const { modPolicyOf, MODS_SHOWN_SQL } = require('../../updates/policies');
 const { fetchLogs } = require('../../docker/logs');
 const db = require('../../db');
 const { requireRole } = require('../middleware/auth');
+const statusRank = require('../statusRank');
 const permissions = require('../../services/permissions');
 const healthAlerts = require('../../services/healthAlerts');
 const { serverScope } = require('../middleware/serverAccess');
@@ -242,24 +251,31 @@ router.use(
   })
 );
 
-const STATUS_RANK = {
-  running: 0,
-  unhealthy: 1,
-  starting: 2,
-  stalled: 3,
-  updating: 4,
-  crashed: 5,
-  'over-quota': 6,
-  sleeping: 7,
-  stopped: 8,
-};
+// Equal ones go by name, so the same choice always gives the same order.
+const byName = (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
 const DASH_SORTS = {
-  status: (a, b) => (STATUS_RANK[a.status] ?? 9) - (STATUS_RANK[b.status] ?? 9) || a.name.localeCompare(b.name),
-  name: (a, b) => a.name.localeCompare(b.name),
-  size: (a, b) => b.disk.used - a.disk.used,
-  started: (a, b) => String(b.lastStarted).localeCompare(String(a.lastStarted)),
-  created: (a, b) => String(b.created).localeCompare(String(a.created)),
+  status: (a, b) => statusRank(a.status) - statusRank(b.status) || byName(a, b),
+  name: byName,
+  size: (a, b) => b.disk.used - a.disk.used || byName(a, b),
+  started: (a, b) => String(b.lastStarted).localeCompare(String(a.lastStarted)) || byName(a, b),
+  created: (a, b) => String(b.created).localeCompare(String(a.created)) || byName(a, b),
 };
+
+/**
+ * Every server with its place in each of the orders above. For `status` it is
+ * the rank of its status: that one changes while the page is open, and
+ * /api/servers/live sends the new rank.
+ */
+function placed(servers) {
+  const places = Object.entries(DASH_SORTS).map(([key, by]) => {
+    const order = [...servers].sort(by);
+    return [key, new Map(order.map((s, i) => [s.id, i]))];
+  });
+  return servers.map((s) => ({
+    ...s,
+    at: { ...Object.fromEntries(places.map(([key, at]) => [key, at.get(s.id)])), status: statusRank(s.status) },
+  }));
+}
 
 // Combined live totals across every running server for the dashboard's
 // "Resource overview" graphs. Fed entirely by the in-memory live cache each
@@ -409,7 +425,8 @@ async function renderServerList(req, res, next, { page }) {
       title: page === 'servers' ? 'Servers' : 'Dashboard',
       active: page,
       serversOnly: page === 'servers', // hides the stat row + activity feed
-      servers,
+      // `at`: the place each order gives a card, so the browser can sort without the page.
+      servers: placed(servers),
       sort,
       noServers: servers.length === 0,
       totals: {
@@ -1232,74 +1249,63 @@ router.get(
   })
 );
 
-const ACTIVITY_PER_PAGE = 50;
-
 router.get('/activity', (req, res) => {
-  const q = String(req.query.q || '')
-    .trim()
-    .slice(0, 200);
-  const server = String(req.query.server || '')
-    .trim()
-    .slice(0, 40);
-  const type = String(req.query.type || '')
-    .trim()
-    .slice(0, 60);
-  const where = [];
-  const params = [];
-  if (server) {
-    where.push('server_id = ?');
-    params.push(server);
+  // Addresses from before the filters could hold several values.
+  if (req.query.server || req.query.type) {
+    const { server: id, type, ...rest } = req.query;
+    const named = id && permissions.can(req.user, String(id), 'view') && serversService.getServer(String(id));
+    const query = activityAddress(rest, {
+      ...(named ? { 'f.server': encodeChoice(choiceName(named.display_name)) } : {}),
+      ...(type ? { 'f.type': encodeChoice(eventLabel(String(type))) } : {}),
+    });
+    return res.redirect(`/activity${query ? `?${query}` : ''}`);
   }
-  if (type) {
-    where.push('type = ?');
-    params.push(type);
-  }
-  if (q) {
-    // Escape LIKE's own wildcards so "50%" or "my_world" match literally
-    // instead of matching nearly every row.
-    const like = `%${eventsService.escapeLike(q)}%`;
-    where.push("(summary LIKE ? ESCAPE '\\' OR actor LIKE ? ESCAPE '\\' OR type LIKE ? ESCAPE '\\')");
-    params.push(like, like, like);
-  }
+  const choices = activityChoices(req.user);
+  const at = readActivityQuery(req.query, { ...choices, timeZone: require('../../services/settings').getTimezone() });
+  const where = [...at.where];
+  const params = [...at.params];
   eventsService.addUserScope(where, params, req.user);
   const whereSql = where.length ? 'WHERE ' + where.join(' AND ') : '';
 
   const total = db.get(`SELECT COUNT(*) AS n FROM events ${whereSql}`, ...params)?.n || 0;
-  const pages = Math.max(1, Math.ceil(total / ACTIVITY_PER_PAGE));
-  const page = Math.min(pages, Math.max(1, parseInt(req.query.page, 10) || 1));
+  const pages = Math.max(1, Math.ceil(total / at.size));
+  const page = Math.min(pages, at.page);
+  const offset = (page - 1) * at.size;
   const events = eventsVM(
     db
       .all(
-        `SELECT * FROM events ${whereSql} ORDER BY id DESC LIMIT ? OFFSET ?`,
+        `SELECT * FROM events ${whereSql} ORDER BY ${at.orderBy} LIMIT ? OFFSET ?`,
         ...params,
-        ACTIVITY_PER_PAGE,
-        (page - 1) * ACTIVITY_PER_PAGE
+        ...at.orderParams,
+        at.size,
+        offset
       )
       .map((r) => ({ ...r, details: safeJsonParse(r.details_json) }))
   );
-
-  const filterParams = new URLSearchParams();
-  if (q) filterParams.set('q', q);
-  if (server) filterParams.set('server', server);
-  if (type) filterParams.set('type', type);
-  const filterQs = filterParams.toString(); // without page
-  const pageHref = (p) => `/activity?${filterQs ? filterQs + '&' : ''}page=${p}`;
+  const pageHref = (n) => `/activity?${activityAddress(req.query, { page: n })}`;
+  const exportQs = activityAddress(req.query, { page: '', size: '', sort: '' });
+  const typeNames = [...new Set(choices.types.map(eventLabel))].sort((a, b) => a.localeCompare(b));
+  const serverNames = [PANEL, ...new Set(choices.servers.map((s) => choiceName(s.name)))];
 
   res.render('activity', {
     title: 'Activity',
     active: 'activity',
     events,
-    types: eventsService
-      .knownTypes()
-      .filter((t) => !permissions.hiddenEventTypes(req.user).includes(t))
-      .sort((a, b) => eventLabel(a).localeCompare(eventLabel(b))),
-    filters: { q, server, type },
-    exportQs: filterQs ? `&${filterQs}` : '',
+    q: at.q,
+    filtered: at.filtered,
+    typeChoices: typeNames.join('|'),
+    serverChoices: serverNames.join('|'),
+    typeNames: typeNames.map((name) => ({ name, value: encodeChoice(name) })),
+    serverNames: serverNames.map((name) => ({ name, value: encodeChoice(name) })),
+    // The export route asks for the same roles.
+    canExport: ['admin', 'operator'].includes(req.user.role),
+    exportQs: exportQs ? `&${exportQs}` : '',
     total,
     page,
     pages,
-    from: total ? (page - 1) * ACTIVITY_PER_PAGE + 1 : 0,
-    to: Math.min(page * ACTIVITY_PER_PAGE, total),
+    size: at.size,
+    from: total ? offset + 1 : 0,
+    to: Math.min(offset + at.size, total),
     prevHref: page > 1 ? pageHref(page - 1) : null,
     nextHref: page < pages ? pageHref(page + 1) : null,
   });

@@ -534,7 +534,7 @@ test('who may use the bot is for admins only, in every list, page and export', a
 test('who may use it is counted in words, without the kind nobody is in', async () => {
   const cell = async () => {
     const { text } = await app.req('GET', '/settings', { cookie, headers: { Accept: 'text/html' } });
-    return text.match(/data-th="Open To">(.*?)<\/td>/)[1].replace(/<[^>]*>/g, '');
+    return text.match(/data-th="Open To"[^>]*>(.*?)<\/td>/)[1].replace(/<[^>]*>/g, '');
   };
   const [first] = servers.listServers();
   for (const [roleIds, userIds, shown, said] of [

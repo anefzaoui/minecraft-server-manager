@@ -85,25 +85,14 @@
   {{! ---- Servers ---- }}
   <section data-panel="servers" role="tabpanel" id="ag-panel-servers" aria-labelledby="ag-tab-servers" hidden>
     <div id="ag-servers-list">
-      {{! Phones: the rows are cards there, without column heads to sort by. }}
-      <label class="flex items-center gap-2 text-sm mb-3 sm:hidden">
-        <span class="shrink-0">Sort By</span>
-        <select class="input" id="ag-ssort">
-          <option value="playtime">Play Time</option>
-          <option value="players">Players</option>
-          <option value="peak">Peak Online</option>
-          <option value="lastActive">Last Active</option>
-          <option value="name">Server</option>
-        </select>
-      </label>
       <div class="card overflow-x-auto">
-        <table class="table-base table-stack">
+        <table class="table-base table-stack" data-table="analytics-servers" data-table-noun="server|servers">
           <thead><tr>
-            <th data-th="Server"><button type="button" class="font-semibold" data-sort="name">Server</button></th>
-            <th class="text-right" data-th="Players"><button type="button" class="font-semibold" data-sort="players">Players</button></th>
-            <th class="text-right" data-th="Play Time"><button type="button" class="font-semibold" data-sort="playtime">Play Time</button></th>
-            <th class="text-right" data-th="Peak Online"><button type="button" class="font-semibold" data-sort="peak">Peak Online</button></th>
-            <th class="text-right" data-th="Last Active"><button type="button" class="font-semibold" data-sort="lastActive">Last Active</button></th>
+            <th data-col="server" data-locked>Server</th>
+            <th data-col="players" data-type="number" data-first="desc" class="text-right">Players</th>
+            <th data-col="playtime" data-type="number" data-first="desc" data-sort="desc" data-filter="none" class="text-right">Play Time</th>
+            <th data-col="peak" data-type="number" data-first="desc" class="text-right">Peak Online</th>
+            <th data-col="active" data-type="date" data-first="desc" class="text-right">Last Active</th>
           </tr></thead>
           <tbody id="ag-servers-body"></tbody>
         </table>
@@ -115,30 +104,20 @@
   {{! ---- Players ---- }}
   <section data-panel="players" role="tabpanel" id="ag-panel-players" aria-labelledby="ag-tab-players" hidden>
     <div id="ag-players-list">
-      <div class="mb-3 flex flex-wrap items-center gap-2">
-        <input class="input w-full max-w-xs" type="search" id="ag-q" placeholder="Search players…" autocomplete="off" aria-label="Search players">
-      <label class="flex items-center gap-2 text-sm sm:hidden">
-          <span class="shrink-0">Sort By</span>
-          <select class="input" id="ag-psort">
-            <option value="playtime">Play Time</option>
-            <option value="lastSeen">Last Seen</option>
-            <option value="serverCount">Servers</option>
-            <option value="name">Player</option>
-          </select>
-        </label>
-      </div>
       <div class="card overflow-x-auto">
-        <table class="table-base table-stack">
+        <table class="table-base table-stack" data-table="analytics-players" data-table-noun="player|players">
           <thead><tr>
-            <th data-th="Player"><button type="button" class="font-semibold" data-sort="name">Player</button></th>
-            <th class="text-right" data-th="Play Time"><button type="button" class="font-semibold" data-sort="playtime">Play Time</button></th>
-            <th data-th="Servers"><button type="button" class="font-semibold" data-sort="serverCount">Servers</button></th>
-            <th class="text-right" data-th="Last Seen"><button type="button" class="font-semibold" data-sort="lastSeen">Last Seen</button></th>
+            <th data-col="player" data-locked>Player</th>
+            <th data-col="playtime" data-type="number" data-first="desc" data-sort="desc" data-filter="none" class="text-right">Play Time</th>
+            <th data-col="servers" data-filter="choice">Servers</th>
+            <th data-col="seen" data-type="date" data-first="desc" class="text-right">Last Seen</th>
           </tr></thead>
           <tbody id="ag-players-body"></tbody>
         </table>
       </div>
-      <div class="mt-3 text-center"><button type="button" class="btn" id="ag-more" hidden>Load More</button></div>
+      <p class="help mt-3 flex flex-wrap items-center gap-2" id="ag-more" hidden>
+        <span role="status"></span> <button type="button" class="btn btn-sm">Load More</button>
+      </p>
     </div>
     <div id="ag-player-detail" hidden class="space-y-4"></div>
   </section>
