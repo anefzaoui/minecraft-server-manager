@@ -19,7 +19,10 @@ export const PAGES = [
 // Landing pages, grouped under a hub. Each page's copy is the top-level
 // en.json key `key`; the hub's copy is `hubKey`. `sprite` is an art id from
 // src/assets/gen. `published` is the date the page first went live (JSON-LD);
-// pages without one went live with the site, on LANDING_PUBLISHED.
+// pages without one went live with the site, on LANDING_PUBLISHED. `installer`
+// is the number of the step that installs the panel: it shows the Linux
+// installer's command and links the install page (kept here, not in the copy,
+// so it costs no translation).
 export const HUBS = [
   {
     id: 'servers',
@@ -39,9 +42,15 @@ export const HUBS = [
     sprite: 'sprite-map',
     article: true,
     pages: [
-      { key: 'guideFriends', slug: 'modpack-server-for-friends', sprite: 'sprite-chest', published: '2026-11-20' },
-      { key: 'guidePi', slug: 'raspberry-pi', sprite: 'sprite-server' },
-      { key: 'guideHome', slug: 'home-server', sprite: 'icon-windows' },
+      {
+        key: 'guideFriends',
+        slug: 'modpack-server-for-friends',
+        sprite: 'sprite-chest',
+        installer: 1,
+        published: '2026-11-20',
+      },
+      { key: 'guidePi', slug: 'raspberry-pi', sprite: 'sprite-server', installer: 2 },
+      { key: 'guideHome', slug: 'home-server', sprite: 'icon-windows', installer: 2 },
       { key: 'guideHosting', slug: 'leave-paid-hosting', sprite: 'sprite-chest' },
       { key: 'guideMulti', slug: 'multiple-servers', sprite: 'sprite-clock' },
     ],

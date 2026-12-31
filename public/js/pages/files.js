@@ -15,6 +15,8 @@ import { enhanceTable } from '../lib/dataTable.js';
 import { fieldError } from '../lib/forms.js';
 import { askText } from '../lib/ask.js';
 import { request } from '../lib/request.js';
+import { keepLineEnds } from '../lib/lineEnds.js';
+import { NOT_UTF8, UNCHANGED, saveTextFile } from '../lib/textFile.js';
 
 const root = document.querySelector('[data-files-server], [data-files-global]');
 if (root) init(root);
@@ -455,10 +457,12 @@ function init(rootEl) {
   };
 
   async function openEditor(path, name, gotoLine = 0) {
-    const res = await fetch(`${base}/read?path=${encodeURIComponent(path)}`);
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || data.ok === false) {
-      return toast(data.error || friendlyError(res, { action: 'open this file' }), { kind: 'error', timeout: 8000 });
+    const readUrl = `${base}/read?path=${encodeURIComponent(path)}`;
+    let data;
+    try {
+      data = await request('GET', readUrl, undefined, 'open this file');
+    } catch (error) {
+      return toast(error.message, { kind: 'error', timeout: 8000 });
     }
     const ext = (name.split('.').pop() || '').toLowerCase();
     const lang = LANG_BY_EXT[ext] || (ext ? ext.toUpperCase() : 'Text');
@@ -470,10 +474,12 @@ function init(rootEl) {
         <span>${lineCount} line${lineCount === 1 ? '' : 's'} · ${fmtBytes(data.size)}</span>
         <label class="ml-auto flex cursor-pointer items-center gap-1.5"><input type="checkbox" class="msm-check" data-ed-wrap> Wrap</label>
       </div>
-      <textarea class="input h-96 w-full resize-y whitespace-pre font-mono text-xs leading-relaxed" spellcheck="false" wrap="off"></textarea>
-      <p class="help mt-2">${escapeHtml(path)}. Tab inserts a tab; saves are written safely in one step.</p>`;
+      ${data.readOnly ? `<p class="notice notice-warn my-2 text-sm">${NOT_UTF8} Download it to edit it on your computer.</p>` : ''}
+      <textarea class="input h-96 w-full resize-y whitespace-pre font-mono text-xs leading-relaxed" spellcheck="false" wrap="off" aria-label="File contents"></textarea>
+      <p class="help mt-2 [overflow-wrap:anywhere]">${escapeHtml(path)}${data.readOnly ? '' : '. Tab inserts a tab. Line ends stay as the file has them.'}</p>`;
     const textarea = content.querySelector('textarea');
     textarea.value = data.content;
+    textarea.readOnly = data.readOnly;
     content.querySelector('[data-ed-wrap]').addEventListener('change', (e) => {
       const on = e.target.checked;
       textarea.setAttribute('wrap', on ? 'soft' : 'off');
@@ -482,31 +488,45 @@ function init(rootEl) {
     });
     // Tab should indent, not move focus out of the editor.
     textarea.addEventListener('keydown', (e) => {
-      if (e.key !== 'Tab' || e.shiftKey) return;
+      if (e.key !== 'Tab' || e.shiftKey || data.readOnly) return;
       e.preventDefault();
       const { selectionStart: s, selectionEnd: en } = textarea;
       textarea.setRangeText('\t', s, en, 'end');
     });
     openModal({
-      title: `Edit ${name}`,
+      title: `${data.readOnly ? 'View' : 'Edit'} ${name}`,
       content,
       size: 'lg',
       actions: [
-        { label: 'Cancel', kind: 'ghost' },
-        {
+        { label: data.readOnly ? 'Close' : 'Cancel', kind: 'ghost' },
+        data.readOnly && {
+          label: 'Download',
+          kind: 'primary',
+          onClick: () => {
+            location.href = `${base}/download?path=${encodeURIComponent(path)}`;
+          },
+        },
+        !data.readOnly && {
           label: 'Save',
           kind: 'primary',
           busyLabel: 'Saving…',
           onClick: async () => {
-            const saved = await post(`${base}/write`, { path, content: textarea.value });
+            const content = keepLineEnds(data.content, textarea.value);
+            let saved;
+            try {
+              saved = await saveTextFile({ ...data, path }, content, { readUrl, method: 'POST', url: `${base}/write` });
+            } catch (error) {
+              toast(error.message, { kind: 'error', timeout: 9000 });
+            }
             if (!saved) return false;
+            if (saved.unchanged) return void toast(UNCHANGED, { kind: 'info' });
             toast(
               `${name} saved (${fmtBytes(saved.size)}).${saved.protectedFromPackOverrides ? ' It came with the modpack. Pack updates leave it as it is now.' : ''}`
             );
             reload();
           },
         },
-      ],
+      ].filter(Boolean),
     });
     textarea.focus();
     if (gotoLine > 0) {
@@ -553,27 +573,5 @@ function init(rootEl) {
       busy: verb === 'Copy' ? 'Copying…' : 'Moving…',
       run: send,
     });
-  }
-
-  async function post(url, body) {
-    try {
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || data.ok === false) {
-        toast(data.error || friendlyError(res, { action: 'complete that file action' }), {
-          kind: 'error',
-          timeout: 9000,
-        });
-        return null;
-      }
-      return data;
-    } catch {
-      toast(friendlyError(null, { action: 'complete that file action' }), { kind: 'error' });
-      return null;
-    }
   }
 }

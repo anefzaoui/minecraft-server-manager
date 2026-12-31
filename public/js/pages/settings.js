@@ -565,9 +565,9 @@ function init() {
       <div><label class="label" for="nu-pass">Password</label><input class="input" id="nu-pass" type="password" autocomplete="new-password" required minlength="8" maxlength="200"><p class="help">At least 8 characters.</p></div>
       <div><label class="label" for="nu-role">Role</label>
         <select class="input" id="nu-role" data-label="Role">
-          <option value="viewer">Viewer (read-only)</option>
-          <option value="operator">Operator (manage servers)</option>
-          <option value="admin">Admin (full access)</option>
+          <option value="viewer">Viewer (Read-Only)</option>
+          <option value="operator">Operator (Manage Servers)</option>
+          <option value="admin">Admin (Full Access)</option>
         </select>
       </div>`;
     openModal({

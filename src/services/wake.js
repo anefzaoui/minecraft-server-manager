@@ -16,6 +16,8 @@ const path = require('node:path');
 const db = require('../db');
 const config = require('../config');
 const { readSmallFile } = require('../storage/readSmallFile');
+const { decode } = require('../storage/serverProperties');
+const { valuesIn } = require('../utils/javaProperties');
 const { recordEvent } = require('../events');
 const { createKeyedMutex } = require('../utils/keyedMutex');
 const httpError = require('../utils/httpError');
@@ -237,8 +239,8 @@ function recordWoken(id, name) {
 function motdOf(server) {
   let motd = server.env.MOTD;
   if (!motd) {
-    const text = readSmallFile(['servers', server.id, 'server.properties'], MAX_PROPERTIES_BYTES);
-    motd = /^motd=(.*)$/m.exec(String(text || ''))?.[1];
+    const bytes = readSmallFile(['servers', server.id, 'server.properties'], MAX_PROPERTIES_BYTES);
+    motd = bytes && valuesIn(decode(bytes).text).get('motd');
   }
   return (
     String(motd || server.display_name)
@@ -431,6 +433,21 @@ async function withPortFree(id, start) {
   }
 }
 
+/**
+ * Docker says that a server runs which should be asleep: the panel ended, or lost Docker's
+ * answer, between the container's start and writing that down. It is awake. Left as it was,
+ * a Stop would only switch off the sleep, and the server would run on.
+ * @param {{ id: string, sleeping_since: string | null }} server as it was before Docker was asked
+ */
+async function foundRunning({ id, sleeping_since: since }) {
+  if (!since || starting.has(id)) return; // a start under way writes it down itself
+  const awake = db.run('UPDATE servers SET sleeping_since = NULL WHERE id = ? AND sleeping_since = ?', id, since);
+  if (!awake.changes) return;
+  logger.info('A server that was put down as asleep is running.', { serverId: id });
+  forgetTroubles(id);
+  await sync(id);
+}
+
 /** Somebody stopped, restored or deleted the server: from now on it is off, and a join doesn't start it. */
 async function switchOff(id) {
   if (!isAsleep(id) && !holders.has(id)) return false;
@@ -612,6 +629,7 @@ module.exports = {
   fellAsleep,
   switchOff,
   withPortFree,
+  foundRunning,
   letGoForWork,
   isOpenToAnybody,
   recordWoken,

@@ -273,7 +273,6 @@ async function serverVM(s, { withLive = true, ctx = null } = {}) {
     backup: describeBackupAge(backup?.at, { createdAt: s.created_at, unchangedAt: backup?.unchangedAt }),
     autoStart: Boolean(s.auto_start),
     autoRestart: Boolean(s.auto_restart),
-    notes: s.notes,
     updatePolicy: s.update_policy,
     modUpdatePolicy: modPolicyOf(s),
     modUpdatePolicyChosen: Boolean(s.mod_update_policy),

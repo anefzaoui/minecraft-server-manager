@@ -102,11 +102,11 @@
               </div>
             </td>
             <td data-th="Version" data-value="{{version}}" data-search="{{updateAvailable}}">
-              <div class="text-right sm:max-w-32 sm:text-left">
-                <div class="[overflow-wrap:anywhere]">{{default version '-'}}</div>
-                {{#if updateAvailable}}<div class="text-xs font-medium text-warn [overflow-wrap:anywhere]">{{updateAvailable}} available</div>{{/if}}
-                {{#if updateIgnored}}<div class="text-xs text-ink-faint [overflow-wrap:anywhere]" data-tip="This update is ignored and won't be applied.">{{updateIgnored}} ignored</div>{{/if}}
-                {{#if revertTo}}<div class="text-xs text-ink-faint [overflow-wrap:anywhere]">Updated from {{revertTo}}</div>{{/if}}
+              <div class="text-right sm:w-28 sm:text-left">
+                <div class="wrap-break-word">{{breakable (default version '-')}}</div>
+                {{#if updateAvailable}}<div class="text-xs font-medium text-warn wrap-break-word">{{breakable updateAvailable}} available</div>{{/if}}
+                {{#if updateIgnored}}<div class="text-xs text-ink-faint wrap-break-word" data-tip="This update is ignored and won't be applied.">{{breakable updateIgnored}} ignored</div>{{/if}}
+                {{#if revertTo}}<div class="text-xs text-ink-faint wrap-break-word">Updated from {{breakable revertTo}}</div>{{/if}}
               </div>
             </td>
             <td data-th="Source" data-values="{{#if (eq source 'pack')}}Pack-Managed{{else if (eq source 'overlay')}}Custom{{else}}Other File{{/if}}{{#if (eq kind 'datapack')}}|Datapack{{/if}}">

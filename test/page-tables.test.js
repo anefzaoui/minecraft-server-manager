@@ -193,3 +193,15 @@ test('changing a schedule keeps its id, its last run, and whether it is on', asy
     scheduler.deleteSchedule(made.id);
   }
 });
+
+test('World Controls starts open beside the live tabs and folded beside the wide lists', async () => {
+  const rail = async (tab) => {
+    const html = await page(tab, admin);
+    const [, state] = /class="wc-page" data-rail="(\w+)">\s*<script nonce="[^"]+">/.exec(html);
+    const [, expanded] = /aria-controls="wc-rail" aria-expanded="(\w+)"/.exec(html);
+    assert.equal(expanded, String(state === 'open'), tab);
+    return state;
+  };
+  for (const tab of ['overview', 'console', 'players', 'worlds']) assert.equal(await rail(tab), 'open', tab);
+  for (const tab of ['mods', 'configs', 'commands', 'files', 'backups']) assert.equal(await rail(tab), 'folded', tab);
+});

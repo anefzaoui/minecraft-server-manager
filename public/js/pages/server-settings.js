@@ -228,7 +228,7 @@ function init(serverId) {
       chip.className = 'chip';
       chip.dataset.tag = t;
       // A real icon button with a focus ring, not a bare few-pixel "✕" glyph.
-      chip.innerHTML = `${escapeHtml(t)} <button type="button" class="icon-btn -mr-1 size-4 rounded-sm hover:text-danger" aria-label="Remove tag ${escapeHtml(t)}">
+      chip.innerHTML = `${escapeHtml(t)} <button type="button" data-edit-only class="icon-btn -mr-1 size-4 rounded-sm hover:text-danger" aria-label="Remove tag ${escapeHtml(t)}">
         <svg class="icon size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>`;
       chip.querySelector('button').addEventListener('click', () => {
         tags.delete(t);
@@ -291,7 +291,8 @@ function init(serverId) {
       if (dockerSettings.halfFilled()) n = Math.max(n, 1); // typed, but not a whole row yet
     }
     dirty = n > 0;
-    document.getElementById('st-status').textContent = n ? `${n} unsaved ${n === 1 ? 'change' : 'changes'}.` : '';
+    const status = document.getElementById('st-status');
+    if (status) status.textContent = n ? `${n} unsaved ${n === 1 ? 'change' : 'changes'}.` : '';
   }
 
   // ---- Find one of the many advanced settings ----
@@ -926,7 +927,7 @@ function init(serverId) {
       }
       toast(
         data.needsRecreate
-          ? 'Saved. Resource changes take effect after you rebuild the container (the button appears in the header).'
+          ? 'Saved. Resource changes take effect after you rebuild the server (the button appears in the header).'
           : 'Saved.'
       );
       dirty = false; // saved - leaving must not warn

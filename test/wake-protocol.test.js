@@ -2,12 +2,16 @@
 
 // The listener on a sleeping server's port, against a client of its own
 // (helpers/mcClient.js) and against everything a stranger may send instead.
+//
+// Whatever a test opens, `t.after` ends: a failed assertion skips the rest of the
+// test, and one program or port left open keeps this file from ever finishing.
 
 require('./helpers/env');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const net = require('node:net');
 const path = require('node:path');
+const { once } = require('node:events');
 const { spawn } = require('node:child_process');
 const mc = require('./helpers/mcClient');
 const { createListener } = require('../src/wake/listener');
@@ -136,12 +140,12 @@ test('a connection that says nothing, or talks too slowly, is ended', async () =
   assert.equal(data.length, 0);
 });
 
-test('a flood of idle connections ends the oldest ones, and players still get through', async () => {
+test('a flood of idle connections ends the oldest ones, and players still get through', async (t) => {
   const idle = Array.from({ length: 60 }, () => net.connect(port, '127.0.0.1').on('error', () => {}));
-  await Promise.all(idle.map((s) => new Promise((r) => s.once('connect', r))));
+  t.after(() => idle.forEach((s) => s.destroy()));
+  await Promise.all(idle.map((s) => once(s, 'connect')));
   assert.equal(await mc.login(port, 'GotIn'), answers.goodbye);
   assert.ok(listener.connections() <= 20);
-  for (const s of idle) s.destroy();
 });
 
 test('a flood of logins is passed on only so often', async () => {
@@ -154,45 +158,55 @@ test('a flood of logins is passed on only so often', async () => {
   assert.ok(logins.length <= 60 && logins.length >= 20, `${logins.length} passed on`);
 });
 
-test('closing lets go of the port at once, with people still connected', async () => {
-  const one = createListener({ answers, onLogin() {} });
+test('closing lets go of the port at once, with people still connected', async (t) => {
+  const [one, two, three] = [1, 2, 3].map(() => createListener({ answers, onLogin() {} }));
+  t.after(() => Promise.all([one, two, three].map((l) => l.close())));
   const p = await one.listen(0, '127.0.0.1');
   const socket = net.connect(p, '127.0.0.1').on('error', () => {});
-  await new Promise((r) => socket.once('connect', r));
+  t.after(() => socket.destroy());
+  await once(socket, 'connect');
   await one.close();
-  const two = createListener({ answers, onLogin() {} });
   assert.equal(await two.listen(p, '127.0.0.1'), p);
-  await assert.rejects(createListener({ answers, onLogin() {} }).listen(p, '127.0.0.1'), { code: 'EADDRINUSE' });
-  await two.close();
+  await assert.rejects(three.listen(p, '127.0.0.1'), { code: 'EADDRINUSE' });
 });
 
-test("the helper's program: told what to say, reports joins as lines, and ends with the panel", async () => {
+test("the helper's program: told what to say, reports joins as lines, and ends with the panel", async (t) => {
   const free = await new Promise((resolve) => {
     const s = net.createServer().listen(0, '127.0.0.1', () => {
       const p = /** @type {import('node:net').AddressInfo} */ (s.address()).port;
       s.close(() => resolve(p));
     });
   });
-  const child = spawn(process.execPath, [path.join(__dirname, '../src/wake/helper.js')], {
+  // It says when Node is up: a busy machine can take any time for that, and it says nothing about the helper.
+  const sayUp = ['--import', 'data:text/javascript,console.log("up")'];
+  const child = spawn(process.execPath, [...sayUp, path.join(__dirname, '../src/wake/helper.js')], {
     env: { MSM_WAKE_TEST_PORT: `${free}`, MSM_WAKE_TEST_HOST: '127.0.0.1', SystemRoot: process.env.SystemRoot },
     stdio: ['pipe', 'pipe', 'inherit'],
   });
+  t.after(() => child.kill());
+  const ended = once(child, 'exit');
+  let gone = false;
+  const isGone = () => (gone = true);
+  ended.then(isGone, isGone); // it ended, or it never started
   let out = '';
   child.stdout.on('data', (d) => (out += d));
-  const until = async (re) => {
-    for (let i = 0; i < 500 && !re.test(out); i += 1) await new Promise((r) => setTimeout(r, 10));
+  const until = async (re, tries = 500) => {
+    for (let i = 0; i < tries && !gone && !re.test(out); i += 1) {
+      await new Promise((r) => setTimeout(r, 10));
+    }
     assert.match(out, re);
   };
+  await until(/^up\n/, Infinity);
   // What Docker sometimes puts in front: the body of the request that attached the panel.
   child.stdin.write('{"stream":true,"stdin":true,"stdout":true,"stderr":true,"hijack":true}');
   child.stdin.write(`\n${JSON.stringify({ answers })}\n`);
   await until(/"ready":true/);
   assert.equal(await mc.login(free, 'Steve'), answers.goodbye);
   await until(/\{"join":"Steve"\}\n/);
-  child.stdin.write(`${JSON.stringify({ answers: { ...answers, goodbye: 'Later.' } })}\n`);
-  await new Promise((r) => setTimeout(r, 100));
+  child.stdin.write(`${JSON.stringify({ answers: { ...answers, motd: 'New', goodbye: 'Later.' } })}\n`);
+  const shown = async () => (await mc.serverList(free)).status.description.text;
+  for (let i = 0; i < 500 && (await shown()) !== 'New'; i += 1) await new Promise((r) => setTimeout(r, 10));
   assert.equal(await mc.login(free, 'Alex'), 'Later.');
-  const ended = new Promise((r) => child.once('exit', r));
   child.stdin.end();
-  assert.equal(await ended, 0);
+  assert.equal((await ended)[0], 0);
 });

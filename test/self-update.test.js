@@ -355,6 +355,24 @@ test('a result that is about another version is not told as this one`s', async (
   assert.equal(settings.get('panel_update_result'), null);
 });
 
+test('the result goes by itself once the panel runs another version', async () => {
+  const told = (result) => {
+    settings.set('panel_update_result', { back: false, reason: null, details: null, names: null, at: 'x', ...result });
+    return selfUpdate.lastResult();
+  };
+  assert.equal(told({ worked: true, from: OLDER, to: CURRENT }).to, CURRENT);
+  assert.equal(
+    told({ worked: false, from: CURRENT, to: NEXT }).from,
+    CURRENT,
+    'a failed one speaks of the old version'
+  );
+  assert.equal(told({ worked: true, from: OLDEST, to: OLDER }), null);
+  assert.equal(settings.get('panel_update_result'), null, 'and it does not come back');
+  assert.equal(told({ worked: false, from: OLDER, to: CURRENT }), null);
+  settings.set('panel_update_result', { worked: true, from: OLDEST, to: OLDER });
+  assert.equal((await app.req('GET', `${API}/status`, { cookie: cookies.admin })).json.result, null);
+});
+
 test('the state file is whole or not there', () => {
   assert.equal(stateFile.read(), null);
   fs.writeFileSync(dataPath('.panel-update.json'), '{"id": "x", "pha');

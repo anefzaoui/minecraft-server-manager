@@ -28,9 +28,9 @@
               <th data-col="custom" data-type="number" data-first="desc">Custom On</th>
               {{#each matrix.servers}}
                 <th data-col="s-{{id}}" data-filter="choice">
-                  <span class="inline-flex max-w-44 items-center gap-2">
-                    <img src="{{iconSrc icon}}" alt="" class="size-5 rounded-sm" style="background: {{accent}}" data-fallback-icon="/icons/servers/grass.svg">
-                    <span class="truncate" title="{{name}}">{{name}}</span>
+                  <span class="inline-flex max-w-44 items-center gap-2 text-left">
+                    <img src="{{iconSrc icon}}" alt="" class="size-5 shrink-0 rounded-sm" style="background: {{accent}}" data-fallback-icon="/icons/servers/grass.svg">
+                    <span class="line-clamp-2 wrap-break-word" title="{{name}}">{{name}}</span>
                   </span>
                 </th>
               {{/each}}
@@ -48,7 +48,7 @@
                 {{#each servers}}
                   {{! A long server name wraps beside its button on a phone. }}
                   <td data-perm-td data-th="{{lookup (lookup ../../matrix.servers @index) 'name'}}" class="before:min-w-0 before:shrink before:content-[attr(data-th)] before:[overflow-wrap:anywhere] sm:before:content-none">
-                    <button type="button" class="chip max-w-56 shrink-0 max-sm:max-w-[60%]" data-perm-cell data-server-id="{{serverId}}" data-server-name="{{lookup (lookup ../../matrix.servers @index) 'name'}}" data-grant="{{jsonAttr grant}}" data-effective="{{jsonAttr effective}}">
+                    <button type="button" class="chip max-w-40 shrink-0 max-sm:max-w-[60%]" data-perm-cell data-server-id="{{serverId}}" data-server-name="{{lookup (lookup ../../matrix.servers @index) 'name'}}" data-grant="{{jsonAttr grant}}" data-effective="{{jsonAttr effective}}">
                       <span class="truncate" data-perm-summary></span>
                     </button>
                   </td>

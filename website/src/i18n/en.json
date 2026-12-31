@@ -38,7 +38,7 @@
     "subtitle": "Minecraft Server Manager turns Docker into a cosy home for your servers: modpacks that stay pinned, one-click backups, schedules, a live map, player stats, and a console that speaks plain English. No bills, no lock-in, your whole panel in one folder.",
     "primary": "Get started in minutes",
     "secondary": "Explore the features",
-    "pills": ["MIT licensed", "Zero paid services", "Self-hosted"],
+    "facts": ["MIT licensed", "Zero paid services", "Self-hosted"],
     "scroll": "See the tutorial",
     "shotCaption": "The real panel: its dashboard with six example servers, in the dark theme."
   },

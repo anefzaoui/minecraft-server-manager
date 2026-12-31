@@ -4,6 +4,7 @@
 // Chart.js is loaded globally from /vendor/chart.umd.js by the view.
 // (The per-server Analytics tab lives in analytics.js; the two share nothing.)
 import { enhanceTable } from '../lib/dataTable.js';
+import { joinChoices } from '../lib/tableModel.js';
 import { toast } from '../lib/toast.js';
 import { friendlyError } from '../lib/errors.js';
 import { confirmDialog } from '../lib/confirm.js';
@@ -67,11 +68,16 @@ const hourName = (h) =>
   new Intl.DateTimeFormat(panelLocale(), { hour: 'numeric', timeZone: 'UTC' }).format(
     new Date(Date.UTC(2000, 0, 1, h))
   );
+/** One moment of the day, "17:00" or "5:00 PM"; hourName is for the scale. */
+const clockName = (h) =>
+  new Intl.DateTimeFormat(panelLocale(), { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }).format(
+    new Date(Date.UTC(2000, 0, 1, h))
+  );
 const trimNum = (v) => String(Number(v.toFixed(v < 1 ? 2 : 1)));
 
 function heatTip(d, h, v, mode) {
-  const when = `${weekdayName(d)} ${hourName(h)}`;
-  if (mode === 'player') return `Online ${Math.round(v * 100)}% of ${weekdayName(d)}s at ${hourName(h)}.`;
+  const when = `${weekdayName(d)} ${clockName(h)}`;
+  if (mode === 'player') return `Online ${Math.round(v * 100)}% of ${weekdayName(d)}s at ${clockName(h)}.`;
   return `${when}: ${trimNum(v)} ${v === 1 ? 'player' : 'players'} online on average.`;
 }
 
@@ -111,7 +117,7 @@ function renderHeatmap(container, data, { mode = 'server' } = {}) {
     }
   }
   html += '</div>';
-  html += `<p class="mt-2 text-sm text-ink-soft" data-heat-line>Busiest: ${esc(weekdayName(p.day))}s around ${esc(hourName(p.hour))}.</p>`;
+  html += `<p class="mt-2 text-sm text-ink-soft" data-heat-line>Busiest: ${esc(weekdayName(p.day))}s around ${esc(clockName(p.hour))}.</p>`;
   container.innerHTML = html;
   // A finger has no hover: a tapped hour is written out below the grid.
   container.onclick = (e) => {
@@ -651,7 +657,7 @@ function init(el) {
           `<span class="chip max-w-40"><span class="truncate">${esc(s.name)}</span>${s.deleted ? '<span class="badge">Deleted</span>' : ''}</span>`
       )
       .join('');
-    const names = (p.servers || []).map((s) => s.name.replaceAll('|', '/')).join('|');
+    const names = joinChoices((p.servers || []).map((s) => s.name));
     return `<tr>
       <td data-th="Player" data-text="${esc(p.name)}"><button type="button" class="text-left font-medium hover:underline" data-open-player="${esc(p.key)}">${playerCell(p, live && live.id)}</button></td>
       <td class="whitespace-nowrap text-right tabular-nums" data-th="Play Time" data-value="${Number(p.playSeconds)}">${esc(fmtDuration(p.playSeconds))}</td>

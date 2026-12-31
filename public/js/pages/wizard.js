@@ -890,7 +890,7 @@ function initModBrowser() {
 
   async function refreshLoaderBuilds() {
     if (!loaderVerSel) return;
-    loaderVerSel.innerHTML = '<option value="">Latest (recommended)</option>';
+    loaderVerSel.innerHTML = '<option value="">Latest (Recommended)</option>';
     loaderVerSel.dispatchEvent(new Event('change', { bubbles: true }));
     try {
       const res = await fetch(
@@ -898,7 +898,7 @@ function initModBrowser() {
       );
       const data = await res.json();
       if (!res.ok || !data.ok) return;
-      loaderVerSel.innerHTML = (data.builds || [{ version: '', label: 'Latest (recommended)' }])
+      loaderVerSel.innerHTML = (data.builds || [{ version: '', label: 'Latest (Recommended)' }])
         .map((b) => `<option value="${escapeHtml(b.version)}">${escapeHtml(b.label)}</option>`)
         .join('');
       loaderVerSel.value = data.default || '';
@@ -1130,7 +1130,7 @@ function initModBrowser() {
   }
 
   function versionOptions(m) {
-    if (!m.versions || !m.versions.length) return '<option value="">(no compatible build)</option>';
+    if (!m.versions || !m.versions.length) return '<option value="">(No Compatible Build)</option>';
     return m.versions
       .map((v) => {
         const nonRelease = v.versionType && v.versionType !== 'release';

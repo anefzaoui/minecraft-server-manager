@@ -58,10 +58,11 @@ const OFFHAND_SLOT = -106;
 // Playerdata read - resolve the active world's playerdata directory, parse the
 // .dat NBT, and shape it into the panel's inventory view.
 
-function playerdataDir(serverId) {
+function playerdataDir(serverId, { forDisplay = false } = {}) {
   const server = require('./servers').getServer(serverId);
   if (!server) throw httpError(404, 'Server not found.');
-  const level = require('./worlds').activeLevelName(server);
+  const worlds = require('./worlds');
+  const level = forDisplay ? worlds.shownLevelName(server) : worlds.activeLevelName(server);
   const modern = dataPath('servers', serverId, level, 'players', 'data');
   const legacy = dataPath('servers', serverId, level, 'playerdata');
   const has = (dir) => {
@@ -130,7 +131,13 @@ function usercacheMaps(serverId) {
 function playedBefore(serverId, name, beforeMs) {
   const uuid = usercacheMaps(serverId).byName.get(String(name).toLowerCase());
   if (!uuid || !UUID_RE.test(uuid)) return false;
-  const file = path.join(playerdataDir(serverId), `${uuid}.dat`);
+  let file;
+  try {
+    file = path.join(playerdataDir(serverId), `${uuid}.dat`);
+  } catch (err) {
+    if (err.code === 'UNREADABLE') return true; // can't tell: then it is no first visit
+    throw err;
+  }
   if (fs.existsSync(`${file}_old`)) return true;
   return (fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? Infinity) < beforeMs;
 }
@@ -226,7 +233,7 @@ function normalizeDimension(dim) {
 
 /** Every player with a playerdata file: [{uuid, name, lastModified}], newest first. */
 async function listPlayersWithData(serverId) {
-  const dir = playerdataDir(serverId);
+  const dir = playerdataDir(serverId, { forDisplay: true });
   let entries;
   try {
     entries = await fsp.readdir(dir, { withFileTypes: true });

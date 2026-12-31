@@ -932,6 +932,7 @@ const NON_DATA_EVENT_TYPES = [
   'automation-ran',
   'automation-failed',
   'automation-paused',
+  'automation-dropped',
   'automation-off',
   'backup-created',
   'backup-verified',

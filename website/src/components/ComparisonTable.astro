@@ -1,7 +1,8 @@
 ---
 // A comparison table from copy ({ title, columns, rows: [{ label, values }], note }).
 // The first column is the row label; on phones each row becomes a card whose
-// cells are labelled from data-th (site.css, .data-table).
+// cells are labelled from data-th (site.css, .data-table). A table of more than
+// two panels stays stacked up to lg: it has no room beside itself before that.
 import Section from './Section.astro';
 interface Props {
   table: { title: string; columns: string[]; rows: { label: string; values: string[] }[]; note?: string };
@@ -11,7 +12,7 @@ const { table } = Astro.props;
 
 <Section title={table.title}>
   <div class="panel panel-tight mt-5 overflow-x-auto">
-    <table class="data-table">
+    <table class:list={['data-table', table.columns.length > 3 && 'data-table-wide']}>
       <thead>
         <tr>{table.columns.map((c) => <th scope="col">{c}</th>)}</tr>
       </thead>

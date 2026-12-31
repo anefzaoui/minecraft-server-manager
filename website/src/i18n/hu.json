@@ -37,7 +37,7 @@
     "subtitle": "A Minecraft Server Manager a Dockert otthonossá varázsolja szervereid számára: modpackok, amelyek mindig kéznél vannak, egy kattintásos biztonsági mentések, ütemezések, élő térkép, játékosstatisztikák és egy közérthető konzol. Nincsenek számlák, nincs bezártság, az egész felület egyetlen mappában.",
     "primary": "Kezdd el percek alatt",
     "secondary": "Fedezd fel a funkciókat",
-    "pills": ["MIT licensed", "Zero paid services", "Self-hosted"],
+    "facts": ["MIT licensed", "Zero paid services", "Self-hosted"],
     "scroll": "Nézd meg a bemutatót",
     "shotCaption": "A valódi felület: a műszerfala hat példaszerverrel, sötét témában."
   },

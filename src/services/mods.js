@@ -10,6 +10,7 @@
 //             toggled instantly by renaming to .jar.disabled.
 
 const httpError = require('../utils/httpError');
+const { assertReadableZip } = require('../utils/zipCheck');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
@@ -1482,7 +1483,7 @@ async function importUploadedMod(serverId, tmpPath, origName, { excludeToken, ac
     const [identified] = await require('./modIdentify').identifyJars([{ name: filename, buffer }]);
     identity = identified.identity;
   } catch {
-    /* identification is best-effort — an unreadable jar still imports as-is */
+    /* identification is best-effort: a jar nobody knows is added as it is */
   }
   return installLocalContent(serverId, tmpPath, filename, { identity, excludeToken, actor });
 }
@@ -1502,6 +1503,7 @@ async function installLocalContent(
   const server = serversService.getServer(serverId);
   if (!server) throw httpError(404, 'Server not found.');
   if (!/\.(jar|zip)$/i.test(filename)) throw httpError(400, 'Only .jar or .zip files can be uploaded.');
+  await assertReadableZip(tmpPath);
   const targetKind = contentKindOf(server);
 
   const fromRegistry = identity && (identity.platform === 'modrinth' || identity.platform === 'curseforge');

@@ -2,7 +2,8 @@
 
 // The browser sorts the server cards by the places the page sends (data-at).
 // They must be the order the server itself gives for the same choice, also after
-// a status changed while the page was open (/api/servers/live sends the new rank).
+// a server started or fell asleep while the page was open (/api/servers/live sends
+// the new numbers).
 
 const h = require('./helpers/app');
 const test = require('node:test');
@@ -46,22 +47,37 @@ test('each card knows its place in every order, the same as the server sorts', a
     const created = sorted(first, 'created');
     assert.deepEqual(created, ['srv_c', 'srv_b', 'srv_a', 'srv_d'], 'newest first, equal ones by name');
 
+    // The menu at the side keeps its own order, whatever the cards are sorted by.
+    const menu = async (path) => {
+      const { text } = await h.req('GET', path, { cookie });
+      const side = text.slice(text.indexOf('id="sidebar"'), text.indexOf('</aside>'));
+      return [...side.matchAll(/href="\/servers\/(srv_\w)"/g)].map((m) => m[1]);
+    };
+    const sameEverywhere = await menu('/schedules');
+    assert.equal(sameEverywhere.length, 4);
+    for (const path of ['/', '/servers?sort=name', '/servers?sort=created']) {
+      assert.deepEqual(await menu(path), sameEverywhere, path);
+    }
+
     // The page stays open while two servers start and one falls asleep.
-    for (const [id, status] of [
-      ['srv_a', 'running'],
-      ['srv_d', 'running'],
-      ['srv_b', 'sleeping'],
+    for (const [id, status, started] of [
+      ['srv_a', 'running', '2026-03-02 10:00:00'],
+      ['srv_d', 'running', '2026-03-02 11:00:00'],
+      ['srv_b', 'sleeping', '2026-03-01 10:00:00'],
     ]) {
-      db.run('UPDATE servers SET status = ? WHERE id = ?', status, id);
+      db.run('UPDATE servers SET status = ?, last_started_at = ? WHERE id = ?', status, started, id);
     }
     const { servers } = (await h.req('GET', '/api/servers/live', { cookie })).json;
-    for (const card of first) card.at.status = servers[card.id].rank;
+    for (const card of first) Object.assign(card.at, servers[card.id].at);
     assert.deepEqual(sorted(first, 'status'), ['srv_d', 'srv_a', 'srv_b', 'srv_c']);
-    assert.deepEqual(
-      sorted(first, 'status'),
-      (await cards('status')).map((c) => c.id),
-      'the same as after a reload'
-    );
+    assert.deepEqual(sorted(first, 'started'), ['srv_d', 'srv_a', 'srv_b', 'srv_c'], 'one that never ran comes last');
+    for (const sort of ['status', 'started']) {
+      assert.deepEqual(
+        sorted(first, sort),
+        (await cards(sort)).map((c) => c.id),
+        `${sort} is the same as after a reload`
+      );
+    }
   } finally {
     await h.stop();
   }

@@ -74,12 +74,12 @@ module.exports = [
       { value: 'CUSTOM', label: 'Custom JAR', desc: 'Bring your own server jar via the custom server URL/path field.' },
       {
         value: 'AUTO_CURSEFORGE',
-        label: 'CurseForge Modpack (auto)',
+        label: 'CurseForge Modpack (Auto)',
         desc: 'Fully automated CurseForge modpack install and upgrades; needs a CurseForge API key.',
       },
       {
         value: 'CURSEFORGE',
-        label: 'CurseForge Server Pack (manual)',
+        label: 'CurseForge Server Pack (Manual)',
         desc: 'Legacy. A manual server-pack runner; use the automated CurseForge type instead.',
       },
       {
@@ -138,7 +138,7 @@ module.exports = [
     help: 'Which PaperMC channel to download from. If a brand-new Minecraft version fails with "No build found ... with channel \'default\'", switch to experimental.',
     type: 'enum',
     options: [
-      { value: 'default', label: 'Default (stable releases)' },
+      { value: 'default', label: 'Default (Stable Releases)' },
       { value: 'experimental', label: 'Experimental', desc: 'Pre-release builds for brand-new Minecraft versions.' },
     ],
     default: 'default',
@@ -237,7 +237,7 @@ module.exports = [
     options: [
       {
         value: '',
-        label: 'Auto (recommended)',
+        label: 'Auto (Recommended)',
         desc: 'The panel picks the correct Java for your Minecraft version and server type.',
       },
       { value: 'java8', label: 'Java 8', desc: 'Required for Forge below 1.18 and other very old servers.' },

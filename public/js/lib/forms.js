@@ -278,6 +278,8 @@ onAdded('input.input[type="number"][data-stepper]', (field) => {
   const change = (dir) => {
     if (field.disabled || field.readOnly) return;
     const was = field.value;
+    // An empty field shows the default it stands for: count on from there.
+    if (!was && field.placeholder && Number.isFinite(Number(field.placeholder))) field.value = field.placeholder;
     if (dir > 0) field.stepUp();
     else field.stepDown();
     if (field.value === was) return;

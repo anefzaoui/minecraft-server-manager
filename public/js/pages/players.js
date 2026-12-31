@@ -4,6 +4,7 @@
 import { toast } from '../lib/toast.js';
 import { friendlyError } from '../lib/errors.js';
 import { openModal } from '../lib/modal.js';
+import { askOpLevel } from '../lib/opLevel.js';
 import { confirmDialog } from '../lib/confirm.js';
 import { withBusy } from '../lib/loading.js';
 import { PLAYER_NAME_RE } from '../lib/playerName.js';
@@ -19,6 +20,7 @@ if (root) init(root);
 function init(root) {
   const serverId = root.dataset.serverId;
   const running = root.dataset.running === '1';
+  const canManage = 'canManage' in root.dataset; // without it the page only shows
 
   // Heads are fetched for the rows on screen, so a list of thousands asks for one page of them.
   const table = document.getElementById('players-table');
@@ -32,11 +34,13 @@ function init(root) {
     // the individual head <img> requests hit the warm cache instead of each
     // serializing an upstream round trip. Fire-and-forget; heads render from
     // the same-origin proxy either way.
-    fetch(`/api/servers/${serverId}/players/skin-prefetch`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ uuids: [...new Set(heads.map((img) => img.dataset.skinUuid))] }),
-    }).catch(() => {});
+    // Only for those who may POST there: for the others each head loads by itself.
+    if (canManage)
+      fetch(`/api/servers/${serverId}/players/skin-prefetch`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uuids: [...new Set(heads.map((img) => img.dataset.skinUuid))] }),
+      }).catch(() => {});
     for (const img of heads) {
       img.dataset.drawn = '';
       renderPlayerHead(img, img.dataset.skinUuid, { serverId });
@@ -104,9 +108,19 @@ function init(root) {
         'Whitelist enforcement is on. This player has never been whitelisted, so they will be turned away when they try to join.';
       cell.append(hint);
     }
+    if (d.banned === '1') {
+      const why = node(
+        'div',
+        'mt-0.5 line-clamp-2 sm:max-w-32 text-[11px] leading-tight text-danger [overflow-wrap:anywhere]',
+        `Banned: ${d.banReason || 'no reason recorded'}`
+      );
+      why.title = why.textContent;
+      cell.append(why);
+    }
     // What the table sorts, filters and counts by; the view renders the same values.
     cell.dataset.value = online ? '0' : '1';
     cell.dataset.text = online ? 'Online' : 'Offline';
+    cell.dataset.search = d.banReason;
     row.querySelector('[data-player-roles]').dataset.values = rolesOf({
       whitelisted: d.whitelisted === '1',
       op: d.op === '1',
@@ -117,7 +131,7 @@ function init(root) {
   const rolesOf = (p) =>
     [p.whitelisted && 'Whitelisted', p.op && 'Operator', p.banned && 'Banned'].filter(Boolean).join('|');
 
-  /** What the Details cell says about a ban. */
+  /** What the Ban Details cell says. */
   function banLines({ banReason, banDate, banSource, banExpires }) {
     const reason = banReason || 'No reason recorded';
     const lines = [node('div', 'line-clamp-2 text-danger [overflow-wrap:anywhere] sm:max-w-56', reason)];
@@ -139,19 +153,21 @@ function init(root) {
     });
     setChip(row, 'op', op, {
       label: op && opLevel ? `Op L${opLevel}` : 'Op',
-      tip: op ? 'Remove operator status from this player.' : 'Make this player an operator (level 4).',
+      tip: op ? 'Remove operator status from this player.' : 'Make this player an operator. You pick the level.',
     });
     setChip(row, 'ban', banned, {
       label: banned ? 'Banned' : 'Ban',
       tip: banned ? 'Pardon this player.' : 'Ban this player.',
     });
+    const none = row.querySelector('[data-role-none]');
+    if (none) none.hidden = Boolean(whitelisted || op || banned);
   }
 
   // ----------------------------- rows the page sent as data, not as markup
   /** What the table needs to sort, filter and search a player whose row isn't drawn yet. */
   const cellsOf = (p) => ({
     name: { value: p.name, text: p.name, search: `${p.uuid || ''}${p.bedrock ? ' Bedrock' : ''}` },
-    status: { value: p.online ? '0' : '1', text: p.online ? 'Online' : 'Offline' },
+    status: { value: p.online ? '0' : '1', text: p.online ? 'Online' : 'Offline', search: p.banReason || '' },
     seen: { value: p.lastSeen || '', shown: p.lastSeen ? timeAgo(p.lastSeen) : '-' },
     roles: { values: rolesOf(p) },
     details: {
@@ -176,6 +192,7 @@ function init(root) {
       op: flag(p.op),
       opLevel: p.opLevel || '',
       banned: flag(p.banned),
+      banReason: p.banReason || '',
       lastSeen: p.lastSeen || '',
     });
     for (const el of row.querySelectorAll('[data-name]')) el.dataset.name = p.name;
@@ -209,13 +226,15 @@ function init(root) {
   }
 
   function setChip(row, role, on, { label, tip } = {}) {
-    const chip = row.querySelector(`[data-role-toggle="${role}"]`);
+    const mark = row.querySelector(`[data-role-mark="${role}"]`);
+    if (mark) mark.hidden = !on; // says what is, and changes nothing
+    const chip = mark || row.querySelector(`[data-role-toggle="${role}"]`);
     if (!chip) return;
     chip.dataset.on = on ? '1' : '0';
     chip.classList.remove(...Object.values(CHIP_ON).flat());
     if (on) chip.classList.add(...CHIP_ON[role]);
     if (label) chip.querySelector('[data-chip-label]').textContent = label;
-    if (tip) chip.dataset.tip = tip;
+    if (tip && !mark) chip.dataset.tip = tip;
   }
 
   /** Patch a roster row after a role mutation; falls back to reload if the row vanished. */
@@ -234,6 +253,7 @@ function init(root) {
     });
     if ('op' in changes) row.dataset.opLevel = changes.opLevel || '';
     if ('banned' in changes) {
+      row.dataset.banReason = changes.banReason || '';
       row.querySelector('[data-ban-details]')?.replaceChildren(...(changes.banned ? banLines(changes) : ['-']));
     }
     if ('online' in changes && !changes.online) {
@@ -304,13 +324,15 @@ function init(root) {
             `${name} ${on ? 'added to the whitelist' : 'removed from the whitelist'}.`
           );
         } else if (role === 'op') {
+          if (on) return opLevelModal(name);
+          const level = Number(rowFor(name)?.dataset.opLevel) || 4;
           const { result } = await withBusy(toggle, () => api('/op', { name, on }));
           if (result.note) toast(result.note, { kind: 'info', timeout: 8000 });
-          patchRow(
-            name,
-            { op: on, opLevel: result.opLevel },
-            `${name} ${on ? 'is now an operator' : 'is no longer an operator'}.`
-          );
+          patchRow(name, { op: false });
+          toast(`${name} is no longer an operator.`, {
+            timeout: 8000,
+            action: { label: 'Undo', onClick: () => setOp(name, level).catch(fail) },
+          });
         } else if (role === 'ban') {
           if (on) banModal(name);
           else if (
@@ -531,7 +553,7 @@ function init(root) {
     content.innerHTML = `
       <div class="space-y-2" data-notes-list></div>
       <p class="text-sm text-ink-faint" data-notes-empty>No notes yet.</p>
-      <div class="flex gap-2">
+      <div class="flex gap-2" ${canManage ? '' : 'hidden'}>
         <input class="input flex-1" data-f="new-note" placeholder="Add a note…" maxlength="1000">
         <button type="button" class="btn btn-sm" data-notes-add-inline>Add</button>
       </div>`;
@@ -574,7 +596,7 @@ function init(root) {
             fail(err);
           }
         });
-        row.append(text, del);
+        row.append(text, ...(canManage ? [del] : []));
         list.appendChild(row);
       }
     }
@@ -613,47 +635,21 @@ function init(root) {
   }
 
   // --------------------------------------------------------------- op level
+  async function setOp(name, level) {
+    const { result } = await api('/op', { name, on: true, level });
+    if (result.note) toast(result.note, { kind: 'info', timeout: 8000 });
+    patchRow(name, { op: true, opLevel: result.opLevel }, `${name} is now an operator at level ${result.opLevel}.`);
+  }
+
   function opLevelModal(name) {
-    const content = document.createElement('div');
-    content.innerHTML = `
-      <label class="label">Permission level</label>
-      <select class="input" data-f="level" data-label="Op permission level">
-        <option value="1">1 (bypass spawn protection)</option>
-        <option value="2">2 (command blocks and most commands)</option>
-        <option value="3">3 (player management: kick, ban, op)</option>
-        <option value="4" selected>4 (full access, including stop and save-all)</option>
-      </select>
-      <p class="mt-2 text-xs text-ink-faint">Levels below 4 take effect after the next restart of a running server.</p>`;
-    openModal({
-      title: `Operator Level for ${name}`,
-      content,
-      size: 'sm',
-      actions: [
-        { label: 'Cancel', kind: 'ghost' },
-        {
-          label: 'Apply',
-          kind: 'primary',
-          busyLabel: 'Applying…',
-          onClick: async ({ body }) => {
-            try {
-              const { result } = await api('/op', {
-                name,
-                on: true,
-                level: Number(body.querySelector('[data-f="level"]').value),
-              });
-              if (result.note) toast(result.note, { kind: 'info', timeout: 8000 });
-              patchRow(
-                name,
-                { op: true, opLevel: result.opLevel },
-                `${name} is now an operator at level ${result.opLevel}.`
-              );
-            } catch (err) {
-              fail(err);
-              return false;
-            }
-          },
-        },
-      ],
+    askOpLevel({
+      name,
+      level: rowFor(name)?.dataset.opLevel,
+      onApply: (level) =>
+        setOp(name, level).catch((err) => {
+          fail(err);
+          return false;
+        }),
     });
   }
 

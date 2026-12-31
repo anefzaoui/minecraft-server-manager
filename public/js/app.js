@@ -5,6 +5,7 @@ import { toast } from './lib/toast.js';
 import { friendlyError } from './lib/errors.js';
 import { openModal } from './lib/modal.js';
 import { confirmDialog } from './lib/confirm.js';
+import { playingNow, powerQuestion } from './lib/playing.js';
 import { enhanceAll } from './lib/select.js';
 import { flashDone, setBusy, withBusy } from './lib/loading.js';
 import { formatDateTime, timeAgo } from './lib/datetime.js';
@@ -286,14 +287,13 @@ document.addEventListener('click', async (e) => {
     kill: 'Force stopping…',
     recreate: 'Rebuilding…',
   };
-  if (action === 'kill') {
-    const ok = await confirmDialog({
-      title: `Force stop ${name}?`,
-      message:
-        'A force stop skips the normal shutdown, so any unsaved world changes can be lost. Use Stop instead unless the server is frozen.',
-      confirmLabel: 'Force Stop',
-      danger: true,
-    });
+  // Whoever is playing would be thrown out: ask then, and say how many. An empty server just does it.
+  if (action !== 'start') {
+    if ('asking' in btn.dataset) return;
+    btn.dataset.asking = '';
+    const question = powerQuestion(action, name, await playingNow(id));
+    const ok = !question || (await confirmDialog(question));
+    delete btn.dataset.asking;
     if (!ok) return;
   }
   // Spinner + label on the clicked control; freeze every other lifecycle

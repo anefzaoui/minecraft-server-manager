@@ -10,6 +10,8 @@ const httpError = require('../utils/httpError');
 const fs = require('node:fs');
 const { dataPath } = require('../storage/pathGuard');
 const { readSmallFile } = require('../storage/readSmallFile');
+const propertiesFile = require('../storage/serverProperties');
+const { valuesIn } = require('../utils/javaProperties');
 const { recordEvent } = require('../events');
 const { execCapture } = require('../docker/containers');
 const mojangProfiles = require('./mojangProfiles');
@@ -331,14 +333,9 @@ async function setWhitelistEnforced(serverId, on, { running = false, actor = 'sy
     // undoes every property the panel edited while the server was running
     // (PvP, difficulty, a Files edit). Snapshot the file first and write it
     // back with only white-list changed, so the panel's edits survive.
-    let snapshot = null;
-    try {
-      snapshot = fs.readFileSync(dataPath('servers', serverId, 'server.properties'), 'utf8');
-    } catch {
-      /* no file yet - nothing to protect */
-    }
+    const base = propertiesFile.readFile(serverId);
     await rcon(serverId, 'whitelist', on ? 'on' : 'off');
-    servers.setServerProperty(serverId, 'white-list', String(on), { actor, baseText: snapshot ?? undefined });
+    servers.setServerProperty(serverId, 'white-list', String(on), { actor, base });
     // Also clear every env var that would re-assert whitelisting on the next start.
     servers.unsetEnvKeys(serverId, WHITELIST_PROVISIONING_ENV_KEYS, { actor });
   } else {
@@ -369,10 +366,9 @@ const MAX_PROPERTIES_BYTES = 256 * 1024;
  * @returns {boolean | null}
  */
 function readWhitelistEnforced(serverId) {
-  const text = readSmallFile(['servers', serverId, 'server.properties'], MAX_PROPERTIES_BYTES);
-  if (!text) return null;
-  const m = /^white-list=(.*)$/m.exec(String(text));
-  return m ? m[1].trim() === 'true' : false;
+  const bytes = readSmallFile(['servers', serverId, 'server.properties'], MAX_PROPERTIES_BYTES);
+  if (!bytes) return null;
+  return valuesIn(propertiesFile.decode(bytes).text).get('white-list')?.trim() === 'true';
 }
 
 const getWhitelistEnforced = (serverId) => readWhitelistEnforced(serverId) === true;
@@ -553,6 +549,10 @@ function stripPlayerFromFile(serverId, file, who) {
 async function deletePlayer(serverId, name, { running = false, actor = 'system' } = {}) {
   const who = await resolveIdentity(serverId, name);
   if (!UUID_RE.test(who.uuid)) throw httpError(422, `Could not determine a valid uuid for ${who.name}.`);
+  // Resolve the active level exactly like inventory.js so we never guess a path
+  // (level-name / LEVEL env both honored), and before anything is deleted.
+  const server = require('./servers').getServer(serverId);
+  const level = server && require('./worlds').activeLevelName(server);
   if (running) {
     // Fail closed: if RCON does not answer we do not know whether they are
     // online, and a running server would rewrite a live player's data from
@@ -589,12 +589,10 @@ async function deletePlayer(serverId, name, { running = false, actor = 'system' 
   // not rewrite them itself, forgets the player too).
   for (const file of ROLE_FILES) stripPlayerFromFile(serverId, file, who);
 
-  // World-scoped data. Resolve the active level exactly like inventory.js so we
-  // never guess a path (level-name / LEVEL env both honored).
+  // World-scoped data.
   let removed = { playerdata: 0, stats: false, advancements: false, snapshots: false, notes: 0 };
   try {
-    const server = require('./servers').getServer(serverId);
-    const level = require('./worlds').activeLevelName(server);
+    if (!level) throw httpError(404, 'Server not found.');
     // Every path goes through the guard (never a bare path.join on a uuid that
     // came from a file the Minecraft process wrote).
     const inWorld = (...segs) => dataPath('servers', serverId, level, ...segs);

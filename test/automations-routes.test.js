@@ -136,7 +136,7 @@ test('a test that the server refuses shows the answer, and is no panel error', a
 test('only people who may use the console see what the server answered', async () => {
   const made = await call('admin', 'POST', `${A}/automations`, GIVE);
   db.run(
-    "UPDATE automations SET last_run_at = 1, last_status = 'answered', last_note = 'It ran a console command.', last_answer = 'zebra' WHERE id = ?",
+    "UPDATE automation_servers SET last_run_at = 1, last_status = 'answered', last_note = 'It ran a console command.', last_answer = 'zebra' WHERE automation_id = ?",
     made.json.id
   );
   assert.ok((await app.req('GET', `/servers/${A}/automations`, { cookie: cookies.operator })).text.includes('zebra'));
@@ -161,5 +161,5 @@ test('deleting a server deletes its automations', async () => {
   const C = app.seedServer('srv_autoroute_c');
   assert.equal((await call('admin', 'POST', `${C}/automations`, GREET)).status, 201);
   db.run('DELETE FROM servers WHERE id = ?', C);
-  assert.equal(db.get('SELECT COUNT(*) AS n FROM automations WHERE server_id = ?', C).n, 0);
+  assert.equal(db.get('SELECT COUNT(*) AS n FROM automation_servers WHERE server_id = ?', C).n, 0);
 });

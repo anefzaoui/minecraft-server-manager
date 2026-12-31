@@ -140,6 +140,7 @@ router.post(
     const { blueprintId } = z.object({ blueprintId: z.string().trim().min(1).max(40) }).parse(req.body || {});
     requireVisibleBlueprint(req, blueprintId);
     const preview = await blueprints.importPreview(blueprints.getBlueprintPath(blueprintId));
+    preview.manifest.notes = blueprints.getBlueprint(blueprintId).notes; // see decorate()
     res.json({ ok: true, preview, blueprintId });
   })
 );
@@ -205,6 +206,9 @@ router.get(
     const row = blueprints.getBlueprint(req.params.id);
     if (!row || !blueprints.blueprintVisibleTo(req.user, row)) {
       return res.status(404).json({ ok: false, error: 'Blueprint not found.' });
+    }
+    if (!blueprints.blueprintFilesOpenTo(req.user, row)) {
+      throw httpError(403, "You don't have the permission to download this blueprint. Ask an admin for the file.");
     }
     res.download(dataPath(row.rel_path), row.filename);
   })

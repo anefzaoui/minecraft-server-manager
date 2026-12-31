@@ -111,23 +111,29 @@ function makeRouter(scope) {
     })
   );
 
-  // The text editor allows up to 8 MB of content; the app-wide body parser skips
+  // The text editor allows up to 8 MB of content, which quotes and line breaks can
+  // make twice as long on the way; the app-wide body parser skips
   // this path so this larger parser is the one that reads it (see web/app.js).
   router.post(
     '/write',
-    express.json({ limit: '9mb' }),
+    express.json({ limit: '17mb' }),
     asyncHandler(async (req, res, next) => {
-      const { path: rel, content } = z
+      const {
+        path: rel,
+        content,
+        version,
+      } = z
         .object({
           path: pathSchema,
-          content: z.string().max(8 * 1024 * 1024, 'Content exceeds the 8 MB editor limit.'),
+          content: z.string(), // its size is checked in bytes, where it is saved
+          version: z.string().max(64).optional(), // from /read: refuse when the file changed since
         })
         .parse(req.body);
-      const saved = await files.writeText(sid(req), rel, content, { actor: actorOf(req) });
+      const saved = await files.writeText(sid(req), rel, content, { actor: actorOf(req), version });
       // A file the modpack brought is kept across pack updates from here on. Not
       // server.properties: the panel's own settings decide that one.
       const kept =
-        sid(req) && saved.path !== 'server.properties'
+        sid(req) && saved.path !== 'server.properties' && !saved.unchanged
           ? await require('../../services/keptFiles').keepIfFromPack(sid(req), saved.path, actorOf(req))
           : {};
       res.json({ ok: true, ...saved, ...kept });

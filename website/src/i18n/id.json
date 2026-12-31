@@ -37,7 +37,7 @@
     "subtitle": "Minecraft Server Manager mengubah Docker menjadi rumah yang nyaman untuk server Anda: modpack yang tetap tersemat, cadangan sekali klik, jadwal, peta langsung, statistik pemain, dan konsol yang berbicara bahasa Inggris biasa. Tanpa tagihan, tanpa terkunci, seluruh panel Anda dalam satu folder.",
     "primary": "Mulai dalam hitungan menit",
     "secondary": "Jelajahi fitur-fitur",
-    "pills": ["MIT licensed", "Zero paid services", "Self-hosted"],
+    "facts": ["MIT licensed", "Zero paid services", "Self-hosted"],
     "scroll": "Lihat tutorialnya",
     "shotCaption": "Panel sebenarnya: dasbornya dengan enam contoh server, dalam tema gelap."
   },

@@ -76,13 +76,18 @@
 {{/unless}}
 
 {{#if noServers}}
-  {{> empty-state iconName='pickaxe' title='No Servers Yet' message='Create your first Minecraft server. Pick a server type and version, or start from a blueprint. You will be playing in minutes.' ctaHref='/servers/new' ctaLabel='Create a Server'}}
+  {{#if (eq user.role 'viewer')}}
+    {{> empty-state iconName='pickaxe' title='No Servers Yet' message='Servers appear here once an operator or an admin creates one, or lets you see one.'}}
+  {{else}}
+    {{> empty-state iconName='pickaxe' title='No Servers Yet' message='Create your first Minecraft server. Pick a server type and version, or start from a blueprint. You will be playing in minutes.' ctaHref='/servers/new' ctaLabel='Create a Server'}}
+  {{/if}}
 {{else}}
 <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3" id="server-grid">
-  {{#each servers}}
+  {{#each cards}}
     {{> server-card}}
   {{/each}}
 
+  {{#unless (eq user.role 'viewer')}}
   <a href="/servers/new" data-create-tile class="grid min-h-44 place-items-center rounded-lg border-2 border-dashed border-line text-ink-faint transition hover:border-grass-600 hover:text-ok">
     <div class="grid place-items-center text-center">
       {{{icon 'plus' 'size-8'}}}
@@ -90,6 +95,7 @@
       {{! label kept in sync with the empty-state CTA, topbar, and setup }} 
     </div>
   </a>
+  {{/unless}}
 </div>
 {{/if}}
 

@@ -8,14 +8,7 @@ const asyncHandler = require('../middleware/asyncHandler');
 const express = require('express');
 const serversService = require('../../services/servers');
 const { eventLabel } = require('../../events/labels');
-const {
-  readActivityQuery,
-  activityAddress,
-  activityChoices,
-  choiceName,
-  encodeChoice,
-  PANEL,
-} = require('../../events/activityQuery');
+const { readActivityQuery, activityAddress, activityChoices, PANEL } = require('../../events/activityQuery');
 const eventsService = require('../../events');
 const {
   serverVM,
@@ -32,7 +25,8 @@ const { modPolicyOf, MODS_SHOWN_SQL } = require('../../updates/policies');
 const { fetchLogs } = require('../../docker/logs');
 const db = require('../../db');
 const { requireRole } = require('../middleware/auth');
-const statusRank = require('../statusRank');
+const { statusRank, startedOrder } = require('../cardOrder');
+const { encodeChoice, choiceList } = require('../../utils/choiceList');
 const permissions = require('../../services/permissions');
 const healthAlerts = require('../../services/healthAlerts');
 const { serverScope } = require('../middleware/serverAccess');
@@ -103,6 +97,9 @@ const TAB_GROUPS = [
     tabs: ['settings', 'discord', 'status-page', 'invites', 'chatbot'],
   },
 ];
+// Tabs that open with World Controls beside them. Everywhere else the list or the
+// form gets the width and the rail starts folded, until somebody chooses.
+const RAIL_OPEN_TABS = new Set(['overview', 'console', 'chat', 'players', 'worlds']);
 const SUB_LABELS = {
   console: 'Console',
   chat: 'Chat',
@@ -258,14 +255,14 @@ const DASH_SORTS = {
   status: (a, b) => statusRank(a.status) - statusRank(b.status) || byName(a, b),
   name: byName,
   size: (a, b) => b.disk.used - a.disk.used || byName(a, b),
-  started: (a, b) => String(b.lastStarted).localeCompare(String(a.lastStarted)) || byName(a, b),
+  started: (a, b) => startedOrder(a.lastStarted) - startedOrder(b.lastStarted) || byName(a, b),
   created: (a, b) => String(b.created).localeCompare(String(a.created)) || byName(a, b),
 };
 
 /**
- * Every server with its place in each of the orders above. For `status` it is
- * the rank of its status: that one changes while the page is open, and
- * /api/servers/live sends the new rank.
+ * Every server with its place in each of the orders above. `status` and
+ * `started` change while the page is open: there it is a number that
+ * /api/servers/live sends again (cardOrder.js).
  */
 function placed(servers) {
   const places = Object.entries(DASH_SORTS).map(([key, by]) => {
@@ -274,7 +271,11 @@ function placed(servers) {
   });
   return servers.map((s) => ({
     ...s,
-    at: { ...Object.fromEntries(places.map(([key, at]) => [key, at.get(s.id)])), status: statusRank(s.status) },
+    at: {
+      ...Object.fromEntries(places.map(([key, at]) => [key, at.get(s.id)])),
+      status: statusRank(s.status),
+      started: startedOrder(s.lastStarted),
+    },
   }));
 }
 
@@ -409,7 +410,6 @@ async function renderServerList(req, res, next, { page }) {
           crashesUnread: 0,
           autoStart: Boolean(rows[i].auto_start),
           autoRestart: Boolean(rows[i].auto_restart),
-          notes: rows[i].notes || '',
           updatePolicy: rows[i].update_policy,
           modUpdatePolicy: modPolicyOf(rows[i]),
           pendingRecreate: false,
@@ -427,7 +427,8 @@ async function renderServerList(req, res, next, { page }) {
       active: page,
       serversOnly: page === 'servers', // hides the stat row + activity feed
       // `at`: the place each order gives a card, so the browser can sort without the page.
-      servers: placed(servers),
+      // Not called `servers`: that name is the sidebar's, which keeps its own order.
+      cards: placed(servers),
       sort,
       noServers: servers.length === 0,
       totals: {
@@ -465,6 +466,13 @@ router.get('/servers/import', requireRole('admin'), (req, res) => {
 });
 
 router.get('/servers/new', async (req, res) => {
+  if (req.user.role === 'viewer') {
+    return res.status(403).render('error', {
+      title: 'Creating Servers Is for Operators',
+      code: 403,
+      message: 'Your role (Viewer) is read-only. An operator or an admin can create a server.',
+    });
+  }
   let versions = [];
   let latestRelease = '';
   let paperLatestRelease = null;
@@ -591,11 +599,12 @@ router.get(
         .catch((err) => pageDegraded('crash report scan', err));
     }
     const server = await serverVM(row);
-    // Docker settings (container name, network, extra ports/binds - including
-    // host filesystem paths) are added ONLY here, never in serverVM, since
+    // The admin settings (permissions.ADMIN_SETTINGS), host filesystem paths
+    // among them, are added ONLY here, never in serverVM, since
     // that view model is shared with the public /status/:slug page. They are
     // admin-only: host paths and container internals must not leak to viewers.
     if (req.user.role === 'admin') {
+      server.notes = row.notes;
       server.containerName = row.containerName;
       server.networkName = row.networkName;
       server.extraPorts = row.extraPorts;
@@ -899,21 +908,28 @@ router.get(
       // shared with field-catalog and contractually property-backed (`prop`),
       // so their direct edits are always unlockable (- enforced by test).
       const EXCLUDED_GAMEPLAY_KEYS = catalog.SETTINGS_EXCLUDED_ENV_KEYS;
-      context.advancedSections = catalog.SECTIONS.filter((s) => !EXCLUDED_SECTIONS.has(s.id))
-        .map((s) => ({
-          ...s,
-          fields: catalog
-            .forSection(s.id, 'advanced')
-            .filter((f) => f.scope === 'env' && !(s.id === 'gameplay' && EXCLUDED_GAMEPLAY_KEYS.has(f.key))),
-        }))
-        .filter((s) => s.fields.length);
+      // Their values are only sent to those who may change them, so nobody else gets the empty fields.
+      // Exporting and cloning are for operators and admins who may read the server's files.
+      context.canCopy = perms.files && req.user.role !== 'viewer';
+      context.advancedSections = !perms.settings
+        ? []
+        : catalog.SECTIONS.filter((s) => !EXCLUDED_SECTIONS.has(s.id))
+            .map((s) => ({
+              ...s,
+              fields: catalog
+                .forSection(s.id, 'advanced')
+                .filter((f) => f.scope === 'env' && !(s.id === 'gameplay' && EXCLUDED_GAMEPLAY_KEYS.has(f.key))),
+            }))
+            .filter((s) => s.fields.length);
     } else if (tab === 'discord' || tab === 'status-page' || tab === 'invites' || tab === 'chatbot') {
       // Each integration is its own page now; hydrate only the slice it needs.
       // integrations.hbs switches on `sub` and renders exactly one card.
       context.integrationsSub = tab;
       context.integrations = {};
       if (tab === 'discord') {
-        context.integrations.discord = require('../../integrations/discord').getConfig(row.id);
+        context.integrations.discord = require('../../integrations/discord').getConfig(row.id, {
+          canEdit: perms.settings,
+        });
         if (req.user.role === 'admin') {
           // Who may start and stop servers from Discord is an admin's choice.
           const discordBot = require('../../integrations/discordBot');
@@ -967,7 +983,7 @@ router.get(
     } else if (tab === 'automations') {
       const automations = require('../../automations');
       context.automations = automations.listFor(row.id, req.user);
-      context.automationForm = automations.formData(row, req.user);
+      context.automationForm = automations.formData(req.user, row.id);
       context.automationEvents = eventsService
         .listEvents({
           serverId: row.id,
@@ -1035,6 +1051,7 @@ router.get(
       context.retentionGlobal = backupRetention.globalConfig();
     }
 
+    context.railFolded = !RAIL_OPEN_TABS.has(tab);
     res.render('server-detail', context);
   })
 );
@@ -1042,7 +1059,7 @@ router.get(
 router.get('/wizard-transcripts', requireRole('admin'), (req, res) => {
   const wizard = require('../../services/wizard');
   res.render('wizard-transcripts', {
-    title: 'Chatbot transcripts',
+    title: 'Chatbot Transcripts',
     active: 'activity',
     transcripts: wizard.listTranscripts({ limit: 1000 }),
   });
@@ -1192,6 +1209,16 @@ router.get('/schedules', (req, res) => {
   });
 });
 
+router.get('/schedules/automations', (req, res) => {
+  const automations = require('../../automations');
+  res.render('automations', {
+    title: 'Automations',
+    active: 'schedules',
+    automations: automations.listAll(req.user),
+    automationForm: automations.formData(req.user),
+  });
+});
+
 router.get(
   '/storage',
   requireRole('admin'),
@@ -1279,7 +1306,7 @@ router.get('/activity', (req, res) => {
     const { server: id, type, ...rest } = req.query;
     const named = id && permissions.can(req.user, String(id), 'view') && serversService.getServer(String(id));
     const query = activityAddress(rest, {
-      ...(named ? { 'f.server': encodeChoice(choiceName(named.display_name)) } : {}),
+      ...(named ? { 'f.server': encodeChoice(named.display_name) } : {}),
       ...(type ? { 'f.type': encodeChoice(eventLabel(String(type))) } : {}),
     });
     return res.redirect(`/activity${query ? `?${query}` : ''}`);
@@ -1304,12 +1331,12 @@ router.get('/activity', (req, res) => {
         at.size,
         offset
       )
-      .map((r) => ({ ...r, details: safeJsonParse(r.details_json) }))
+      .map((r) => ({ ...r, details: permissions.eventDetailsFor(req.user, safeJsonParse(r.details_json)) }))
   );
   const pageHref = (n) => `/activity?${activityAddress(req.query, { page: n })}`;
   const exportQs = activityAddress(req.query, { page: '', size: '', sort: '' });
   const typeNames = [...new Set(choices.types.map(eventLabel))].sort((a, b) => a.localeCompare(b));
-  const serverNames = [PANEL, ...new Set(choices.servers.map((s) => choiceName(s.name)))];
+  const serverNames = [PANEL, ...new Set(choices.servers.map((s) => s.name))];
 
   res.render('activity', {
     title: 'Activity',
@@ -1317,8 +1344,8 @@ router.get('/activity', (req, res) => {
     events,
     q: at.q,
     filtered: at.filtered,
-    typeChoices: typeNames.join('|'),
-    serverChoices: serverNames.join('|'),
+    typeChoices: choiceList(typeNames),
+    serverChoices: choiceList(serverNames),
     typeNames: typeNames.map((name) => ({ name, value: encodeChoice(name) })),
     serverNames: serverNames.map((name) => ({ name, value: encodeChoice(name) })),
     // The export route asks for the same roles.

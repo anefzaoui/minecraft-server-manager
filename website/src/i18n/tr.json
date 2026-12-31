@@ -37,7 +37,7 @@
     "subtitle": "Minecraft Server Manager, Docker'ı sunucularınız için rahat bir yuvaya dönüştürür: sabitlenmiş mod paketleri, tek tıklamayla yedeklemeler, zamanlamalar, canlı harita, oyuncu istatistikleri ve anlaşılır bir konsol. Faturalar yok, kilitlenme yok, tüm paneliniz tek bir klasörde.",
     "primary": "Dakikalar içinde başlayın",
     "secondary": "Özellikleri keşfedin",
-    "pills": ["MIT licensed", "Zero paid services", "Self-hosted"],
+    "facts": ["MIT licensed", "Zero paid services", "Self-hosted"],
     "scroll": "Öğreticiyi görün",
     "shotCaption": "Gerçek panel: altı örnek sunucunun bulunduğu kontrol paneli, koyu tema ile."
   },

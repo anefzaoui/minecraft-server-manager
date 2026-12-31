@@ -260,8 +260,8 @@ test('the same player sets it off once a minute; many players until it needs a r
   assert.equal(sent.length, engine.BURST);
   assert.equal(history(id, 'automation-paused').length, 1);
   assert.match(history(id, 'automation-paused')[0], /resting for 10 minutes, because it ran 30 times/);
-  assert.ok(engine.pausedUntil(a.id));
-  assert.equal(engine.pausedUntil(a.id, Date.now() + engine.BURST_MS + 1000), null);
+  assert.ok(engine.pausedUntil(a.key));
+  assert.equal(engine.pausedUntil(a.key, Date.now() + engine.BURST_MS + 1000), null);
   assert.equal(automations.listFor(id, admin)[0].paused, true);
 });
 
@@ -826,7 +826,7 @@ test('Discord: a message that did not get through is tried again before it count
     // Turned off while it waits: no further try.
     discord.notify = async (...args) => {
       await notify(...args);
-      db.run('UPDATE automations SET enabled = 0 WHERE id = ?', a.id);
+      db.run('UPDATE automation_servers SET enabled = 0 WHERE automation_id = ?', a.id);
       return false;
     };
     recordEvent({ serverId: id, type: 'crashed', summary: 'Crashed.' });

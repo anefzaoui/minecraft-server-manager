@@ -37,7 +37,7 @@
     "subtitle": "Minecraft Server Manager הופך את Docker לבית נעים עבור השרתים שלך: חבילות מודים שנשארות נעוצות, גיבויים בלחיצה אחת, לוחות זמנים, מפה חיה, סטטיסטיקות שחקנים וקונסולה שמדברת אנגלית פשוטה. ללא חיובים, ללא נעילה, כל הפאנל שלך בתיקייה אחת.",
     "primary": "התחל תוך דקות",
     "secondary": "חקור את התכונות",
-    "pills": ["MIT licensed", "Zero paid services", "Self-hosted"],
+    "facts": ["MIT licensed", "Zero paid services", "Self-hosted"],
     "scroll": "צפה במדריך",
     "shotCaption": "הפאנל האמיתי: לוח המחוונים שלו עם שישה שרתים לדוגמה, בנושא כהה."
   },

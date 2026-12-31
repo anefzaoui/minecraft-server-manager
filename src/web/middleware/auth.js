@@ -151,6 +151,11 @@ const BODY_SCOPED = [
   { re: /^\/api\/worlds\/[^/]+\/install\/?$/, id: (req) => req.body && req.body.serverId },
   { re: /^\/api\/blueprints\/export\/?$/, id: (req) => req.body && req.body.serverId },
   { re: /^\/api\/updates\/ignore\/?$/, id: (req) => req.body && req.body.serverId },
+  // For several servers at once: src/automations checks each of them.
+  {
+    re: /^\/api\/automations(?:\/|$)/,
+    verdict: (req) => (permissions.canOnAnyServer(req.user, 'console') ? 'allow' : 'deny'),
+  },
 ];
 
 /** 'allow' | 'hidden' | 'deny' for a viewer's write, based on the server in the path or body. */
@@ -165,6 +170,7 @@ function viewerServerVerdict(req) {
       for (const entry of BODY_SCOPED) {
         const bm = entry.re.exec(req.path);
         if (!bm) continue;
+        if (entry.verdict) return entry.verdict(req);
         const id = entry.id(req, bm);
         serverId = typeof id === 'string' && id ? id : null;
         break;

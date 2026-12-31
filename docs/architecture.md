@@ -222,7 +222,10 @@ Cross-cutting:
 - **Automations** (`src/automations/`): `catalog.js` lists the events and actions, `index.js` stores them and checks who
   may, `engine.js` notices and acts. It adds no work to Docker: joins and leaves come from the log reader, failed
   backups from `services/backups.js`, and the rest from the history and the cached status. Every run checks the owner's
-  permissions and the limits again.
+  permissions and the limits again. What an automation is lives in `automations`, how it stands on a server in
+  `automation_servers`: the switch, whom it acts for, the limits, the last run. One with scope `all` is an
+  admin's, and gets its row for a new server from the next look (`coverNewServers()`), switched as the automation itself
+  is. Backups they start run two at a time.
 - **Disk quotas** are enforced by the panel because Docker can't cap bind-mount usage: the indexer
   caches per-directory sizes and disk-growing operations are gated on them.
 - **Secrets** (RCON passwords, API keys, TOTP secrets, the Discord webhook URL, the
@@ -233,6 +236,13 @@ Cross-cutting:
   `src/services/secretsMigration.js` re-encrypts those under the dedicated key once on boot.
   A `.secret-key` that exists but doesn't parse is a hard boot error (it is never silently
   regenerated over the top). Blueprints strip all secrets on export.
+- **`server.properties` is read and changed the way Java does it.** `src/utils/javaProperties.js`
+  follows `java.util.Properties` (`key = value`, `key: value`, escapes, continued lines, the last of
+  two equal keys wins) and changes one value without touching another byte.
+  `src/storage/serverProperties.js` reads and writes the file: UTF-8, or Latin-1 when it isn't valid
+  UTF-8, as the game does. Never match its lines with a regular expression of your own.
+  Only a missing file counts as empty: any other read error stops the write (`utils/orNone.js`).
+  A page that only shows a value uses `readForDisplay()` / `shownLevelName()`, which never throw.
 - **`server.properties` is panel-owned but env-shadowed.** The itzg image re-asserts every
   env-backed property on each start (`OVERRIDE_SERVER_PROPERTIES` defaults true), so a value the
   panel edits directly (World Controls PvP/difficulty, the whitelist toggle, the Files editor)
@@ -376,11 +386,15 @@ without JavaScript it stays the full table.
   or `none` for buttons), and if needed `data-filter`, `data-quick`, `data-first="desc"`,
   `data-sort`, `data-locked`, `data-hidden`.
 - Each `<td>` whose text isn't its value: `data-value` to sort by (bytes, a number), `data-text` for
-  its words, `data-values="A|B"` when it holds several. Dates read `data-ts` by themselves. The words
+  its words, `data-values="A|B"` when it holds several. Names
+  people choose may hold a `|`: write such a list with the `choiceList` helper in a view and
+  `joinChoices()` (`tableModel.js`) in the browser. A long file name or version goes
+  through the `breakable` helper in a `wrap-break-word` element, so its line ends between words. Dates read `data-ts` by themselves. The words
   on a button are never data.
 - `data-rank` on a `<tr>` keeps groups together whatever the sort (folders before files), `data-pin`
   marks a row that isn't data and stays on top (".."), and a tick box in a sortable `<th>` carries
-  `data-th-tool`. `.table-lines` beside `.table-stack` makes two lines of a row on a phone.
+  `data-th-tool`. `.table-lines` beside `.table-stack` makes two lines of a row on a phone;
+  `.table-feed` puts the cell marked `data-main` first and the others on one quiet line below it.
 - The search bar appears from 8 rows on; `data-table-bar="none"` keeps it off a short, fixed list.
 - Page buttons go into the table's bar from a `<div class="hidden" data-table-tools="backups">`, and
   any button with `data-table-csv="backups"` saves the listed rows.
@@ -398,7 +412,7 @@ without JavaScript it stays the full table.
   list without JavaScript. One menu serves every row: it gets an `msm:menu` event as it opens.
 - The layout is kept per table in this browser. What is saved there is checked on every load.
 - A list the server pages adds `data-table-server="search"` with `data-total`, `data-page`, and
-  `data-size`, and `data-server-sort` or `data-server-filter` (with `data-choices="a|b"`) on the
+  `data-size`, and `data-server-sort` or `data-server-filter` (with `data-choices` from `choiceList`) on the
   columns it can do. Changes then go to the address:
   `?q=fox&sort=-when,name&page=2&size=50&f.type=start|stop&f.size=10MB..2GB&f.name=~fox`. The route
   must check every part against its own list of columns.

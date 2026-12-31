@@ -19,30 +19,30 @@ const { code, kind = 'command', copy, copied, label, wrap = false } = Astro.prop
     <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 8h12v12H8zM4 16V4h12"/></svg>
     <span>{copy}</span>
   </button>
+  <span class="sr-only" role="status"></span>
 </div>
 
 <script>
   // Every copy button on the page, wherever its box is (tutorial, installer
   // options). Copies what the box shows now, after the tutorial filled in the
-  // placeholders.
+  // placeholders. It says "Copied" (also to a screen reader) only when it did; when the
+  // browser refuses, the command is left selected, ready for Ctrl+C.
   for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
     btn.addEventListener('click', async () => {
-      const text = btn.parentElement?.querySelector('code')?.textContent || '';
+      const code = btn.parentElement!.querySelector('code')!;
       try {
-        await navigator.clipboard.writeText(text);
+        await navigator.clipboard.writeText(code.textContent || '');
       } catch {
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        ta.remove();
+        getSelection()?.selectAllChildren(code);
+        if (!document.execCommand('copy')) return;
       }
       const label = btn.querySelector('span')!;
-      label.textContent = btn.dataset.copiedLabel!;
+      const status = btn.parentElement!.querySelector('[role="status"]')!;
+      label.textContent = status.textContent = btn.dataset.copiedLabel!;
       btn.dataset.copied = 'true';
       setTimeout(() => {
         label.textContent = btn.dataset.copyLabel!;
+        status.textContent = '';
         delete btn.dataset.copied;
       }, 1600);
     });

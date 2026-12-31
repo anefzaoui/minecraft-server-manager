@@ -1,5 +1,9 @@
 <div class="grid gap-4 lg:grid-cols-2" data-settings-server="{{server.id}}" data-settings-icon="{{server.icon}}" data-settings-accent="{{server.accent}}" data-settings-tags="{{jsonAttr server.tags}}" data-settings-env="{{settingsEnv}}" data-settings-docker-name="{{server.containerName}}" data-settings-docker-network="{{server.networkName}}" data-settings-docker-ports="{{jsonAttr server.extraPorts}}" data-settings-docker-binds="{{jsonAttr server.extraBinds}}" data-settings-mod-ports="{{jsonAttr modPorts}}">
-  <div class="space-y-4">
+  {{! Without the Settings permission the page is to read: the fields are off, and nothing offers to save. }}
+  {{#unless perms.settings}}
+    <p class="notice notice-info max-w-prose lg:col-span-2">You can see how this server is set up. Changing it needs the Settings permission on this server.</p>
+  {{/unless}}
+  <fieldset class="min-w-0 space-y-4"{{#unless perms.settings}} disabled data-reading{{/unless}}>
     <div class="card p-4">
       <h3 class="mb-4 font-semibold">Identity</h3>
       <div class="space-y-4">
@@ -23,10 +27,10 @@
             .swatch ring (the old white ring was invisible on the light theme, and
             the icon picker used a different green-border treatment one row over).
             The current stock icon is marked in place - no duplicate "current" tile. }}
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div class="space-y-3">
           <div>
             <span class="label">Icon</span>
-            <div class="flex flex-wrap gap-1.5" id="st-icon-picker">
+            <div class="flex flex-wrap gap-1" id="st-icon-picker">
               {{#if (startsWith server.icon 'custom:')}}
                 <button class="swatch grid size-9 place-items-center p-1" style="background: {{server.accent}}" data-pick-icon="{{server.icon}}" data-tip="Current custom icon." aria-pressed="true"><img src="{{iconSrc server.icon}}" alt="" class="size-full rounded-sm" data-fallback-icon="/icons/servers/grass.svg"></button>
               {{/if}}
@@ -37,8 +41,11 @@
               <button class="swatch grid size-9 place-items-center p-1" style="background: {{server.accent}}" data-pick-icon="chest" aria-pressed="{{eq server.icon 'chest'}}"><img src="/icons/servers/chest.svg" alt="Chest" class="size-full rounded-sm"></button>
               <button class="swatch grid size-9 place-items-center p-1" style="background: {{server.accent}}" data-pick-icon="sword" aria-pressed="{{eq server.icon 'sword'}}"><img src="/icons/servers/sword.svg" alt="Sword" class="size-full rounded-sm"></button>
               <button class="swatch grid size-9 place-items-center p-1" style="background: {{server.accent}}" data-pick-icon="potion" aria-pressed="{{eq server.icon 'potion'}}"><img src="/icons/servers/potion.svg" alt="Potion" class="size-full rounded-sm"></button>
-              <button class="swatch grid size-9 place-items-center p-1" style="background: {{server.accent}}" data-pick-icon="tnt" aria-pressed="{{eq server.icon 'tnt'}}"><img src="/icons/servers/tnt.svg" alt="TNT" class="size-full rounded-sm"></button>
-              <button class="grid size-9 place-items-center rounded-sm border border-dashed border-line-strong text-ink-faint transition hover:border-stone-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-diamond-400" id="st-icon-upload" data-tip="Upload a custom icon (PNG/SVG).">{{{icon 'upload' 'size-4'}}}</button>
+              {{! Together, so the upload is never alone on a line. }}
+              <span class="flex gap-1">
+                <button class="swatch grid size-9 place-items-center p-1" style="background: {{server.accent}}" data-pick-icon="tnt" aria-pressed="{{eq server.icon 'tnt'}}"><img src="/icons/servers/tnt.svg" alt="TNT" class="size-full rounded-sm"></button>
+                <button data-edit-only class="grid size-9 place-items-center rounded-sm border border-dashed border-line-strong text-ink-faint transition hover:border-stone-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-diamond-400" id="st-icon-upload" data-tip="Upload a custom icon (PNG/SVG).">{{{icon 'upload' 'size-4'}}}</button>
+              </span>
             </div>
           </div>
           <div>
@@ -58,13 +65,15 @@
           <label class="label" for="st-tag-input">Tags</label>
           {{! Chips are rendered by server-settings.js from data-settings-tags - no server copy, or they double up. }}
           <div class="flex flex-wrap items-center gap-1.5" id="st-tags">
-            <input class="input w-28" id="st-tag-input" placeholder="add tag…" autocomplete="off">
+            <input class="input w-28" id="st-tag-input" data-edit-only placeholder="add tag…" autocomplete="off">
           </div>
         </div>
+        {{#if (eq user.role 'admin')}}
         <div>
           <label class="label" for="st-notes">Private notes <span class="badge ml-1">admin only</span></label>
-          <textarea class="input font-mono text-xs" id="st-notes" rows="2" autocomplete="off" placeholder="Scratchpad, never shown to viewers">{{server.notes}}</textarea>
+          <textarea class="input font-mono text-xs" id="st-notes" rows="2" autocomplete="off" placeholder="Scratchpad, only for admins">{{server.notes}}</textarea>
         </div>
+        {{/if}}
         <div class="space-y-2.5 border-t border-line pt-3">
           <label class="flex items-center justify-between gap-3 text-sm">
             <span>Start on Panel Boot</span>
@@ -133,46 +142,10 @@
       </div>
     </div>
     {{/if}}
-
-    {{#if server.packUnpinned}}
-    <div class="notice notice-warn max-w-prose text-sm">
-      <p><b>This modpack has no pinned version.</b> The server downloads the newest pack version every time it
-      starts. That can silently change your mods and even your world's Minecraft version.
-      {{#if server.packPickable}}Pick the version you're running to lock it in.{{else}}Pinning this pack's version isn't supported from the panel yet.{{/if}}</p>
-      {{#if (and server.packPickable perms.content)}}
-        <button class="btn btn-sm mt-2" data-pack-change="{{server.id}}" data-server-name="{{server.name}}">{{{icon 'arrow-up-down' 'size-3.5'}}} Pick a Version…</button>
-      {{/if}}
-    </div>
-    {{/if}}
-
-    <div class="card scroll-mt-20 p-4" id="update-policy"{{#unless server.modUpdatePolicyChosen}} data-mods-follow{{/unless}}>
-      <h3 class="mb-3 font-semibold">Update Policy</h3>
-      <div class="space-y-4 text-sm">
-        <fieldset class="space-y-2">
-          <legend class="mb-2 text-xs font-medium text-ink-soft">{{#if server.pack}}Modpack and Server Software{{else}}Server Software{{/if}}</legend>
-          <label class="flex items-start gap-2.5"><input type="radio" name="up" autocomplete="off" value="manual" class="msm-radio mt-0.5 shrink-0" {{#if (eq server.updatePolicy 'manual')}}checked{{/if}}><span><span class="block font-medium">Manual Only</span><span class="block text-xs text-ink-faint">No badges, and not on the Updates page, apart from critical Java fixes; you can still change versions by hand.</span></span></label>
-          <label class="flex items-start gap-2.5"><input type="radio" name="up" autocomplete="off" value="notify" class="msm-radio mt-0.5 shrink-0" {{#if (eq server.updatePolicy 'notify')}}checked{{/if}}><span><span class="block font-medium">Notify Me</span><span class="block text-xs text-ink-faint">Shows a badge when there is an update; you apply it.</span></span></label>
-          {{! Only a modpack can update by itself here, so a server without one is not offered it. }}
-          {{#if (or server.pack (eq server.updatePolicy 'auto'))}}
-          <label class="flex items-start gap-2.5"><input type="radio" name="up" autocomplete="off" value="auto" class="msm-radio mt-0.5 shrink-0" {{#if (eq server.updatePolicy 'auto')}}checked{{/if}}><span><span class="block font-medium">Auto-Update</span><span class="block text-xs text-ink-faint">Installs modpack updates after the daily check, with a backup first and an automatic way back if the server doesn't start; never to another Minecraft version.{{#unless server.pack}} This server has no modpack, so it works like Notify Me.{{/unless}}</span></span></label>
-          {{/if}}
-        </fieldset>
-        <fieldset class="space-y-2 border-t border-line pt-4">
-          <legend class="float-left mb-2 w-full text-xs font-medium text-ink-soft">Mods and Plugins You Added</legend>
-          <div class="clear-both space-y-2">
-            <label class="flex items-start gap-2.5"><input type="radio" name="up-mods" autocomplete="off" value="manual" class="msm-radio mt-0.5 shrink-0" {{#if (eq server.modUpdatePolicy 'manual')}}checked{{/if}}><span><span class="block font-medium">Manual Only</span><span class="block text-xs text-ink-faint">No badges, and not on the Updates page; you can still change versions by hand.</span></span></label>
-            <label class="flex items-start gap-2.5"><input type="radio" name="up-mods" autocomplete="off" value="notify" class="msm-radio mt-0.5 shrink-0" {{#if (eq server.modUpdatePolicy 'notify')}}checked{{/if}}><span><span class="block font-medium">Notify Me</span><span class="block text-xs text-ink-faint">Shows a badge when there is an update; you apply it.</span></span></label>
-            <label class="flex items-start gap-2.5"><input type="radio" name="up-mods" autocomplete="off" value="auto" class="msm-radio mt-0.5 shrink-0" {{#if (eq server.modUpdatePolicy 'auto')}}checked{{/if}}><span><span class="block font-medium">Auto-Update</span><span class="block text-xs text-ink-faint">Installs them after the daily check while the server is running, which restarts it. A backup comes first, and the old files go back if the server doesn't start. Only builds made for this server's Minecraft version; datapacks stay with you.</span></span></label>
-          </div>
-          {{#if server.followsNewestMinecraft}}
-            <p class="notice notice-warn text-xs" id="up-mods-latest">{{{icon 'triangle-alert' 'size-4 mt-0.5 shrink-0'}}}<span>This server always moves to the newest Minecraft version, so mods can't update by themselves here. Pick a fixed Minecraft version to use Auto-Update.</span></p>
-          {{/if}}
-        </fieldset>
-      </div>
-    </div>
-  </div>
+  </fieldset>
 
   <div class="space-y-4">
+    <fieldset class="min-w-0 space-y-4"{{#unless perms.settings}} disabled data-reading{{/unless}}>
     <div class="card p-4">
       <h3 class="mb-4 font-semibold">Resources</h3>
       <div class="space-y-4">
@@ -259,19 +232,64 @@
         </div>
 
         <div class="flex items-center justify-between gap-3">
-          <p class="help mt-0">Takes effect after the container is rebuilt.</p>
+          <p class="help mt-0">Takes effect after the server is rebuilt.</p>
           <button type="button" class="btn shrink-0" id="st-docker-preview">{{{icon 'file-code' 'size-4'}}} Preview as YAML</button>
         </div>
       </div>
     </div>
     {{/if}}
 
+    </fieldset>
+
+    {{#if server.packUnpinned}}
+    <div class="notice notice-warn max-w-prose text-sm">
+      <p><b>This modpack has no pinned version.</b> The server downloads the newest pack version every time it
+      starts. That can silently change your mods and even your world's Minecraft version.
+      {{#if server.packPickable}}Pick the version you're running to lock it in.{{else}}Pinning this pack's version isn't supported from the panel yet.{{/if}}</p>
+      {{#if (and server.packPickable perms.content)}}
+        <button class="btn btn-sm mt-2" data-pack-change="{{server.id}}" data-server-name="{{server.name}}">{{{icon 'arrow-up-down' 'size-3.5'}}} Pick a Version…</button>
+      {{/if}}
+    </div>
+    {{/if}}
+
+    <fieldset class="min-w-0 space-y-4"{{#unless perms.settings}} disabled data-reading{{/unless}}>
+    <div class="card scroll-mt-20 p-4" id="update-policy"{{#unless server.modUpdatePolicyChosen}} data-mods-follow{{/unless}}>
+      <h3 class="mb-3 font-semibold">Update Policy</h3>
+      <div class="space-y-4 text-sm">
+        <fieldset class="space-y-2">
+          <legend class="mb-2 text-xs font-medium text-ink-soft">{{#if server.pack}}Modpack and Server Software{{else}}Server Software{{/if}}</legend>
+          <label class="flex items-start gap-2.5"><input type="radio" name="up" autocomplete="off" value="manual" class="msm-radio mt-0.5 shrink-0" {{#if (eq server.updatePolicy 'manual')}}checked{{/if}}><span><span class="block font-medium">Manual Only</span><span class="block text-xs text-ink-faint">No badges, and not on the Updates page, apart from critical Java fixes; you can still change versions by hand.</span></span></label>
+          <label class="flex items-start gap-2.5"><input type="radio" name="up" autocomplete="off" value="notify" class="msm-radio mt-0.5 shrink-0" {{#if (eq server.updatePolicy 'notify')}}checked{{/if}}><span><span class="block font-medium">Notify Me</span><span class="block text-xs text-ink-faint">Shows a badge when there is an update; you apply it.</span></span></label>
+          {{! Only a modpack can update by itself here, so a server without one is not offered it. }}
+          {{#if (or server.pack (eq server.updatePolicy 'auto'))}}
+          <label class="flex items-start gap-2.5"><input type="radio" name="up" autocomplete="off" value="auto" class="msm-radio mt-0.5 shrink-0" {{#if (eq server.updatePolicy 'auto')}}checked{{/if}}><span><span class="block font-medium">Auto-Update</span><span class="block text-xs text-ink-faint">Installs modpack updates after the daily check, with a backup first and an automatic way back if the server doesn't start; never to another Minecraft version.{{#unless server.pack}} This server has no modpack, so it works like Notify Me.{{/unless}}</span></span></label>
+          {{/if}}
+        </fieldset>
+        <fieldset class="space-y-2 border-t border-line pt-4">
+          <legend class="float-left mb-2 w-full text-xs font-medium text-ink-soft">Mods and Plugins You Added</legend>
+          <div class="clear-both space-y-2">
+            <label class="flex items-start gap-2.5"><input type="radio" name="up-mods" autocomplete="off" value="manual" class="msm-radio mt-0.5 shrink-0" {{#if (eq server.modUpdatePolicy 'manual')}}checked{{/if}}><span><span class="block font-medium">Manual Only</span><span class="block text-xs text-ink-faint">No badges, and not on the Updates page; you can still change versions by hand.</span></span></label>
+            <label class="flex items-start gap-2.5"><input type="radio" name="up-mods" autocomplete="off" value="notify" class="msm-radio mt-0.5 shrink-0" {{#if (eq server.modUpdatePolicy 'notify')}}checked{{/if}}><span><span class="block font-medium">Notify Me</span><span class="block text-xs text-ink-faint">Shows a badge when there is an update; you apply it.</span></span></label>
+            <label class="flex items-start gap-2.5"><input type="radio" name="up-mods" autocomplete="off" value="auto" class="msm-radio mt-0.5 shrink-0" {{#if (eq server.modUpdatePolicy 'auto')}}checked{{/if}}><span><span class="block font-medium">Auto-Update</span><span class="block text-xs text-ink-faint">Installs them after the daily check while the server is running, which restarts it. A backup comes first, and the old files go back if the server doesn't start. Only builds made for this server's Minecraft version; datapacks stay with you.</span></span></label>
+          </div>
+          {{#if server.followsNewestMinecraft}}
+            <p class="notice notice-warn text-xs" id="up-mods-latest">{{{icon 'triangle-alert' 'size-4 mt-0.5 shrink-0'}}}<span>This server always moves to the newest Minecraft version, so mods can't update by themselves here. Pick a fixed Minecraft version to use Auto-Update.</span></p>
+          {{/if}}
+        </fieldset>
+      </div>
+    </div>
+
+    </fieldset>
+
+    {{#if (or canCopy perms.power perms.delete)}}
     <div class="card p-4">
       <h3 class="mb-3 font-semibold">Blueprint &amp; Maintenance</h3>
       <div class="flex flex-col sm:flex-row sm:flex-wrap gap-2">
+        {{#if canCopy}}
         <button class="btn" id="st-export-bp">{{{icon 'drafting-compass' 'size-4'}}} Export as Blueprint</button>
         <button class="btn" id="st-clone">{{{icon 'copy' 'size-4'}}} Clone Server</button>
-        <button class="btn{{#unless perms.power}} hidden{{/unless}}" data-server-action="recreate" data-server-id="{{server.id}}" data-server-name="{{server.name}}" data-tip="Applies pending settings and resource changes.">{{{icon 'wrench' 'size-4'}}} Rebuild Container</button>
+        {{/if}}
+        <button class="btn{{#unless perms.power}} hidden{{/unless}}" data-server-action="recreate" data-server-id="{{server.id}}" data-server-name="{{server.name}}" data-tip="Applies pending settings and resource changes.">{{{icon 'wrench' 'size-4'}}} Rebuild Server</button>
       </div>
       {{! Destruction lives behind its own divider, never one accidental click
           from the safe maintenance actions above. }}
@@ -280,13 +298,14 @@
         <button class="btn btn-danger shrink-0" data-server-action="delete" data-server-id="{{server.id}}" data-server-name="{{server.name}}">{{{icon 'trash-2' 'size-4'}}} Delete Server</button>
       </div>
     </div>
+    {{/if}}
   </div>
 
   {{#if advancedSections.length}}
   <div class="space-y-3 lg:col-span-2" id="st-advanced">
     <div class="notice notice-info text-xs">
       {{{icon 'info' 'size-3.5 mt-0.5 shrink-0'}}}
-      <div>Every environment variable this server's image supports, taken straight from its documentation. It's the same list as the create wizard's Advanced mode, pre-filled with what's currently set. Leave a field empty to use that variable's default; only values you change are sent. Takes effect after the container is rebuilt.</div>
+      <div>Every environment variable this server's image supports, taken straight from its documentation. It's the same list as the create wizard's Advanced mode, pre-filled with what's currently set. Leave a field empty to use that variable's default; only values you change are sent. Takes effect after the server is rebuilt.</div>
     </div>
     <input class="input scroll-mb-28 scroll-mt-20" type="search" id="st-search" data-no-guard placeholder="Search these settings… e.g. time zone, pause, flight" aria-label="Search the advanced settings" autocomplete="off">
     <p class="card p-6 text-center text-sm text-ink-faint" id="st-search-empty" role="status" hidden>No setting matches that search. Try another word.</p>
@@ -308,11 +327,13 @@
   {{/if}}
 </div>
 
+{{#if perms.settings}}
 {{! Stays in reach while scrolling: this page is long. }}
 <div class="sticky bottom-0 z-10 -mx-1 mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-surface px-1 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
   <span class="mr-auto text-xs text-warn" id="st-status" role="status"></span>
   <button class="btn" id="st-discard">Discard</button>
   <button class="btn btn-primary" id="st-save">Save Changes</button>
 </div>
+{{/if}}
 
 <script type="module" src="/js/pages/server-settings.js"></script>

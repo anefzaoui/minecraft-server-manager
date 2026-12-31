@@ -27,6 +27,7 @@ const { extractTarStream, SKIP } = require('../utils/tarStream');
 const { MAX_EXTRACT_BYTES } = require('../utils/zip');
 const { containerLimitFor } = require('../utils/memoryRoom');
 const httpError = require('../utils/httpError');
+const orNone = require('../utils/orNone');
 const { parseMemMb } = require('./jvm');
 const { unpinnedPackSelectors } = require('./packPins');
 const { holdsSecret } = require('./wizardDefaults');
@@ -34,6 +35,8 @@ const ports = require('./ports');
 const servers = require('./servers');
 const settings = require('./settings');
 const tasks = require('./tasks');
+const { decode } = require('../storage/serverProperties');
+const { withValue } = require('../utils/javaProperties');
 const logger = require('../logger')(path.basename(__filename));
 
 const GB = 1024 ** 3;
@@ -861,14 +864,17 @@ async function run(t, p, { name, startAgain, portGame, diskQuotaGb, picked, sign
  */
 async function usePanelPorts(stage) {
   const file = path.join(stage, 'server.properties');
-  // Byte for byte: older servers write this file in Latin-1.
-  const text = await fsp.readFile(file, 'latin1').catch(() => null);
-  if (text === null) return;
-  const fixed = text
-    .replace(/^server-port=.*$/m, `server-port=${GAME}`)
-    .replace(/^query\.port=.*$/m, `query.port=${GAME}`)
-    .replace(/^rcon\.port=.*$/m, `rcon.port=${RCON}`);
-  if (fixed !== text) await fsp.writeFile(file, fixed, 'latin1');
+  const bytes = await fsp.readFile(file).catch((err) => orNone(err, 'server.properties'));
+  if (bytes === null) return;
+  const { text, encoding } = decode(bytes);
+  let fixed = text;
+  for (const [key, port] of [
+    ['server-port', GAME],
+    ['query.port', GAME],
+    ['rcon.port', RCON],
+  ])
+    fixed = withValue(fixed, String(key), String(port), { add: false });
+  if (fixed !== text) await fsp.writeFile(file, fixed, encoding);
 }
 
 // ---------------------------------------------------------------------------

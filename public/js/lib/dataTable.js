@@ -18,7 +18,7 @@
 //       data-locked  can't be moved or hidden;  data-hidden: hidden until asked for
 // <td>  data-value   what it sorts by, when that isn't its text (bytes, a number, a rank)
 //       data-text    its words for filters, search and CSV, when the cell holds more than that
-//       data-values  several values, "Whitelisted|Operator";  data-search: more words to find it by
+//       data-values  several values, "Whitelisted|Operator" (names through choiceList or joinChoices);  data-search: more words to find it by
 //       A date column reads data-ts / data-ts-ago by itself.
 // <tr>  data-rank    0, 1, …: rows with a lower one come first whatever the sort (folders before files)
 //       data-pin     a row that isn't data and always stays on top ("..")
@@ -99,7 +99,7 @@ function readCell(cell, column) {
   if (!cell || column.type === 'none') return { key: null, text: '', values: null, more: '' };
   const td = cell instanceof Element ? cell : null;
   const { value, text, values, search, shown } = td ? td.dataset : cell;
-  const several = values === undefined ? null : values.split('|').filter(Boolean);
+  const several = values === undefined ? null : model.splitChoices(values);
   const words = text ?? (several ? several.join(', ') : td ? model.wordsOf(td) : String(shown ?? value ?? ''));
   let raw = value ?? words;
   if (td && column.type === 'date' && value === undefined) {
@@ -117,6 +117,15 @@ function readCell(cell, column) {
       return key === null ? '' : dayOf(key);
     },
   };
+}
+
+/** Where a letter of a text is that lies in several nodes: the node and the place in it. */
+function placeIn(nodes, at) {
+  for (const node of nodes) {
+    if (at <= node.data.length) return [node, at];
+    at -= node.data.length;
+  }
+  return [nodes.at(-1), nodes.at(-1).data.length];
 }
 
 /** One data row. Its cells are read when something first asks for them. */
@@ -1075,13 +1084,18 @@ class DataTable {
         const td = row.tds[at];
         if (c.type === 'none' || !td || td.dataset.values !== undefined || this.layout.hidden.includes(c.key)) return;
         const walker = document.createTreeWalker(td, NodeFilter.SHOW_TEXT);
+        const texts = []; // the text nodes of one word each: a <wbr> only says where a line may end
         while (walker.nextNode()) {
           const node = walker.currentNode;
           if (node.parentElement.closest('button')) continue; // not searched either
-          for (const [start, end] of model.matchRanges(node.data, this.terms)) {
+          if (node.previousSibling?.nodeName === 'WBR') texts.at(-1).push(node);
+          else texts.push([node]);
+        }
+        for (const nodes of texts) {
+          for (const [start, end] of model.matchRanges(nodes.map((n) => n.data).join(''), this.terms)) {
             const range = new Range();
-            range.setStart(node, start);
-            range.setEnd(node, end);
+            range.setStart(...placeIn(nodes, start));
+            range.setEnd(...placeIn(nodes, end));
             this.marks.push(range);
             highlight().add(range);
           }
@@ -1276,10 +1290,7 @@ class DataTable {
 
   /** What a server-paged list can be filtered by: the header's data-choices, "a|b|c". */
   serverChoices(column) {
-    return (this.ths[column.at].dataset.choices || '')
-      .split('|')
-      .filter(Boolean)
-      .map((v) => [v, null]);
+    return model.splitChoices(this.ths[column.at].dataset.choices || '').map((v) => [v, null]);
   }
 
   /** Send a field's value when it settles: at once in the page, on Enter or leaving it to a server. */

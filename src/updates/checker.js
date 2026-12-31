@@ -441,7 +441,7 @@ async function checkStandaloneVersion(server, findings) {
       channel,
     });
     // Forge marks a recommended build, and that is what gets offered; elsewhere
-    // the newest. Skip the "Latest (recommended)" no-pin sentinel either way.
+    // the newest. Skip the "Latest (Recommended)" no-pin sentinel either way.
     // A pre-release ("-beta.4") is only offered to a server already on one: a
     // server pinned to a release is never pushed onto a beta.
     // Cleanroom calls every build an alpha, so there it means nothing.

@@ -1,5 +1,5 @@
 ---
-// The "works with" strip under the hero: registries, server types, platforms.
+// The "works with" strip on the home page: registries, server types, platforms.
 import PillRow from './PillRow.astro';
 interface Props {
   copy: any;
@@ -8,7 +8,7 @@ const { copy } = Astro.props;
 const t = copy.brands;
 ---
 
-<section class="tex tex-stone border-b-[3px] border-outline" aria-label={t.worksWith}>
+<section class="tex tex-stone border-y-[3px] border-outline" aria-label={t.worksWith}>
   <div class="mx-auto max-w-6xl px-4 py-6">
     <div class="panel">
       <h2 class="text-[1.75rem]">{t.worksWith}</h2>

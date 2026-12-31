@@ -31,6 +31,8 @@ const { dirSize } = require('../utils/statSizes');
 const { memoryFor } = require('../utils/memoryRoom');
 const { propEnvMap, envPropMap } = require('../config/field-catalog');
 const cleanroom = require('./cleanroom');
+const propertiesFile = require('../storage/serverProperties');
+const { valuesIn, withValue, withoutKeys } = require('../utils/javaProperties');
 
 function rowToServer(row, { parseOverrides = true } = {}) {
   if (!row) return null;
@@ -1758,7 +1760,7 @@ async function deleteServerImpl(
     // Added: these were previously leaked on delete (no FK cascade).
     db.run('DELETE FROM chat_commands WHERE server_id = ?', id);
     db.run('DELETE FROM chat_command_settings WHERE server_id = ?', id);
-    db.run('DELETE FROM automations WHERE server_id = ?', id);
+    require('../automations').dropServer(id);
     // Escaped: server ids can contain `_`, a LIKE wildcard, so an unescaped
     // pattern could also drop another server's cached sizes.
     db.run(
@@ -1909,6 +1911,7 @@ async function refreshStatusesInner({ boot }) {
     try {
       const info = await containers.inspectStatus(server.id);
       let status = info.exists ? info.status : 'stopped';
+      if (['running', 'starting', 'unhealthy'].includes(status)) await wake.foundRunning(server);
       // Docker reports a container healthy only once `mc-health` passes, but it
       // sits in `starting` for the whole (long) StartPeriod before then and a
       // missing/lagging probe would leave it there. When the panel still thinks
@@ -2035,20 +2038,6 @@ function mustGet(id) {
 }
 
 /**
- * Parse server.properties text into a key→value map. Values may contain `=`,
- * so the first `=` on a line is the delimiter; blank/comment lines are skipped.
- */
-function parseProperties(text) {
-  const props = new Map();
-  for (const line of String(text || '').split(/\r?\n/)) {
-    const eq = line.indexOf('=');
-    if (eq <= 0) continue;
-    props.set(line.slice(0, eq).trim(), line.slice(eq + 1).trim());
-  }
-  return props;
-}
-
-/**
  * Remove specific env vars when the panel takes over the behavior they control
  * directly (e.g. the whitelist toggle clearing image-managed whitelist
  * provisioning). Sets pending_recreate when anything was removed, because the
@@ -2095,23 +2084,17 @@ function unlockPropertyEnv(serverId, propKeys, { actor = 'system' } = {}) {
  * changed (see unlockPropertyEnv). Callers that edit properties without this
  * (difficulty RCON, World Controls, whitelist toggle, Files editor) reintroduce
  * the revert-on-restart bug.
+ * @param {string} serverId
+ * @param {string} content
+ * @param {{ actor?: string, encoding?: 'utf8' | 'latin1' }} [opts] encoding: the one the file was read in
  * @returns {{ rebuildNeeded: boolean, unlocked: string[] }}
  */
-function writeServerProperties(serverId, content, { actor = 'system' } = {}) {
+function writeServerProperties(serverId, content, { actor = 'system', encoding = 'utf8' } = {}) {
   if (!getServer(serverId)) throw httpError(404, 'Server not found.');
-  let oldText = '';
-  try {
-    oldText = fs.readFileSync(dataPath('servers', serverId, 'server.properties'), 'utf8');
-  } catch {
-    /* fresh server - nothing to diff against */
-  }
-  const oldProps = parseProperties(oldText);
-  const newProps = parseProperties(content);
+  const oldProps = valuesIn(propertiesFile.readFile(serverId)?.text ?? '');
+  const newProps = valuesIn(content);
   const changed = [...newProps.keys()].filter((key) => newProps.get(key) !== oldProps.get(key));
-  fs.mkdirSync(dataPath('servers', serverId), { recursive: true });
-  const tmp = dataPath('servers', serverId, 'server.properties.tmp');
-  fs.writeFileSync(tmp, content);
-  fs.renameSync(tmp, dataPath('servers', serverId, 'server.properties'));
+  propertiesFile.writeFile(serverId, { text: content, encoding });
   const { removed, rebuildNeeded } = unlockPropertyEnv(serverId, changed, { actor });
   return { rebuildNeeded, unlocked: removed };
 }
@@ -2126,24 +2109,11 @@ function writeServerProperties(serverId, content, { actor = 'system' } = {}) {
  * @returns {string[]} the keys that were in the file and are gone now
  */
 function removeServerProperties(serverId, keys, { actor = 'system' } = {}) {
-  let text;
-  try {
-    text = fs.readFileSync(dataPath('servers', serverId, 'server.properties'), 'utf8');
-  } catch {
-    return []; // no file yet: nothing to take out
-  }
-  const drop = new Set(keys);
-  const removed = new Set();
-  const kept = text.split(/(?<=\n)/).filter((line) => {
-    const eq = line.indexOf('=');
-    const key = eq > 0 ? line.slice(0, eq).trim() : '';
-    if (!drop.has(key)) return true;
-    removed.add(key);
-    return false;
-  });
-  if (!removed.size) return [];
-  writeServerProperties(serverId, kept.join(''), { actor });
-  return [...removed];
+  const file = propertiesFile.readFile(serverId);
+  if (!file) return []; // nothing to take out
+  const { text, removed } = withoutKeys(file.text, keys);
+  if (removed.length) writeServerProperties(serverId, text, { actor, encoding: file.encoding });
+  return removed;
 }
 
 /**
@@ -2151,25 +2121,20 @@ function removeServerProperties(serverId, keys, { actor = 'system' } = {}) {
  * writeServerProperties, so single-key writers (World Controls PvP, the
  * difficulty quick action, the whitelist toggle) share the choke point instead
  * of each carrying its own read/replace/rename plus a separate env unlock.
- * `baseText` replaces the on-disk file as the starting point: a caller that
+ * `base` replaces the on-disk file as the starting point: a caller that
  * knows the file was just rewritten behind the panel's back (Minecraft saves
- * server.properties itself on `whitelist on/off`) passes the snapshot it took
+ * server.properties itself on `whitelist on/off`) passes what it read
  * beforehand, so the panel's own edits survive and only `key` changes.
+ * @param {string} serverId
+ * @param {string} key
+ * @param {string} value
+ * @param {{ actor?: string, base?: import('../storage/serverProperties').PropertiesFile | null }} [opts]
  * @returns {{ rebuildNeeded: boolean, unlocked: string[] }}
  */
-function setServerProperty(serverId, key, value, { actor = 'system', baseText } = {}) {
+function setServerProperty(serverId, key, value, { actor = 'system', base = null } = {}) {
   if (!getServer(serverId)) throw httpError(404, 'Server not found.');
-  let text = '';
-  try {
-    text = baseText ?? fs.readFileSync(dataPath('servers', serverId, 'server.properties'), 'utf8');
-  } catch {
-    /* fresh server - create the file */
-  }
-  const line = `${key}=${value}`;
-  const re = new RegExp(`^${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}=.*$`, 'm');
-  if (re.test(text)) text = text.replace(re, () => line);
-  else text += `${text && !text.endsWith('\n') ? '\n' : ''}${line}\n`;
-  return writeServerProperties(serverId, text, { actor });
+  const { text, encoding } = base ?? propertiesFile.readFile(serverId) ?? { text: '', encoding: 'utf8' };
+  return writeServerProperties(serverId, withValue(text, key, value), { actor, encoding });
 }
 
 /**
@@ -2218,7 +2183,6 @@ module.exports = {
   setConsoleLabel,
   previewCreateSpec,
   previewServerSpec,
-  parseProperties,
   writeServerProperties,
   setServerProperty,
   removeServerProperties,

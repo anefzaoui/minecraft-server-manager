@@ -12,7 +12,8 @@ const permissions = require('../src/services/permissions');
 const settings = require('../src/services/settings');
 const { recordEvent } = require('../src/events');
 const { eventLabel } = require('../src/events/labels');
-const { dayStart, encodeChoice } = require('../src/events/activityQuery');
+const { dayStart } = require('../src/events/activityQuery');
+const { encodeChoice } = require('../src/utils/choiceList');
 const browserModule = require('./helpers/browserModule');
 
 let admin;
@@ -46,7 +47,7 @@ const list = async (query, cookie = admin) => {
 };
 
 test('search, server, type, who, and days narrow the list', async () => {
-  const mine = 'f.server=' + encodeURIComponent(`${encodeChoice('Fox / Friends 100%')}|Secret Base`);
+  const mine = 'f.server=' + encodeURIComponent(`${encodeChoice('Fox | Friends 100%')}|Secret Base`);
   assert.equal((await list(mine)).length, 4, 'the three, and who may see what');
   assert.deepEqual(await list(`${mine}&f.type=Backup+Created&f.who=~MAR`), [
     'Backup of the hidden one.',
@@ -78,7 +79,7 @@ test('days are the ones of the panel time zone', async () => {
 test('what the browser writes is what the server reads', async () => {
   const model = await browserModule('tableModel');
   const filters = {
-    server: { kind: 'choice', values: ['Fox / Friends 100%'] },
+    server: { kind: 'choice', values: ['Fox | Friends 100%'] },
     who: { kind: 'text', text: 'mari' },
     when: { kind: 'range', from: '2026-03-01', to: '' },
   };
@@ -128,9 +129,20 @@ test('old addresses lead to the new ones', async () => {
   };
   assert.equal(
     await to('q=x&server=srv_act_a&type=backup-created', admin),
-    `302 /activity?q=x&f.server=${encodeChoice('Fox / Friends 100%').replace('+', ' ').replaceAll(' ', '+')}&f.type=Backup+Created`
+    `302 /activity?q=x&f.server=${encodeChoice('Fox | Friends 100%').replaceAll(' ', '+')}&f.type=Backup+Created`
   );
   assert.equal(await to('server=srv_act_b', viewer), '302 /activity', 'and never name a hidden server');
+});
+
+test('a server with a bar in its name is one choice, and picking it finds its events', async () => {
+  const { splitChoices, joinChoices } = await browserModule('tableModel');
+  const { text } = await h.req('GET', '/activity', { cookie: admin });
+  const offered = splitChoices(/data-choices="([^"]*)"[^>]*>Server</.exec(text)[1]);
+  assert.deepEqual(offered, ['Panel', 'Fox | Friends 100%', 'Secret Base']);
+  assert.deepEqual(await list(new URLSearchParams({ 'f.server': joinChoices([offered[1]]) }).toString()), [
+    'Server start requested.',
+    'Backup created (manual).',
+  ]);
 });
 
 test('the export holds what the page lists', async () => {

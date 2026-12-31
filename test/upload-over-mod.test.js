@@ -8,6 +8,7 @@ const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const app = require('./helpers/app');
+const { jarBuffer } = require('./helpers/zipfix');
 const db = require('../src/db');
 const { dataPath } = require('../src/storage/pathGuard');
 const indexer = require('../src/storage/indexer');
@@ -18,10 +19,13 @@ require('../src/services/servers').ensureOwnership = async () => {};
 
 const ID = 'srv_upload';
 const FILE = 'map.jar';
+const jars = {};
 async function upload(content, identity = null) {
   fs.mkdirSync(dataPath('tmp'), { recursive: true });
   const tmp = dataPath('tmp', 'upload.jar');
-  fs.writeFileSync(tmp, content);
+  // The same words make the same bytes: the library knows a file by them.
+  jars[content] ||= await jarBuffer({ 'mod.txt': content });
+  fs.writeFileSync(tmp, jars[content]);
   await mods.installLocalContent(ID, tmp, FILE, { identity });
 }
 const known = (version, name = 'Map') => ({

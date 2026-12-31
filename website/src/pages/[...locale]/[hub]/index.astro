@@ -68,7 +68,7 @@ if (hub.id === 'guides') {
                 {sprite && <span class="slot slot-icon"><Image src={sprite} alt="" width={64} class="pixelated" style="width:32px;height:32px" /></span>}
                 <span class="display text-[1.5rem] leading-none text-ink">{pc.eyebrow || pc.title}</span>
               </span>
-              <span class="text-sm leading-relaxed text-ink-soft">{page.cards?.[p.key] || pc.intro}</span>
+              <span class="card-text text-ink-soft">{page.cards?.[p.key] || pc.intro}</span>
               <span class="display mt-auto inline-flex items-center gap-2 text-[1.2rem] text-link">{copy.landing.open}<Icon name="arrow" size={16} /></span>
             </a>
           </li>
@@ -91,7 +91,7 @@ if (hub.id === 'guides') {
             <li>
               <a class="panel flex h-full flex-col gap-2 no-underline hover:brightness-105" href={href(locale, `/${g.id}/`)}>
                 <span class="display text-[1.35rem] leading-tight text-ink">{g.title}</span>
-                {g.description && <span class="text-sm text-ink-soft">{g.description}</span>}
+                {g.description && <span class="card-text text-ink-soft">{g.description}</span>}
               </a>
             </li>
           ))}
@@ -107,7 +107,7 @@ if (hub.id === 'guides') {
           {page.faq.items.map((f) => (
             <div class="panel">
               <dt class="display text-[1.4rem] text-ink">{f.q}</dt>
-              <dd class="mt-2 text-sm leading-relaxed text-ink-soft">{f.a}</dd>
+              <dd class="mt-2 card-text text-ink-soft">{f.a}</dd>
             </div>
           ))}
         </dl>

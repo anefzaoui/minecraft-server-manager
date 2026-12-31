@@ -53,6 +53,8 @@ These don't need a reviewer's eye; the review judges whether what was written is
         `reach` list in `src/services/permissions.js` names the new route.
   - [ ] Lists, counts, badges, tasks, history and exports leave out servers the user can't view,
         and a GET that changes something needs the capability of the change.
+  - [ ] An address or its parameters change: old links and bookmarks still lead to the right place,
+        and the tests that open the old address know the new one.
   - [ ] Checked live as a second user (an operator or viewer with a per-server grant): what the
         grant allows works, a hidden server answers not found.
 - **Triggered by:** a route mounted before `requireAuth` (`routes/status.js`, `routes/apiV1.js`)
@@ -78,6 +80,9 @@ These don't need a reviewer's eye; the review judges whether what was written is
 - **Triggered by:** deleting, pruning, overwriting or renaming files, backups or library entries.
   - [ ] It removes only what it showed or was asked for, holds the server's lock while it does, and
         can't remove a backup a restore is using. Tried for real on a throwaway server.
+- **Triggered by:** code that reads a file or folder before it writes, replaces or deletes something.
+  - [ ] Only "not found" counts as empty. Any other read error (locked, no permission, a folder in its
+        place) stops the write and leaves what is there.
 
 ## Docker and containers
 
@@ -146,6 +151,8 @@ These don't need a reviewer's eye; the review judges whether what was written is
         built bundle, in dark and light, at phone and desktop width, with no sideways scrolling.
   - [ ] Semantic tokens and the shared components only, Tailwind classes as full literals,
         mobile-first breakpoints.
+  - [ ] A form with a search or folded groups: Save shows the field that failed, also when the
+        search or a closed group hides it.
 
 ## User-facing copy
 

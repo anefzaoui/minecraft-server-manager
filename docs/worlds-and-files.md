@@ -20,6 +20,8 @@ Under a server's **World** section, the **Files** tab is a full in-browser file 
 
 Text files open in an editor with an 8 MB limit; larger files can be downloaded. Uploads accept up to 20 files at once.
 
+Saving changes only what you typed: the file keeps its line ends (Windows or Unix) and its byte order mark, and saving without a change writes nothing. If the server or somebody else saved the file while you had it open, the panel asks before it replaces the newer one. A file that isn't saved as UTF-8 opens for reading only, because saving it would damage its special characters. Download it, edit it on your computer, and upload it again. The Raw view of **Configs** works the same way.
+
 ### Staying inside the sandbox
 
 Every file operation is confined to the server's own data directory. The panel resolves each path and refuses anything that would escape: `..` traversal, absolute paths, and even symlinks that point outside the directory (including dangling ones that don't exist yet). A mod or plugin can't plant a link to trick the file manager into reading or writing elsewhere on the host.
@@ -113,3 +115,9 @@ Open a file on the **Configs** tab to change its settings in a form, or press **
 If the server or somebody else saved the file while you had it open, the panel asks **Save over the newer file?** first. **Save Anyway** replaces their changes with yours. To keep theirs, cancel, close the file, and open it again.
 
 Most mods read their config at the next start, so restart the server afterwards.
+
+A `.jar` or `.zip` that is damaged or was cut off is refused with its name, and the others of the same upload or zip are added. The panel looks at the list of files at the end of the archive, so this is quick for large files too. Download the refused one again.
+
+## Folding World Controls
+
+On a wide screen, **World Controls** stands beside every tab of a server. The button in its corner folds it to a narrow strip, and a click on the strip opens it again. Your browser remembers the choice for all tabs. Until you choose, it is open on **Overview**, **Console**, **Chat**, **Players**, and **World**, and folded on the other tabs, where lists and forms need the width.

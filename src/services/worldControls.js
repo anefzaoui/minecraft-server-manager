@@ -11,6 +11,8 @@ const { cleanText } = require('../utils/ansi');
 const httpError = require('../utils/httpError');
 const { recordEvent } = require('../events');
 const { dataPath } = require('../storage/pathGuard');
+const propertiesFile = require('../storage/serverProperties');
+const { valuesIn } = require('../utils/javaProperties');
 const servers = require('./servers');
 const { RULES, NUMBER_RULES, nameOf, encode, decode, valueInReply, fromSaved } = require('./gameRules');
 
@@ -232,18 +234,9 @@ async function queryDifficulty(serverId) {
 // starts. It is edited through servers.setServerProperty (like the whitelist
 // toggle): the image would re-assert an env-backed PVP on the next start, so the
 // choke point un-sets the env var and the edit sticks. The default is on.
-function readProperties(serverId) {
-  try {
-    return fs.readFileSync(dataPath('servers', serverId, 'server.properties'), 'utf8');
-  } catch {
-    return ''; // fresh server
-  }
-}
+const readProperties = (serverId) => valuesIn(propertiesFile.readForDisplay(serverId)?.text ?? '');
 
-function readPvp(serverId) {
-  const m = /^pvp=(.*)$/m.exec(readProperties(serverId));
-  return m ? m[1].trim() !== 'false' : true;
-}
+const readPvp = (serverId) => readProperties(serverId).get('pvp')?.trim() !== 'false';
 
 function writePvp(serverId, on, { actor = 'system' } = {}) {
   servers.setServerProperty(serverId, 'pvp', String(on), { actor });
@@ -343,7 +336,7 @@ const readNbt = async (file) => nbt.simplify((await nbt.parse(await fs.promises.
 async function readActiveLevelData(serverId) {
   const server = require('./servers').getServer(serverId);
   if (!server) return null;
-  const level = require('./worlds').activeLevelName(server);
+  const level = require('./worlds').shownLevelName(server);
   let data;
   try {
     const s = await readNbt(dataPath('servers', serverId, level, 'level.dat'));
@@ -418,8 +411,7 @@ async function getStateOffline(serverId, opts = {}) {
   const state = offlineStateFromLevelData(await readActiveLevelData(serverId), opts);
   // Difficulty (and PvP before 1.21.9) come from server.properties at every start, so
   // the file knows better than the world what the next start brings.
-  const text = readProperties(serverId);
-  const next = /^difficulty=(\w+)/m.exec(text)?.[1].toLowerCase();
+  const next = readProperties(serverId).get('difficulty')?.trim().toLowerCase();
   if (DIFFICULTIES.includes(next)) state.difficulty = next;
   state.pvpLive = Object.hasOwn(state, 'pvp');
   if (!state.pvpLive) state.pvp = readPvp(serverId);

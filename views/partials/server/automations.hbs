@@ -5,6 +5,7 @@
       <p class="mt-1 max-w-prose text-sm text-ink-soft">
         When something happens on this server, the panel does something for you.
         For things at a set time, such as a nightly backup, use <a class="text-link hover:underline" href="/schedules">Schedules</a>.
+        For several servers at once, use <a class="text-link hover:underline" href="/schedules/automations">All Automations</a>.
       </p>
     </div>
     {{#if perms.console}}{{#if automations.length}}
@@ -23,12 +24,12 @@
         <li class="card p-4" data-am-row data-id="{{id}}" data-card data-search="{{sentence}} {{text}} {{command}}">
           <div class="flex items-start gap-3">
             <div class="min-w-0 flex-1">
-              <p class="text-xs text-ink-faint">{{when}}</p>
+              <p class="text-xs text-ink-faint">{{when}}{{#if shared}} <span class="badge badge-info ml-1">Shared</span>{{/if}}</p>
               <h4 class="mt-0.5 font-medium">{{does}}</h4>
               {{#if text}}<p class="mt-1 text-sm break-words text-ink-soft">"{{text}}"</p>{{/if}}
               {{#if command}}<p class="mt-1 text-sm break-all"><code class="code-inline">{{command}}</code></p>{{/if}}
             </div>
-            {{#if canEdit}}
+            {{#if canSwitch}}
               <label class="msm-toggle shrink-0"><input type="checkbox" data-am-toggle aria-label="{{sentence}}" autocomplete="off" {{#if enabled}}checked{{/if}}><span></span></label>
             {{/if}}
           </div>
@@ -37,21 +38,27 @@
             {{else if enabled}}<span class="badge badge-ok">On</span>
             {{else}}<span class="badge">Off</span>{{/if}}
             {{#if offReason}}<span class="text-warn">{{offReason}}</span>
+            {{else if waiting}}<span>Waiting for other backups…</span>
             {{else if lastRunAt}}
               <span class="min-w-0 break-words">
-                <span data-ts-ago="{{lastRunAt}}"></span>:
+                <span data-ts-ago="{{lastRunAt}}"></span>{{#if lastNote}}:{{/if}}
                 <span class="{{#if (eq lastStatus 'failed')}}text-danger{{else if (eq lastStatus 'skipped')}}text-warn{{else}}text-ink-soft{{/if}}">{{lastNote}}</span>
                 {{#if lastAnswer}}The server answered: <span class="font-mono text-ink-soft">{{lastAnswer}}</span>{{/if}}
               </span>
             {{else}}<span>It has not run yet.</span>{{/if}}
-            {{#if canEdit}}
-              <span class="ml-auto flex gap-1">
+            {{#if canSwitch}}
+              <span class="ml-auto flex flex-wrap items-center gap-1">
                 <button type="button" class="btn btn-ghost btn-sm" data-am-test aria-label="Test: {{sentence}}">{{{icon 'play' 'size-3.5'}}} Test</button>
+                {{#if shared}}
+                  {{#if canEdit}}<a class="btn btn-ghost btn-sm" href="/schedules/automations?edit={{id}}" aria-label="Edit for all its servers: {{sentence}}">{{{icon 'pencil' 'size-3.5'}}} Edit for All Its Servers</a>{{/if}}
+                {{else}}
                 <button type="button" class="btn btn-ghost btn-sm" data-am-edit data-tip="Edit this automation." aria-label="Edit: {{sentence}}">{{{icon 'pencil' 'size-3.5'}}}</button>
                 <button type="button" class="btn btn-ghost btn-sm text-danger" data-am-delete data-tip="Delete this automation." aria-label="Delete: {{sentence}}">{{{icon 'trash-2' 'size-3.5'}}}</button>
+                {{/if}}
               </span>
             {{/if}}
           </div>
+          {{#if shared}}{{#if canSwitch}}<p class="mt-2 text-xs text-ink-faint">The switch is for this server only.{{#unless canEdit}} {{#if (eq scope 'all')}}Only an admin can change what it does.{{else}}Changing what it does takes the permissions on every server it is for.{{/if}}{{/unless}}</p>{{/if}}{{/if}}
         </li>
       {{/each}}
     </ul>
@@ -71,22 +78,7 @@
       </div>
     {{/if}}
   {{else if perms.console}}
-    <div class="card p-4">
-      <h3 class="font-semibold">Pick One to Start With</h3>
-      <p class="mt-1 text-sm text-ink-faint">You can change everything before you save it.</p>
-      <div class="mt-4 grid gap-2 sm:grid-cols-2" data-am-examples>
-        {{#each automationForm.examples}}
-          <button type="button" class="flex items-start gap-3 rounded-md border border-line bg-inset p-3 text-left transition hover:border-line-strong disabled:cursor-default disabled:opacity-50" data-am-example="{{index}}" {{#unless allowed}}disabled{{/unless}}>
-            <span class="mt-0.5 shrink-0 text-link">{{{icon icon 'size-5'}}}</span>
-            <span class="min-w-0">
-              <span class="block text-sm font-medium">{{title}}</span>
-              <span class="mt-0.5 block text-xs text-ink-faint">{{help}}</span>
-            </span>
-          </button>
-        {{/each}}
-      </div>
-      <button type="button" class="btn mt-4" data-am-blank>{{{icon 'plus' 'size-4'}}} Start from Scratch</button>
-    </div>
+    {{> automation-examples}}
   {{else}}
     {{> empty-state iconName='workflow' title='No Automations Yet' message='Nobody has set one up for this server. You need the Console permission to add one.'}}
   {{/if}}

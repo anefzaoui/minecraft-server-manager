@@ -3,6 +3,7 @@
 // locales, Open Graph, Twitter card, JSON-LD), lang/dir on <html>, theme init,
 // header and footer. Docs pages use Starlight's own shell instead.
 import '../styles/site.css';
+import FontPreload from '../components/FontPreload.astro';
 import Lightbox from '../components/Lightbox.astro';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
@@ -131,24 +132,30 @@ const baseJsonLd = [
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={ogImage} />
 
-    <link rel="preload" href="/fonts/IBMPlexSans-latin.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="/fonts/Jersey15-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <FontPreload locale={locale} />
 
     {baseJsonLd.map((obj) => <script type="application/ld+json" set:html={JSON.stringify(obj)} />)}
 
     <Lightbox locale={locale} />
 
     <script is:inline>
-      // Theme init before first paint. Shares Starlight's storage key so the docs
-      // and marketing pages agree. Dark is the default; light is opt-in.
+      // Theme before first paint, by the docs' own rule and storage key: the
+      // visitor's choice ('dark' or 'light') wins, and with none (null, or '' for
+      // the docs' "Auto") the system decides. Without scripts the page is day.
       (function () {
-        try {
-          if (localStorage.getItem('starlight-theme') === 'dark') {
-            document.documentElement.dataset.theme = 'dark';
-            // The browser bar follows the night sky too.
-            document.querySelector('meta[name="theme-color"]').setAttribute('content', '#122662');
-          }
-        } catch (e) {}
+        var system = matchMedia('(prefers-color-scheme: dark)');
+        function apply() {
+          var chosen;
+          try {
+            chosen = localStorage.getItem('starlight-theme');
+          } catch (e) {}
+          var theme = chosen || (system.matches ? 'dark' : 'light');
+          document.documentElement.dataset.theme = theme;
+          // The browser bar follows the sky.
+          document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#122662' : '#82d2fe';
+        }
+        apply();
+        system.addEventListener('change', apply);
       })();
     </script>
   </head>

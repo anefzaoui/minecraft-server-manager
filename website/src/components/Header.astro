@@ -4,6 +4,7 @@
 import LangSwitcher from './LangSwitcher.astro';
 import ThemeToggle from './ThemeToggle.astro';
 import Icon from './Icon.astro';
+import { getLocale } from '../i18n/locales.js';
 import { PAGES, REPO_URL, href } from '../lib/routes.js';
 interface Props {
   locale: string;
@@ -13,17 +14,21 @@ interface Props {
 }
 const { locale, path, copy, active } = Astro.props;
 const links = PAGES.filter((p) => p.header);
+const wide = Boolean(getLocale(locale).wideNav);
 ---
 
 <header class="header-bar sticky top-0 z-20 border-b-[3px] border-outline">
   <div class="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4">
-    <a href={href(locale, '/')} class="brand-lockup display flex shrink-0 items-center gap-2.5 whitespace-nowrap text-[1.5rem] no-underline" aria-label={copy.site.name}>
-      <img src="/favicon.svg" alt="" width="32" height="32" class="pixelated" />
-      <span class="hidden 2xl:inline">{copy.site.name}</span>
-      <span class="2xl:hidden">MSM</span>
-    </a>
+    {/* The full name wherever this language's menu leaves room for it, "MSM" where it doesn't. */}
+    <div class="@container flex min-w-22 flex-1">
+      <a href={href(locale, '/')} class="brand-lockup display inline-flex items-center gap-2.5 whitespace-nowrap text-[1.5rem] no-underline" aria-label={copy.site.name}>
+        <img src="/favicon.svg" alt="" width="32" height="32" class="pixelated" />
+        <span class="hidden @min-[19rem]:inline">{copy.site.name}</span>
+        <span class="@min-[19rem]:hidden">MSM</span>
+      </a>
+    </div>
 
-    <nav class="ms-auto hidden items-center lg:flex" aria-label="Primary">
+    <nav class:list={['hidden shrink-0 items-center', wide ? 'xl:flex' : 'lg:flex']} aria-label="Primary">
       {links.map((p) => (
         <a href={href(locale, p.path)} class="nav-link" aria-current={active === p.key ? 'page' : undefined}>
           {copy.nav[p.key]}
@@ -31,13 +36,13 @@ const links = PAGES.filter((p) => p.header);
       ))}
     </nav>
 
-    <div class="ms-auto flex shrink-0 items-center gap-2 lg:ms-4">
+    <div class="flex shrink-0 items-center gap-2 lg:ms-1">
       <LangSwitcher locale={locale} path={path} label={copy.nav.language} />
       <ThemeToggle label={copy.nav.theme} />
       <a href={REPO_URL} class="btn btn-sm btn-icon hidden sm:inline-flex" rel="noopener" aria-label={copy.nav.github} title={copy.nav.github}>
         <Icon name="github" size={20} />
       </a>
-      <details class="relative lg:hidden">
+      <details class:list={['relative', wide ? 'xl:hidden' : 'lg:hidden']} name="header-menu">
         <summary class="btn btn-sm btn-icon cursor-pointer list-none" aria-label={copy.nav.menu}>
           <Icon name="menu" size={22} />
         </summary>
@@ -53,3 +58,20 @@ const links = PAGES.filter((p) => p.header);
     </div>
   </div>
 </header>
+
+<script>
+  // The two menus are <details> of one name, so opening one closes the other with
+  // no script. This adds what a menu is expected to do: Escape and a click
+  // elsewhere close it, and Escape puts the focus back on its button.
+  const openMenu = () => document.querySelector<HTMLDetailsElement>('details[name="header-menu"][open]');
+  document.addEventListener('click', (e) => {
+    const menu = openMenu();
+    if (menu && !menu.contains(e.target as Node)) menu.open = false;
+  });
+  document.addEventListener('keydown', (e) => {
+    const menu = e.key === 'Escape' && openMenu();
+    if (!menu) return;
+    menu.open = false;
+    menu.querySelector('summary')?.focus();
+  });
+</script>

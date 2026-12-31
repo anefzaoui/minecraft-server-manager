@@ -141,7 +141,7 @@ function init(root) {
       <div>
         <label class="label" for="cc-f-action">Action</label>
         <select class="input" id="cc-f-action" data-f="action" data-label="Action">
-          <option value="rtp">Random Teleport (built-in)</option>
+          <option value="rtp">Random Teleport (Built-In)</option>
           <option value="structure">Teleport to a Structure</option>
           <option value="biome">Teleport to a Biome</option>
           <option value="console">Run Console Commands</option>

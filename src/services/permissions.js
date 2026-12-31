@@ -77,7 +77,7 @@ const CAPABILITY_INFO = {
     help: 'Start, stop, restart, kill, and rebuild the server.',
     covers: [
       'Start, stop, restart, and force stop the server from the header buttons.',
-      'Rebuild the container to apply pending settings.',
+      'Rebuild the server to apply pending settings.',
       'Create, pause, and delete scheduled starts, stops, and restarts for this server.',
     ],
     excludes: 'Running console commands (Console), changing settings (Settings), deleting the server (Delete).',
@@ -110,6 +110,7 @@ const CAPABILITY_INFO = {
       'POST /api/servers/:id/world/rule',
       'WRITES /api/servers/:id/chat-commands/*',
       'WRITES /api/servers/:id/automations/*',
+      'WRITES /api/automations/* (on every server the automation is for; its switch and a test on that one)',
       'POST /api/schedules (rcon)',
     ],
   },
@@ -228,7 +229,7 @@ const CAPABILITY_INFO = {
       'Configure Discord, the public status page, the public map link, and invites.',
     ],
     excludes:
-      'Advanced Docker overrides, the chatbot, and who may use the Discord bot, which stay admin-only. Rebuilding the container after a change (Power).',
+      'Advanced Docker overrides, the chatbot, and who may use the Discord bot, which stay admin-only. Rebuilding the server after a change (Power).',
     reach: [
       'PATCH /api/servers/:id',
       'POST /api/servers/:id/changes-preview',
@@ -501,6 +502,26 @@ function hiddenEventTypes(user) {
 }
 
 /**
+ * Settings of a server that are an admin's to read and to change, by their names in
+ * the settings API. Nobody else gets them, wherever a server or its history is shown.
+ */
+const ADMIN_SETTINGS = ['notes', 'containerName', 'networkName', 'extraPorts', 'extraBinds'];
+
+/**
+ * What the user may read of a history entry's details: changes to admin settings are left out.
+ * @template {Record<string, any>} T
+ * @param {{ role: string } | null | undefined} user null for the panel itself
+ * @param {T} details
+ * @returns {T}
+ */
+function eventDetailsFor(user, details) {
+  if (!user || user.role === 'admin' || !details || !details.diff) return details;
+  const shown = Object.entries(details.diff).filter(([key]) => !ADMIN_SETTINGS.includes(key));
+  const { diff, ...rest } = details;
+  return /** @type {T} */ (shown.length ? { ...rest, diff: Object.fromEntries(shown) } : rest);
+}
+
+/**
  * True when at least one server is hidden from the user. Callers use it to
  * skip per-row visibility work for the common case where nothing is hidden.
  * @param {{ id: string, role: string } | null | undefined} user
@@ -525,6 +546,8 @@ module.exports = {
   listMatrix,
   setGrant,
   hiddenEventTypes,
+  ADMIN_SETTINGS,
+  eventDetailsFor,
   hidesAnyServer,
   canOnAnyServer,
 };

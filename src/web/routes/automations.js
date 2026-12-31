@@ -35,8 +35,7 @@ router.get('/', (req, res) => {
 });
 
 router.post('/', (req, res) => {
-  const saved = automations.create(req.params.id, inputSchema.parse(req.body), req.user);
-  res.status(201).json({ ok: true, id: saved.id });
+  res.status(201).json({ ok: true, id: automations.create(req.params.id, inputSchema.parse(req.body), req.user).id });
 });
 
 router.put('/:automationId', (req, res) => {
@@ -55,28 +54,32 @@ router.delete('/:automationId', (req, res) => {
   res.json({ ok: true });
 });
 
-// Really does it, once. A backup or a restart takes a while, so those answer with a task.
+/** Really does it, once, on that server. A backup or a restart takes a while, so those answer with a task. */
+async function runTest(req, res, id) {
+  const { player } = z.object({ player: z.string().trim().max(20).optional() }).parse(req.body);
+  const { automationId } = req.params;
+  const { user } = req;
+  const automation = automations.get(id, automationId);
+  automations.assertAllowed(user, id, automation.action);
+  if (automation.action !== 'backup' && automation.action !== 'restart') {
+    const result = await engine.test(id, automationId, { player }, user);
+    return res.json(result); // ok: false and why, when the server refused it
+  }
+  const name = servers.getServer(id).display_name;
+  const title = automation.action === 'backup' ? `Backing up ${name}…` : `Restarting ${name}…`;
+  const taskId = tasks.run(title, { serverId: id, actor: user.username }, (task) =>
+    engine.test(id, automationId, { player }, user, task)
+  );
+  res.status(202).json({ ok: true, taskId });
+}
+
 router.post(
   '/:automationId/test',
-  asyncHandler(async (req, res) => {
-    const { player } = z.object({ player: z.string().trim().max(20).optional() }).parse(req.body);
-    const { id, automationId } = req.params;
-    const { user } = req;
-    const automation = automations.get(id, automationId);
-    automations.assertAllowed(user, id, automation.action);
-    if (automation.action !== 'backup' && automation.action !== 'restart') {
-      const result = await engine.test(id, automationId, { player }, user);
-      return res.json(result); // ok: false and why, when the server refused it
-    }
-    const name = servers.getServer(id).display_name;
-    const title = automation.action === 'backup' ? `Backing up ${name}…` : `Restarting ${name}…`;
-    const taskId = tasks.run(title, { serverId: id, actor: user.username }, (task) =>
-      engine.test(id, automationId, { player }, user, task)
-    );
-    res.status(202).json({ ok: true, taskId });
-  })
+  asyncHandler((req, res) => runTest(req, res, req.params.id))
 );
 
 router.use(makeJsonErrorHandler('automations-api'));
 
+router.inputSchema = inputSchema;
+router.runTest = runTest;
 module.exports = router;

@@ -14,9 +14,6 @@ const DEFAULT_SIZE = 50;
 const PANEL = 'Panel';
 const NAMES_AT_MOST = 200;
 
-/** A server's name as a filter choice. The bar separates choices in the page, so a name can't hold one. */
-const choiceName = (name) => String(name).replace(/\|/g, '/');
-
 const unwrap = (value) => {
   try {
     return decodeURIComponent(value);
@@ -24,10 +21,6 @@ const unwrap = (value) => {
     return value;
   }
 };
-
-/** A choice as tableModel.js writes it into the address. */
-const encodeChoice = (name) =>
-  String(name).replace(/[%|.~]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
 
 /** One address part as a string; a repeated one (an old browser's plain form) as a list. */
 const listOf = (value) =>
@@ -101,7 +94,7 @@ function readActivityQuery(query, { servers, types, timeZone }) {
 
   const wantedServers = listOf(query['f.server']);
   if (wantedServers.length) {
-    const ids = servers.filter((s) => wantedServers.includes(choiceName(s.name))).map((s) => s.id);
+    const ids = servers.filter((s) => wantedServers.includes(s.name)).map((s) => s.id);
     const panel = wantedServers.includes(PANEL) ? 'server_id IS NULL OR ' : '';
     where.push(`(${panel}server_id IN (SELECT value FROM json_each(?)))`);
     params.push(JSON.stringify(ids));
@@ -185,4 +178,4 @@ function activityChoices(user) {
   };
 }
 
-module.exports = { readActivityQuery, activityAddress, activityChoices, choiceName, encodeChoice, dayStart, PANEL };
+module.exports = { readActivityQuery, activityAddress, activityChoices, dayStart, PANEL };

@@ -37,7 +37,7 @@
     "subtitle": "Minecraft Server Managerは、Dockerをサーバーの快適な住処に変えます。Modpackのピン留め、ワンクリックバックアップ、スケジュール、ライブマップ、プレイヤー統計、そして平易な英語で操作できるコンソール。請求書なし、ロックインなし、パネル全体が1つのフォルダに収まります。",
     "primary": "数分で開始",
     "secondary": "機能を探る",
-    "pills": ["MIT licensed", "Zero paid services", "Self-hosted"],
+    "facts": ["MIT licensed", "Zero paid services", "Self-hosted"],
     "scroll": "チュートリアルを見る",
     "shotCaption": "実際のパネル：6つのサンプルサーバーが表示されたダッシュボード（ダークテーマ）。"
   },

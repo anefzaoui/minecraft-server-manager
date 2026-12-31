@@ -1,0 +1,79 @@
+{{> page-header heading="SCHEDULES" sub="When something happens on a server, the panel does something for you. One automation can be for one server, for several, or for all of them."}}
+{{> schedule-tabs on='automations'}}
+
+<div data-automations-root>
+{{#if automations.length}}
+  {{#if automationForm.servers.length}}
+    <div class="mb-4"><button type="button" class="btn btn-primary" data-am-add>{{{icon 'plus' 'size-4'}}} Add Automation</button></div>
+  {{/if}}
+  <div class="card overflow-x-auto">
+    <table class="table-base table-stack" id="automations-table" data-table="automations" data-table-noun="automation|automations">
+      <thead><tr>
+        <th data-col="automation">Automation</th>
+        <th data-col="servers" data-filter="choice">Servers</th>
+        <th data-col="last" data-type="date" data-first="desc">Last Run</th>
+        <th data-col="on" data-filter="choice">On</th>
+        <th data-col="actions" data-type="none" class="text-right">Actions</th>
+      </tr></thead>
+      <tbody>
+        {{#each automations}}
+          <tr data-am-row data-id="{{id}}">
+            <td data-th="Automation" data-text="{{sentence}}" data-search="{{text}} {{command}}">
+              <div class="min-w-0 text-right sm:min-w-52 sm:text-left">
+                <div class="font-medium">{{sentence}}</div>
+                {{#if text}}<div class="mt-0.5 text-xs text-ink-faint [overflow-wrap:anywhere]">"{{text}}"</div>{{/if}}
+                {{#if command}}<div class="mt-0.5 font-mono text-xs text-ink-faint [overflow-wrap:anywhere]">{{command}}</div>{{/if}}
+              </div>
+            </td>
+            <td data-th="Servers" data-text="{{covers}}" data-values="{{#each servers}}{{#unless @first}}|{{/unless}}{{name}}{{/each}}">
+              <div class="text-right sm:min-w-32 sm:text-left">
+                {{covers}}
+                {{#if notAlone}}<div class="mt-0.5 text-xs text-ink-faint">You can switch it where you have the permissions. {{#if adminsOnly}}Only an admin can change it.{{else}}Changing it takes them on every server it is for.{{/if}}</div>{{/if}}
+              </div>
+            </td>
+            <td data-th="Last Run" class="text-ink-soft" data-value="{{#if last}}{{last.lastRunAt}}{{/if}}">
+              <div class="text-right text-xs sm:min-w-40 sm:text-left">
+                {{#if waiting}}<div>Waiting for other backups{{#if several}} on {{waiting}} of its servers{{/if}}…</div>{{/if}}
+                {{#if last}}
+                  <span data-ts-ago="{{last.lastRunAt}}"></span>{{#if several}} on {{last.name}}{{/if}}{{#if last.lastNote}}:{{/if}}
+                  <span class="{{#if (eq last.lastStatus 'failed')}}text-danger{{else if (eq last.lastStatus 'skipped')}}text-warn{{/if}} [overflow-wrap:anywhere]">{{last.lastNote}}</span>
+                {{else}}Never{{/if}}
+              </div>
+            </td>
+            {{#if several}}
+              <td data-th="On" data-text="{{#if on}}On{{else}}Off{{/if}}">
+                <button type="button" class="btn btn-sm sm:whitespace-nowrap" data-am-servers aria-label="Servers: {{sentence}}">{{#if (eq on servers.length)}}On{{else if on}}On for {{on}} of {{servers.length}}{{else}}Off{{/if}} {{{icon 'chevron-right' 'size-3.5'}}}</button>
+              </td>
+            {{else}}{{#with servers.[0]}}
+              <td data-th="On" data-text="{{#if enabled}}On{{else}}Off{{/if}}">
+                <div class="text-right sm:text-left">
+                  {{#if canSwitch}}<label class="msm-toggle"><input type="checkbox" data-am-toggle aria-label="{{../sentence}}, {{name}}" autocomplete="off" {{#if enabled}}checked{{/if}}><span></span></label>
+                  {{else}}<span class="text-ink-soft">{{#if enabled}}On{{else}}Off{{/if}}</span>{{/if}}
+                  {{#if paused}}<div class="mt-1"><span class="badge badge-warn">Resting</span></div>{{/if}}
+                  {{#if offReason}}<div class="mt-1 max-w-60 text-xs text-warn">{{offReason}}</div>{{/if}}
+                </div>
+              </td>
+            {{else}}
+              <td data-th="On" data-text="Off"><span class="text-ink-faint">No server yet</span></td>
+            {{/with}}{{/if}}
+            <td data-th="" class="text-right"><div class="flex flex-wrap gap-1 sm:inline-flex sm:flex-nowrap">
+              {{#if canSwitch}}<button type="button" class="btn btn-ghost btn-sm" data-am-test data-tip="Do it once now." aria-label="Test: {{sentence}}">{{{icon 'play' 'size-3.5'}}}</button>{{/if}}
+              {{#if canEdit}}
+                <button type="button" class="btn btn-ghost btn-sm" data-am-edit data-tip="Edit this automation." aria-label="Edit: {{sentence}}">{{{icon 'pencil' 'size-3.5'}}}</button>
+                <button type="button" class="btn btn-ghost btn-sm text-danger" data-am-delete data-tip="Delete this automation." aria-label="Delete: {{sentence}}">{{{icon 'trash-2' 'size-3.5'}}}</button>
+              {{/if}}
+            </div></td>
+          </tr>
+        {{/each}}
+      </tbody>
+    </table>
+  </div>
+{{else if automationForm.servers.length}}
+  {{> automation-examples}}
+{{else}}
+  {{> empty-state iconName='workflow' title='No Automations Yet' message='Nobody has set one up for the servers you see. You need the Console permission on a server to add one.'}}
+{{/if}}
+<script type="application/json" id="automations-data">{{jsonScript automations}}</script>
+<script type="application/json" id="automations-form">{{jsonScript automationForm}}</script>
+<script type="module" src="/js/pages/automations.js"></script>
+</div>

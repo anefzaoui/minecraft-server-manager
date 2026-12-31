@@ -101,15 +101,19 @@ export function sortKey(type, raw) {
  * @param {{ childNodes: Iterable<any> }} node
  */
 export function wordsOf(node) {
-  const parts = [];
+  let words = '';
+  let sameWord = false; // a <wbr> only says where a line may end
   const walk = (from) => {
     for (const child of from.childNodes) {
-      if (child.nodeType === 3) parts.push(child.data);
+      if (child.nodeType === 3) {
+        words += (sameWord ? '' : ' ') + child.data;
+        sameWord = false;
+      } else if (child.nodeName === 'WBR') sameWord = true;
       else if (child.nodeType === 1 && !NOT_DATA.has(child.nodeName)) walk(child);
     }
   };
   walk(node);
-  return parts.join(' ').replace(/\s+/g, ' ').trim();
+  return words.replace(/\s+/g, ' ').trim();
 }
 export const NOT_DATA = new Set(['BUTTON', 'TEMPLATE', 'SCRIPT', 'STYLE']);
 
@@ -383,6 +387,9 @@ export function cleanView(saved, columns) {
 // percent-encoded once more, so a value may hold any character.
 
 const wrap = (v) => v.replace(/[%|.~]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
+/** Several names in one text, "Survival|Creative", as src/utils/choiceList.js writes them; a name may hold a bar. */
+export const joinChoices = (names) => names.map(wrap).join('|');
+export const splitChoices = (text) => text.split('|').filter(Boolean).map(unwrap);
 const unwrap = (v) => {
   try {
     return decodeURIComponent(v);
@@ -399,7 +406,7 @@ export function writeAddress(params, { q = '', sort = [], filters = {}, page = 1
   if (sort.length) out.set('sort', sort.map((s) => (s.dir === 'desc' ? '-' : '') + s.key).join(','));
   for (const [k, f] of Object.entries(filters)) {
     if (!isActiveFilter(f)) continue;
-    if (f.kind === 'choice') out.set(`f.${k}`, f.values.map(wrap).join('|'));
+    if (f.kind === 'choice') out.set(`f.${k}`, joinChoices(f.values));
     else if (f.kind === 'text') out.set(`f.${k}`, `~${wrap(f.text.trim())}`);
     else out.set(`f.${k}`, `${wrap(f.from || '')}..${wrap(f.to || '')}`);
   }

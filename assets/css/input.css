@@ -669,12 +669,14 @@
       min-height: 2.75rem;
       min-width: 2.75rem;
     }
-    /* Same 44px floor for the switch's clickable area and for inline selects
-       (Settings' role picker, time zone, etc.) that otherwise render ~32px. */
+    /* Same 44px floor for the switch's clickable area and for every field. The
+       buttons inside a field are as tall as it is. */
     .msm-toggle {
       min-height: 2.75rem;
     }
-    select.input {
+    input.input,
+    select.input,
+    .msm-select {
       min-height: 2.75rem;
     }
     /* A bare checkbox/radio is 16px; float the whole row it sits in to 44px so
@@ -690,9 +692,17 @@
       min-height: 2.75rem;
     }
     .menu .nav-item,
-    .picker-row,
-    .affix-btn {
+    .picker-row {
       min-height: 2.75rem;
+    }
+    .field-affix > .affix-btn {
+      width: 2.75rem;
+    }
+    .field-affix:not(.stepper) > .input {
+      padding-right: 3rem;
+    }
+    .field-affix.stepper > .input {
+      padding-inline: 3rem;
     }
   }
 
@@ -878,6 +888,19 @@
      through to "disabled" controls. */
   fieldset:disabled {
     @apply opacity-60;
+  }
+  /* A page somebody may read but not change: off, and as easy to read as ever. */
+  fieldset[data-reading]:disabled,
+  fieldset[data-reading] :is(fieldset, .chip, .input, .swatch, .msm-range):disabled,
+  fieldset[data-reading] :is(.msm-toggle, .choice):has(input:disabled) {
+    @apply opacity-100;
+  }
+  fieldset[data-reading] :is(.chip:not([aria-pressed='true']), .input):disabled {
+    @apply border-line bg-transparent;
+  }
+  /* What only helps to change something has nothing to show. */
+  fieldset[data-reading] [data-edit-only] {
+    @apply hidden!;
   }
 
   .input {
@@ -1129,6 +1152,16 @@
     .table-stack td[data-th=''].text-right > .flex {
       @apply justify-end;
     }
+    /* Buttons without a frame and switches bring their own room for a finger: the card adds none. */
+    .table-stack td[data-th='']:has(.btn-ghost):not(:has(.btn:not(.btn-ghost))) {
+      @apply py-0;
+    }
+    .table-stack td[data-th=''].text-right:has(.btn-ghost):not(:has(.btn:not(.btn-ghost))) {
+      @apply -mb-2 -mr-2;
+    }
+    .table-stack td:has(> .msm-toggle) {
+      @apply -my-1.5 items-center py-0;
+    }
     .table-stack td:empty {
       @apply hidden;
     }
@@ -1148,6 +1181,33 @@
     }
     .table-lines td[data-th=''].text-right {
       @apply ml-auto pt-0;
+    }
+    /* .table-feed beside .table-stack: the cell marked data-main, and below it the
+       others on one quiet line that shortens what is too long. For what happened
+       (Activity), where the sentence is what people look for. */
+    .table-feed tbody tr {
+      @apply grid items-baseline gap-x-2 gap-y-1 py-2;
+      grid-template-columns: repeat(3, auto) minmax(0, 1fr);
+    }
+    .table-feed td {
+      @apply row-start-2 block truncate p-0 text-xs text-ink-faint;
+    }
+    /* The time is never cut, and the kind of event, which the sentence tells too,
+       stands last and gets what is left. No width of its own: the sentence must not push the line apart. */
+    .table-feed td:has(> [data-ts-short]) {
+      @apply overflow-visible;
+    }
+    .table-feed td:has(> .badge) {
+      @apply order-1;
+    }
+    .table-feed td::before {
+      content: none;
+    }
+    .table-feed td[data-main] {
+      @apply col-span-full row-start-1 w-0 min-w-full overflow-visible whitespace-normal p-0 text-sm text-ink;
+    }
+    .table-feed .badge {
+      @apply inline bg-transparent p-0 text-xs font-normal normal-case tracking-normal text-inherit;
     }
   }
 
@@ -1248,6 +1308,64 @@
   @media (scripting: enabled) {
     .cards-bar {
       display: flex;
+    }
+  }
+  /* A server's tab with World Controls beside it (xl), or below it. The rail folds to a
+     strip, which only a script can open again. */
+  .wc-page {
+    @apply grid items-start gap-4;
+  }
+  .wc-fold {
+    @apply hidden;
+  }
+  @media (width >= 80rem) {
+    .wc-page {
+      grid-template-columns: minmax(0, 1fr) 300px;
+      transition: grid-template-columns 0.2s ease;
+    }
+    .wc-aside {
+      @apply relative min-w-0;
+    }
+  }
+  @media (width >= 80rem) and (scripting: enabled) {
+    .wc-aside {
+      overflow-x: clip;
+      overflow-clip-margin: 4px;
+    }
+    .wc-aside > #wc-rail {
+      width: 300px; /* its chips keep their places while the column moves */
+    }
+    .wc-fold {
+      @apply absolute right-2 top-2.5 z-1 grid size-8 cursor-pointer place-items-center rounded-sm text-ink-faint transition-colors
+        hover:bg-raised hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-diamond-400;
+    }
+    .wc-fold-shut {
+      display: none;
+    }
+    .wc-fold-name {
+      @apply sr-only;
+    }
+    [data-rail='folded'] {
+      &.wc-page {
+        grid-template-columns: minmax(0, 1fr) 2.75rem;
+      }
+      & > .wc-aside {
+        @apply sticky top-20;
+      }
+      & #wc-rail,
+      & .wc-fold-open {
+        display: none;
+      }
+      & .wc-fold-shut {
+        display: block;
+      }
+      & .wc-fold {
+        @apply static flex h-auto w-full flex-col items-center gap-3 border border-line bg-surface py-3 text-ink-soft hover:text-ink;
+      }
+      & .wc-fold-name {
+        @apply not-sr-only text-xs font-medium;
+        writing-mode: vertical-rl;
+      }
     }
   }
   .dt-foot {
@@ -1708,6 +1826,16 @@
     background-image:
       linear-gradient(to bottom, rgb(63 166 43 / 0.08), transparent 60%),
       repeating-linear-gradient(90deg, rgb(255 255 255 / 0.015) 0 8px, transparent 8px 16px);
+  }
+}
+
+/* On a phone a dialog is a sheet with its buttons at the bottom, where the toasts
+   are too: while one is open they go to the top. Outside the layers, so it wins
+   over the utilities on #toasts. */
+@media (width < 40rem) {
+  body:has(.modal-backdrop:not([data-leaving])) #toasts {
+    top: calc(0.5rem + env(safe-area-inset-top));
+    bottom: auto;
   }
 }
 
