@@ -34,6 +34,13 @@ function friendlyError(err) {
   return null;
 }
 
+/** What zod refused, once each. Several read as sentences after one another. */
+function issuesText(issues) {
+  const messages = [...new Set(issues.map((i) => i.message))];
+  if (messages.length === 1) return messages[0];
+  return messages.map((m) => (/[.!?…]$/.test(m) ? m : `${m}.`)).join(' ');
+}
+
 /**
  * Build a JSON error handler for an API router. Handles zod validation errors,
  * multer upload-limit errors (message via opts.fileTooLarge), maps known
@@ -53,7 +60,7 @@ function makeJsonErrorHandler(tag, { fileTooLarge = 'File too large' } = {}) {
         ...reqMeta(),
         issues: err.issues.map((i) => i.message),
       });
-      return res.status(400).json({ ok: false, error: err.issues.map((i) => i.message).join('; ') });
+      return res.status(400).json({ ok: false, error: issuesText(err.issues) });
     }
     if (err instanceof multer.MulterError) {
       log.debug('Rejected an upload.', { ...reqMeta(), code: err.code });

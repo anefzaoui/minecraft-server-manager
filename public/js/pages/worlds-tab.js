@@ -159,6 +159,7 @@ function init(serverId, serverName, serverStatus) {
           onClick: async () => {
             const name = content.querySelector('[data-c-name]');
             const body = {
+              world,
               targetServerId: content.querySelector('[data-c-target]').value,
               mode: mode.value,
             };
@@ -171,13 +172,16 @@ function init(serverId, serverName, serverStatus) {
               }
             }
             content.querySelector('[data-c-progress]').classList.remove('hidden');
-            const done = await installWithConfirm(`${base}/copy-to`, body, name);
+            const done = await installWithConfirm(`${base}/copy-to`, body, name, {
+              world,
+              from: serverOptions().find((s) => s.id === serverId)?.name || 'this server',
+            });
             if (!done) {
               content.querySelector('[data-c-progress]').classList.add('hidden');
               return false;
             }
             copyDone(
-              `World copied and installed as "${done.installedAs}" (${fmtBytes(done.sizeBytes)}).`,
+              `"${world}" copied and installed as "${done.installedAs}" (${fmtBytes(done.sizeBytes)}).`,
               done.leftOut,
               reload
             );

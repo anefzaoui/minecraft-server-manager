@@ -38,6 +38,8 @@ const logger = require('../logger')(path.basename(__filename));
 // Run the save-off/flush → copy → save-on dance under the shared per-server save
 // lock when the server is running, so it can't overlap a concurrent backup or
 // world export and tear the copy. When stopped, just run the copy directly.
+// Not only for the active world: a plugin can have the others loaded, and a running
+// server saves those too.
 async function withPausedSaves(serverId, running, copy, actor = 'system') {
   if (!running) return copy();
   return withSaveLock(serverId, async () => {
@@ -289,12 +291,14 @@ async function addZipToLibrary(zipAbs, { name, actor, worldSource, worldFlavor, 
 // Extract from a server (consistent snapshot)
 
 /**
- * Snapshot a server's active world (plus Bukkit-split dims) into the library.
- * Works while the server runs - wraps the copy in save-off/save-all/save-on.
+ * Snapshot one world of a server (plus Bukkit-split dims) into the library: `world`, or
+ * the active one without it. Works while the server runs - wraps the copy in
+ * save-off/save-all/save-on, whichever world it is (see withPausedSaves).
  */
-async function extractFromServerImpl(serverId, { name = '', actor = 'system' } = {}) {
+async function extractFromServerImpl(serverId, { world = '', name = '', actor = 'system' } = {}) {
   const server = mustServer(serverId);
-  const level = activeLevelName(server);
+  if (world) await mustServerWorld(serverId, world);
+  const level = world || activeLevelName(server);
   const dims = serverWorldDims(serverId, level);
   if (!fs.existsSync(path.join(dims[0], 'level.dat'))) {
     throw httpError(404, `World "${level}" has no level.dat yet. Start the server once so it generates the world.`);
@@ -416,6 +420,13 @@ async function listServerWorlds(serverId, { sizesFromIndex = false } = {}) {
   return worlds;
 }
 
+/** Refuse a name that isn't one of the worlds this server lists: a dimension, a link and any other folder aren't. */
+async function mustServerWorld(serverId, worldName) {
+  checkWorldName(worldName);
+  const all = await listServerWorlds(serverId, { sizesFromIndex: true });
+  if (!all.some((w) => w.name === worldName)) throw httpError(404, `No world named "${worldName}" on this server.`);
+}
+
 // ---------------------------------------------------------------------------
 // Install from library
 
@@ -448,6 +459,23 @@ function compatWarnings(world, server) {
     }
   }
   return warnings;
+}
+
+async function assertCanReplace(serverId) {
+  if (await isRunning(serverId)) {
+    throw httpError(
+      409,
+      'Stop the server before replacing its active world. Swapping it while running would corrupt the save.'
+    );
+  }
+}
+
+/** What "replace" would take the place of on this server, for the question before it; null when it has no world yet. */
+async function worldToReplace(serverId) {
+  const server = mustServer(serverId);
+  await assertCanReplace(serverId);
+  const world = activeLevelName(server);
+  return fs.existsSync(serverWorldDims(serverId, world)[0]) ? { world, server: server.display_name } : null;
 }
 
 /**
@@ -484,12 +512,7 @@ async function installToServerImpl(libraryId, serverId, { mode = 'replace', newN
 
   let targetLevel;
   if (mode === 'replace') {
-    if (await isRunning(serverId)) {
-      throw httpError(
-        409,
-        'Stop the server before replacing its active world. Swapping it while running would corrupt the save.'
-      );
-    }
+    await assertCanReplace(serverId);
     targetLevel = activeLevelName(server);
     serverWorldDims(serverId, targetLevel); // refuses a name that leads out of the server's folder
     const { createBackupUnguarded } = require('./backups');
@@ -563,11 +586,11 @@ async function installToServerImpl(libraryId, serverId, { mode = 'replace', newN
 // those, or a start landing in between corrupts the live world.
 const installToServer = guardOp('install', installToServerImpl, (_libraryId, serverId) => serverId);
 
-/** Warnings for a server→server copy (source world flavor/version vs target). */
-function copyWarnings(sourceServerId, targetServerId) {
+/** Warnings for a server→server copy (source world flavor/version vs target) of `world`, or of the active one. */
+function copyWarnings(sourceServerId, targetServerId, world = '') {
   const source = mustServer(sourceServerId);
   const target = mustServer(targetServerId);
-  const level = activeLevelName(source);
+  const level = world || activeLevelName(source);
   const version =
     readLevelVersion(dataPath('servers', sourceServerId, level, 'level.dat')) ||
     (source.mc_version !== 'LATEST' && source.mc_version !== 'SNAPSHOT' ? source.mc_version : null);
@@ -575,23 +598,25 @@ function copyWarnings(sourceServerId, targetServerId) {
 }
 
 /**
- * Copy the active world from one server to another via the library machinery:
- * snapshot source (works while running) → install into target.
+ * Copy `world`, or the active one without it, from one server to another via the
+ * library machinery: snapshot source (works while running) → install into target.
  */
 async function copyBetweenServersImpl(
   sourceServerId,
   targetServerId,
-  { mode = 'replace', newName = '', actor = 'system' } = {}
+  { world = '', mode = 'replace', newName = '', actor = 'system' } = {}
 ) {
   const source = mustServer(sourceServerId);
   const target = mustServer(targetServerId);
   if (sourceServerId === targetServerId)
     throw httpError(400, 'Source and target are the same server. Use Duplicate instead.');
 
+  const level = world || activeLevelName(source);
   // Snapshot the source under its own op lock (the guarded extractFromServer)
   // so a concurrent restore of the SOURCE can't race the consistent copy...
   const row = await extractFromServer(sourceServerId, {
-    name: `${source.display_name} → ${target.display_name} (copy)`,
+    world,
+    name: `${source.display_name}: ${level} → ${target.display_name} (copy)`,
     actor,
   });
   // ... then install into the target. The guarded installToServer would 409
@@ -602,8 +627,8 @@ async function copyBetweenServersImpl(
     serverId: targetServerId,
     actor,
     type: 'world-copied',
-    summary: `World copied from ${source.display_name} (${humanBytes(result.sizeBytes)}, ${mode}).`,
-    details: { sourceServerId, libraryId: row.id, ...result },
+    summary: `World "${level}" copied from ${source.display_name} as "${result.installedAs}" (${humanBytes(result.sizeBytes)}, ${mode}).`,
+    details: { sourceServerId, world: level, libraryId: row.id, ...result },
   });
   return { library: row, ...result, leftOut: row.leftOut };
 }
@@ -632,8 +657,7 @@ async function duplicateWorldImpl(serverId, worldName, { actor = 'system' } = {}
   if (free < sizeBytes * 1.1)
     throw httpError(507, `Not enough disk space to duplicate (~${humanBytes(sizeBytes)} needed).`);
 
-  const active = worldName === activeLevelName(server);
-  const running = active && (await isRunning(serverId));
+  const running = await isRunning(serverId);
   const releaseReservation = indexer.reserveDiskSpace(sizeBytes);
   const links = [];
   try {
@@ -866,8 +890,7 @@ async function prepareWorldDownloadImpl(serverId, worldName, { actor = 'system' 
   if (free < sizeBytes * 1.2)
     throw httpError(507, `Not enough disk space to stage the download (~${humanBytes(sizeBytes)} needed).`);
 
-  const active = worldName === activeLevelName(server);
-  const running = active && (await isRunning(serverId));
+  const running = await isRunning(serverId);
   const zipAbs = dataPath('tmp', `world-dl-${nanoid(6)}.zip`);
   const links = await withPausedSaves(serverId, running, () => zipWorld(zipAbs, dims[0], dims.slice(1)), actor);
   const size = (await fsp.stat(zipAbs)).size;
@@ -1348,6 +1371,8 @@ function sleep(ms) {
 }
 
 module.exports = {
+  worldToReplace,
+  mustServerWorld,
   isDimName,
   readLevelSpawn,
   detectWorldRoot,

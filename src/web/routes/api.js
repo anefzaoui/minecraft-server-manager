@@ -114,6 +114,9 @@ const createSchema = z
       'Container memory limit must be higher than the Java heap, or the server will be stopped for running out of memory.',
   });
 
+/** What an update check found on these servers. By id: two servers may have one name. */
+const findingsOn = (findings, serverIds) => findings.filter((f) => serverIds.has(f.serverId));
+
 router.post(
   '/servers',
   asyncHandler(async (req, res, next) => {
@@ -1529,13 +1532,18 @@ router.post(
 router.post(
   '/updates/check',
   asyncHandler((req, res, next) => {
+    // The check covers every server; it is there for people who may act on one of them.
+    if (!permissions.canOnAnyServer(req.user, 'content')) {
+      throw httpError(403, "You don't have the content permission on any server.");
+    }
     const actor = req.user.username;
     const taskId = tasks.run('Checking for updates…', { actor }, async (t) => {
       t.step(
         'Querying Modrinth, CurseForge, Hangar, SpigotMC and GitHub for mods/plugins, plus the Minecraft, loader-build and Docker-image registries…'
       );
       const findings = await checker.checkAll({ actor });
-      return { findings };
+      // Nothing about a server this person can't see, not even its name.
+      return { findings: findingsOn(findings, permissions.visibleServerIds(req.user)) };
     });
     res.status(202).json({ ok: true, taskId });
   })
@@ -1593,7 +1601,7 @@ router.post(
       async (t) => {
         t.step('Querying Modrinth, CurseForge, Hangar, SpigotMC, GitHub and the Minecraft/loader/image registries…');
         const findings = await checker.checkAll({ actor });
-        return { findings: findings.filter((f) => f.server === server.display_name) };
+        return { findings: findingsOn(findings, new Set([server.id])) };
       }
     );
     res.status(202).json({ ok: true, taskId });
