@@ -1498,6 +1498,11 @@ async function refreshStatusesInner({ boot }) {
         });
       }
 
+      // How a run ended was judged when it ended. The exit code alone can't tell a
+      // start that failed (often 0) or a stop that was asked for (143, 137).
+      const over = ['stopped', 'crashed'];
+      if (info.exists && over.includes(server.status) && over.includes(status)) status = server.status;
+
       if (status !== server.status) db.run('UPDATE servers SET status = ? WHERE id = ?', status, server.id);
     } catch (err) {
       failed += 1;
