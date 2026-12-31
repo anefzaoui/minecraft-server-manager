@@ -98,7 +98,7 @@ mismatch never happens by accident. Vanilla, Paper and Purpur are on its **Vanil
 **From Mods** tab takes Fabric, Forge, NeoForge, Quilt or
 [Cleanroom](servers.md#cleanroom-servers), with the Minecraft version and a loader build (the latest,
 or one you pin). Installing a pack from CurseForge, Modrinth or GT New Horizons
-pins it to an exact version. Upgrading only happens when you apply it (or after the daily check, if
+pins it to an exact version. An update only happens when you apply it (or after the daily check, if
 the server's update policy is **Auto-Update**), always takes a backup first, and can be rolled back.
 
 The mod browser knows which loader a server runs and filters what it offers accordingly, so a Fabric

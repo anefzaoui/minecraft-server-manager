@@ -11,7 +11,7 @@ The **Activity** page is the full audit trail: a searchable, chronological recor
 - **Auth**: sign-ins (including whether 2FA or a backup code was used), account lockouts, password changes, and 2FA being enabled, disabled, or reset.
 - **Server lifecycle**: creates, starts, stops, restarts, crashes, automatic restarts, and out-of-memory events.
 - **Alerts**: stalled boots, stop failures, failed schedules, quota stops, unhealthy containers, offline-after-restart.
-- **Data**: backups created and restored, blueprints exported, pack installs and upgrades, mod and world changes, and file edits.
+- **Data**: backups created and restored, blueprints exported, pack installs and updates, mod and world changes, and file edits.
 - **Automations**: every run, and when one fails, rests because it ran too often, or turns itself off.
 - **Players**: kicks, bans, whitelist and op changes, and player notes.
 - **Configuration**: chat-command changes, user and role changes, per-server permission changes, game port changes, and settings edits.

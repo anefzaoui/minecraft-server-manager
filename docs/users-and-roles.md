@@ -37,7 +37,7 @@ Each cell is a set of permissions:
 | **Content**  | Install and remove mods, plugins, packs, worlds, datapacks, and edit inventories.                   |
 | **Backups**  | Create, restore, download, and delete backups.                                                      |
 | **Files**    | Browse, edit, upload, and download server files, archived logs, and log bundles; export blueprints. |
-| **Settings** | Change server settings, properties, integrations, icon, and upgrade versions.                       |
+| **Settings** | Change server settings, properties, integrations, icon, and update versions.                        |
 | **Delete**   | Delete the server.                                                                                  |
 
 ![Permission editor](images/permissions-editor.png)

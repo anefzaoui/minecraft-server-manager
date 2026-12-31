@@ -97,7 +97,7 @@ concerned.
 This world was created by a newer version of Minecraft
 ```
 
-Worlds upgrade forwards and never backwards. Restore the backup from before the upgrade, or run the
+Worlds move to newer versions and never back. Restore the backup from before the update, or run the
 version the world expects. There is no downgrade path that keeps the chunks intact.
 
 ## When it crashed after running fine for weeks

@@ -78,7 +78,7 @@ designed, reviewed and tested by a human. The details are in [AI-DECLARATION.md]
 
 **Mods and modpacks**
 
-- 📌 **Modpacks pinned to an exact version**: CurseForge, Modrinth, FTB, and GT New Horizons. An upgrade takes a backup first and rolls back in one click. On CurseForge and Modrinth packs it leaves the config files you changed alone
+- 📌 **Modpacks pinned to an exact version**: CurseForge, Modrinth, FTB, and GT New Horizons. An update takes a backup first and rolls back in one click. On CurseForge and Modrinth packs it leaves the config files you changed alone
 - 🧩 **Mods and plugins from five sources**: search Modrinth, CurseForge, Hangar, and SpigotMC, with the popular ones listed before you type, or add from GitHub Releases by link. Only CurseForge needs an API key
 - 🔗 **Add by link, or import**: a project page, a GitHub repo, a whole **Modrinth collection**, a `.mrpack`, a CurseForge export, or your own zip of jars
 - 🧠 **Versions that fit**: pick mods and get the newest loader and Minecraft version they all support. Change a server's Minecraft version later, with a backup first and versions older than the world greyed out
@@ -94,7 +94,7 @@ designed, reviewed and tested by a human. The details are in [AI-DECLARATION.md]
 
 **Let them run themselves**
 
-- ⏰ **Schedules and automations**: restart, back up, or run a command by the clock, or when a player joins, everyone has left, or the server crashes
+- ⏰ **Schedules and automations**: restart, back up, or run a command by the clock, or when a player joins, everyone has left, or the server crashes. For one server, several, or all of them
 - 😴 **Sleep When Empty**: a server nobody plays on stops by itself and gives its memory back. The first player who joins wakes it ([how](docs/servers.md#sleeping-servers))
 - 🔄 **Updates on your terms**: one policy for the modpack, one for the mods and plugins you added. Leave them alone, get told, or [let them install by themselves](docs/updates.md#automatic-updates-for-mods-and-plugins) after a backup, with the old files put back if the server doesn't start
 - 🔔 **Discord**: notifications by webhook, and an optional **bot** that starts and stops servers for the people you pick
@@ -286,7 +286,7 @@ pm2 save
   </tr>
   <tr>
     <td><img src="docs/screenshots/13-blueprints.png" alt="Blueprints"><br><sub><b>Blueprints</b>: portable <code>.mcserver.zip</code> recipes; export a server, import it anywhere, get the same server.</sub></td>
-    <td><img src="docs/screenshots/16-versions.png" alt="Minecraft version compatibility"><br><sub><b>Version compatibility</b>: which future Minecraft versions your mods actually have builds for, per version, so an upgrade is only ever offered when the mods can follow.</sub></td>
+    <td><img src="docs/screenshots/16-versions.png" alt="Minecraft version compatibility"><br><sub><b>Version compatibility</b>: which future Minecraft versions your mods actually have builds for, per version, so an update is only ever offered when the mods can follow.</sub></td>
   </tr>
 </table>
 
@@ -316,7 +316,8 @@ Not affiliated with any of them.
 **Servers**
 
 - **Lifecycle**: create, start, stop, restart, rebuild, and delete, with a graceful RCON `stop` before the container
-  stops, health-aware status, and crash detection with backoff. The game port can be changed later
+  stops, health-aware status, and crash detection with backoff. **Stop**, **Restart**, and **Rebuild Server** ask first when
+  people are playing, and say how many. The game port can be changed later
   ([how](#ports-at-a-glance)).
 - **Guided wizard**: Simple mode (the common knobs) or Advanced mode with every environment variable the image
   supports, each with plain-English help, plus a raw `KEY=value` escape hatch. Only non-default values are applied, and
@@ -338,7 +339,7 @@ Not affiliated with any of them.
 **Mods, plugins, and modpacks**
 
 - **Modpacks are always pinned**: "latest" is resolved to a concrete version when you install, so a restart never
-  upgrades a pack. Upgrades are explicit: preview → backup → graceful stop → re-pin → rebuild → health monitoring →
+  updates a pack. Updates are explicit: preview → backup → graceful stop → re-pin → rebuild → health monitoring →
   **one-click rollback** if it doesn't come up. On CurseForge and Modrinth packs, the config files you changed in the
   panel stay yours, and you see first which of them the new version changes too
   ([details](docs/modpacks.md#files-you-changed-in-a-modpack)). A server can also [leave its pack](docs/modpacks.md#unlinking-a-modpack)
@@ -397,7 +398,8 @@ Not affiliated with any of them.
   restart for all of them. If the server goes down, the old files go back, and on the next days the panel tries the mods
   one at a time to find the one at fault ([details](docs/updates.md#automatic-updates-for-mods-and-plugins)).
 - **Accounts**: **admin / operator / viewer** roles, refined per server on the **Permissions** page (view, power,
-  console, players, content, backups, files, settings, delete), down to hiding a server entirely, and optional
+  console, players, content, backups, files, settings, delete), down to hiding a server entirely. What someone can't change, they
+  can still read, with the permission it takes. Plus optional
   **two-factor sign-in (TOTP)** with backup codes for any account ([guide](docs/two-factor-authentication.md)).
 - **History**: every action is a structured event with who did it and captured log excerpts.
 
@@ -407,7 +409,8 @@ Not affiliated with any of them.
   of your own. For one server or, for restarts and backups, all of them, with the next runs shown.
 - **Automations**: when a player joins or leaves, everyone has left, the server is ready, stops, or crashes, a backup
   fails, or the disk is nearly full, the panel says something in chat, runs a command, backs up, restarts, or tells
-  Discord. With ready-made ones, a **Test** button, and limits
+  Discord. One automation can be for one server, for several, or for every server, including ones added later, with a
+  switch for each. With ready-made ones, a **Test** button, and limits
   ([details](docs/schedules.md#automations-when-something-happens)).
 - **Sleeping servers**: with **Sleep When Empty**, an empty server stops after a while. The panel answers for it in the
   game's server list, and the first player who joins starts it. With the whitelist on, only names on it and operators can

@@ -4,7 +4,7 @@
 
 [← Back to docs index](README.md)
 
-The **Modpacks** page (and the **From Modpack** tab in the [creation wizard](servers.md)) installs a modpack as a server, always **pinned to an exact pack version** so a restart can never silently upgrade the pack out from under you.
+The **Modpacks** page (and the **From Modpack** tab in the [creation wizard](servers.md)) installs a modpack as a server, always **pinned to an exact pack version** so a restart can never silently update the pack out from under you.
 
 ![Modpacks](images/modpacks.png)
 
@@ -20,7 +20,7 @@ On a Modrinth server, saving a config from the **Configs** tab automatically add
 
 ## How pinning works
 
-When you pick a pack, the panel resolves the exact version, records it, and installs that. On the **Updates** page you'll be told when a newer version is available (unless the server's [update policy](#update-policy) is **Manual Only**); upgrading is a deliberate, guarded action with a pre-update backup and rollback. Stable-tracking servers are never offered a beta. A server's own **Versions** tab answers the other half of the question: which future Minecraft versions the mods it actually has can follow ([updates](updates.md#minecraft-version-compatibility)).
+When you pick a pack, the panel resolves the exact version, records it, and installs that. On the **Updates** page you'll be told when a newer version is available (unless the server's [update policy](#update-policy) is **Manual Only**); updating is a deliberate, guarded action with a pre-update backup and rollback. Stable-tracking servers are never offered a beta. A server's own **Versions** tab answers the other half of the question: which future Minecraft versions the mods it actually has can follow ([updates](updates.md#minecraft-version-compatibility)).
 
 The mod loader version comes with the pack too: the server installs the Forge, NeoForge or Fabric build the pack declares. If a Forge or Fabric CurseForge pack declares one that is too old for its own mods, the **Versions** tab can override it until the pack is fixed; a pack update removes the override, since the new version declares its own ([changing the mod loader version](updates.md#changing-the-mod-loader-version)).
 
@@ -32,17 +32,17 @@ Each server has an **Update Policy** card on its **Settings → Configuration** 
 
 - **Manual Only**: nothing ever changes on its own, and the server gets no update badge; the Updates page only names it as one it leaves alone. The "leave me alone" mode: ideal for a hand-tuned or imported pack you never want touched. It doesn't lock the version: [**Change Version…**](#changing-the-pack-version) works under every policy. To be told about new versions and apply them with one click, pick **Notify Me**.
 - **Notify Me** (default for new servers): the daily check surfaces available updates as a badge and on the Updates page; applying them is always your click.
-- **Auto-Update**: after the scheduled daily check, pending **pack** updates are applied through the same guarded path as a manual upgrade: pre-update backup, health monitoring, and an automatic rollback if the new version fails to boot. A version that was rolled back isn't installed automatically again, so the server doesn't go down for it every night. A newer version is, and you can still upgrade to that one yourself. Updates that would move the server to a different Minecraft version are always skipped with an event instead: converting a world permanently is a decision the panel refuses to make for you. Checking by hand, with **Check All Now** or the check button of a pack, never installs anything.
+- **Auto-Update**: after the scheduled daily check, pending **pack** updates are applied through the same guarded path as a manual update: pre-update backup, health monitoring, and an automatic rollback if the new version fails to boot. A version that was rolled back isn't installed automatically again, so the server doesn't go down for it every night. A newer version is, and you can still update to that one yourself. Updates that would move the server to a different Minecraft version are always skipped with an event instead: converting a world permanently is a decision the panel refuses to make for you. Checking by hand, with **Check All Now** or the check button of a pack, never installs anything.
 
-## Upgrading a pack
+## Updating a pack
 
-From a pinned server you can upgrade to a newer version in one action. The panel takes a backup first, swaps the pinned version, rebuilds the server (re-resolving Java if the new version needs a different runtime), and monitors the first boot, with a generous window for large packs like GTNH that download a couple of gigabytes and build a several-hundred-mod world on first start.
+From a pinned server you can update to a newer version in one action. The panel takes a backup first, swaps the pinned version, rebuilds the server (re-resolving Java if the new version needs a different runtime), and monitors the first boot, with a generous window for large packs like GTNH that download a couple of gigabytes and build a several-hundred-mod world on first start.
 
 ## Changing the pack version
 
 To run a specific version, newer or older, use **Change Version…** on the pack card of the server's **Overview** tab. On the **Modpacks** page, an installed pack has the same button. Its details offer it too: pick a version there and click **Switch to This Version**. Both need the server's **Content** permission, and both are available for CurseForge, Modrinth and GTNH packs (FTB packs have no version list yet). The list shows the 25 newest versions for CurseForge and Modrinth, and every GTNH release.
 
-The switch goes through the same guarded path as an upgrade: a pre-update backup, the new pin, a rebuild and a watched first boot, with a one-click rollback if the server doesn't come up healthy. Your custom mods are carried over, and so are the pack mods you disabled, along with the pack's other install settings (mods forced in, files to ignore, extra projects). Installing a different pack starts those settings fresh, because they only make sense for the pack they were made for.
+The switch goes through the same guarded path as an update: a pre-update backup, the new pin, a rebuild and a watched first boot, with a one-click rollback if the server doesn't come up healthy. Your custom mods are carried over, and so are the pack mods you disabled, along with the pack's other install settings (mods forced in, files to ignore, extra projects). Installing a different pack starts those settings fresh, because they only make sense for the pack they were made for.
 
 Each version is listed with the Minecraft version it runs, compared against the version your world was last saved by:
 

@@ -59,7 +59,7 @@
       {
         "icon": "pin",
         "title": "Modpacks stay pinned",
-        "body": "Packs are locked to an exact version. Upgrades are explicit, previewed, backed up first, health-checked, and rolled back with one click.",
+        "body": "Packs are locked to an exact version. Updates are explicit, previewed, backed up first, health-checked, and rolled back with one click.",
         "pills": ["packs-curseforge", "packs-modrinth", "ftb", "gtnh"]
       }
     ]
@@ -74,7 +74,7 @@
         "items": [
           {
             "title": "Resource-capped containers",
-            "body": "Create, start, stop, restart, rebuild, and delete servers with graceful RCON stops and automatic crash detection.",
+            "body": "Create, start, stop, restart, rebuild, and delete servers with graceful RCON stops and automatic crash detection. Stop and Restart ask first when people are playing.",
             "icon": "server",
             "pills": ["docker"]
           },
@@ -207,7 +207,7 @@
           },
           {
             "title": "Automations",
-            "body": "When a player joins, everyone has left, or the server crashes, the panel can say something in chat, run a command, make a backup, restart, or tell Discord.",
+            "body": "When a player joins, everyone has left, or the server crashes, the panel can say something in chat, run a command, make a backup, restart, or tell Discord. One automation can be for one server, for several, or for all of them, with a switch for each.",
             "icon": "play"
           },
           {
@@ -255,7 +255,7 @@
           },
           {
             "title": "Users, roles, and 2FA",
-            "body": "Admin, operator, and viewer roles, permissions for each server, and TOTP two-factor authentication.",
+            "body": "Admin, operator, and viewer roles, permissions for each server, and TOTP two-factor authentication. What someone can't change, they can still read.",
             "icon": "lock"
           }
         ]
@@ -648,7 +648,7 @@
     ],
     "cards": {
       "serverPaper": "Paper and Purpur plugin servers, with plugins from four registries and players joining on an unmodified client.",
-      "serverFabric": "Fabric and Quilt servers for lightweight, fast-updating mods, with a version check before every Minecraft upgrade.",
+      "serverFabric": "Fabric and Quilt servers for lightweight, fast-updating mods, with a version check before every Minecraft update.",
       "serverForge": "Forge and NeoForge for heavyweight mods, from 1.7.10 classics to current packs, with the right Java picked for you.",
       "serverVanilla": "The unchanged game, from snapshots to old betas, with world controls, backups, and player stats around it.",
       "serverModpacks": "CurseForge, Modrinth, FTB, and GT New Horizons packs pinned to an exact version, plus your own zip or .mrpack."
@@ -769,7 +769,7 @@
   "serverFabric": {
     "meta": {
       "title": "Self-hosted Fabric server with a mod browser",
-      "description": "Host a Fabric or Quilt Minecraft server yourself. Search Modrinth and CurseForge, pin the loader build, and check every mod before upgrading."
+      "description": "Host a Fabric or Quilt Minecraft server yourself. Search Modrinth and CurseForge, pin the loader build, and check every mod before updating."
     },
     "eyebrow": "Fabric and Quilt",
     "title": "A self-hosted Fabric server that knows what your mods support",
@@ -797,7 +797,7 @@
         "shot": "wizard"
       },
       {
-        "title": "A Version Check Before Every Upgrade",
+        "title": "A Version Check Before Every Update",
         "body": "A Fabric server's Mods tab has a Versions sub-tab. It checks every installed mod against Modrinth and CurseForge and reports the highest Minecraft version they all have a build for, plus a breakdown of what each newer version would leave behind. A newer Minecraft version is only offered once that check backs it, and never while a jar cannot be identified.",
         "pills": ["modrinth", "curseforge"]
       },
@@ -873,7 +873,7 @@
       },
       {
         "title": "The Right Java, Every Time",
-        "body": "Minecraft's Java requirement moves with the game, and the wrong one gives you an unhelpful UnsupportedClassVersionError instead of a clear message. Old packs really do need Java 8, and current versions need 21 or newer. The creation wizard reads the Minecraft version you pick and chooses the runtime itself, so the mismatch never happens by accident. Upgrading a pack re-resolves Java if the new version needs a different one.",
+        "body": "Minecraft's Java requirement moves with the game, and the wrong one gives you an unhelpful UnsupportedClassVersionError instead of a clear message. Old packs really do need Java 8, and current versions need 21 or newer. The creation wizard reads the Minecraft version you pick and chooses the runtime itself, so the mismatch never happens by accident. Updating a pack re-resolves Java if the new version needs a different one.",
         "points": ["1.16.5 and earlier: Java 8.", "1.18 to 1.20.4: Java 17.", "1.20.5 to 1.21: Java 21."]
       },
       {
@@ -1008,8 +1008,8 @@
       "description": "Run a Minecraft modpack server from CurseForge, Modrinth, FTB, or GT New Horizons. Packs stay pinned, and every update comes with a backup and a rollback."
     },
     "eyebrow": "Modpack servers",
-    "title": "A Minecraft modpack server that never upgrades behind your back",
-    "intro": "Install a pack by name, pin it to an exact version, and upgrade only when you choose, with a backup first and a one-click rollback if the new version will not start.",
+    "title": "A Minecraft modpack server that never updates behind your back",
+    "intro": "Install a pack by name, pin it to an exact version, and update only when you choose, with a backup first and a one-click rollback if the new version will not start.",
     "pills": ["packs-curseforge", "packs-modrinth", "ftb", "gtnh", "mrpack", "cf-export"],
     "sections": [
       {
@@ -1024,7 +1024,7 @@
       },
       {
         "title": "Pinned to an Exact Version",
-        "body": "When you pick a pack, the panel resolves the exact version, records it, and installs that one. A restart can never quietly upgrade the pack. You choose how each server hears about new versions: Manual Only leaves it alone entirely, Notify Me shows a badge and lists it on the Updates page, and Auto-Update applies pack updates after the daily check through the same guarded path. Updates that would move a world to a different Minecraft version are always skipped, because converting a world is your decision.",
+        "body": "When you pick a pack, the panel resolves the exact version, records it, and installs that one. A restart can never quietly update the pack. You choose how each server hears about new versions: Manual Only leaves it alone entirely, Notify Me shows a badge and lists it on the Updates page, and Auto-Update applies pack updates after the daily check through the same guarded path. Updates that would move a world to a different Minecraft version are always skipped, because converting a world is your decision.",
         "points": [
           "Notify Me is the default.",
           "Servers tracking stable releases are never offered a beta.",
@@ -1033,13 +1033,13 @@
         ]
       },
       {
-        "title": "Upgrades With a Way Back",
-        "body": "Upgrading a pack is one action. The panel takes a backup, stops the server gracefully, swaps the pinned version, rebuilds the server with the right Java for the new version, and watches the first boot, with a generous window for large packs that download gigabytes on first start. If the new version does not come up, roll back with one click. On CurseForge and Modrinth packs, the config files you changed in the panel stay yours, and before the update you see which of them the new version changes too.",
+        "title": "Updates With a Way Back",
+        "body": "Updating a pack is one action. The panel takes a backup, stops the server gracefully, swaps the pinned version, rebuilds the server with the right Java for the new version, and watches the first boot, with a generous window for large packs that download gigabytes on first start. If the new version does not come up, roll back with one click. On CurseForge and Modrinth packs, the config files you changed in the panel stay yours, and before the update you see which of them the new version changes too.",
         "shot": "backups"
       },
       {
         "title": "Your Own Mods on Top",
-        "body": "Mods you add to a pack server live in a shared library and are linked into the server, so they survive pack updates. Disable a pack mod you do not want, add a performance mod the pack lacks, and keep both through the next upgrade. Players install the same pack at the same version from CurseForge or Modrinth, and the Invites tab gives you a paste-ready invite with the address and version.",
+        "body": "Mods you add to a pack server live in a shared library and are linked into the server, so they survive pack updates. Disable a pack mod you do not want, add a performance mod the pack lacks, and keep both through the next update. Players install the same pack at the same version from CurseForge or Modrinth, and the Invites tab gives you a paste-ready invite with the address and version.",
         "shot": "mods"
       }
     ],
@@ -1065,7 +1065,7 @@
       "items": [
         {
           "q": "Will restarting the server update my modpack?",
-          "a": "No. The pack is pinned to the exact version you installed. It only changes when you upgrade it, or after the daily check if you set the server to Auto-Update."
+          "a": "No. The pack is pinned to the exact version you installed. It only changes when you update it, or after the daily check if you set the server to Auto-Update."
         },
         {
           "q": "Why does CurseForge need an API key when Modrinth does not?",
@@ -1128,7 +1128,7 @@
     "sections": [
       {
         "title": "Pick the Pack From the Wizard",
-        "body": "The Modpacks page and the From Modpack tab of the creation wizard search CurseForge and Modrinth by name; the wizard also takes FTB packs by ID, or a pack export you already have. Choose the version your friends will play. The panel installs exactly that version and keeps it there: a restart never upgrades the pack behind your back. CurseForge needs a free API key, added once under Settings, API Keys; Modrinth needs none.",
+        "body": "The Modpacks page and the From Modpack tab of the creation wizard search CurseForge and Modrinth by name; the wizard also takes FTB packs by ID, or a pack export you already have. Choose the version your friends will play. The panel installs exactly that version and keeps it there: a restart never updates the pack behind your back. CurseForge needs a free API key, added once under Settings, API Keys; Modrinth needs none.",
         "points": [
           "Search CurseForge and Modrinth, or upload a .mrpack, a CurseForge export or a zip of mod jars.",
           "The pack version is pinned, so everyone plays the same one.",
@@ -1762,7 +1762,7 @@
         "title": "Where Minecraft Server Manager Is Stronger for Minecraft",
         "body": "Because it only runs Minecraft, the panel knows what a modpack, a mod jar and a crash report are. The tools a Minecraft owner reaches for are part of the panel, not something to find and wire in.",
         "points": [
-          "Modpacks are pinned to an exact version, and upgrades take a backup first and roll back in one click.",
+          "Modpacks are pinned to an exact version, and updates take a backup first and roll back in one click.",
           "Mods and plugins from five registries in one browser, filtered to the server's loader and Minecraft version.",
           "Every download is checksum-verified before it reaches the server.",
           "Crashes are detected, parsed and shareable to mclo.gs in one click.",
@@ -1887,12 +1887,12 @@
       },
       {
         "title": "Where Minecraft Server Manager Is Stronger",
-        "body": "The wizard installs modpacks and mods for you and keeps them pinned, so a restart never silently upgrades a pack.",
+        "body": "The wizard installs modpacks and mods for you and keeps them pinned, so a restart never silently updates a pack.",
         "points": [
           "Install CurseForge, Modrinth, FTB and GT New Horizons packs from the wizard.",
           "Import a Modrinth .mrpack, a CurseForge export or your own zip of jars, with every jar identified.",
           "Mods and plugins from five registries in one browser, filtered to the server's loader and Minecraft version.",
-          "Upgrades take a backup first and roll back in one click.",
+          "Updates take a backup first and roll back in one click.",
           "One-click BlueMap live map and mclo.gs crash sharing.",
           "Portable blueprints: export a server's recipe and get the same server anywhere."
         ],
@@ -2004,7 +2004,7 @@
         "points": [
           "CurseForge, Modrinth, FTB and GT New Horizons modpacks, pinned with one-click rollback.",
           "Mods and plugins from five registries, with checksum-verified downloads.",
-          "Version compatibility checks before a Minecraft upgrade is offered.",
+          "Version compatibility checks before a Minecraft update is offered.",
           "Crash forensics with mclo.gs sharing, and a one-click BlueMap live map.",
           "Player analytics, inventory forensics and storage analytics with disk quotas."
         ],
@@ -2234,7 +2234,7 @@
         "title": "Where Minecraft Server Manager Goes Deeper on Minecraft",
         "body": "A template starts a server; the work comes after. Mods to find and update, packs that move on, crashes to read, worlds to back up. Those are built into the panel here.",
         "points": [
-          "Modpacks are pinned to an exact version. Upgrades and downgrades take a backup first and roll back in one click.",
+          "Modpacks are pinned to an exact version. Switching to a newer or older one takes a backup first and rolls back in one click.",
           "Mods and plugins from five registries in one browser, filtered to the server's loader and Minecraft version.",
           "Every download is checksum-verified before it reaches the server.",
           "A version check shows which future Minecraft versions every installed mod already supports.",
