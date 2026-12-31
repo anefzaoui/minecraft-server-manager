@@ -77,9 +77,39 @@ Backups you kept from a **deleted server** stay on the **Backups** page. **Resto
 
 ## The panel's own database
 
-Server backups only cover each server's own folder. The panel's own database (`panel.db`, holding users, roles, 2FA secrets, schedules, pack pins, and history) is snapshotted separately on the daily maintenance timer:
+Server backups only cover each server's own folder. The panel's own database (`panel.db`, holding users, roles, 2FA secrets, schedules, pack pins, and history) has its own snapshots, described in [the next section](#going-back-to-an-older-panel-version):
 
-- `VACUUM INTO` writes a consistent, defragmented copy to `backups/_panel/` in the data folder; the newest **14** are kept.
+- `VACUUM INTO` writes a consistent, defragmented copy to `backups/_panel/` in the data folder every day, and before an upgrade. Each copy is checked before it counts.
 - On boot the panel runs `PRAGMA integrity_check` and logs loudly if it fails, pointing you at `backups/_panel` for the newest good copy.
 
 Back up the whole data folder (it also contains `.secret-key`, the at-rest encryption key) and you've backed up everything.
+
+## Going back to an older panel version
+
+A new panel version can change the panel's database, and an older version can't be trusted with a changed one. So before the first start of a new version changes anything, the panel saves a snapshot of the database as it was. There is nothing to prepare: updating the usual way is enough.
+
+Admins see every snapshot under **Panel Snapshots** on the **Backups** page, and **Create Snapshot** makes one by hand. They are single files in `backups/_panel` in the data folder:
+
+| Kind           | File name                                  | Made                                              | Kept |
+| -------------- | ------------------------------------------ | ------------------------------------------------- | ---- |
+| before upgrade | `pre-upgrade-<time>-v0.15.0-to-v0.16.0.db` | Before a new version changes the database         | 5    |
+| nightly        | `panel-<time>-v0.15.0.db`                  | About a minute after the panel starts, then daily | 14   |
+| manual         | `manual-<time>-v0.15.0.db`                 | With **Create Snapshot**                          | 10   |
+
+The time is in UTC. The version in the name is the one that was running, so it's the one to go back to. The first upgrade to a version that makes snapshots can't know what ran before it: that file is called `pre-upgrade-<time>-to-v<version>.db`.
+
+To go back:
+
+1. Stop the panel. With Docker Compose: `docker compose stop` in the panel's folder. Your Minecraft servers are containers of their own and keep running.
+2. In the data folder, move `panel.db` aside, for example to `panel-new.db`. Move `panel.db-wal` and `panel.db-shm` aside too if they are there: they belong to the database you are replacing and would damage the older one.
+3. Copy the snapshot from `backups/_panel` to the top of the data folder and name the copy `panel.db`. Copy it as the same user the panel runs as (for the Docker image: `sudo cp`), so the panel can write to it.
+4. Set the older version. In the compose file that is the end of the `image:` line: `ghcr.io/anefzaoui/minecraft-server-manager:v0.15.0` instead of `:latest`. Leave it there until you want to update again.
+5. Start the panel: `docker compose up -d`.
+
+What was changed in the panel after the snapshot is gone: new accounts, edited settings and schedules, history. Worlds and server files aren't touched. A server created after the snapshot isn't in the older database, so the panel doesn't list it, but its files are still in `servers` in the data folder. A backup made after the snapshot is still in `backups`, only not listed.
+
+**The key isn't in the snapshots.** API keys, 2FA secrets and other credentials in the database are encrypted with `.secret-key` from the data folder. An upgrade never changes that file, so going back as described works. To use a snapshot on another machine, or after losing the data folder, you also need `.secret-key`: keep a copy of it somewhere safe, apart from the snapshots. It isn't put next to them, so a copied or synced `backups` folder never contains it. Without it, accounts and settings still work, but stored API keys have to be entered again, and accounts with two-factor sign-in get in only with a backup code until it is set up again.
+
+**Nobody can open the snapshots in the panel**, admins included: the file manager hides `backups/_panel`, and nothing in it can be downloaded, changed or deleted there. Only the panel itself removes the oldest ones, as in the table above. They contain password hashes. The same goes for a `panel-new.db` you set aside as in step 2; delete it once you don't need it anymore. On Linux and macOS only the user the panel runs as can read the folder.
+
+**When no snapshot can be saved**, usually because the disk is full, the new version doesn't start and changes nothing. The panel's log says why. Free some space and start it again, or set the older version as in step 4: the database is still the old one, so there is nothing to copy. To upgrade without a snapshot anyway, start the panel once with the environment variable `MSM_SKIP_UPGRADE_SNAPSHOT=1`, and remove it afterwards.

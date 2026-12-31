@@ -234,8 +234,10 @@ Cross-cutting:
 
 ## Data & wire formats
 
-- **`data/panel.db`**: the SQLite database. Snapshotted daily via `VACUUM INTO` to
-  `data/backups/_panel/` (newest 14 kept); `PRAGMA integrity_check` runs on boot.
+- **`data/panel.db`**: the SQLite database. Snapshotted via `VACUUM INTO` to `data/backups/_panel/`
+  daily, before an upgrade and by hand (`src/storage/panelSnapshots.js`, newest 14, 5 and 10 kept);
+  `PRAGMA integrity_check` runs on boot. `src/storage/panelFiles.js` keeps the database, the keys
+  and the snapshots out of the file manager and every route.
 - **`data/.session-secret`**: the auto-generated cookie-signing secret, created on first run if
   `SESSION_SECRET` is unset. Deleting it rotates the secret (which invalidates sessions).
 - **`data/.secret-key`**: the dedicated 32-byte at-rest encryption key (mode `0600`), auto-created
@@ -259,7 +261,8 @@ Cross-cutting:
    carries that restore's marker. It puts the parked folder back when the server's folder is missing
    or empty, and otherwise keeps both (`servers/.restore-kept-*`). What it did goes into the
    server's history after the migrations.
-4. Run DB migrations, then `PRAGMA integrity_check` (logs loudly, points at `data/backups/_panel`
+4. Snapshot an existing database that has migrations waiting (no snapshot, no upgrade: the boot
+   stops there), run DB migrations, then `PRAGMA integrity_check` (logs loudly, points at `data/backups/_panel`
    on failure).
 5. Re-encrypt any legacy `SESSION_SECRET`-keyed secrets under `.secret-key` (`secretsMigration`).
 6. Import API keys from the environment once (`apiKeys.importFromEnvOnce()`), pin any server still

@@ -81,10 +81,8 @@ function close() {
 }
 
 /**
- * Hot snapshot of the whole database to `destPath`. Checkpoints the WAL first so
- * the copy is fully self-contained, then `VACUUM INTO` writes a consistent,
- * defragmented single-file copy. The rewrite runs in a worker thread so the
- * event loop is never blocked by it (VACUUM INTO can be slow on a large DB).
+ * Checked copy of the whole database to `destPath`, as one self-contained file. The
+ * rewrite runs in a worker thread, so the event loop is never blocked by it.
  * Resolves with the elapsed milliseconds.
  */
 function backupTo(destPath) {
@@ -112,4 +110,9 @@ function backupTo(destPath) {
   });
 }
 
-module.exports = { open, run, get, all, exec, transaction, close, backupTo };
+/** The same copy, made at once. Only for boot, before migrations, when nothing else runs yet. */
+function backupToSync(destPath) {
+  require('./copyDatabase').copyDatabase(open(), destPath);
+}
+
+module.exports = { open, run, get, all, exec, transaction, close, backupTo, backupToSync };

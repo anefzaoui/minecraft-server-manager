@@ -15,6 +15,7 @@ const path = require('node:path');
 const config = require('../config');
 const db = require('../db');
 const { safeJoin } = require('../storage/pathGuard');
+const { isPanelFile, isPanelPath, holdsPanelFiles } = require('../storage/panelFiles');
 const { recordEvent } = require('../events');
 const indexer = require('../storage/indexer');
 const servers = require('./servers');
@@ -26,24 +27,6 @@ const SEARCH_MAX_MATCHES = 300;
 const SEARCH_MAX_FILE_BYTES = 2 * 1024 * 1024;
 const SEARCH_MAX_FILES_SCANNED = 8000;
 const SEARCH_SKIP_DIRS = new Set(['.git', 'node_modules', 'cache', '.cache', 'libraries', 'versions', 'crash-reports']);
-// Global scope: panel-internal files at the DATA_DIR root that must never be read,
-// written, listed, or downloaded from the UI - the database (password hashes + the
-// at-rest secret cipher) and the session secret (that cipher's key + the cookie
-// signing key). Any other top-level dotfile is treated the same, defensively.
-const PROTECTED_GLOBAL = new Set(['panel.db', 'panel.db-wal', 'panel.db-shm', 'panel.db-journal', '.session-secret']);
-
-/**
- * True for a DATA_DIR-root path that must be hidden/blocked in the global manager, and
- * for anything inside a hidden folder there. Windows and macOS open "PANEL.DB" as
- * panel.db, and Windows also "panel.db.", so those count too.
- */
-function isProtectedGlobal(rel) {
-  const top = rel
-    .split('/')[0]
-    .replace(/[. ]+$/, '')
-    .toLowerCase();
-  return PROTECTED_GLOBAL.has(top) || top.startsWith('.');
-}
 
 /** Resolve a scope-relative path to {base, abs, rel}. Throws 400 on escape. */
 function resolvePath(serverId, relPath = '') {
@@ -53,12 +36,16 @@ function resolvePath(serverId, relPath = '') {
   return { base, abs, rel };
 }
 
-function guardProtected(serverId, rel) {
-  if (!serverId && isProtectedGlobal(rel)) {
-    // Applies to read/download AND write - the DB holds password hashes and the
-    // at-rest secret cipher, and .session-secret is that cipher's key, so neither
-    // must ever leave (or change) via the file manager.
-    throw httpError(403, 'That panel file is not accessible from the file manager.');
+/**
+ * Refuse the panel's own files in the global manager, for reading and for writing.
+ * `whole` is for actions that take a folder with everything in it (move, copy, delete,
+ * rename, zip): those also refuse a folder the panel's files are in.
+ */
+function guardProtected(serverId, rel, { whole = false } = {}) {
+  if (serverId) return;
+  if (isPanelFile(rel)) throw httpError(403, 'That panel file is not accessible from the file manager.');
+  if (whole && rel && holdsPanelFiles(rel)) {
+    throw httpError(403, "This folder also holds the panel's own snapshots. Open it and pick what is inside instead.");
   }
 }
 
@@ -77,13 +64,13 @@ async function list(serverId, relPath = '') {
   const dirSizes = indexer.sizeOfMany(
     dirents
       .filter((e) => e.isDirectory())
-      .filter((e) => !(!serverId && isProtectedGlobal(rel ? `${rel}/${e.name}` : e.name)))
+      .filter((e) => !(!serverId && isPanelPath(rel ? `${rel}/${e.name}` : e.name)))
       .map((e) => path.relative(config.dataDir, path.join(abs, e.name)).split(path.sep).join('/'))
   );
   // Stat the visible entries in bounded parallel batches instead of one
   // awaited round-trip each: a mods/ or plugins/ folder with hundreds of jars
   // used to cost hundreds of sequential stat calls per listing.
-  const visible = dirents.filter((e) => serverId || !isProtectedGlobal(rel ? `${rel}/${e.name}` : e.name));
+  const visible = dirents.filter((e) => serverId || !isPanelPath(rel ? `${rel}/${e.name}` : e.name));
   const entries = [];
   for (let i = 0; i < visible.length; i += STAT_BATCH) {
     const batch = visible.slice(i, i + STAT_BATCH);
@@ -227,7 +214,7 @@ async function mkdir(serverId, relPath, { actor = 'system' } = {}) {
 /** Rename in place (newName must not contain path separators). */
 async function rename(serverId, relPath, newName, { actor = 'system' } = {}) {
   const { abs, rel } = resolvePath(serverId, relPath);
-  guardProtected(serverId, rel);
+  guardProtected(serverId, rel, { whole: true });
   if (!rel) throw httpError(400, 'Cannot rename the root.');
   const clean = sanitizeName(newName);
   if (!fs.existsSync(abs)) throw httpError(404, 'Not found');
@@ -250,9 +237,9 @@ async function rename(serverId, relPath, newName, { actor = 'system' } = {}) {
 }
 
 /** Move into a destination directory (keeps the base name). */
-async function move(serverId, relPath, destRel, { actor = 'system' } = {}) {
+async function move(serverId, relPath, destRel, { actor = 'system', quiet = false } = {}) {
   const { abs, rel } = resolvePath(serverId, relPath);
-  guardProtected(serverId, rel);
+  guardProtected(serverId, rel, { whole: true });
   if (!rel) throw httpError(400, 'Cannot move the root.');
   const dest = resolvePath(serverId, destRel);
   const dst = await fsp.stat(dest.abs).catch(() => null);
@@ -265,21 +252,27 @@ async function move(serverId, relPath, destRel, { actor = 'system' } = {}) {
   if (fs.existsSync(target)) throw httpError(409, `"${path.basename(abs)}" already exists in the destination.`);
   await moveEntry(abs, target);
   const toRel = dest.rel ? `${dest.rel}/${path.basename(abs)}` : path.basename(abs);
-  recordEvent({
-    serverId: serverId || null,
-    actor,
-    type: 'file-moved',
-    summary: `Moved: ${rel} → ${toRel}.`,
-    details: { from: rel, to: toRel },
-  });
+  if (!quiet) {
+    recordEvent({
+      serverId: serverId || null,
+      actor,
+      type: 'file-moved',
+      summary: `Moved: ${rel} → ${toRel}.`,
+      details: { from: rel, to: toRel },
+    });
+  }
   return { path: toRel };
 }
 
-/** Copy into a destination directory (recursive; quota-checked). */
-async function copy(serverId, relPath, destRel, { actor = 'system' } = {}) {
+/**
+ * Copy into a destination directory (recursive; quota-checked). `alreadyAdded` is what
+ * the same action copied before this item: the quota works from the last size scan, which
+ * hasn't seen those bytes yet.
+ */
+async function copy(serverId, relPath, destRel, { actor = 'system', quiet = false, alreadyAdded = 0 } = {}) {
   const { abs, rel } = resolvePath(serverId, relPath);
   // A copy of panel.db or .session-secret in any folder could be downloaded from there.
-  guardProtected(serverId, rel);
+  guardProtected(serverId, rel, { whole: true });
   if (!rel) throw httpError(400, 'Cannot copy the root.');
   const dest = resolvePath(serverId, destRel);
   const st = await fsp.stat(abs).catch(() => null);
@@ -289,41 +282,51 @@ async function copy(serverId, relPath, destRel, { actor = 'system' } = {}) {
   if ((dest.abs + path.sep).startsWith(abs + path.sep)) throw httpError(400, 'Cannot copy a folder into itself.');
 
   const bytes = st.isDirectory() ? await dirSize(abs) : st.size;
-  assertRoom(serverId, bytes);
+  assertRoom(serverId, alreadyAdded + bytes);
   await assertDiskFree(bytes);
 
   const target = path.join(dest.abs, path.basename(abs));
   guardProtected(serverId, dest.rel ? `${dest.rel}/${path.basename(abs)}` : path.basename(abs));
   if (fs.existsSync(target)) throw httpError(409, `"${path.basename(abs)}" already exists in the destination.`);
-  await fsp.cp(abs, target, { recursive: true });
+  try {
+    await fsp.cp(abs, target, { recursive: true });
+  } catch (err) {
+    // Half a folder under the full name would pass for a copy that worked.
+    await fsp.rm(target, { recursive: true, force: true }).catch(() => {});
+    throw err;
+  }
   const toRel = dest.rel ? `${dest.rel}/${path.basename(abs)}` : path.basename(abs);
-  recordEvent({
-    serverId: serverId || null,
-    actor,
-    type: 'file-copied',
-    summary: `Copied: ${rel} → ${toRel} (${humanBytes(bytes)}).`,
-    details: { from: rel, to: toRel, sizeBytes: bytes },
-  });
+  if (!quiet) {
+    recordEvent({
+      serverId: serverId || null,
+      actor,
+      type: 'file-copied',
+      summary: `Copied: ${rel} → ${toRel} (${humanBytes(bytes)}).`,
+      details: { from: rel, to: toRel, sizeBytes: bytes },
+    });
+  }
   indexer.scheduleScan();
   return { path: toRel, sizeBytes: bytes };
 }
 
 /** Delete a file or folder (recursive). Returns freed bytes. */
-async function remove(serverId, relPath, { actor = 'system' } = {}) {
+async function remove(serverId, relPath, { actor = 'system', quiet = false } = {}) {
   const { abs, rel } = resolvePath(serverId, relPath);
-  guardProtected(serverId, rel);
+  guardProtected(serverId, rel, { whole: true });
   if (!rel) throw httpError(400, 'Cannot delete the root folder.');
   const st = await fsp.stat(abs).catch(() => null);
   if (!st) throw httpError(404, 'Not found');
   const freedBytes = st.isDirectory() ? await dirSize(abs) : st.size;
   await fsp.rm(abs, { recursive: true, force: true });
-  recordEvent({
-    serverId: serverId || null,
-    actor,
-    type: 'file-deleted',
-    summary: `Deleted: ${rel} (${humanBytes(freedBytes)} freed).`,
-    details: { path: rel, freedBytes },
-  });
+  if (!quiet) {
+    recordEvent({
+      serverId: serverId || null,
+      actor,
+      type: 'file-deleted',
+      summary: `Deleted: ${rel} (${humanBytes(freedBytes)} freed).`,
+      details: { path: rel, freedBytes },
+    });
+  }
   indexer.scheduleScan();
   return { freedBytes };
 }
@@ -440,7 +443,7 @@ async function searchFiles(serverId, query, { caseSensitive = false, subdir = ''
     for (const e of dirents) {
       if (truncated) return;
       const childRel = dirRel ? `${dirRel}/${e.name}` : e.name;
-      if (!serverId && !rootRel && isProtectedGlobal(childRel)) continue;
+      if (!serverId && isPanelPath(rootRel ? `${rootRel}/${childRel}` : childRel)) continue;
       const childAbs = path.join(dirAbs, e.name);
       if (e.isDirectory()) {
         if (SEARCH_SKIP_DIRS.has(e.name)) continue;
@@ -508,6 +511,8 @@ module.exports = {
   acceptUpload,
   statFile,
   resolvePath,
+  guardProtected,
+  humanBytes,
   assertRoom,
   assertDiskFree,
 };

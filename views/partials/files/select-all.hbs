@@ -1,0 +1,6 @@
+{{! Phones only: the table's header, where "select all" lives, isn't shown there. }}
+{{#if files.length}}
+  <label class="flex cursor-pointer items-center gap-2 border-b border-line px-4 py-1 text-sm text-ink-soft sm:hidden">
+    <input type="checkbox" class="msm-check" data-file-select-all autocomplete="off"> Select All
+  </label>
+{{/if}}

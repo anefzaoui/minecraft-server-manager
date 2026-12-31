@@ -1673,6 +1673,17 @@ router.post(
   })
 );
 
+// A copy of the panel's own database, by hand. No route sends, changes or deletes one
+// (src/storage/panelFiles.js); the Backups page lists them for admins.
+router.post(
+  '/backups/panel-snapshots',
+  requireRoleKeys('admin'),
+  asyncHandler(async (req, res) => {
+    const snapshot = await require('../../storage/panelSnapshots').createManual({ actor: req.user.username });
+    res.status(201).json({ ok: true, snapshot });
+  })
+);
+
 // Download a backup archive. Admin/operator only - the archive contains the
 // whole server dir, including server.properties (plaintext rcon.password), so a
 // read-only viewer must never be able to pull it.

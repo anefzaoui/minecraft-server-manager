@@ -76,6 +76,8 @@ request for it is reviewed, verified on a real panel and merged.
   ([#131](https://github.com/anefzaoui/minecraft-server-manager/issues/131))
 - ✅ Players on Paper, Purpur and Spigot are recorded (joins, leaves, chat, chat commands), and nobody is missed in a
   server's first minute
+- ✅ The file manager can download, move, copy and delete several files and folders at once
+- ✅ The panel saves a snapshot of its own database before every upgrade, and the docs explain how to go back
 - ✅ Panel-wide Analytics page (Overview, Servers, Players, activity heatmap, performance samples) and Keep Player Stats
   on server delete ([#184](https://github.com/anefzaoui/minecraft-server-manager/issues/184))
 
