@@ -218,6 +218,10 @@ function startBackgroundServices(httpServer) {
   require('./storage/indexer').startIndexer();
   require('./crashes').startCrashWatcher({});
   require('./services/scheduler').startScheduler();
+  const dockerImport = require('./services/dockerImport');
+  dockerImport
+    .recoverInterrupted()
+    .catch((err) => logger.error('Undoing an interrupted copy of a container failed.', { err: serializeError(err) }));
   require('./integrations/discord').startEventBridge();
   startDiscordBot();
   require('./services/inventory').startSnapshotWatcher();
@@ -360,6 +364,7 @@ function startBackgroundServices(httpServer) {
       const autoStart = s.auto_start && !['running', 'starting'].includes(s.status);
       const crashRecover = s.auto_restart && s.status === 'crashed';
       if (!autoStart && !crashRecover) continue;
+      if (dockerImport.isHalfMade(s.id)) continue; // it is being rolled back
       // Crash recovery must respect the same crash-loop backoff the live watcher
       // enforces - otherwise every panel restart gives a crash-looping server
       // one more free attempt.

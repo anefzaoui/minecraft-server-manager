@@ -6,6 +6,7 @@ module.exports = [
   {
     key: 'DIFFICULTY',
     scope: 'env',
+    wizardDefault: 'normal',
     prop: 'difficulty',
     label: 'Difficulty',
     help: 'How hard the game is: mob damage, hunger, and hostile spawns. Peaceful removes hostile mobs entirely.',
@@ -24,6 +25,7 @@ module.exports = [
   {
     key: 'MODE',
     scope: 'env',
+    wizardDefault: 'survival',
     prop: 'gamemode',
     label: 'Game mode',
     help: 'The default game mode new players start in. Spectator requires Minecraft 1.8 or newer.',
@@ -42,6 +44,7 @@ module.exports = [
   {
     key: 'MOTD',
     scope: 'env',
+    wizardDefault: '&aA Minecraft server',
     prop: 'motd',
     label: 'Server list message (MOTD)',
     help: 'The text shown under your server in the multiplayer server list. Supports color/formatting codes via § and multiple lines with \\n; if empty, a default based on server type and version is used.',
@@ -53,6 +56,7 @@ module.exports = [
   {
     key: 'MAX_PLAYERS',
     scope: 'env',
+    wizardDefault: 10,
     prop: 'max-players',
     label: 'Max players',
     help: 'Maximum number of players that can be online at once (vanilla default 20).',
@@ -66,6 +70,7 @@ module.exports = [
   {
     key: 'PVP',
     scope: 'env',
+    wizardDefault: true,
     prop: 'pvp',
     label: 'PvP',
     help: 'Lets players damage each other (vanilla default on).',

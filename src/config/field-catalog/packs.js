@@ -4,6 +4,16 @@
 // mods and plugins, generic packs, and datapacks. Pack selection vars are
 // hidden - the panel's modpack installer UI manages them.
 
+// Server types a field means something for (its `types`): the image ignores the rest, or refuses to
+// start on them (Hangar plugins on a Vanilla server).
+const PLUGIN_TYPES = ['PAPER', 'PURPUR', 'PUFFERFISH', 'LEAF', 'FOLIA', 'SPIGOT', 'BUKKIT'];
+const LOADER_TYPES = ['FABRIC', 'FORGE', 'NEOFORGE', 'QUILT'];
+const CURSEFORGE_PACK = ['AUTO_CURSEFORGE'];
+const MODRINTH_PACK = ['MODRINTH'];
+const GTNH_PACK = ['GTNH'];
+const MOD_TYPES = [...LOADER_TYPES, ...CURSEFORGE_PACK, ...MODRINTH_PACK];
+const ADDON_TYPES = [...PLUGIN_TYPES, ...MOD_TYPES];
+
 module.exports = [
   // --- CurseForge (AUTO_CURSEFORGE) ---
   {
@@ -80,6 +90,7 @@ module.exports = [
   {
     key: 'CF_EXCLUDE_MODS',
     scope: 'env',
+    types: CURSEFORGE_PACK,
     label: 'Exclude mods',
     help: 'Mods (project slugs or IDs) to skip when installing the modpack. These are typically client-only mods that crash a dedicated server.',
     type: 'list',
@@ -90,6 +101,7 @@ module.exports = [
   {
     key: 'CF_FORCE_INCLUDE_MODS',
     scope: 'env',
+    types: CURSEFORGE_PACK,
     label: 'Force-include mods',
     help: 'Mods (slugs or IDs) to install even if an exclusion rule would normally skip them.',
     type: 'list',
@@ -100,6 +112,7 @@ module.exports = [
   {
     key: 'CF_EXCLUDE_ALL_MODS',
     scope: 'env',
+    types: CURSEFORGE_PACK,
     label: 'Exclude All Mods',
     help: 'Skips installing every mod from the pack; combine with force-include to hand-pick only the mods you want.',
     type: 'boolean',
@@ -110,6 +123,7 @@ module.exports = [
   {
     key: 'CF_OVERRIDES_EXCLUSIONS',
     scope: 'env',
+    types: CURSEFORGE_PACK,
     label: 'Exclude override files',
     help: 'Ant-style path patterns for files in the modpack’s overrides that should not be copied onto the server.',
     type: 'list',
@@ -120,6 +134,7 @@ module.exports = [
   {
     key: 'CF_IGNORE_MISSING_FILES',
     scope: 'env',
+    types: CURSEFORGE_PACK,
     label: 'Ignore Missing Pack Files',
     help: 'Continues the install even when some files listed by the modpack can’t be downloaded, instead of failing the whole startup.',
     type: 'boolean',
@@ -130,6 +145,7 @@ module.exports = [
   {
     key: 'CF_FORCE_SYNCHRONIZE',
     scope: 'env',
+    types: CURSEFORGE_PACK,
     label: 'Re-apply Exclude/Include Rules',
     help: 'Forces the exclusion and inclusion rules to be re-evaluated on the next start. Use it after changing the lists above.',
     type: 'boolean',
@@ -153,6 +169,7 @@ module.exports = [
   {
     key: 'CF_SET_LEVEL_FROM',
     scope: 'env',
+    types: CURSEFORGE_PACK,
     label: 'Use modpack world',
     help: 'Automatically points the server at world data shipped inside the modpack, either a bundled world file or the pack’s overrides folder.',
     type: 'enum',
@@ -193,6 +210,7 @@ module.exports = [
   {
     key: 'MODRINTH_MODPACK_VERSION_TYPE',
     scope: 'env',
+    types: MODRINTH_PACK,
     label: 'Modrinth release channel',
     help: 'Which release channel to accept when resolving the latest modpack version: stable releases only, or also beta/alpha builds.',
     type: 'enum',
@@ -208,6 +226,7 @@ module.exports = [
   {
     key: 'MODRINTH_EXCLUDE_FILES',
     scope: 'env',
+    types: MODRINTH_PACK,
     label: 'Exclude pack files',
     help: 'Files from the Modrinth pack to skip installing. These are typically client-only mods that crash a dedicated server.',
     type: 'list',
@@ -218,6 +237,7 @@ module.exports = [
   {
     key: 'MODRINTH_FORCE_INCLUDE_FILES',
     scope: 'env',
+    types: MODRINTH_PACK,
     label: 'Force-include pack files',
     help: 'Files to install even if an exclusion rule would normally skip them.',
     type: 'list',
@@ -228,6 +248,7 @@ module.exports = [
   {
     key: 'MODRINTH_OVERRIDES_EXCLUSIONS',
     scope: 'env',
+    types: MODRINTH_PACK,
     label: 'Exclude override files',
     help: 'Ant-style paths excluded from Modrinth pack overrides. The panel adds configs you edit here and keeps them out of stale-file cleanup so startup and pack upgrades preserve your changes.',
     type: 'list',
@@ -238,6 +259,7 @@ module.exports = [
   {
     key: 'MODRINTH_IGNORE_MISSING_FILES',
     scope: 'env',
+    types: MODRINTH_PACK,
     label: 'Ignore Missing Pack Files',
     help: 'Continues the install even when some files listed by the pack can’t be downloaded.',
     type: 'boolean',
@@ -248,6 +270,7 @@ module.exports = [
   {
     key: 'MODRINTH_FORCE_SYNCHRONIZE',
     scope: 'env',
+    types: MODRINTH_PACK,
     label: 'Re-apply Exclude/Include Rules',
     help: 'Forces the Modrinth exclusion and inclusion rules to be re-evaluated on the next start.',
     type: 'boolean',
@@ -308,6 +331,7 @@ module.exports = [
   {
     key: 'CURSEFORGE_FILES',
     scope: 'env',
+    types: ADDON_TYPES,
     label: 'Individual CurseForge files',
     help: 'Individual CurseForge mods or plugins to download outside a modpack, one reference per line. Requires the CurseForge API key.',
     type: 'list',
@@ -318,6 +342,7 @@ module.exports = [
   {
     key: 'MODS',
     scope: 'env',
+    types: MOD_TYPES,
     label: 'Mod downloads',
     help: 'Mod jars to install: URLs, container paths, or directories of jars, one per line. Entries removed from this list are also removed from disk. An empty list deletes all managed mods.',
     type: 'list',
@@ -328,6 +353,7 @@ module.exports = [
   {
     key: 'PLUGINS',
     scope: 'env',
+    types: PLUGIN_TYPES,
     label: 'Plugin downloads',
     help: 'Plugin jars to install on Paper/Spigot-family servers: URLs, container paths, or directories, one per line. Entries removed from the list are removed from disk too.',
     type: 'list',
@@ -338,6 +364,7 @@ module.exports = [
   {
     key: 'MODS_FILE',
     scope: 'env',
+    types: MOD_TYPES,
     label: 'Mods list file',
     help: 'URL or container path of a text file listing one mod URL per line (# comments allowed). Useful for sharing one mod list across servers.',
     type: 'text',
@@ -348,6 +375,7 @@ module.exports = [
   {
     key: 'SPIGET_RESOURCES',
     scope: 'env',
+    types: PLUGIN_TYPES,
     label: 'Spigot plugins (Spiget IDs)',
     help: 'SpigotMC resource IDs to auto-download as plugins via the Spiget API. Only the numeric ID from the plugin’s page URL is needed.',
     type: 'list',
@@ -359,6 +387,7 @@ module.exports = [
   {
     key: 'HANGAR_PROJECTS',
     scope: 'env',
+    types: PLUGIN_TYPES,
     label: 'Hangar plugins',
     help: 'Plugins to download from Hangar on every start, for Paper, Purpur, Pufferfish, Leaf and Folia. One per line, using the last part of the plugin’s page address, for example ViaVersion. Add a version after a colon to keep it, for example Maintenance:5.1.1; without one, the newest release is installed.',
     type: 'list',
@@ -455,6 +484,7 @@ module.exports = [
   {
     key: 'SKIP_GTNH_UPDATE_CHECK',
     scope: 'env',
+    types: GTNH_PACK,
     label: 'Skip the Image’s GTNH Update Check',
     help: 'Stops the container comparing the installed pack against GTNH_PACK_VERSION on boot. Leave off: the check also runs the installer, so skipping it on a server whose pack has not installed yet means the pack never downloads and the server crash-loops on missing files. The pinned version already prevents surprise upgrades.',
     type: 'boolean',
@@ -466,6 +496,7 @@ module.exports = [
   {
     key: 'GTNH_DELETE_BACKUPS',
     scope: 'env',
+    types: GTNH_PACK,
     label: 'Delete GTNH’s Own Backups on Update',
     help: 'Removes the backup copies the GTNH updater leaves behind in the server folder. The panel takes its own backups before any pack upgrade, so this mainly saves disk.',
     type: 'boolean',

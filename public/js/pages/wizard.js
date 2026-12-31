@@ -20,6 +20,8 @@ import { escapeHtml } from '../lib/format.js';
 import { showZipImportReport } from '../lib/zipImport.js';
 import { openCollection } from '../lib/modCollection.js';
 import { chosenPort } from '../lib/portChoice.js';
+import { presetFits } from '../lib/presetFits.js';
+import { offerTimezones } from '../lib/tzPicker.js';
 
 const root = document.getElementById('wizard');
 if (root) init();
@@ -27,7 +29,7 @@ if (root) init();
 function init() {
   let icon = 'grass';
   let accent = '#3fa62b';
-  let type = 'VANILLA';
+  let type = document.querySelector('#wz-flavors [aria-pressed="true"]')?.dataset.type || 'VANILLA';
 
   pickGroup('wz-icons', 'icon', (v) => {
     icon = v;
@@ -51,8 +53,9 @@ function init() {
   // value is still the previous flavor's default, reseeds it to the newly
   // chosen latest so the pin never names a version the new loader cannot build.
   let lastFlavorLatest = null;
-  pickGroup('wz-flavors', 'type', (v) => {
+  const onFlavor = (v) => {
     type = v;
+    refreshPresets();
     const tile = document.querySelector(`#wz-flavors [data-type="${v}"]`);
     const latest = tile?.dataset?.mcLatest;
     const versionSel = document.getElementById('wz-version');
@@ -71,7 +74,8 @@ function init() {
       if (match) versionSel.value = latest;
     }
     lastFlavorLatest = latest;
-  });
+  };
+  pickGroup('wz-flavors', 'type', onFlavor);
 
   // Visual MOTD editor (shared lib: toolbar + presets + live preview)
   const motd = document.getElementById('wz-motd');
@@ -92,7 +96,9 @@ function init() {
   const worldCard = document.getElementById('wz-card-world');
   const resourcesCard = document.getElementById('wz-card-resources');
   const advPanel = document.getElementById('wz-advanced');
+  const extraEnvInput = document.getElementById('wz-extra-env');
   if (advPanel) wireCatalogConflicts(advPanel, { toast });
+  offerTimezones(advPanel?.querySelector('[data-catalog-key="TZ"]'));
 
   let sourceTab = 'vanilla';
   let detail = 'simple';
@@ -104,6 +110,58 @@ function init() {
   // (toggles); the .seg-btn CSS styles off the attribute.
   function setClasses(btn, on) {
     btn.setAttribute(btn.getAttribute('role') === 'tab' ? 'aria-selected' : 'aria-pressed', String(on));
+  }
+
+  // The server types this page may create right now: one, or a few while the
+  // pack isn't picked yet. A panel-wide default for a setting of another type
+  // (Hangar plugins on Vanilla, say) could keep the server from starting.
+  const LOADER_TYPES = ['FABRIC', 'FORGE', 'NEOFORGE', 'QUILT'];
+  const PACK_TYPES = { modrinth: ['MODRINTH'], curseforge: ['AUTO_CURSEFORGE'], gtnh: ['GTNH'] };
+  function possibleTypes() {
+    if (sourceTab === 'vanilla') return [type];
+    if (sourceTab === 'mods') {
+      const loader = modsMode === 'auto' ? solverState.pick?.loader : browser.getState().loader;
+      return loader ? [loader.toUpperCase()] : LOADER_TYPES;
+    }
+    const zip = zipPicker?.getState();
+    if (zip) return zip.loader ? [zip.loader.toUpperCase()] : LOADER_TYPES;
+    return PACK_TYPES[packPicker?.getSelection()?.platform] || Object.values(PACK_TYPES).flat();
+  }
+
+  const advFields = () => [...(advPanel?.querySelectorAll('[data-catalog-key][data-catalog-scope="env"]') || [])];
+  const fieldValue = (el) => (el.type === 'checkbox' ? String(el.checked) : el.value.trim());
+  /** What the page put in a field when it loaded: the panel's own default, or the image's. */
+  const startValue = (el) => {
+    if (el.type === 'checkbox') return String(el.defaultChecked);
+    if (el.tagName === 'SELECT') return ([...el.options].find((o) => o.defaultSelected) || el.options[0])?.value || '';
+    return el.defaultValue.trim();
+  };
+  const ram = document.getElementById('wz-ram');
+  const fits = (el, types) =>
+    presetFits(
+      { key: el.dataset.catalogKey, value: startValue(el), types: el.dataset.catalogTypes },
+      { types, heapMb: Number(ram.value) }
+    );
+  ram.addEventListener('input', () => refreshPresets());
+
+  /** Name the panel's defaults that apply but have no control in view. */
+  function refreshPresets() {
+    const box = document.getElementById('wz-presets');
+    if (!box) return;
+    const hidden = advPanel?.classList.contains('hidden');
+    const types = hidden && sourceTab !== 'blueprint' ? possibleTypes() : [];
+    const names = types.length
+      ? advFields()
+          .filter((el) => el.dataset.catalogPreset !== undefined && fits(el, types))
+          .map((el) =>
+            (el.dataset.label || el.closest('div')?.querySelector('label')?.firstChild?.textContent || '').trim()
+          )
+      : [];
+    if (types.length && extraEnvInput?.defaultValue.trim()) names.push('Extra Environment Variables');
+    box.classList.toggle('hidden', !names.length);
+    const shown = names.slice(0, 5).join(', ') + (names.length > 5 ? `, and ${names.length - 5} more` : '');
+    document.getElementById('wz-presets-text').textContent =
+      `This panel also has its own defaults for: ${shown}. Turn on Advanced Options to see or change them for this server.`;
   }
 
   /** Grey out a whole section: dim it and disable every control inside. */
@@ -123,6 +181,7 @@ function init() {
     detailToggleEl?.classList.toggle('hidden', !allowAdvanced);
     advPanel?.classList.toggle('hidden', !(allowAdvanced && detail === 'advanced'));
     if (advSwitch) advSwitch.checked = detail === 'advanced';
+    refreshPresets();
   }
 
   /** Show/hide the From-mods sub-panels for the current sub-mode. */
@@ -196,6 +255,7 @@ function init() {
   initPortCheck();
   initPortCheck({ bedrock: true });
   refreshPanels();
+  if (type !== 'VANILLA') onFlavor(type); // the panel's default type: name its own latest version
 
   // Deep link from the pack browser / details modal:
   // /servers/new?pack=<platform>:<ref>[&version=<id>] → From-modpack, prefilled.
@@ -206,25 +266,25 @@ function init() {
     packPicker.select(packParam[1], packParam[2], params.get('version') || undefined);
   }
 
-  /** Collect only NON-DEFAULT advanced values as env vars. */
+  /**
+   * Collect only NON-DEFAULT advanced values as env vars. With Advanced Options
+   * off, nobody sees the fields: then the panel's own defaults count, not what
+   * was typed there before.
+   */
   function collectAdvancedEnv() {
     const env = {};
-    if (!advPanel || advPanel.classList.contains('hidden')) return env;
-    advPanel.querySelectorAll('[data-catalog-key][data-catalog-scope="env"]').forEach((el) => {
-      const key = el.dataset.catalogKey;
-      const def = el.dataset.catalogDefault ?? '';
-      if (el.dataset.catalogType === 'boolean') {
-        const defaultOn = def === 'true';
-        if (el.checked !== defaultOn) env[key] = el.checked ? 'true' : 'false';
-      } else if (el.dataset.catalogType === 'list') {
-        const value = el.value.trim();
-        if (value) env[key] = value;
-      } else {
-        const value = el.value.trim();
-        if (value && value !== String(def)) env[key] = value;
-      }
-    });
-    const extra = document.getElementById('wz-extra-env')?.value || '';
+    if (!advPanel) return env;
+    const open = !advPanel.classList.contains('hidden');
+    const types = possibleTypes();
+    for (const el of advFields()) {
+      const start = startValue(el);
+      const value = open ? fieldValue(el) : start;
+      const untouched = el.dataset.catalogPreset !== undefined && value === start;
+      if (untouched && !fits(el, types)) continue;
+      const def = el.dataset.catalogDefault || (el.type === 'checkbox' ? 'false' : '');
+      if (value && value !== def) env[el.dataset.catalogKey] = value;
+    }
+    const extra = (open ? extraEnvInput?.value : extraEnvInput?.defaultValue) || '';
     for (const line of extra.split(/\r?\n/)) {
       const m = /^([A-Z][A-Z0-9_]*)=(.*)$/.exec(line.trim());
       if (m) env[m[1]] = m[2];
@@ -264,6 +324,7 @@ function init() {
     document.getElementById('wz-bedrock-fields').classList.toggle('hidden', !bedrockOn.checked);
     if (bedrockOn.checked && !bedrockInput.value) document.getElementById('wz-bedrock-port-next').click();
   });
+  if (bedrockOn.checked) bedrockOn.dispatchEvent(new Event('change')); // the panel's default is on
   // A blueprint of a server Bedrock players could join suggests the same.
   document.getElementById('wz-blueprint')?.addEventListener('change', (e) => {
     const wanted = Boolean(e.target.selectedOptions[0]?.hasAttribute('data-bedrock'));

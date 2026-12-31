@@ -323,7 +323,7 @@ function withoutBedrockPort(extraPorts, bedrock) {
  * @param {boolean} pickBedrock a Bedrock port is wanted and nobody named one
  * @returns {Promise<{ game: number, rcon: number, bedrock: number | null }>}
  */
-async function choosePorts(input, pickBedrock) {
+async function choosePorts(input, pickBedrock, exceptContainerId) {
   const asked = [];
   // The RCON port is derived when not given explicitly - validate the
   // DERIVED value too, or an explicit game port skips collision checks.
@@ -338,7 +338,7 @@ async function choosePorts(input, pickBedrock) {
     asked.push({ port: input.portBedrock, protocols: portService.BOTH });
   }
   if (input.portQuery) asked.push({ port: input.portQuery, protocols: ['udp'] });
-  if (asked.length) await assertPortsFree(asked);
+  if (asked.length) await assertPortsFree(asked, { exceptContainerId });
 
   // An extra port may only share the Bedrock port's number, which then covers it.
   const extras = input.extraPorts || [];
@@ -363,7 +363,7 @@ async function choosePorts(input, pickBedrock) {
     ...asked.map((a) => a.port),
     ...extras.filter((p) => !portService.leadsToGeyser(p)).map((p) => p.hostPort),
   ]);
-  const free = await suggestPorts({ withBedrock: pickBedrock, avoid, extraPorts: extras });
+  const free = await suggestPorts({ withBedrock: pickBedrock, avoid, extraPorts: extras, exceptContainerId });
   return {
     ...(input.portGame ? own : { game: free.game, rcon: free.rcon }),
     bedrock: input.portBedrock || free.bedrock,
@@ -375,8 +375,23 @@ async function choosePorts(input, pickBedrock) {
  * opts.start. onProgress(status) receives human-readable progress strings.
  * On any failure before the container exists, the half-created row + data dirs
  * are rolled back so no ghost server holds ports.
+ * For a server copied from a container the panel did not make: `filesFrom` is
+ * the folder with its files, which becomes the server's own (and goes with the
+ * rollback), `exceptContainerId` the stopped original whose ports it takes, and
+ * `onServerId` hears the new id before anything of the server exists.
  */
-async function createServerImpl(input, { actor = 'system', start = false, onProgress = () => {}, javaTagHint } = {}) {
+async function createServerImpl(
+  input,
+  {
+    actor = 'system',
+    start = false,
+    onProgress = () => {},
+    javaTagHint,
+    filesFrom,
+    onServerId = () => {},
+    exceptContainerId,
+  } = {}
+) {
   // Fail fast instead of shipping a crash-looping container: anything
   // CurseForge needs the API key present in the panel's store.
   const inputEnv = input.env || {};
@@ -403,20 +418,24 @@ async function createServerImpl(input, { actor = 'system', start = false, onProg
   }
 
   const id = `srv_${nanoid(8)}`;
+  onServerId(id);
 
   // Ports: honor explicit choices (validated), else auto-suggest. The row
   // written at the end of this locked section is what reserves them.
   let picked;
   const pickBedrock = Boolean(input.withBedrock) && !input.portBedrock;
   await withPortLock(async () => {
-    picked = await choosePorts(input, pickBedrock);
+    picked = await choosePorts(input, pickBedrock, exceptContainerId);
 
-    await dockerSpec.validateOverrides({
-      containerName: input.containerName,
-      networkName: input.networkName,
-      extraPorts: input.extraPorts,
-      extraBinds: input.extraBinds,
-    });
+    await dockerSpec.validateOverrides(
+      {
+        containerName: input.containerName,
+        networkName: input.networkName,
+        extraPorts: input.extraPorts,
+        extraBinds: input.extraBinds,
+      },
+      { exceptContainerId }
+    );
 
     const rconPassword = secrets.generatePassword();
     const defaults = settings.getDefaults();
@@ -464,7 +483,8 @@ async function createServerImpl(input, { actor = 'system', start = false, onProg
   const server = getServer(id);
 
   try {
-    fs.mkdirSync(dataPath('servers', id), { recursive: true });
+    if (filesFrom) fs.renameSync(filesFrom, dataPath('servers', id));
+    else fs.mkdirSync(dataPath('servers', id), { recursive: true });
     fs.mkdirSync(dataPath('logs', id, 'events'), { recursive: true });
     cleanroom.skipFirstStartQuestion(server);
 

@@ -399,6 +399,7 @@ function createApp() {
   app.use('/api', require('./routes/api'));
   app.use('/api/tasks', require('./routes/tasks'));
   app.use('/api/solver', require('./routes/solver'));
+  app.use('/api/docker-import', require('./routes/dockerImport'));
   app.use('/map', require('./routes/mapProxy'));
   app.use(routes);
 

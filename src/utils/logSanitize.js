@@ -43,6 +43,39 @@ const URL_KEY_RE = /(url|uri|href|endpoint|webhook|dsn)$/i;
 // Hosts whose webhook URLs carry the secret token in the PATH, not the query.
 const WEBHOOK_HOST_RE = /(^|\.)(discord(app)?\.com|slack\.com)$/i;
 
+// Query parameters that make a link work for whoever has it (S3, Google, Azure, CloudFront).
+const SIGNATURE_PARAM_RE = /^(sig|signature|(x-[a-z]+-)(signature|credential|security-token))$/i;
+
+/**
+ * Whether an address is a webhook's: whoever has it can post there, so the
+ * address itself is the secret.
+ * @param {URL} u
+ */
+function isWebhookUrl(u) {
+  return /\/webhooks?(b2)?\//i.test(u.pathname) || /^hooks\.slack\.com$/i.test(u.hostname);
+}
+
+/**
+ * Whether a text holds an address that is a secret by itself: a webhook, or a
+ * signed link (X-Amz-Signature, X-Goog-Signature, sig, token, …).
+ * @param {string} text
+ * @returns {boolean}
+ */
+function hasSecretUrl(text) {
+  for (const piece of String(text).split(/(?=https?:\/\/)/i)) {
+    const [address] = /^https?:\/\/[^\s"'<>]+/i.exec(piece) || [];
+    if (!address) continue;
+    try {
+      const u = new URL(address);
+      if (isWebhookUrl(u)) return true;
+      if ([...u.searchParams.keys()].some((k) => SIGNATURE_PARAM_RE.test(k) || isSecretKey(k))) return true;
+    } catch {
+      // not an address after all
+    }
+  }
+  return false;
+}
+
 /**
  * Break a key into lowercase word-parts across camelCase, snake_case, kebab, dots.
  * @param {string} key
@@ -95,7 +128,7 @@ function stripUrlQuery(value) {
     u.hash = '';
     u.username = '';
     u.password = '';
-    if (WEBHOOK_HOST_RE.test(u.hostname) || /\/webhooks?\//i.test(u.pathname)) {
+    if (WEBHOOK_HOST_RE.test(u.hostname) || isWebhookUrl(u)) {
       u.pathname = '/[REDACTED]';
     }
     return u.toString();
@@ -211,4 +244,5 @@ module.exports = {
   safeAttachmentLabel,
   isSecretKey,
   isUrlKey,
+  hasSecretUrl,
 };
