@@ -39,7 +39,8 @@ const logger = require('../../logger')('api');
 const { serializeError } = require('../../utils/logSanitize');
 
 const router = express.Router();
-const modConfigJsonParser = express.json({ limit: '3mb' });
+// A config of 2 MB, with the escapes that quotes and line breaks get in JSON.
+const modConfigJsonParser = express.json({ limit: '5mb' });
 
 // Valid server TYPE values, derived from the field catalog so this stays in sync
 // with the wizard. An unknown type would create a container that only fails later
@@ -2506,10 +2507,19 @@ router.put(
   requireCap('files'),
   modConfigJsonParser,
   asyncHandler(async (req, res) => {
-    const { path: filePath, content } = z
-      .object({ path: z.string().min(1).max(1024), content: z.string().max(2 * 1024 * 1024) })
+    const {
+      path: filePath,
+      content,
+      version,
+    } = z
+      .object({
+        path: z.string().min(1).max(1024),
+        content: z.string(), // its size is checked in bytes, where it is saved
+        version: z.string().max(64).optional(), // from GET: refuse when the file changed since
+      })
       .parse(req.body);
-    res.json({ ok: true, ...(await modConfigs.write(req.params.id, filePath, content, { actor: req.user.username })) });
+    const actor = req.user.username;
+    res.json({ ok: true, ...(await modConfigs.write(req.params.id, filePath, content, { actor, version })) });
   })
 );
 
