@@ -239,7 +239,7 @@ test('says so when Docker does not answer', async () => {
     throw Object.assign(new Error('connect ENOENT //./pipe/docker_engine'), { code: 'ENOENT' });
   };
   const r = await get('');
-  assert.equal(r.status, 500);
+  assert.equal(r.status, 503);
   assert.match(r.json.error, /Docker is not reachable/);
   assert.doesNotMatch(r.json.error, /pipe/);
 });

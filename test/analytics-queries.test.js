@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
 const app = require('./helpers/app');
 const db = require('../src/db');
 const analytics = require('../src/analytics/global');
-const { ask, setSmallHistory } = require('../src/analytics/globalQueries');
+const { ask, setSmallHistory, stopWorker } = require('../src/analytics/globalQueries');
 
 const S = 'srv_queries';
 const ADMIN = { id: 'u_admin', role: 'admin' };
@@ -34,7 +34,10 @@ test.before(async () => {
   sess('Blake', ago(4));
 });
 test.afterEach(() => setSmallHistory());
-test.after(() => app.stop());
+test.after(async () => {
+  await stopWorker();
+  await app.stop();
+});
 
 test('the worker gives the same answers', async () => {
   const names = [

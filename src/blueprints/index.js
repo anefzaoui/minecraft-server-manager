@@ -15,6 +15,7 @@ const crypto = require('node:crypto');
 const { ZipArchive } = require('archiver');
 const { extractZip, readZipIndex } = require('../utils/zip');
 const { blueprintLimit } = require('../utils/memoryRoom');
+const { withoutLinks, leftOutNote } = require('../utils/copyTree');
 const { nanoid } = require('nanoid');
 const { z } = require('zod');
 const db = require('../db');
@@ -233,6 +234,7 @@ async function exportBlueprint(serverId, options = {}, { actor = 'system' } = {}
   const absPath = dataPath(relPath);
   await fsp.mkdir(path.dirname(absPath), { recursive: true });
 
+  const links = []; // in the world, and not in the blueprint
   await new Promise((resolve, reject) => {
     const output = fs.createWriteStream(absPath);
     const archive = new ZipArchive({ zlib: { level: 6 } });
@@ -251,7 +253,7 @@ async function exportBlueprint(serverId, options = {}, { actor = 'system' } = {}
         }
       }
     }
-    for (const dir of worldDirs) archive.directory(dir.abs, `payload/world/${dir.name}`);
+    for (const dir of worldDirs) archive.directory(dir.abs, `payload/world/${dir.name}`, withoutLinks(links, dir.name));
     archive.finalize();
   });
 
@@ -270,7 +272,7 @@ async function exportBlueprint(serverId, options = {}, { actor = 'system' } = {}
     serverId,
     actor,
     type: 'blueprint-exported',
-    summary: `Blueprint exported: ${server.display_name} (${filename}, ${(size / 1024 ** 2).toFixed(1)} MB).`,
+    summary: `Blueprint exported: ${server.display_name} (${filename}, ${(size / 1024 ** 2).toFixed(1)} MB).${links.length ? ` ${leftOutNote(links)}` : ''}`,
     details: { id, filename, includeConfig, embedFiles, includeWorld, overlayCount: manifest.overlay.length },
   });
   indexer.scan().catch(() => {});

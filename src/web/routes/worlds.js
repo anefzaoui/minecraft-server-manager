@@ -90,7 +90,7 @@ router.post('/upload', worldUploadPreflight, upload.single('file'), async (req, 
     const row = await tasks.track(`Importing ${req.file.originalname}…`, { actor }, () =>
       worlds.importArchive(req.file.path, { name, originalName: req.file.originalname, actor })
     );
-    res.status(201).json({ ok: true, world: libVM(row) });
+    res.status(201).json({ ok: true, world: libVM(row), leftOut: row.leftOut });
   } catch (err) {
     if (req.file) await fsp.rm(req.file.path, { force: true }).catch(onTempCleanupFailed);
     next(err);
@@ -111,7 +111,7 @@ router.post(
     const row = await tasks.track('Saving a world to the library…', { serverId, actor }, () =>
       worlds.extractFromServer(serverId, { name, actor })
     );
-    res.status(201).json({ ok: true, world: libVM(row) });
+    res.status(201).json({ ok: true, world: libVM(row), leftOut: row.leftOut });
   })
 );
 
@@ -215,6 +215,7 @@ serverWorlds.post(
       mode: result.mode,
       sizeBytes: result.sizeBytes,
       warnings: result.warnings,
+      leftOut: result.leftOut,
     });
   })
 );

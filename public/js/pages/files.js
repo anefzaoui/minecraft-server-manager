@@ -6,6 +6,7 @@ import { toast } from '../lib/toast.js';
 import { friendlyError } from '../lib/errors.js';
 import { openModal } from '../lib/modal.js';
 import { confirmDialog } from '../lib/confirm.js';
+import { copyDone } from '../lib/leftOut.js';
 import { setBusy, withBusy } from '../lib/loading.js';
 import { fmtBytes, escapeHtml } from '../lib/format.js';
 import { createSelection } from '../lib/selection.js';
@@ -328,8 +329,7 @@ function init(rootEl) {
         const answer = await sendSelection(action, { paths: rows.map((r) => r.dataset.path), dest });
         if (!answer) return false;
         if (!answer.failed) {
-          toast(`${items(answer.done)} ${done} to ${dest || 'the top folder'}.`);
-          return reload();
+          return copyDone(`${items(answer.done)} ${done} to ${dest || 'the top folder'}.`, answer.leftOut, reload);
         }
         // Opened after this dialog is closed, so the focus comes back to the page.
         setTimeout(() => {
@@ -338,7 +338,7 @@ function init(rootEl) {
             answer.done
               ? `Some Items Were Not ${verb === 'Copy' ? 'Copied' : 'Moved'}`
               : `Nothing Was ${verb === 'Copy' ? 'Copied' : 'Moved'}`,
-            `${answer.done ? `${items(answer.done)} ${done}, ` : ''}${items(answer.failed)} not ${done}.`,
+            `${answer.done ? `${items(answer.done)} ${done}, ` : ''}${items(answer.failed)} not ${done}.${answer.leftOut ? ` ${answer.leftOut}` : ''}`,
             answer,
             { onClose: () => answer.done && location.reload() }
           );
@@ -413,8 +413,7 @@ function init(rootEl) {
       destinationModal(verb, name, async (dest) => {
         const res = await post(url, { path, dest });
         if (!res) return false;
-        toast(`${done} to ${res.path}.`);
-        reload();
+        copyDone(`${done} to ${res.path}.`, res.leftOut, reload);
       });
     }
   });
