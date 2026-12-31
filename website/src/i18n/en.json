@@ -207,7 +207,7 @@
           },
           {
             "title": "Panel upgrades you can undo",
-            "body": "Before a new version changes the panel's own database, the panel saves a snapshot of it, and the docs explain how to go back.",
+            "body": "On a Docker install, update the panel with a button in Settings while your servers keep running. If the new version doesn't start, the old one comes back by itself. A snapshot of the panel's database is saved first, so you can also go back later.",
             "icon": "copy"
           },
           {
@@ -386,7 +386,7 @@
       },
       {
         "q": "How do I update the panel, and can I go back?",
-        "a": "Run the Linux installer again, or pull the new image and start the stack again. Your Minecraft servers keep running meanwhile. The panel saves a snapshot of its own database before a new version changes it, and the docs explain how to return to the older version."
+        "a": "With Docker Compose or docker run, an admin presses Update in Settings. The panel is away for a minute or two, your Minecraft servers keep running, and if the new version doesn't start, the old one comes back by itself. Other installs, such as Podman or from source, show the command to run there, or the reason why another tool has to do it. To go back later, pick an older version in the same list. It brings back the snapshot of the panel's database from that time, so what the panel recorded since is lost. Your worlds are not touched."
       },
       {
         "q": "What is Mister Download Manager?",

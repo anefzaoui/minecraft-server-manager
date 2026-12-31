@@ -87,6 +87,7 @@ designed, reviewed and tested by a human. The details are in [AI-DECLARATION.md]
 **Keep them safe**
 
 - 💾 **Backups** every day from the start, checked for damage, with retention you set. The panel also saves a **snapshot of itself before every upgrade**
+- ⬆️ **Update the panel from Settings**: one button on a Docker install. Your servers keep running, and if the new version doesn't start, the panel goes back to the one you had
 - 🔥 **Crashes and failed starts explained** in plain words, naming the mod at fault, with one-click [mclo.gs](https://mclo.gs) insights
 - 🛡️ **Java security notice** when a server still runs a Java from before a critical fix, with a button that updates it
 - 👥 **Several users** with roles, **per-server permissions**, and **two-factor sign-in**
@@ -140,7 +141,8 @@ On a fresh Linux server, the installer does the whole thing: installs Docker if 
 curl -fsSL https://raw.githubusercontent.com/anefzaoui/minecraft-server-manager/main/deploy/install.sh | sudo bash
 ```
 
-Run it again any time to upgrade; it keeps your data, your `.env`, and any edits you made to the
+Later, update from **Settings** in the panel ([how](docs/updates.md#updating-the-panel-itself)), or run the installer
+again: it keeps your data, your `.env`, and any edits you made to the
 compose file. `--help` lists the rest: `--dir`, `--port`, `--bind 127.0.0.1` for a reverse-proxy
 setup, `--tag v0.15.0` to pin a version, and `--uninstall`, which asks you to type `yes` first (add
 `--yes` where there is no terminal to answer on, such as cron or cloud-init).
@@ -377,6 +379,9 @@ Not affiliated with any of them.
   verified file by file, and a restore saves the current files first.
 - **Panel snapshots**: the panel copies its own database every day and before a new version changes it, so an upgrade
   [can be undone](docs/backups.md#going-back-to-an-older-panel-version).
+- **Updating the panel**: on Docker with the official image, an admin updates it with a button in **Settings**. The new
+  version takes over only once it works, otherwise the old one comes back with its database as it was. Other installs get
+  the command to copy ([details](docs/updates.md#updating-the-panel-itself)).
 - **Crashes and failed starts**: **Monitoring → Crashes** opens the newest report with its likely cause and suspected
   mods, and keeps track of read and unread ones. A server that can't start says why and names the mod, instead of looking
   like a normal stop. One click shares a report on mclo.gs (after a confirmation, since it's public) and shows its
