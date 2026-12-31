@@ -72,3 +72,46 @@ test('mods and server software ask for different permissions', async () => {
     permissions.can = can;
   }
 });
+
+test('checking for updates asks for the content permission on some server, and names no hidden one', async () => {
+  const { id } = await require('../src/services/auth').createUser(
+    { username: 'updoperator', password: 'operatorpass123', role: 'operator' },
+    { actor: 'test' }
+  );
+  const r = await app.req('POST', '/login', { body: { username: 'updoperator', password: 'operatorpass123' } });
+  const operator = r.setCookie.map((c) => c.split(';')[0]).join('; ');
+  const other = app.seedServer('srv_uphidden');
+  db.run("UPDATE servers SET display_name = 'Update Page' WHERE id = ?", other); // two servers may have one name
+  const grant = (server, perms) =>
+    app.req('PUT', `/api/permissions/${id}/${server}`, { cookie: admin, body: { perms } });
+  const check = (cookie) => app.req('POST', '/api/updates/check', { cookie, body: {} });
+  const button = async (cookie) => /id="updates-check-all"/.test((await app.req('GET', '/updates', { cookie })).text);
+
+  const realCheck = checker.checkAll;
+  let runs = 0;
+  checker.checkAll = /** @type {any} */ (
+    async () => {
+      runs++;
+      return [{ serverId: 'srv_upage' }, { serverId: other }];
+    }
+  );
+  try {
+    await grant('srv_upage', ['view']);
+    await grant(other, []);
+    assert.equal((await check(viewer)).status, 403);
+    const refused = await check(operator);
+    assert.equal(refused.status, 403);
+    assert.match(refused.json.error, /content permission on any server/);
+    assert.equal(await button(operator), false);
+    assert.equal(runs, 0, 'nothing was looked up for them');
+
+    await grant('srv_upage', ['view', 'content']);
+    const started = await check(operator);
+    assert.equal(started.status, 202);
+    assert.equal(await button(operator), true);
+    const { result } = require('../src/services/tasks').getTask(started.json.taskId); // done: the stub answers at once
+    assert.deepEqual(result.findings, [{ serverId: 'srv_upage' }]);
+  } finally {
+    checker.checkAll = realCheck;
+  }
+});

@@ -28,6 +28,12 @@ function requireContentOn(req, serverId) {
   if (!perms.includes('view')) throw httpError(404, 'Server not found.');
   if (!perms.includes('content')) throw httpError(403, "You don't have the content permission on this server.");
 }
+
+/** What to confirm before a world is installed: its warnings and, when the caller asks, the world it would replace. */
+async function questionBefore(serverId, { mode, ask, warnings }) {
+  const replaces = ask && mode === 'replace' ? await worlds.worldToReplace(serverId) : null;
+  return warnings.length || replaces ? { ok: true, requiresConfirm: true, warnings, replaces } : null;
+}
 const db = require('../../db');
 
 // requireAuth guarantees req.user on every /api request.
@@ -118,11 +124,12 @@ router.post(
 router.post(
   '/:id/install',
   asyncHandler(async (req, res, next) => {
-    const { serverId, mode, newName, confirm } = z
+    const { serverId, mode, newName, ask, confirm } = z
       .object({
         serverId: z.string().trim().min(1).max(40),
         mode: modeSchema.default('replace'),
         newName: worldNameSchema.optional(),
+        ask: z.boolean().optional(), // answer what would be replaced, before doing it
         confirm: z.coerce.boolean().optional(),
       })
       .parse(req.body);
@@ -130,9 +137,8 @@ router.post(
     // Compat check first: warnings block the install until confirmed.
     requireContentOn(req, serverId);
     const warnings = worlds.installWarnings(req.params.id, serverId);
-    if (warnings.length && !confirm) {
-      return res.json({ ok: true, requiresConfirm: true, warnings });
-    }
+    const question = confirm ? null : await questionBefore(serverId, { mode, ask, warnings });
+    if (question) return res.json(question);
     const actor = actorOf(req);
     const result = await tasks.track('Installing a world…', { serverId, actor, changesFiles: true }, () =>
       worlds.installToServer(req.params.id, serverId, { mode, newName, actor })
@@ -190,21 +196,24 @@ serverWorlds.get(
 serverWorlds.post(
   '/copy-to',
   asyncHandler(async (req, res, next) => {
-    const { targetServerId, mode, newName, confirm } = z
+    const { world, targetServerId, mode, newName, ask, confirm } = z
       .object({
+        world: worldNameSchema.optional(), // the active one without it
         targetServerId: z.string().trim().min(1).max(40),
         mode: modeSchema.default('replace'),
         newName: worldNameSchema.optional(),
+        ask: z.boolean().optional(), // answer what would be replaced, before doing it
         confirm: z.coerce.boolean().optional(),
       })
       .parse(req.body);
 
     requireContentOn(req, targetServerId);
-    const warnings = worlds.copyWarnings(req.params.id, targetServerId);
-    if (warnings.length && !confirm) {
-      return res.json({ ok: true, requiresConfirm: true, warnings });
-    }
+    if (world) await worlds.mustServerWorld(req.params.id, world);
+    const warnings = worlds.copyWarnings(req.params.id, targetServerId, world);
+    const question = confirm ? null : await questionBefore(targetServerId, { mode, ask, warnings });
+    if (question) return res.json(question);
     const result = await worlds.copyBetweenServers(req.params.id, targetServerId, {
+      world,
       mode,
       newName,
       actor: actorOf(req),

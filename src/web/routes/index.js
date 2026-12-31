@@ -1102,6 +1102,7 @@ router.get('/updates', (req, res) => {
         canUpgrade: permissions.can(req.user, u.serverId, u.versionId || u.contentId ? 'content' : 'settings'),
         changelog: /^https?:\/\//i.test(u.changelog || '') ? u.changelog : null,
       })),
+    canCheck: req.user.role !== 'viewer' && permissions.canOnAnyServer(req.user, 'content'),
     lastChecked: checker.lastCheckedAt() || null,
     manualServers: db
       .all(
