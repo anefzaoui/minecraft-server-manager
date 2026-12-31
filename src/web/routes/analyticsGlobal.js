@@ -9,7 +9,7 @@ const { z } = require('zod');
 const asyncHandler = require('../middleware/asyncHandler');
 const { makeJsonErrorHandler } = require('../middleware/jsonErrorHandler');
 const { requireRole } = require('../middleware/auth');
-const analytics = require('../../analytics/global');
+const { ask } = require('../../analytics/globalQueries');
 const servers = require('../../services/servers');
 
 const router = express.Router();
@@ -59,41 +59,65 @@ const keyParam = z
     message: 'Use a player UUID or name:<player name>.',
   });
 
-router.get('/overview', (req, res) => {
-  res.json({ ok: true, ...analytics.overview(req.user, onlineQuery.parse(req.query)) });
-});
+router.get(
+  '/overview',
+  asyncHandler(async (req, res) => {
+    res.json({ ok: true, ...(await ask('overview', req.user, onlineQuery.parse(req.query))) });
+  })
+);
 
-router.get('/summary', (req, res) => {
-  res.json({ ok: true, summary: analytics.summary(req.user, summaryQuery.parse(req.query)) });
-});
+router.get(
+  '/summary',
+  asyncHandler(async (req, res) => {
+    res.json({ ok: true, summary: await ask('summary', req.user, summaryQuery.parse(req.query)) });
+  })
+);
 
-router.get('/online', (req, res) => {
-  res.json({ ok: true, ...analytics.onlineSeries(req.user, onlineQuery.parse(req.query)) });
-});
+router.get(
+  '/online',
+  asyncHandler(async (req, res) => {
+    res.json({ ok: true, ...(await ask('onlineSeries', req.user, onlineQuery.parse(req.query))) });
+  })
+);
 
-router.get('/servers', (req, res) => {
-  res.json({ ok: true, servers: analytics.serverRows(req.user, serversQuery.parse(req.query)) });
-});
+router.get(
+  '/servers',
+  asyncHandler(async (req, res) => {
+    res.json({ ok: true, servers: await ask('serverRows', req.user, serversQuery.parse(req.query)) });
+  })
+);
 
-router.get('/servers/:id', (req, res) => {
-  const { range } = rangeQuery.parse(req.query);
-  res.json({ ok: true, ...analytics.serverDetail(req.user, idParam.parse(req.params.id), { range }) });
-});
+router.get(
+  '/servers/:id',
+  asyncHandler(async (req, res) => {
+    const { range } = rangeQuery.parse(req.query);
+    res.json({ ok: true, ...(await ask('serverDetail', req.user, idParam.parse(req.params.id), { range })) });
+  })
+);
 
-router.get('/players', (req, res) => {
-  res.json({ ok: true, ...analytics.playerRows(req.user, playersQuery.parse(req.query)) });
-});
+router.get(
+  '/players',
+  asyncHandler(async (req, res) => {
+    res.json({ ok: true, ...(await ask('playerRows', req.user, playersQuery.parse(req.query))) });
+  })
+);
 
-router.get('/players/:key', (req, res) => {
-  const { range } = rangeQuery.parse(req.query);
-  res.json({ ok: true, ...analytics.playerDetail(req.user, keyParam.parse(req.params.key), { range }) });
-});
+router.get(
+  '/players/:key',
+  asyncHandler(async (req, res) => {
+    const { range } = rangeQuery.parse(req.query);
+    res.json({ ok: true, ...(await ask('playerDetail', req.user, keyParam.parse(req.params.key), { range })) });
+  })
+);
 
-router.get('/hours', (req, res) => {
-  const { player, ...rest } = hoursQuery.parse(req.query);
-  const key = player ? keyParam.parse(player) : undefined;
-  res.json({ ok: true, ...analytics.activityByHour(req.user, { ...rest, player: key }) });
-});
+router.get(
+  '/hours',
+  asyncHandler(async (req, res) => {
+    const { player, ...rest } = hoursQuery.parse(req.query);
+    const key = player ? keyParam.parse(player) : undefined;
+    res.json({ ok: true, ...(await ask('activityByHour', req.user, { ...rest, player: key })) });
+  })
+);
 
 router.delete(
   '/deleted-servers/:id',

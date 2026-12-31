@@ -5,7 +5,6 @@
 
 const path = require('node:path');
 const db = require('../db');
-const { readUsercache } = require('./stats');
 const logger = require('../logger')(path.basename(__filename));
 
 /**
@@ -27,6 +26,9 @@ function playerKey(uuid, name) {
  * @returns {Promise<string|null>} earliest started_at updated, or null
  */
 async function resolveSessionUuids(serverId) {
+  // Here, not at the top: stats.js needs this file too, and the worker thread that
+  // only counts sessions (globalWorker.js) shouldn't load half the panel for it.
+  const { readUsercache } = require('./stats');
   const byName = new Map();
   for (const [uuid, name] of await readUsercache(serverId)) byName.set(String(name).toLowerCase(), uuid);
   if (!byName.size) return null;

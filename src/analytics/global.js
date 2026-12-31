@@ -27,7 +27,9 @@ const KEY_SQL = "COALESCE(lower(player_uuid), 'name:' || lower(player))";
 const IN_SCOPE = 'server_id IN (SELECT value FROM json_each(?))';
 const uuidOfKey = (key) => (key.startsWith('name:') ? null : key);
 const round3 = (n) => Math.round(n * 1000) / 1000;
-const maxStr = (a, b) => (a && a > b ? a : b);
+// One collator: localeCompare() with options builds a new one for every comparison.
+const nameOrder = new Intl.Collator(undefined, { sensitivity: 'base' });
+const byName = (a, b) => nameOrder.compare(a.name, b.name);
 
 /** Minimum start timestamp across sessions without spread-arg stack overflow. */
 function minStartOf(sessions, fallback) {
@@ -406,7 +408,9 @@ function keyFilter(key) {
  * Sessions overlapping [fromMs, now] with parsed bounds (open sessions end at now).
  * Uses a UNION ALL when bounded so SQLite can range-scan idx_sessions_server_ended
  * instead of falling back to a full scan on `(ended_at IS NULL OR ended_at >= ?)`.
- * @returns {{ serverId: string, key: string, uuid: string|null, name: string, start: number, end: number, startedAt: string }[]}
+ * A `+` keeps SQLite off an index that would be slower: started_at <= now is true
+ * for every session, and reading them all is quicker in table order.
+ * @returns {{ serverId: string, key: string, uuid: string|null, name: string, start: number, end: number, startedAt: string, open: boolean }[]}
  */
 function loadSessions(ids, fromMs, now, key) {
   if (!ids.length) return [];
@@ -415,9 +419,10 @@ function loadSessions(ids, fromMs, now, key) {
   const kf = keyFilter(key);
   let rows;
   if (fromMs === null) {
+    const everything = !key && ids.length > 1 ? '+' : '';
     rows = db.all(
       `SELECT server_id, player, player_uuid, started_at, ended_at FROM player_sessions
-        WHERE ${IN_SCOPE} AND started_at <= ?${kf.sql}`,
+        WHERE ${everything}${IN_SCOPE} AND +started_at <= ?${kf.sql}`,
       scopeJson,
       nowIso,
       ...kf.params
@@ -426,10 +431,10 @@ function loadSessions(ids, fromMs, now, key) {
     const fromIso = new Date(fromMs).toISOString();
     rows = db.all(
       `SELECT server_id, player, player_uuid, started_at, ended_at FROM player_sessions
-        WHERE ${IN_SCOPE} AND ended_at >= ? AND started_at <= ?${kf.sql}
+        WHERE ${IN_SCOPE} AND ended_at >= ? AND +started_at <= ?${kf.sql}
        UNION ALL
        SELECT server_id, player, player_uuid, started_at, ended_at FROM player_sessions
-        WHERE ${IN_SCOPE} AND ended_at IS NULL AND started_at <= ?${kf.sql}`,
+        WHERE ${IN_SCOPE} AND ended_at IS NULL AND +started_at <= ?${kf.sql}`,
       scopeJson,
       fromIso,
       nowIso,
@@ -455,6 +460,7 @@ function loadSessions(ids, fromMs, now, key) {
       start,
       end,
       startedAt: r.started_at,
+      open: !r.ended_at,
     };
   }
   if (n !== out.length) out.length = n;
@@ -463,43 +469,47 @@ function loadSessions(ids, fromMs, now, key) {
 
 /**
  * Aggregate per (server, player) play time and session counts from an already-
- * loaded sessions array, clipped to [from, now].
- * @returns {{ serverId: string, key: string, uuid: string|null, name: string, nameAt: string, secs: number, sessions: number }[]}
+ * loaded sessions array, clipped to [from, now]. `last` and `online` hold for
+ * all time too: whoever played in the window played their latest session in it.
+ * @returns {{ serverId: string, key: string, uuid: string|null, name: string, nameAt: string, secs: number, sessions: number, last: number, online: boolean }[]}
  */
 function aggregatePlayStats(sessions, from, now) {
-  const acc = new Map();
+  /** @type {Map<string, Map<string, any>>} */
+  const servers = new Map();
+  const out = [];
   for (let i = 0; i < sessions.length; i++) {
     const s = sessions[i];
-    const a = from !== null && s.start < from ? from : s.start;
-    const b = s.end > now ? now : s.end;
-    const ms = b - a;
-    const id = `${s.serverId}\0${s.key}`;
-    let e = acc.get(id);
+    let players = servers.get(s.serverId);
+    if (!players) servers.set(s.serverId, (players = new Map()));
+    let e = players.get(s.key);
     if (!e) {
-      e = { serverId: s.serverId, key: s.key, uuid: s.uuid, name: s.name, nameAt: s.startedAt, ms: 0, sessions: 0 };
-      acc.set(id, e);
+      e = {
+        serverId: s.serverId,
+        key: s.key,
+        uuid: s.uuid,
+        name: s.name,
+        nameAt: s.startedAt,
+        ms: 0,
+        secs: 0,
+        sessions: 0,
+        last: 0,
+        online: false,
+      };
+      players.set(s.key, e);
+      out.push(e);
     }
+    const ms = Math.min(s.end, now) - (from !== null && s.start < from ? from : s.start);
     if (ms > 0) e.ms += ms;
     if (from === null || s.start >= from) e.sessions += 1;
+    if (s.end > e.last) e.last = s.end;
+    if (s.open) e.online = true;
     if (s.startedAt >= e.nameAt) {
       e.name = s.name;
       e.nameAt = s.startedAt;
     }
   }
-  const out = [];
-  for (const e of acc.values()) {
-    if (e.ms <= 0 && e.sessions <= 0) continue;
-    out.push({
-      serverId: e.serverId,
-      key: e.key,
-      uuid: e.uuid,
-      name: e.name,
-      nameAt: e.nameAt,
-      secs: Math.round(e.ms / 1000),
-      sessions: e.sessions,
-    });
-  }
-  return out;
+  for (const e of out) e.secs = Math.round(e.ms / 1000);
+  return out.filter((e) => e.ms > 0 || e.sessions > 0);
 }
 
 /** All-time first/last activity per (server, player). Map key `${serverId}\0${key}`. */
@@ -549,30 +559,23 @@ function serverSeenStats(ids, now) {
 }
 
 /** Collapse per-server entries to one record per player, newest name wins. */
-function groupByPlayer(entries, seen) {
+function groupByPlayer(entries) {
   const byKey = new Map();
-  for (let i = 0; i < entries.length; i++) {
-    const e = entries[i];
+  for (const e of entries) {
     let p = byKey.get(e.key);
     if (!p) {
-      p = {
-        key: e.key,
-        uuid: e.uuid,
-        name: e.name,
-        nameAt: '',
-        playSeconds: 0,
-        sessions: 0,
-        serverIds: new Set(),
-      };
+      p = { key: e.key, uuid: e.uuid, name: e.name, nameAt: '', playSeconds: 0, sessions: 0, last: 0, online: false };
+      p.serverIds = new Set();
       byKey.set(e.key, p);
     }
     p.playSeconds += e.secs;
     p.sessions += e.sessions;
     p.serverIds.add(e.serverId);
-    const at = (seen && seen.get(`${e.serverId}\0${e.key}`)?.lastSeen) || e.nameAt;
-    if (at >= p.nameAt) {
+    p.last = Math.max(p.last, e.last);
+    p.online = p.online || e.online;
+    if (e.nameAt >= p.nameAt) {
       p.name = e.name;
-      p.nameAt = at;
+      p.nameAt = e.nameAt;
     }
   }
   return byKey;
@@ -686,7 +689,6 @@ function overview(user, opts = {}) {
     r.sessions += e.sessions;
     r.players += 1;
   }
-  const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
   const servers = [...byServerMap.values()].sort((a, b) => b.playSeconds - a.playSeconds || byName(a, b));
 
   // Top 10 players by play time.
@@ -770,7 +772,6 @@ function serverRows(user, opts = {}) {
     if (s.online) r.online = true;
   }
   const list = [...rows.values()];
-  const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
   const sorters = {
     playtime: (a, b) => b.playSeconds - a.playSeconds || byName(a, b),
     players: (a, b) => b.players - a.players || byName(a, b),
@@ -790,16 +791,15 @@ function serverDetail(user, id, opts = {}) {
   const now = Date.now();
   const from = rangeFrom(r, now);
   const sessions = loadSessions([id], from, now);
-  const seen = seenStats([id], now);
-  const players = [...groupByPlayer(aggregatePlayStats(sessions, from, now), seen).values()]
+  const players = [...groupByPlayer(aggregatePlayStats(sessions, from, now)).values()]
     .map((p) => ({
       key: p.key,
       uuid: p.uuid,
       name: p.name,
       playSeconds: p.playSeconds,
       sessions: p.sessions,
-      lastSeen: seen.get(`${id}\0${p.key}`)?.lastSeen || null,
-      online: Boolean(seen.get(`${id}\0${p.key}`)?.online),
+      lastSeen: new Date(p.last).toISOString(),
+      online: p.online,
     }))
     .sort((a, b) => b.playSeconds - a.playSeconds || a.name.localeCompare(b.name));
 
@@ -820,6 +820,24 @@ function serverDetail(user, id, opts = {}) {
   return { server, players, daily };
 }
 
+// Searching, sorting and "Load More" each ask again for the same players, so the
+// last list is kept for a few seconds unless a session started or ended meanwhile.
+const PLAYERS_KEPT_MS = 15_000;
+let lastPlayers = { id: '', until: 0, list: [] };
+
+function playersInRange(ids, range, now) {
+  const scopeJson = JSON.stringify(ids);
+  const newest = db.get('SELECT MAX(id) AS id FROM player_sessions').id;
+  const open = db.get(`SELECT COUNT(*) AS n FROM player_sessions WHERE ${IN_SCOPE} AND ended_at IS NULL`, scopeJson).n;
+  const id = [range, newest, open, scopeJson].join(' ');
+  if (lastPlayers.id !== id || now >= lastPlayers.until) {
+    const from = rangeFrom(range, now);
+    const list = [...groupByPlayer(aggregatePlayStats(loadSessions(ids, from, now), from, now)).values()];
+    lastPlayers = { id, until: now + PLAYERS_KEPT_MS, list };
+  }
+  return lastPlayers.list;
+}
+
 /** Paged, searchable player list across the scoped servers. */
 function playerRows(user, opts = {}) {
   const range = normRange(opts.range);
@@ -828,49 +846,32 @@ function playerRows(user, opts = {}) {
   const offset = Math.max(0, Math.trunc(Number(opts.cursor)) || 0);
   if (!ids.length) return { rows: [], total: 0, nextCursor: null };
   const now = Date.now();
-  const from = rangeFrom(range, now);
-  const sessions = loadSessions(ids, from, now);
-  const seen = seenStats(ids, now);
-  let players = [...groupByPlayer(aggregatePlayStats(sessions, from, now), seen).values()];
   const q = String(opts.q || '')
     .trim()
     .toLowerCase();
-  if (q) players = players.filter((p) => p.name.toLowerCase().includes(q) || p.key.startsWith(q));
-  const lastSeenOf = (p) => {
-    let last = '';
-    for (const id of p.serverIds) last = maxStr(seen.get(`${id}\0${p.key}`)?.lastSeen, last);
-    return last;
-  };
-  const onlineOf = (p) => [...p.serverIds].some((id) => seen.get(`${id}\0${p.key}`)?.online);
-  const decorated = players.map((p) => ({ p, last: lastSeenOf(p), online: onlineOf(p) }));
-  const byName = (a, b) => a.p.name.localeCompare(b.p.name, undefined, { sensitivity: 'base' });
+  const players = playersInRange(ids, range, now).filter(
+    (p) => !q || p.name.toLowerCase().includes(q) || p.key.startsWith(q)
+  );
   const sorters = {
-    playtime: (a, b) => b.p.playSeconds - a.p.playSeconds || byName(a, b),
-    lastSeen: (a, b) => b.last.localeCompare(a.last) || byName(a, b),
+    playtime: (a, b) => b.playSeconds - a.playSeconds || byName(a, b),
+    lastSeen: (a, b) => b.last - a.last || byName(a, b),
     name: byName,
-    serverCount: (a, b) => b.p.serverIds.size - a.p.serverIds.size || b.p.playSeconds - a.p.playSeconds || byName(a, b),
+    serverCount: (a, b) => b.serverIds.size - a.serverIds.size || b.playSeconds - a.playSeconds || byName(a, b),
   };
-  decorated.sort(sorters[opts.sort] || sorters.playtime);
-  const page = decorated.slice(offset, offset + limit).map(({ p, last, online }) => {
-    let first = '';
-    for (const id of p.serverIds) {
-      const f = seen.get(`${id}\0${p.key}`)?.firstSeen;
-      if (f && (!first || f < first)) first = f;
-    }
-    return {
-      key: p.key,
-      uuid: p.uuid,
-      name: p.name,
-      playSeconds: p.playSeconds,
-      sessions: p.sessions,
-      lastSeen: last || null,
-      online,
-      firstSeen: first || null,
-      servers: [...p.serverIds].map((id) => ({ id, name: meta.get(id).name, deleted: meta.get(id).deleted })),
-    };
-  });
+  players.sort(sorters[opts.sort] || sorters.playtime);
+  const page = players.slice(offset, offset + limit).map((p) => ({
+    key: p.key,
+    uuid: p.uuid,
+    name: p.name,
+    playSeconds: p.playSeconds,
+    sessions: p.sessions,
+    lastSeen: new Date(p.last).toISOString(),
+    online: p.online,
+    firstSeen: [...seenStats([...p.serverIds], now, p.key).values()].map((s) => s.firstSeen).sort()[0] || null,
+    servers: [...p.serverIds].map((id) => ({ id, name: meta.get(id).name, deleted: meta.get(id).deleted })),
+  }));
   const next = offset + limit;
-  return { rows: page, total: decorated.length, nextCursor: next < decorated.length ? next : null };
+  return { rows: page, total: players.length, nextCursor: next < players.length ? next : null };
 }
 
 /** One player across every server the user may see (deleted ones included). */
