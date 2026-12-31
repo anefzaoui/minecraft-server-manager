@@ -27,7 +27,7 @@ function autoNoteText({ state, version, detail }) {
     case 'unknown-minecraft':
       return `${version} waits for you: its site doesn't say which Minecraft version it's for.`;
     case 'installed-gone':
-      return `${version} waits for you: its site no longer has the build you run, so the panel can't tell which one is newer.`;
+      return `${version} waits for you: its site no longer has the build you run, so the panel can't tell what the new one needs.`;
     case 'pack-content':
       return `${version} waits for you: the server also starts with a broken ${detail}, so the panel couldn't tell whether the update worked.`;
     default:

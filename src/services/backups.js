@@ -397,8 +397,6 @@ async function restoreBackupCore(
     releaseReservation();
   }
 
-  if (followFiles) require('./mods').followRestoredFiles(serverId);
-
   const from =
     backup.server_id === serverId
       ? null
@@ -409,6 +407,14 @@ async function restoreBackupCore(
     type: 'backup-restored',
     summary: `Restored backup ${backup.filename}${from ? ` of ${from}` : ''}.`,
   });
+  if (followFiles) {
+    // The files are in place, so trouble here must not call the restore a failure.
+    try {
+      await require('./restoredContent').followRestoredFiles(serverId, { actor, from: backup.server_id });
+    } catch (err) {
+      logger.warn('The mod list could not be matched to the restored files.', { serverId, err: serializeError(err) });
+    }
+  }
   if (mcVersion) {
     const changes = await require('./versionChange').settingsFor(servers.getServer(serverId), mcVersion);
     servers.updateServer(serverId, changes, { actor, keepPins: require('./versionPins').VERSION_PIN_KEYS });

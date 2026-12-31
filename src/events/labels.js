@@ -29,6 +29,7 @@ const LABELS = {
   'mc-version-updated': 'Minecraft Version Updated',
   'mod-excluded': 'Mod Left Out',
   'mod-install-failed': 'Mods Not Installed',
+  'mods-restored': 'Mod List Updated',
   oom: 'Out of Memory',
   'outside-power': 'API or Discord Action',
   'outside-power-failed': 'API or Discord Action Failed',

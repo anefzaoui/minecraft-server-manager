@@ -899,6 +899,17 @@ async function resolveDownload(serverId, input, { kind, ignoreVersion = false } 
   return { downloadUrl, meta, kind: targetKind };
 }
 
+/** Another build is in this file now: what was offered was newer than the one before, maybe not than this one. */
+function forgetOffer(serverId, filename) {
+  db.run(
+    `UPDATE update_checks SET latest_version = NULL, latest_name = NULL, changelog_url = NULL
+      WHERE subject_type = 'content'
+        AND subject_id = (SELECT id FROM server_content WHERE server_id = ? AND filename = ?)`,
+    serverId,
+    filename
+  );
+}
+
 /**
  * Install an already-resolved download (URL + metadata) as an overlay.
  * The shared tail of every install path: library download → quota check →
@@ -933,6 +944,7 @@ async function installResolved(
     lib.version,
     lib.icon_url
   );
+  forgetOffer(serverId, filename);
   // ignoreVersion is only ever set by the single-URL install path; bulk zip
   // imports call this without it, so their override flags stay false.
   // meta.mcVersions/meta.loaders are only set for modrinth sources (curseforge
@@ -1153,57 +1165,6 @@ async function swapOverlayBuild(serverId, row, lib) {
     row.id
   );
   return { filename };
-}
-
-/**
- * After a restore: a mod updated since that backup has its old jar back, while
- * its row still names the newer one. Point the row at the jar that is there.
- * Otherwise the next pack update would put the newer jar beside it, and a
- * loader refuses to start with the same mod twice.
- * @param {string} serverId
- * @returns {number} how many rows changed
- */
-function followRestoredFiles(serverId) {
-  const server = serversService.getServer(serverId);
-  if (!server) return 0;
-  const fileOf = (kind, name) => {
-    const abs = dataPath('servers', serverId, contentDir(server, kind), name);
-    if (fs.existsSync(abs)) return 'on';
-    return fs.existsSync(`${abs}.disabled`) ? 'off' : null;
-  };
-  const rows = db.all(
-    `SELECT sc.id, sc.kind, sc.filename, lf.platform, lf.project_id
-       FROM server_content sc JOIN library_files lf ON lf.id = sc.library_id
-      WHERE sc.server_id = ? AND sc.managed_by = 'overlay' AND lf.project_id IS NOT NULL`,
-    serverId
-  );
-  const taken = new Set(rows.map((r) => r.filename));
-  let changed = 0;
-  for (const row of rows) {
-    if (fileOf(row.kind, row.filename)) continue;
-    const there = db
-      .all(
-        'SELECT * FROM library_files WHERE platform = ? AND project_id = ? ORDER BY created_at DESC',
-        row.platform,
-        row.project_id
-      )
-      .find((lib) => !taken.has(lib.filename) && fileOf(row.kind, lib.filename));
-    if (!there) continue;
-    db.run(
-      `UPDATE server_content SET library_id = ?, filename = ?, version = ?, enabled = ?,
-         previous_library_id = NULL, previous_version = NULL, previous_at = NULL,
-         auto_state = NULL, auto_version = NULL, auto_detail = NULL
-        WHERE id = ?`,
-      there.id,
-      there.filename,
-      there.version,
-      fileOf(row.kind, there.filename) === 'on' ? 1 : 0,
-      row.id
-    );
-    taken.add(there.filename);
-    changed += 1;
-  }
-  return changed;
 }
 
 /** Tell automatic updates to leave one overlay mod alone, or to include it again. */
@@ -1553,6 +1514,7 @@ async function installLocalContent(
     lib.version,
     lib.icon_url
   );
+  forgetOffer(serverId, installed);
   if (excludeToken) excludePackMod(serverId, excludeToken, { actor });
   recordEvent({
     serverId,
@@ -1583,7 +1545,6 @@ module.exports = {
   swapOverlayBuild,
   revertOverlayUpdate,
   reapplyOverlay,
-  followRestoredFiles,
   packManifestIndex,
   contentDir,
   contentKindOf,

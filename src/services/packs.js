@@ -18,6 +18,7 @@ const modsService = require('./mods');
 const versionPins = require('./versionPins');
 const gtnhApi = require('./gtnhApi');
 const { pickJavaTag, parseVersion } = require('./javaMatrix');
+const { newerThan, unlessGone } = require('../utils/published');
 
 /**
  * Resolve a pack reference to install candidates.
@@ -51,6 +52,7 @@ async function resolvePack(platform, ref, { versionId = null, mcVersion, include
       iconUrl: project.iconUrl,
       versionId: String(file.fileId),
       versionName: file.name,
+      versionDate: file.fileDate,
       mcVersion: pickMcVersion(file.gameVersions),
       allVersions: files.slice(0, 25).map((f) => ({
         id: String(f.fileId),
@@ -76,6 +78,7 @@ async function resolvePack(platform, ref, { versionId = null, mcVersion, include
       iconUrl: project.iconUrl,
       versionId: version.id,
       versionName: version.version_number,
+      versionDate: version.date_published,
       mcVersion: version.game_versions[version.game_versions.length - 1] || null,
       loaders: version.loaders,
       allVersions: versions.slice(0, 25).map((v) => ({
@@ -121,6 +124,7 @@ async function resolvePack(platform, ref, { versionId = null, mcVersion, include
       iconUrl: null,
       versionId: entry.version,
       versionName: entry.version,
+      versionDate: entry.releaseDate,
       mcVersion: '1.7.10',
       maxJavaVersion: entry.maxJavaVersion,
       channel: entry.channel,
@@ -313,6 +317,12 @@ async function applyPack(serverId, resolved, { actor = 'system', force = false }
     resolved.maxJavaVersion ?? null,
     resolved.channel ?? null
   );
+  // What was on offer was newer than the version before this one, not than this one.
+  db.run(
+    `UPDATE update_checks SET latest_version = NULL, latest_name = NULL, changelog_url = NULL
+      WHERE subject_type = 'pack' AND subject_id = ?`,
+    serverId
+  );
   recordEvent({
     serverId,
     actor,
@@ -341,40 +351,60 @@ function getPack(serverId) {
   return db.get('SELECT * FROM server_packs WHERE server_id = ?', serverId) || null;
 }
 
+/** When the site published the version a server has, or null: it no longer has it. */
+async function pinnedDate(pack, resolved) {
+  const id = String(pack.pinned_version_id);
+  const listed = (resolved.allVersions || []).find((v) => v.id === id);
+  if (listed) return listed.date;
+  if (pack.platform === 'modrinth') return (await unlessGone(modrinth.getVersion(id)))?.date_published;
+  if (pack.platform === 'curseforge')
+    return (await unlessGone(curseforge.getFile(Number(resolved.projectId), Number(id))))?.fileDate;
+  return null; // GTNH's list is complete
+}
+
+/**
+ * Whether a version came out after the one the server has. The newest version of a
+ * list can be older than that: a site takes versions down, and somebody can run a
+ * beta that is ahead of the last release. What can't be told isn't newer.
+ * @param {object} pack      the server_packs row
+ * @param {object} resolved  the version, from resolvePack()
+ */
+async function isNewerThanPinned(pack, resolved) {
+  const id = String(pack.pinned_version_id);
+  if (resolved.versionId === id) return false;
+  const since = newerThan(Date.parse((await pinnedDate(pack, resolved)) || ''), pack.installed_at);
+  const at = Date.parse(resolved.versionDate || '');
+  if (Number.isFinite(at) && at !== since) return at > since;
+  // Out at the same time, or without a date: the site's own order, newest first.
+  const place = (which) => (resolved.allVersions || []).findIndex((v) => v.id === which);
+  return place(resolved.versionId) !== -1 && place(resolved.versionId) < place(id);
+}
+
 /** Latest available version for a server's pinned pack (for the update checker). */
 async function latestFor(serverId) {
   const pack = getPack(serverId);
   if (!pack) return null;
   if (pack.platform === 'ftb') return null; // FTB API not wired for checks yet
-  if (pack.platform === 'gtnh') {
-    // Track the channel this server was pinned from: a stable server must never
-    // be offered a beta, and a beta server should see beta releases.
-    const newest = await gtnhApi.latest({ includeBeta: pack.channel === 'beta' });
-    if (!newest) return null;
-    return {
-      current: { id: pack.pinned_version_id, name: pack.pinned_version_name },
-      latest: { id: newest.version, name: newest.version },
-      updateAvailable: newest.version !== pack.pinned_version_id,
-      projectName: pack.project_name,
-      projectRef: pack.project_ref,
-      platform: pack.platform,
-      // A real per-version diff link (from the index entry) rather than the
-      // generic "all files" page the checker falls back to for other platforms.
-      changelogUrl: newest.changelogUrl,
-    };
-  }
   // Scope "latest" to the server's own MC version - otherwise the checker
   // offers upgrades that silently cross MC versions.
   const server = serversService.getServer(serverId);
   const mcVersion = server && !['LATEST', 'SNAPSHOT'].includes(server.mc_version) ? server.mc_version : undefined;
-  const resolved = await resolvePack(pack.platform, pack.project_ref, { mcVersion });
+  const resolved = await resolvePack(pack.platform, pack.project_ref, {
+    mcVersion,
+    // Track the channel this server was pinned from: a stable GTNH server must
+    // never be offered a beta, and a beta server should see beta releases.
+    includeBeta: pack.channel === 'beta',
+  });
   return {
     current: { id: pack.pinned_version_id, name: pack.pinned_version_name },
     latest: { id: resolved.versionId, name: resolved.versionName },
-    updateAvailable: resolved.versionId !== pack.pinned_version_id,
+    updateAvailable: await isNewerThanPinned(pack, resolved),
     projectName: pack.project_name,
     projectRef: pack.project_ref,
     platform: pack.platform,
+    // GTNH has a real per-version diff link; for the others the checker falls
+    // back to the pack's "all files" page.
+    ...(resolved.changelogUrl ? { changelogUrl: resolved.changelogUrl } : {}),
   };
 }
 
@@ -509,6 +539,7 @@ module.exports = {
   compareMcVersions,
   baselineMcVersion,
   latestFor,
+  isNewerThanPinned,
   afterPackOperation,
   packEnv,
   normalizeCurseforgeRef,
