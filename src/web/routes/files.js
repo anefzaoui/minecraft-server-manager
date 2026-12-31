@@ -11,6 +11,7 @@ const express = require('express');
 const multer = require('multer');
 const { z } = require('zod');
 const files = require('../../services/files');
+const selection = require('../../services/fileSelection');
 const servers = require('../../services/servers');
 const { dataPath } = require('../../storage/pathGuard');
 const logger = require('../../logger')('files');
@@ -163,6 +164,66 @@ function makeRouter(scope) {
     asyncHandler(async (req, res, next) => {
       const rel = pathSchema.parse(req.query.path ?? '');
       res.json({ ok: true, ...(await files.remove(sid(req), rel, { actor: actorOf(req) })) });
+    })
+  );
+
+  // ---- Several items at once ----
+  // 207 when an item failed: a caller that only looks at `ok` or the status can't take a
+  // half-done action for a finished one. The paths of a big folder outgrow the app-wide
+  // body limit, so these have their own (see web/app.js).
+  const selectionBody = express.json({ limit: '2mb' });
+  const pathsSchema = z.object({ paths: z.array(z.string().min(1).max(4096)) });
+  const withDest = pathsSchema.extend({ dest: pathSchema });
+  const report = (res, outcome) =>
+    res.status(outcome.failed ? 207 : 200).json({ ok: outcome.failed === 0, ...outcome });
+
+  router.post(
+    '/selection/delete',
+    selectionBody,
+    asyncHandler(async (req, res) => {
+      const { paths } = pathsSchema.parse(req.body);
+      report(res, await selection.removeMany(sid(req), paths, { actor: actorOf(req) }));
+    })
+  );
+
+  router.post(
+    '/selection/move',
+    selectionBody,
+    asyncHandler(async (req, res) => {
+      const { paths, dest } = withDest.parse(req.body);
+      report(res, await selection.moveMany(sid(req), paths, dest, { actor: actorOf(req) }));
+    })
+  );
+
+  router.post(
+    '/selection/copy',
+    selectionBody,
+    asyncHandler(async (req, res) => {
+      const { paths, dest } = withDest.parse(req.body);
+      report(res, await selection.copyMany(sid(req), paths, dest, { actor: actorOf(req) }));
+    })
+  );
+
+  // Checks the selection and answers with a token; the GET below sends the zip itself.
+  router.post(
+    '/selection/zip',
+    selectionBody,
+    asyncHandler(async (req, res) => {
+      const { paths } = pathsSchema.parse(req.body);
+      const server = scope === 'server' ? servers.getServer(req.params.id) : null;
+      report(
+        res,
+        await selection.prepareZip(sid(req), paths, { userId: req.user.id, serverName: server?.display_name })
+      );
+    })
+  );
+
+  router.get(
+    '/selection/zip/:token',
+    asyncHandler(async (req, res) => {
+      const zip = selection.preparedZip(sid(req), req.params.token, { userId: req.user.id });
+      res.attachment(zip.filename.replace(/[\\/:*?"<>|\0]/g, '_'));
+      await selection.sendZip(zip, res);
     })
   );
 

@@ -171,7 +171,7 @@ const CAPABILITY_INFO = {
       'Back up now, restore a backup, download, rename, and delete archives of this server.',
       'Schedule backups for this server.',
     ],
-    excludes: 'Retention rules, which stay admin-only.',
+    excludes: "Retention rules and the panel's own snapshots, which stay admin-only.",
     reach: [
       'POST /api/servers/:id/backups',
       'POST /api/servers/:id/backups/:backupId/restore',

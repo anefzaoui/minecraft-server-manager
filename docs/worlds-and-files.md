@@ -73,3 +73,14 @@ The install runs as one task with progress, through the same checks as any other
 A big collection is shown 100 projects at a time, and one install takes one such part. Modrinth doesn't say whether a collection is private, empty, or deleted, so the panel can't either: set it to public and check the link.
 
 In the create wizard, **Add Collection** on the **From Mods** tab adds a collection's mods to your selection, matched to the loader and Minecraft version picked there. A new server starts with up to 50 picked mods; add more from its Mods tab later.
+
+## Several files at once
+
+Every row in the file manager has a checkbox. Tick the files and folders you want, and a bar appears at the bottom of the list with how many are selected and what you can do with them: **Download as Zip**, **Move to…**, **Copy to…** and **Delete**.
+
+- **Shift** and a click takes every row between the last one you ticked and this one. The checkbox at the top of the list (**Select All** on a phone) takes the whole folder. With the keyboard, move with **Tab** and tick with **Space**.
+- The **X** in the bar or the **Esc** key clears the selection.
+
+Each item is checked by itself. When some can't be done, for example because a file with the same name is already there, the rest still is, and a list says which ones failed and why. After a delete the failed ones stay selected, so you can try them again.
+
+A zip can hold up to 2 GB and 20,000 files; for a whole server, [make a backup](backups.md) instead. Links are left out of a zip. If a file disappears while the zip is being made, as can happen on a running server, the zip contains a `NOT-INCLUDED.txt` that names it.

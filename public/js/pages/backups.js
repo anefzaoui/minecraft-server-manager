@@ -68,6 +68,16 @@ document.addEventListener('click', async (e) => {
     return createBackup(createBtn.dataset.serverId, createBtn.dataset.serverName || 'server');
   }
 
+  const snapshotBtn = e.target.closest('[data-panel-snapshot-create]');
+  if (snapshotBtn) return createPanelSnapshot(snapshotBtn);
+  const allBtn = e.target.closest('[data-panel-snapshots-all]');
+  if (allBtn) {
+    const rows = [...document.querySelectorAll('#panel-snapshots-table tr[hidden]')];
+    for (const row of rows) row.hidden = false;
+    allBtn.parentElement.remove();
+    return;
+  }
+
   const btn = e.target.closest('[data-backup-action]');
   if (!btn) return;
   const row = btn.closest('[data-backup-row]');
@@ -240,6 +250,19 @@ async function createBackup(serverId, serverName) {
   } catch (err) {
     if (err.dismissed) return; // progress hidden - the task tray takes over
     toast(err.message || 'That backup could not be created. Please try again.', { kind: 'error', timeout: 9000 });
+  }
+}
+
+/** The panel's own database, on the global page (admins only). */
+async function createPanelSnapshot(btn) {
+  const restore = setBusy(btn, 'Creating…');
+  try {
+    await postJSON('/api/backups/panel-snapshots', {});
+    toast('Panel snapshot created.');
+    setTimeout(() => location.reload(), 800);
+  } catch (err) {
+    restore();
+    toast(err.message || 'The snapshot could not be created. Please try again.', { kind: 'error', timeout: 9000 });
   }
 }
 

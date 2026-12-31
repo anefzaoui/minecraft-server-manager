@@ -1,0 +1,15 @@
+{{! What to do with the selected rows (public/js/pages/files.js). It sticks to the bottom
+    of the screen while the list is longer, so it is in reach wherever the last row was
+    ticked, and with a thumb on a phone. }}
+<div id="files-selection" hidden role="region" aria-label="Selected files" class="sticky bottom-0 z-10 flex flex-col gap-2 rounded-b-lg border-t border-line-strong bg-raised p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-modal sm:flex-row sm:items-center">
+  <div class="flex items-center gap-2">
+    <button class="btn btn-ghost btn-sm" type="button" data-selection="clear" aria-label="Clear the selection" data-tip="Clear the selection (Esc).">{{{icon 'x' 'size-3.5'}}}</button>
+    <span class="text-sm font-medium text-ink" id="files-selection-count" aria-live="polite"></span>
+  </div>
+  <div class="grid grid-cols-2 gap-2 sm:ml-auto sm:flex">
+    <button class="btn btn-sm" type="button" data-selection="zip">{{{icon 'folder-archive' 'size-3.5'}}} Download as Zip</button>
+    <button class="btn btn-sm" type="button" data-selection="move">{{{icon 'move' 'size-3.5'}}} Move to…</button>
+    <button class="btn btn-sm" type="button" data-selection="copy">{{{icon 'copy' 'size-3.5'}}} Copy to…</button>
+    <button class="btn btn-danger btn-sm" type="button" data-selection="delete">{{{icon 'trash-2' 'size-3.5'}}} Delete</button>
+  </div>
+</div>

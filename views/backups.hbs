@@ -44,5 +44,8 @@
 {{else}}
   {{> empty-state iconName='archive' title='No Backups Yet' message="Create one from a server's Backups tab. Scheduled and pre-update backups also collect here, with their reason and retention tracked."}}
 {{/if}}
+{{#if panelSnapshots}}
+  {{> backups/panel-snapshots}}
+{{/if}}
 <script type="application/json" id="backups-targets">{{jsonScript restoreTargets}}</script>
 <script type="module" src="/js/pages/backups.js"></script>
