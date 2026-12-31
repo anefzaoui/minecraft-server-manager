@@ -5,9 +5,20 @@
 // step in turn, and looks at what each way of going on makes of it.
 
 require('./helpers/env');
-const test = require('node:test');
+const nodeTest = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+
+/** A panel that waits for ever is a failure here, not a run that never ends. */
+const test = (/** @type {string} */ name, /** @type {any} */ fn) => nodeTest(name, { timeout: 120_000 }, fn);
+
+// Whatever a failed test left waiting has nothing to wait for anymore. It would go on into the
+// next test otherwise, and keep the whole run from ending.
+nodeTest.afterEach(async () => {
+  world.containers.clear();
+  stateFile.remove();
+  await new Promise((resolve) => realTimeout(resolve, 20));
+});
 
 // Everything here waits for Docker in real life. The answers are there at once in this file.
 const realTimeout = global.setTimeout;
@@ -567,6 +578,7 @@ for (const back of [false, true]) {
         world.me = me;
         const settling = settle();
         assert.ok(await waits(settling), `${phase}, ${me === NEW ? 'the new one' : 'a third one'}`);
+        if (me !== NEW) world.containers.delete(OLD); // as an update that worked leaves it
         stateFile.write({ .../** @type {any} */ (stateFile.read()), phase: me === NEW ? 'waiting' : 'done' });
         await settling;
       }
@@ -590,6 +602,57 @@ for (const back of [false, true]) {
     });
   }
 }
+
+for (const me of ['new', 'old']) {
+  for (const left of ['the result', 'nothing']) {
+    test(`the ${me} container does not wait for itself, without the new one's id and with ${left} left`, async () => {
+      await prepared({}, { phase: 'stopping', newId: undefined });
+      const fresh = {
+        Id: NEW,
+        Name: `/${NAME}-new`,
+        Config: { Labels: { 'msm.panel-update': 'u1' } },
+        State: { Running: true },
+      };
+      world.containers.set(NEW, fresh);
+      world.old.State.Running = me === 'old';
+      world.me = (me === 'new' ? NEW : OLD).slice(0, 12); // what a host name tells
+      const settling = settle();
+      assert.ok(await waits(settling));
+      world.containers.delete(me === 'new' ? OLD : NEW);
+      if (left === 'nothing') stateFile.remove();
+      else {
+        const state = /** @type {any} */ (stateFile.read());
+        assert.equal(state.newId, undefined);
+        stateFile.write({ ...state, phase: me === 'new' ? 'done' : 'undone' });
+      }
+      await settling; // and it opens its database
+    });
+  }
+}
+
+test('a panel that can not tell which container it is does not wait once the update has ended', async () => {
+  await prepared({}, { phase: 'stopping', newId: NEW });
+  world.me = null;
+  const settling = settle();
+  assert.ok(await waits(settling));
+  stateFile.write({ .../** @type {any} */ (stateFile.read()), phase: 'done' });
+  await settling;
+});
+
+test('a new container whose id was never written down completes the switch when the helper is gone', async () => {
+  await prepared({}, { phase: 'switching', newId: undefined });
+  world.containers.delete('helper');
+  world.old.State.Running = false;
+  world.containers.set(NEW, {
+    Id: NEW,
+    Config: { Labels: { 'msm.panel-update': 'u1' } },
+    State: { Running: true },
+  });
+  world.me = NEW;
+  await settle();
+  const state = stateFile.read();
+  assert.deepEqual([state?.phase, state?.newId], ['waiting', NEW]);
+});
 
 test('a new container started after the helper died completes the switch itself', async () => {
   for (const phase of ['stopping', 'switching']) {

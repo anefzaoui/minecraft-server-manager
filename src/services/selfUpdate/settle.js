@@ -24,6 +24,7 @@ const {
   save,
   trySave,
   CUT_OFF,
+  LABEL,
 } = require('./replace');
 const { serializeError } = require('../../utils/logSanitize');
 const { version } = require('../../../package.json');
@@ -69,13 +70,34 @@ function mayOpen(/** @type {State} */ state, /** @type {Who} */ who) {
   return who === 'old' && (state.phase === 'prepared' || state.phase === 'creating');
 }
 
-/** The update has ended and left a running panel. A third one on the same database is one too many. */
-async function whileOneRuns(/** @type {State} */ state) {
-  const oneRuns = async () =>
-    Boolean((await findNew(state))?.State.Running || (await look(state.oldId))?.State.Running);
-  for (let first = true; await whenDockerAnswers(oneRuns); first = false) {
-    if (first) logger.warn('Another panel container already runs on this data folder, so this one waits.');
-    await sleep(LOOK_AGAIN_MS);
+/** The new container's id may not be written down yet, or never was: its label says whose it is. */
+async function whoAmIReally(/** @type {State} */ state) {
+  const who = whoAmI(state);
+  const own = ownContainerId();
+  if (who !== 'other' || !own) return who;
+  const me = await whenDockerAnswers(() => look(own));
+  if ((me?.Config.Labels || {})[LABEL] !== state.id) return who;
+  state.newId = me.Id;
+  return 'new';
+}
+
+/**
+ * The update has ended and left a running panel. Another one on the same database is one too many.
+ * A panel never waits for itself, so one that can't tell which container it is doesn't wait.
+ */
+async function whileAnotherRuns(/** @type {State} */ state) {
+  const own = ownContainerId();
+  if (!own) return;
+  const runs = (/** @type {any} */ c) => Boolean(c?.State.Running && !c.Id.startsWith(own));
+  const another = async () => runs(await findNew(state)) || runs(await look(state.oldId));
+  try {
+    for (let first = true; await whenDockerAnswers(another); first = false) {
+      if (first) logger.warn('Another panel container already runs on this data folder, so this one waits.');
+      await sleep(LOOK_AGAIN_MS);
+    }
+  } catch (err) {
+    // The update is over, so nothing about it may change anymore.
+    logger.error('Docker does not say whether another panel runs, so this one starts.', { err: serializeError(err) });
   }
 }
 
@@ -86,6 +108,7 @@ async function settle() {
   if (who === 'new' && NEW_RUNS.has(state.phase)) return; // needs no answer from Docker
 
   try {
+    who = await whoAmIReally(state);
     for (let first = true; ; first = false) {
       const now = state;
       if (await whenDockerAnswers(() => helperIsAlive(now))) {
@@ -96,11 +119,8 @@ async function settle() {
       if (first) logger.info('The panel waits for its turn in an update.', { phase: state.phase, who });
       await sleep(LOOK_AGAIN_MS);
       state = stateFile.read();
-      if (!state || stateFile.hasEnded(state)) {
-        if (who === 'other') await whileOneRuns(state || now);
-        return;
-      }
-      who = whoAmI(state); // the new container's id is written down after it was made
+      if (!state || stateFile.hasEnded(state)) return await whileAnotherRuns(state || now);
+      who = await whoAmIReally(state); // the new container's id is written down after it was made
     }
     if (who === 'old') return await undo(state, CUT_OFF, { self: true });
     if (who === 'new') {
