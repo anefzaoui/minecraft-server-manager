@@ -100,6 +100,9 @@ async function inviteInfo(serverId, { seenAs } = {}) {
     `Address: ${address}`,
     `Version: Minecraft ${mcVersion} (${flavor})`,
   ];
+  if (server.port_bedrock) {
+    lines.push(`Bedrock (phone, console, Windows): the same address without the port, and port ${server.port_bedrock}`);
+  }
   if (whitelistEnforced) lines.push('Whitelist is on. Send me your Minecraft username so I can add you.');
   if (pack) {
     lines.push(`Modpack: ${pack.label}. Install it in your launcher first${pack.url ? `: ${pack.url}` : '.'}`);
@@ -118,6 +121,7 @@ async function inviteInfo(serverId, { seenAs } = {}) {
     serverId,
     name: server.display_name,
     port,
+    bedrockPort: server.port_bedrock,
     candidates,
     addresses,
     publicIp: publicIps.v4,

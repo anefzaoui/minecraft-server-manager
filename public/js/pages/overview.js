@@ -2,7 +2,7 @@
 // same stats WebSocket the Metrics tab uses; without this the card showed the
 // values from page load under a "Live" heading, forever.
 // Also wires the pack card's Change Version… and Unlink Modpack… buttons, and the
-// security notice's Update Server Image… button.
+// security notice's Update Server Image… button, and keeps the Bedrock address in step.
 
 import { changePackVersion, unlinkPack } from '../lib/packVersion.js';
 import { upgradeServerImage } from '../lib/imageUpgrade.js';
@@ -11,6 +11,12 @@ document.querySelector('[data-java-fix]')?.addEventListener('click', async (e) =
   const { javaFix: serverId, serverName } = e.currentTarget.dataset;
   const message = `${serverName} is rebuilt on the newest server image, which has the fixed Java.`;
   if (await upgradeServerImage({ serverId, serverName, message })) setTimeout(() => location.reload(), 900);
+});
+
+// Bedrock asks for the address without the port, so its line follows the address picked above it.
+document.getElementById('ov-address')?.addEventListener('change', (e) => {
+  const host = document.getElementById('ov-bedrock-host');
+  if (host) host.textContent = e.target.value.replace(/:\d+$/, '').replace(/^\[|\]$/g, '');
 });
 
 const card = document.querySelector('[data-ov-live]');

@@ -137,6 +137,22 @@ test('applyUpgrade refuses on its own, before it backs up', async () => {
   assert.deepEqual(steps, []);
 });
 
+test('applyUpgrade writes nothing when the rebuild would lose the Bedrock port on TCP', async (t) => {
+  const { id } = seed('srv_us_bedrock', { type: 'VANILLA' });
+  db.run('UPDATE servers SET port_bedrock = 19133 WHERE id = ?', id);
+  t.mock.method(require('../src/docker/containers'), 'inspectStatus', async () => ({
+    exists: true,
+    status: 'running',
+    hostPorts: ['19133/udp'],
+  }));
+  t.mock.method(require('../src/services/ports'), 'probe', async () => false);
+  await assert.rejects(applyUpgrade(id, { targetVersion: '1.21.5' }, { actor: 'tester', task }), {
+    code: 'BEDROCK_PORT_BUSY',
+  });
+  assert.deepEqual(steps, []);
+  assert.equal(servers.getServer(id).mc_version, '1.21.4');
+});
+
 test('a server deleted while its backup ran is not rebuilt', async () => {
   const { id } = seed('srv_us_deleted');
   backups.createBackup = async () => {

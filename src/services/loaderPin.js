@@ -204,6 +204,7 @@ async function applyLoaderVersion(serverId, version, { actor, task }) {
   const server = servers.getServer(serverId);
   if (!server) throw httpError(404, 'Server not found.');
   const info = await assertChangeable(server, version);
+  await servers.assertCanRebuild(serverId); // before anything is written
   const envKey = /** @type {string} */ (info.envKey);
   const from = info.pinned || info.installed || '';
   // What '' means depends on who decides: the pack's declared build, or the

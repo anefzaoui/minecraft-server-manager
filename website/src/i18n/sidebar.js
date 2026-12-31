@@ -30,6 +30,7 @@ const GROUPS = [
       'docs/worlds-and-files',
       'docs/world-shrink',
       'docs/live-map',
+      'docs/bedrock-players',
       'docs/invites-and-status-page',
     ],
   },

@@ -15,7 +15,9 @@ const { dataPath } = require('../storage/pathGuard');
 const { recordEvent } = require('../events');
 const secrets = require('./secrets');
 const { pickJavaTag } = require('./javaMatrix');
-const { suggestPorts, assertPortsFree, assertGamePortFree, reserve, clashingPort } = require('./ports');
+const portService = require('./ports');
+const { suggestPorts, assertPortsFree, assertGamePortFree, reserve, clashingPort } = portService;
+const { usableForBedrock, geyserProperties } = require('../utils/bedrockPort');
 const containers = require('../docker/containers');
 const images = require('../docker/images');
 const { fetchLogs } = require('../docker/logs');
@@ -89,6 +91,7 @@ function assembleEnv(server) {
     if (/^\d+$/.test(String(env[key] ?? '').trim())) env[key] = `${String(env[key]).trim()}M`;
   }
   env.MEMORY = `${server.heap_mb}M`;
+  if (server.port_bedrock) env.JVM_DD_OPTS = geyserProperties(env, server.port_bedrock);
   env.ENABLE_RCON = 'true';
   let rconPassword = secrets.tryDecrypt(server.rcon_password_cipher);
   if (!rconPassword) {
@@ -220,6 +223,7 @@ function previewCreateSpec(input) {
   env.TYPE = input.type || 'VANILLA';
   if (input.mcVersion && input.mcVersion !== 'LATEST') env.VERSION = input.mcVersion;
   env.MEMORY = `${input.heapMb ?? defaults.heapMb}M`;
+  if (input.portBedrock) env.JVM_DD_OPTS = geyserProperties(env, input.portBedrock);
   env.ENABLE_RCON = 'true';
   env.RCON_PASSWORD = '(generated at creation)';
   return {
@@ -234,7 +238,7 @@ function previewCreateSpec(input) {
     ports: {
       game: input.portGame || '(auto-assigned)',
       rcon: input.portRcon || (input.portGame ? input.portGame + config.ports.rconOffset : '(auto-assigned)'),
-      bedrock: input.withBedrock ? input.portBedrock || '(auto-assigned)' : null,
+      bedrock: input.portBedrock || (input.withBedrock ? '(auto-assigned)' : null),
       extra: input.extraPorts || [],
     },
     volumes: {
@@ -292,11 +296,78 @@ function createServer(input, opts = {}) {
 
 // Servers whose ports the panel picked and that have never started, so nobody
 // plays on them yet: only these may move to other ports by themselves (see
-// startOnFreePorts). In memory on purpose: after a panel restart the ports
+// startOnFreePorts). The game port and the Bedrock port are chosen apart, so
+// each has its own list. In memory on purpose: after a panel restart the ports
 // count as chosen, and a clash is reported instead.
 /** @type {Set<string>} */
 const pickedPorts = new Set();
+/** @type {Set<string>} */
+const pickedBedrockPorts = new Set();
+/** From here on the server's ports are the ones people know. */
+const keepPorts = (id) => {
+  pickedPorts.delete(id);
+  pickedBedrockPorts.delete(id);
+};
 const MAX_PORT_MOVES = 10;
+
+/** Extra port mappings without the ones a Bedrock port on the same number takes the place of. */
+function withoutBedrockPort(extraPorts, bedrock) {
+  return extraPorts.filter((p) => !(p.hostPort === bedrock && portService.leadsToGeyser(p)));
+}
+
+/**
+ * The ports for a new server: the ones asked for, checked against everything
+ * taken, and the next free ones for the rest.
+ * @param {any} input
+ * @param {boolean} pickBedrock a Bedrock port is wanted and nobody named one
+ * @returns {Promise<{ game: number, rcon: number, bedrock: number | null }>}
+ */
+async function choosePorts(input, pickBedrock) {
+  const asked = [];
+  // The RCON port is derived when not given explicitly - validate the
+  // DERIVED value too, or an explicit game port skips collision checks.
+  const rcon = input.portRcon || input.portGame + config.ports.rconOffset;
+  if (input.portGame) {
+    asked.push({ port: input.portGame, protocols: portService.BOTH }, { port: rcon, protocols: ['tcp'] });
+  }
+  if (input.portBedrock) {
+    if (!usableForBedrock(input.portBedrock)) {
+      throw httpError(400, portService.reservedForServers(input.portBedrock));
+    }
+    asked.push({ port: input.portBedrock, protocols: portService.BOTH });
+  }
+  if (input.portQuery) asked.push({ port: input.portQuery, protocols: ['udp'] });
+  if (asked.length) await assertPortsFree(asked);
+
+  // An extra port may only share the Bedrock port's number, which then covers it.
+  const extras = input.extraPorts || [];
+  const clash = extras.find((p) =>
+    asked.some((a) => a.port === p.hostPort && !(a.port === input.portBedrock && portService.leadsToGeyser(p)))
+  );
+  if (clash) {
+    throw httpError(
+      400,
+      `Port ${clash.hostPort} is both an extra port and one of the server's own ports. Change one of the two.`
+    );
+  }
+  if (portService.takenInside(extras).has(input.portBedrock)) {
+    throw httpError(
+      400,
+      `An extra port already leads to port ${input.portBedrock}, which is also the Bedrock port. Change one of the two.`
+    );
+  }
+  const own = { game: input.portGame, rcon, bedrock: input.portBedrock || null };
+  if (input.portGame && !pickBedrock) return own;
+  const avoid = new Set([
+    ...asked.map((a) => a.port),
+    ...extras.filter((p) => !portService.leadsToGeyser(p)).map((p) => p.hostPort),
+  ]);
+  const free = await suggestPorts({ withBedrock: pickBedrock, avoid, extraPorts: extras });
+  return {
+    ...(input.portGame ? own : { game: free.game, rcon: free.rcon }),
+    bedrock: input.portBedrock || free.bedrock,
+  };
+}
 
 /**
  * Create a server: DB row + data dir + container. Does not start it unless
@@ -329,20 +400,10 @@ async function createServerImpl(input, { actor = 'system', start = false, onProg
 
   // Ports: honor explicit choices (validated), else auto-suggest. The row
   // written at the end of this locked section is what reserves them.
-  let ports;
+  let picked;
+  const pickBedrock = Boolean(input.withBedrock) && !input.portBedrock;
   await withPortLock(async () => {
-    if (input.portGame) {
-      // The RCON port is derived when not given explicitly - validate the
-      // DERIVED value too, or an explicit game port skips collision checks.
-      const rcon = input.portRcon || input.portGame + config.ports.rconOffset;
-      const toCheck = [input.portGame, rcon];
-      if (input.portBedrock) toCheck.push(input.portBedrock);
-      if (input.portQuery) toCheck.push(input.portQuery);
-      await assertPortsFree(toCheck);
-      ports = { game: input.portGame, rcon, bedrock: input.portBedrock || null };
-    } else {
-      ports = await suggestPorts({ withBedrock: Boolean(input.withBedrock) });
-    }
+    picked = await choosePorts(input, pickBedrock);
 
     await dockerSpec.validateOverrides({
       containerName: input.containerName,
@@ -371,10 +432,10 @@ async function createServerImpl(input, { actor = 'system', start = false, onProg
       input.mcVersion || 'LATEST',
       input.javaTag || '',
       JSON.stringify(input.env || {}),
-      ports.game,
-      ports.rcon,
+      picked.game,
+      picked.rcon,
       input.portQuery || null,
-      ports.bedrock,
+      picked.bedrock,
       secrets.encrypt(rconPassword),
       input.heapMb ?? defaults.heapMb,
       input.containerMemoryMb ?? defaults.containerMemoryMb,
@@ -387,11 +448,12 @@ async function createServerImpl(input, { actor = 'system', start = false, onProg
       input.autoRestart === false ? 0 : 1,
       input.containerName || null,
       input.networkName || null,
-      JSON.stringify(input.extraPorts || []),
+      JSON.stringify(withoutBedrockPort(input.extraPorts || [], picked.bedrock)),
       JSON.stringify(input.extraBinds || [])
     );
   });
   if (!input.portGame) pickedPorts.add(id);
+  if (pickBedrock) pickedBedrockPorts.add(id);
 
   const server = getServer(id);
 
@@ -432,7 +494,7 @@ async function createServerImpl(input, { actor = 'system', start = false, onProg
       });
     });
     db.run('DELETE FROM servers WHERE id = ?', id);
-    pickedPorts.delete(id);
+    keepPorts(id);
     try {
       fs.rmSync(dataPath('servers', id), { recursive: true, force: true });
     } catch {
@@ -453,8 +515,8 @@ async function createServerImpl(input, { actor = 'system', start = false, onProg
     serverId: id,
     actor,
     type: 'created',
-    summary: `Server created: ${input.name} (${server.type} ${server.mc_version}, port ${ports.game}).`,
-    details: { type: server.type, mcVersion: server.mc_version, ports },
+    summary: `Server created: ${input.name} (${server.type} ${server.mc_version}, port ${picked.game}).`,
+    details: { type: server.type, mcVersion: server.mc_version, ports: picked },
   });
   logger.info('Created a server.', { serverId: id, actor, type: server.type, mcVersion: server.mc_version });
 
@@ -546,7 +608,7 @@ async function startServerImpl(id, { actor = 'system', rebuilt = false } = {}) {
     if (started) return;
   }
   await startOnFreePorts(id, actor);
-  pickedPorts.delete(id); // from here on players may have the address
+  keepPorts(id); // from here on players may have the address
   markStarted(id, actor);
 }
 
@@ -567,7 +629,8 @@ async function startOnFreePorts(id, actor) {
       const server = mustGet(id);
       const busy = clashingPort(err, [server.port_game, server.port_rcon, server.port_bedrock]);
       if (!busy) throw err;
-      if (!pickedPorts.has(id) || refused.size >= MAX_PORT_MOVES) {
+      const picked = busy === server.port_bedrock ? pickedBedrockPorts : pickedPorts;
+      if (!picked.has(id) || refused.size >= MAX_PORT_MOVES) {
         // The same words wherever the server was created or started from (#147),
         // instead of Docker's own.
         throw httpError(409, `Port ${busy} is already in use on this machine. Pick another port for this server.`);
@@ -585,20 +648,28 @@ async function moveOffBusyPort(server, busy, refused, actor) {
   // Like a port change: the row says the new ports, with a rebuild pending,
   // before the container is replaced, so a crash in between stays honest.
   const next = await withPortLock(async () => {
-    const pick = await suggestPorts({ withBedrock: isBedrock, exceptServerId: id, avoid: refused });
-    const bedrock = isBedrock ? pick.bedrock : server.port_bedrock;
+    const pick = await suggestPorts({
+      withBedrock: isBedrock,
+      exceptServerId: id,
+      avoid: refused,
+      extraPorts: server.extraPorts,
+    });
+    // Only the port that is busy moves: the other one may be somebody's choice.
+    const next = isBedrock
+      ? { game: server.port_game, rcon: server.port_rcon, bedrock: pick.bedrock }
+      : { game: pick.game, rcon: pick.rcon, bedrock: server.port_bedrock };
     db.run(
       'UPDATE servers SET port_game = ?, port_rcon = ?, port_bedrock = ?, pending_recreate = 1 WHERE id = ?',
-      pick.game,
-      pick.rcon,
-      bedrock,
+      next.game,
+      next.rcon,
+      next.bedrock,
       id
     );
-    return { game: pick.game, rcon: pick.rcon, bedrock };
+    return next;
   });
   await containers.removeContainer(id);
   const moved = mustGet(id);
-  await buildContainer(moved, next);
+  await buildContainer(moved);
   clearPendingRecreate(moved);
   const what = isBedrock
     ? `Bedrock port ${server.port_bedrock} to ${next.bedrock}`
@@ -656,7 +727,47 @@ async function stopServerImpl(id, { actor = 'system' } = {}) {
   logger.info('Stopped a server.', { serverId: id, actor });
 }
 
+/**
+ * Earlier versions published a Bedrock port on UDP only; a rebuild opens TCP too.
+ * If something else holds TCP on that number, the new container can't start, and
+ * neither can one put back in its place. So whatever is about to stop a running
+ * server for a rebuild asks this first, and the server keeps running.
+ * @param {any} server
+ * @param {{ hostPorts?: string[] }} info its running container
+ */
+async function assertBedrockPortOpens(server, info) {
+  const port = server.port_bedrock;
+  if (!port || (info.hostPorts || []).includes(`${port}/tcp`)) return;
+  if (await portService.bedrockTcpFree(port)) return;
+  // The Bedrock Port card refuses while changes wait, and a stopped server can apply them.
+  const wayOut = server.pending_recreate
+    ? 'Stop the server, click Apply Changes, then pick another port in the Bedrock Port card'
+    : 'Pick another port in the Bedrock Port card';
+  const err = httpError(
+    409,
+    `Bedrock port ${port} has to be open on TCP as well now, and something else on this machine uses it there. ${wayOut} (Settings → Configuration), or free the port. Until then the server keeps running as it is.`
+  );
+  err.code = 'BEDROCK_PORT_BUSY';
+  throw err;
+}
+
+/** assertBedrockPortOpens for callers with work to do before their rebuild. A stopped server passes. */
+async function assertCanRebuild(id) {
+  const server = mustGet(id);
+  if (!server.port_bedrock) return;
+  const info = await containers.inspectStatus(id);
+  if (info.exists && ['running', 'starting', 'unhealthy'].includes(info.status)) {
+    await assertBedrockPortOpens(server, info);
+  }
+}
+
+/** The same before a stop that a start follows: that start rebuilds only when changes wait. */
+async function assertCanStartAgain(id) {
+  if (mustGet(id).pending_recreate) await assertCanRebuild(id);
+}
+
 async function restartServerImpl(id, { actor = 'system' } = {}) {
+  await assertCanStartAgain(id);
   recordEvent({ serverId: id, actor, type: 'restart-requested', summary: 'Restart requested.' });
   await stopServerImpl(id, { actor });
   await startServerImpl(id, { actor });
@@ -683,6 +794,7 @@ async function recreateServerImpl(id, { actor = 'system', quiet = false } = {}) 
   await ensureOwnership(id);
   const info = await containers.inspectStatus(id);
   const wasRunning = info.exists && ['running', 'starting', 'unhealthy'].includes(info.status);
+  if (wasRunning) await assertBedrockPortOpens(server, info);
   // A stop failure here isn't fatal to a recreate - removeContainer({force}) below
   // tears it down regardless - but log it so a chronically wedged daemon is visible.
   if (wasRunning) {
@@ -706,7 +818,7 @@ async function recreateServerImpl(id, { actor = 'system', quiet = false } = {}) 
     });
   }
   await containers.removeContainer(id);
-  await buildContainer(server, { game: server.port_game, rcon: server.port_rcon });
+  await buildContainer(server);
   clearPendingRecreate(server);
   // The new container is on the newest image here, so an image update found before is done.
   db.run("DELETE FROM update_checks WHERE subject_type = 'image' AND subject_id = ?", id);
@@ -722,12 +834,11 @@ async function recreateServerImpl(id, { actor = 'system', quiet = false } = {}) 
 }
 
 /**
- * Build (not start) a server's container from its row, bound to `ports`, and
- * record its id. The one place a container spec is assembled for a rebuild.
+ * Build (not start) a server's container from its row and record its id. The
+ * one place a container spec is assembled for a rebuild.
  * @param {object} server a server row (getServer)
- * @param {{ game: number, rcon: number }} ports host game + RCON ports
  */
-async function buildContainer(server, ports) {
+async function buildContainer(server) {
   const id = server.id;
   const image = resolveImage(server);
   await images.ensureImage(image);
@@ -736,7 +847,7 @@ async function buildContainer(server, ports) {
     image,
     env: assembleEnv(server),
     dataDir: dataPath('servers', id),
-    ports: { game: ports.game, rcon: ports.rcon, bedrock: server.port_bedrock },
+    ports: { game: server.port_game, rcon: server.port_rcon, bedrock: server.port_bedrock },
     extraPorts: mergeExtraPorts(server),
     resources: { memoryMb: server.container_memory_mb, swapMb: server.container_swap_mb, cpus: server.cpus },
     containerName: server.containerName,
@@ -1052,28 +1163,40 @@ function updateServer(id, changes, { actor = 'system', keepPins = [] } = {}) {
 }
 
 /**
- * Move a server to a new host game port (RCON follows at game + offset), now.
+ * One port change, as changePort applies it and words it in history.
+ * @typedef {object} PortChange
+ * @property {any} after          the server row as it will be
+ * @property {number[]} hold      ports nobody else may take meanwhile
+ * @property {() => Promise<any>} assertFree
+ * @property {string} attempt     'Game port change to 25570'
+ * @property {string} unchanged   'It is still on 25565.'
+ * @property {string} back        'the server is back on 25565'
+ * @property {string} backFailed  'putting the server back on 25565'
+ * @property {string} done        'Game port changed from 25565 to 25570'
+ * @property {string} [restarted] said after it for a running server, instead of 'The server restarted on it.'
+ * @property {Record<string, any[]>} diff
+ * @property {() => void} settled the ports are somebody's choice now
+ */
+
+/**
+ * Move a server to another host port, now.
  * Docker fixes port bindings when a container is created, so the container is
- * rebuilt on the new pair: a running server is restarted on it (the caller
+ * rebuilt on the new ports: a running server is restarted on them (the caller
  * must say `restart: true`), a stopped one just gets the new container. It is
  * refused while other settings wait for a rebuild (Apply Changes first), so it
  * only ever rebuilds a container that already ran. The image and a custom
- * container name are checked before anything is touched; the new pair is
+ * container name are checked before anything is touched; the new ports are
  * written once the server has stopped (with pending_recreate, so a panel crash
  * from there leaves an honest "rebuild pending"). If any step after the stop
- * fails, the old pair is written back and the server rebuilt (and restarted,
- * if it was running) on it. Both pairs are reserved meanwhile.
- * @param {string} id
- * @param {number} port
- * @param {{ actor?: string, isAdmin?: boolean, restart?: boolean }} [opts]
+ * fails, the old ports are written back and the server rebuilt (and restarted,
+ * if it was running) on them. Old and new ports are reserved meanwhile.
+ * @param {any} before the server row
+ * @param {PortChange} change
+ * @param {{ actor: string, restart: boolean }} opts
  * @returns {Promise<{ server: object, changed: boolean, restarted: boolean }>}
  */
-async function changeGamePortImpl(id, port, { actor = 'system', isAdmin = false, restart = false } = {}) {
-  const before = mustGet(id);
-  if (before.port_game === port) {
-    pickedPorts.delete(id); // a person confirmed it, so it is theirs now
-    return { server: before, changed: false, restarted: false };
-  }
+async function changePort(before, change, { actor, restart }) {
+  const id = before.id;
   // Other settings waiting for a rebuild would ride along with this one - and
   // if one of them breaks the build, putting the server back on its old port
   // would fail the same way. So those go first, through Apply Changes; this
@@ -1086,7 +1209,6 @@ async function changeGamePortImpl(id, port, { actor = 'system', isAdmin = false,
     err.code = 'PENDING_CHANGES';
     throw err;
   }
-  const rcon = port + config.ports.rconOffset;
   const info = await containers.inspectStatus(id);
   const running = info.exists && ['running', 'starting', 'unhealthy'].includes(info.status);
   if (running && !restart) {
@@ -1095,8 +1217,8 @@ async function changeGamePortImpl(id, port, { actor = 'system', isAdmin = false,
     throw err;
   }
   const release = await withPortLock(async () => {
-    await assertGamePortFree(port, { exceptServerId: id, isAdmin });
-    return reserve(id, [port, rcon, before.port_game, before.port_rcon]);
+    await change.assertFree();
+    return reserve(id, change.hold);
   });
   try {
     // Pre-flight: anything that would make the rebuild fail for a reason that
@@ -1107,6 +1229,10 @@ async function changeGamePortImpl(id, port, { actor = 'system', isAdmin = false,
       throw httpError(409, `Container name "${before.containerName}" is already in use by another Docker container.`);
     }
 
+    // A change that leaves the Bedrock port alone opens it again; one that moves
+    // it away is the way out, so it goes ahead.
+    if (running && change.after.port_bedrock === before.port_bedrock) await assertBedrockPortOpens(before, info);
+
     if (running) {
       try {
         await stopServerImpl(id, { actor });
@@ -1116,43 +1242,44 @@ async function changeGamePortImpl(id, port, { actor = 'system', isAdmin = false,
           serverId: id,
           actor,
           type: 'port-change-reverted',
-          summary: `Game port change to ${port} failed because the server could not be stopped. It is still on ${before.port_game}.`,
+          summary: `${change.attempt} failed because the server could not be stopped. ${change.unchanged}`,
           details: { error: String(err && err.message) },
         });
         throw err;
       }
     }
-    // The server is down now: the row takes the new pair (with a pending rebuild,
+    // The server is down now: the row takes the new ports (with a pending rebuild,
     // so a panel crash from here leaves an honest state) before the container
     // is replaced. Written only now so no page shows the new port while players
     // are still on the old one.
-    db.run('UPDATE servers SET port_game = ?, port_rcon = ?, pending_recreate = 1 WHERE id = ?', port, rcon, id);
+    db.transaction(() => {
+      db.run('UPDATE servers SET pending_recreate = 1 WHERE id = ?', id);
+      writePorts(change.after, before);
+    });
     let step = 'removing the old container';
     try {
       await containers.removeContainer(id);
       step = 'building the new container';
-      await buildContainer(before, { game: port, rcon });
+      await buildContainer(change.after);
       if (running) {
         step = 'starting on the new port';
         await containers.startContainer(id);
       }
     } catch (err) {
-      await putBackOnOldPort(before, { running, port, actor, err, step });
+      await putBackOnOldPort(before, { running, change, actor, err, step });
       throw err;
     }
-    clearPendingRecreate(before);
-    pickedPorts.delete(id); // chosen by a person now
+    clearPendingRecreate(change.after);
+    change.settled(); // chosen by a person now
     if (running) markStarted(id, actor);
     recordEvent({
       serverId: id,
       actor,
       type: 'config-changed',
-      summary: running
-        ? `Game port changed from ${before.port_game} to ${port}. The server restarted on it.`
-        : `Game port changed from ${before.port_game} to ${port}.`,
-      details: { diff: { portGame: [before.port_game, port], portRcon: [before.port_rcon, rcon] } },
+      summary: running ? `${change.done}. ${change.restarted || 'The server restarted on it.'}` : `${change.done}.`,
+      details: { diff: change.diff },
     });
-    logger.info('Changed a server game port.', { serverId: id, actor, from: before.port_game, to: port, running });
+    logger.info('Changed the ports of a server.', { serverId: id, actor, diff: change.diff, running });
     return { server: getServer(id), changed: true, restarted: running };
   } finally {
     release();
@@ -1160,26 +1287,42 @@ async function changeGamePortImpl(id, port, { actor = 'system', isAdmin = false,
 }
 
 /**
- * Write the server's old game + RCON pair back. The rebuild flag is left as it
- * is: only a successful rebuild may clear it (clearPendingRecreate, which also
- * keeps it for a settings change saved meanwhile).
+ * Write the ports of `to`. Its extra port mappings only when this change touches
+ * them and nobody saved others meanwhile. The rebuild flag is left as it is:
+ * only a successful rebuild may clear it (clearPendingRecreate, which also keeps
+ * it for a settings change saved meanwhile).
+ * @param {any} to   the row whose ports to write
+ * @param {any} from the row those replace
  */
-function restoreOldPair(before) {
-  db.run('UPDATE servers SET port_game = ?, port_rcon = ? WHERE id = ?', before.port_game, before.port_rcon, before.id);
+function writePorts(to, from) {
+  db.run(
+    'UPDATE servers SET port_game = ?, port_rcon = ?, port_bedrock = ? WHERE id = ?',
+    to.port_game,
+    to.port_rcon,
+    to.port_bedrock,
+    to.id
+  );
+  if (to.extra_ports_json === from.extra_ports_json) return;
+  db.run(
+    'UPDATE servers SET extra_ports_json = ? WHERE id = ? AND extra_ports_json = ?',
+    to.extra_ports_json,
+    to.id,
+    from.extra_ports_json
+  );
 }
 
 /**
- * A port change failed after the old container was stopped: write the old pair
- * back, rebuild on it, start it again if it was running, and say in history
+ * A port change failed after the old container was stopped: write the old ports
+ * back, rebuild on them, start it again if it was running, and say in history
  * which step failed. The change's own error is what the caller reports; one
  * that happens here is logged.
  */
-async function putBackOnOldPort(before, { running, port, actor, err, step }) {
+async function putBackOnOldPort(before, { running, change, actor, err, step }) {
   const id = before.id;
-  restoreOldPair(before);
+  writePorts(before, change.after);
   try {
     await containers.removeContainer(id).catch(() => {});
-    await buildContainer(before, { game: before.port_game, rcon: before.port_rcon });
+    await buildContainer(before);
     clearPendingRecreate(before); // the container matches the row again
     if (running) {
       await containers.startContainer(id);
@@ -1195,7 +1338,7 @@ async function putBackOnOldPort(before, { running, port, actor, err, step }) {
       serverId: id,
       actor,
       type: 'port-change-failed',
-      summary: `Game port change to ${port} failed while ${step}, and putting the server back on ${before.port_game} failed too. Start it from the panel once the cause is fixed.`,
+      summary: `${change.attempt} failed while ${step}, and ${change.backFailed} failed too. Start it from the panel once the cause is fixed.`,
       details: { error: String(err && err.message), backError: String(backErr && backErr.message) },
     });
     return;
@@ -1204,18 +1347,115 @@ async function putBackOnOldPort(before, { running, port, actor, err, step }) {
     serverId: id,
     actor,
     type: 'port-change-reverted',
-    summary: `Game port change to ${port} failed while ${step}, so the server is back on ${before.port_game}.`,
+    summary: `${change.attempt} failed while ${step}, so ${change.back}.`,
     details: { error: String(err && err.message) },
   });
 }
 
-const changeGamePortGuarded = guardOp('port change', changeGamePortImpl);
+/**
+ * Move a server to a new game port. RCON follows at game + offset.
+ * @param {string} id
+ * @param {number} port
+ * @param {{ actor?: string, isAdmin?: boolean, restart?: boolean }} [opts]
+ */
+async function changeGamePortImpl(id, port, { actor = 'system', isAdmin = false, restart = false } = {}) {
+  const before = mustGet(id);
+  const old = before.port_game;
+  const settled = () => pickedPorts.delete(id);
+  if (old === port) {
+    settled(); // a person confirmed it, so it is theirs now
+    return { server: before, changed: false, restarted: false };
+  }
+  const rcon = port + config.ports.rconOffset;
+  const change = {
+    after: { ...before, port_game: port, port_rcon: rcon },
+    hold: [port, rcon, old, before.port_rcon],
+    assertFree: () => assertGamePortFree(port, { exceptServerId: id, isAdmin }),
+    attempt: `Game port change to ${port}`,
+    unchanged: `It is still on ${old}.`,
+    back: `the server is back on ${old}`,
+    backFailed: `putting the server back on ${old}`,
+    done: `Game port changed from ${old} to ${port}`,
+    diff: { portGame: [old, port], portRcon: [before.port_rcon, rcon] },
+    settled,
+  };
+  return changePort(before, change, { actor, restart });
+}
 
-/** changeGamePortImpl under the server's op lock, with a friendly 409. */
-async function changeGamePort(id, port, opts = {}) {
-  let result;
+/**
+ * Give a server a Bedrock port, move it to another one, or take it away (`null`).
+ * An extra port mapping on the same number that led to Geyser's default port
+ * makes way: the Bedrock port covers it, on TCP as well.
+ * @param {string} id
+ * @param {number | null} port
+ * @param {{ actor?: string, isAdmin?: boolean, restart?: boolean }} [opts]
+ */
+async function changeBedrockPortImpl(id, port, { actor = 'system', isAdmin = false, restart = false } = {}) {
+  const before = mustGet(id);
+  const old = before.port_bedrock;
+  const settled = () => pickedBedrockPorts.delete(id);
+  if (old === port) {
+    settled();
+    return { server: before, changed: false, restarted: false };
+  }
+  const extraPorts = withoutBedrockPort(before.extraPorts, port);
+  const tookOver = extraPorts.length < before.extraPorts.length;
+  const change = {
+    after: {
+      ...before,
+      port_bedrock: port,
+      extraPorts,
+      extra_ports_json: tookOver ? JSON.stringify(extraPorts) : before.extra_ports_json,
+    },
+    hold: [port, old].filter((p) => p !== null),
+    assertFree: async () => {
+      if (port !== null) await portService.assertBedrockPortFree(port, { exceptServerId: id, isAdmin });
+    },
+    ...bedrockChangeWords(old, port, tookOver),
+    diff: { portBedrock: [old, port], ...(tookOver ? { extraPorts: ['(changed)', '(changed)'] } : {}) },
+    settled,
+  };
+  return changePort(before, change, { actor, restart });
+}
+
+/** How history tells a Bedrock port that is added, changed, or removed. */
+function bedrockChangeWords(old, port, tookOver) {
+  if (port === null) {
+    return {
+      attempt: `Removing Bedrock port ${old}`,
+      unchanged: 'It still has the port.',
+      back: 'the server still has it',
+      backFailed: 'putting the server back',
+      done: `Bedrock port ${old} removed`,
+      restarted: 'The server restarted.',
+    };
+  }
+  const was = tookOver ? ' in place of the extra port with the same number' : '';
+  if (old === null) {
+    return {
+      attempt: `Adding Bedrock port ${port}`,
+      unchanged: 'It still has no Bedrock port.',
+      back: 'the server is back as it was',
+      backFailed: 'putting the server back',
+      done: `Bedrock port ${port} added${was}`,
+    };
+  }
+  return {
+    attempt: `Bedrock port change to ${port}`,
+    unchanged: `It is still on ${old}.`,
+    back: `the server is back on ${old}`,
+    backFailed: `putting the server back on ${old}`,
+    done: `Bedrock port changed from ${old} to ${port}${was}`,
+  };
+}
+
+const changeGamePortGuarded = guardOp('port change', changeGamePortImpl);
+const changeBedrockPortGuarded = guardOp('port change', changeBedrockPortImpl);
+
+/** A guarded port change with a friendly 409 while another action runs. */
+async function orBusy(run) {
   try {
-    result = await changeGamePortGuarded(id, port, opts);
+    return await run();
   } catch (err) {
     if (err && err.code === 'BUSY') {
       const busy = httpError(409, 'Another action is running on this server. Try again when it finishes.');
@@ -1224,8 +1464,10 @@ async function changeGamePort(id, port, opts = {}) {
     }
     throw err;
   }
-  return result;
 }
+
+const changeGamePort = (id, port, opts = {}) => orBusy(() => changeGamePortGuarded(id, port, opts));
+const changeBedrockPort = (id, port, opts = {}) => orBusy(() => changeBedrockPortGuarded(id, port, opts));
 
 /**
  * Delete server: container, DB rows, and (optionally) its data directory and
@@ -1245,7 +1487,7 @@ async function deleteServerImpl(id, { actor = 'system', keepWorld = true, keepBa
   }
   await containers.stopContainer(id).catch(() => {});
   await containers.removeContainer(id);
-  pickedPorts.delete(id);
+  keepPorts(id);
   let freedBytes = 0;
   const dir = dataPath('servers', id);
   if (!keepWorld && fs.existsSync(dir)) {
@@ -1710,6 +1952,7 @@ module.exports = {
   createServer,
   updateServer,
   changeGamePort,
+  changeBedrockPort,
   summarizeServerChanges,
   deleteServer,
   startServer,
@@ -1717,6 +1960,8 @@ module.exports = {
   restartServer,
   killServer,
   recreateServer,
+  assertCanRebuild,
+  assertCanStartAgain,
   // Unguarded stop, for callers that have ALREADY taken the shared per-server
   // op lock themselves (e.g. backups.restoreBackup, guarded under 'restore')
   // and would otherwise deadlock calling the guarded `stopServer` reentrantly.

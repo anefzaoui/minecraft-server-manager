@@ -3,10 +3,12 @@
 const httpError = require('../utils/httpError');
 
 // Host-port allocation. Scheme (user-approved): game ports first-free from
-// 25565, RCON = game + 1000, Bedrock UDP first-free from 19132. A port is
-// "taken" if any DB server claims it, any Docker container publishes it, OR
-// the OS reports it in use.
+// 25565, RCON = game + 1000, Bedrock first-free from 19132. A port is "taken"
+// if any DB server claims it, any Docker container publishes it, OR the OS
+// reports it in use. The first two go by number alone, so they cover TCP and
+// UDP; the OS is asked per protocol, for the ones the port is published on.
 
+const dgram = require('node:dgram');
 const net = require('node:net');
 const path = require('node:path');
 const db = require('../db');
@@ -14,10 +16,48 @@ const config = require('../config');
 const containers = require('../docker/containers');
 const logger = require('../logger')(path.basename(__filename));
 const { makeFailureThrottle } = require('../logger');
+const { BEDROCK_PORT, usableForBedrock } = require('../utils/bedrockPort');
 
-/** OS availability probe. Bounded by a timeout so a wedged bind/close can't
- *  leave the caller (and a server create) hanging forever. */
-function probe(port, host = '0.0.0.0', timeoutMs = 2000) {
+/** @typedef {'tcp' | 'udp'} Protocol */
+/** The game and Bedrock ports are published on both. @type {Protocol[]} */
+const BOTH = ['tcp', 'udp'];
+
+/**
+ * OS availability probe. Bounded by a timeout so a wedged bind/close can't
+ * leave the caller (and a server create) hanging forever.
+ * @param {number} port
+ * @param {Protocol} [protocol]
+ */
+function probe(port, protocol = 'tcp', host = '0.0.0.0', timeoutMs = 2000) {
+  return protocol === 'udp' ? probeUdp(port, host, timeoutMs) : probeTcp(port, host, timeoutMs);
+}
+
+/** @returns {Promise<boolean>} */
+function probeUdp(port, host, timeoutMs) {
+  return new Promise((resolve) => {
+    const socket = dgram.createSocket('udp4');
+    socket.unref();
+    let settled = false;
+    const finish = (/** @type {boolean} */ ok) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      // Free only once the socket let go of it: Docker may bind it right after.
+      try {
+        socket.close(() => resolve(ok));
+      } catch {
+        resolve(ok);
+      }
+    };
+    const timer = setTimeout(() => finish(false), timeoutMs);
+    timer.unref();
+    socket.once('error', () => finish(false)); // EADDRINUSE or any bind failure = not free
+    socket.bind({ port, address: host, exclusive: true }, () => finish(true));
+  });
+}
+
+/** @returns {Promise<boolean>} */
+function probeTcp(port, host, timeoutMs) {
   return new Promise((resolve) => {
     const srv = net.createServer();
     srv.unref();
@@ -71,26 +111,43 @@ function reserve(serverId, list) {
 }
 
 /**
- * Every host port a panel server or integration claims, plus ports reserved by
- * an in-progress port change. `exceptServerId`'s own game + RCON pair and its
- * own reservation are left out (it may move between them); its Bedrock, extra
- * and BlueMap ports still count, since it keeps holding those.
- * @param {{ exceptServerId?: string }} [opts]
+ * Whether an extra port mapping is how a server lets Bedrock players in so far:
+ * it leads to Geyser's default port. A Bedrock port on the same number takes its
+ * place (servers.changeBedrockPort).
+ * @param {{ containerPort: number }} mapping
  */
-function dbPortsInUse({ exceptServerId } = {}) {
+const leadsToGeyser = (mapping) => mapping.containerPort === BEDROCK_PORT;
+
+/**
+ * Where a server's extra ports lead inside its container, Geyser's own aside. A
+ * Bedrock port is the same number inside, so it can't be one of these.
+ * @param {{ containerPort: number }[]} extras
+ */
+const takenInside = (extras) => new Set(extras.filter((p) => !leadsToGeyser(p)).map((p) => p.containerPort));
+
+/**
+ * Every host port a panel server or integration claims, plus ports reserved by
+ * an in-progress port change. The ports `exceptServerId` is moving are left out,
+ * and so is its own reservation: its game + RCON pair (it may move between
+ * them), or with `moving: 'bedrock'` its Bedrock port and the extra ports that
+ * one can take over. Everything else it has still counts, since it keeps it.
+ * @param {{ exceptServerId?: string, moving?: 'game' | 'bedrock' }} [opts]
+ */
+function dbPortsInUse({ exceptServerId, moving = 'game' } = {}) {
   const rows = db.all(
     'SELECT id, port_game, port_rcon, port_bedrock, extra_ports_json FROM servers WHERE deleted_at IS NULL'
   );
   const used = new Set();
   for (const [id, list] of reservations) if (id !== exceptServerId) for (const p of list) used.add(p);
   for (const r of rows) {
-    if (r.id !== exceptServerId) {
+    const own = r.id === exceptServerId ? moving : null;
+    if (own !== 'game') {
       used.add(r.port_game);
       used.add(r.port_rcon);
     }
-    if (r.port_bedrock) used.add(r.port_bedrock);
+    if (r.port_bedrock && own !== 'bedrock') used.add(r.port_bedrock);
     for (const p of JSON.parse(r.extra_ports_json || '[]')) {
-      if (p && p.hostPort) used.add(p.hostPort);
+      if (p && p.hostPort && !(own === 'bedrock' && leadsToGeyser(p))) used.add(p.hostPort);
     }
   }
   // BlueMap's web-server port lives in `integrations`, not on the server row -
@@ -144,56 +201,76 @@ async function dockerPortsInUse(exceptServerId) {
 }
 
 /**
- * One snapshot of every taken port plus a check against it. A server's own game
- * + RCON ports count as free FOR IT without an OS probe: while it runs, Docker
- * holds them, and they are released when its container stops for the change.
- * @param {{ exceptServerId?: string }} [opts]
+ * What a server itself holds on this machine of the ports it is moving, as
+ * "port/protocol".
+ * @param {string | undefined} serverId
+ * @param {'game' | 'bedrock'} moving
+ * @returns {Set<string>}
  */
-async function portChecker({ exceptServerId } = {}) {
-  const used = dbPortsInUse({ exceptServerId });
+function ownPorts(serverId, moving) {
+  const row =
+    serverId &&
+    db.get('SELECT port_game, port_rcon, port_bedrock, extra_ports_json FROM servers WHERE id = ?', serverId);
+  if (!row) return new Set();
+  if (moving === 'game') return new Set([...BOTH.map((p) => `${row.port_game}/${p}`), `${row.port_rcon}/tcp`]);
+  const mapped = JSON.parse(row.extra_ports_json || '[]').filter(leadsToGeyser);
+  return new Set([
+    ...BOTH.map((p) => `${row.port_bedrock}/${p}`),
+    ...mapped.map((/** @type {any} */ p) => `${p.hostPort}/${p.protocol}`),
+  ]);
+}
+
+/**
+ * One snapshot of every taken port plus a check against it. The ports a server
+ * is moving count as free FOR IT without an OS probe: while it runs, Docker
+ * holds them, and they are released when its container stops for the change.
+ * @param {{ exceptServerId?: string, moving?: 'game' | 'bedrock' }} [opts]
+ */
+async function portChecker({ exceptServerId, moving = 'game' } = {}) {
+  const used = dbPortsInUse({ exceptServerId, moving });
   for (const p of await dockerPortsInUse(exceptServerId)) used.add(p);
-  const own = new Set();
-  if (exceptServerId) {
-    const row = db.get('SELECT port_game, port_rcon FROM servers WHERE id = ?', exceptServerId);
-    if (row) own.add(row.port_game).add(row.port_rcon);
-  }
-  /** @param {number} port */
-  return async (port) => {
+  const own = ownPorts(exceptServerId, moving);
+  /**
+   * @param {number} port
+   * @param {Protocol[]} [protocols] what it will be published on
+   */
+  return async (port, protocols = ['tcp']) => {
     // undefined/null/NaN/'25565xyz' must NOT pass as free - that silently
     // skipped RCON collision validation for explicit game ports.
     if (!Number.isInteger(port)) return false;
     if (port < 1024 || port > 65535) return false;
     if (used.has(port)) return false;
-    if (own.has(port)) return true;
     // Through the exports, so a test can stand in for the OS: what a real probe
     // finds depends on whatever else the machine has open at that moment.
-    return module.exports.probe(port);
+    for (const protocol of protocols) {
+      if (!own.has(`${port}/${protocol}`) && !(await module.exports.probe(port, protocol))) return false;
+    }
+    return true;
   };
 }
 
 /**
  * @param {number} port
- * @param {{ exceptServerId?: string }} [opts]
+ * @param {{ exceptServerId?: string, protocols?: Protocol[] }} [opts]
  */
-async function isPortFree(port, opts = {}) {
+async function isPortFree(port, { protocols, ...opts } = {}) {
   if (!Number.isInteger(port) || port < 1024 || port > 65535) return false; // no DB/Docker work for junk
-  return (await portChecker(opts))(port);
+  return (await portChecker(opts))(port, protocols);
 }
 
 /**
  * Throw a friendly 400 naming the first taken port in `list`. Used by create
  * for an explicitly chosen set of ports.
- * @param {number[]} list
- * @param {{ exceptServerId?: string }} [opts]
+ * @param {{ port: number, protocols: Protocol[] }[]} list
  */
-async function assertPortsFree(list, opts = {}) {
-  if (new Set(list).size !== list.length) {
-    throw httpError(400, 'The game and RCON ports must be different. Pick another game port.');
+async function assertPortsFree(list) {
+  if (new Set(list.map((p) => p.port)).size !== list.length) {
+    throw httpError(400, "The game, RCON, and Bedrock ports of a server can't be the same. Pick another port.");
   }
-  const isFree = await portChecker(opts);
-  for (const p of list) {
-    if (!(await isFree(p))) {
-      throw httpError(400, `Port ${p} is already in use or not allowed. Pick another, or use the next free port.`);
+  const isFree = await portChecker();
+  for (const { port, protocols } of list) {
+    if (!(await isFree(port, protocols))) {
+      throw httpError(400, `Port ${port} is already in use or not allowed. Pick another, or use the next free port.`);
     }
   }
 }
@@ -222,7 +299,7 @@ async function checkGamePort(port, { exceptServerId, isAdmin = false } = {}) {
   const base = { port, rcon, min, max };
   if (!Number.isInteger(port) || port < min || port > max) return { ...base, free: false, reason: 'range' };
   const isFree = await portChecker({ exceptServerId });
-  const free = (await isFree(port)) && (await isFree(rcon));
+  const free = (await isFree(port, BOTH)) && (await isFree(rcon));
   return { ...base, free, reason: free ? null : 'taken' };
 }
 
@@ -246,15 +323,103 @@ async function assertGamePortFree(port, opts = {}) {
 }
 
 /**
+ * The ports a user may give a server for Bedrock players. As with the game port,
+ * non-admins stay inside the range kept for it.
+ * @param {{ isAdmin?: boolean }} [opts]
+ */
+function bedrockPortRange({ isAdmin = false } = {}) {
+  return { min: isAdmin ? 1024 : config.ports.bedrockStart, max: 65535 };
+}
+
+/**
+ * Check a Bedrock port for an existing server, on TCP and UDP. `reason` says why
+ * it isn't usable: outside the range, needed inside every server ('reserved'),
+ * in one of the server's own extra port rows, on either side ('extra'), or taken.
+ * @param {number} port
+ * @param {{ exceptServerId?: string, isAdmin?: boolean }} [opts]
+ * @returns {Promise<{ port: number, free: boolean, reason: null | 'range' | 'reserved' | 'extra' | 'taken', min: number, max: number }>}
+ */
+async function checkBedrockPort(port, { exceptServerId, isAdmin = false } = {}) {
+  const { min, max } = bedrockPortRange({ isAdmin });
+  const base = { port, min, max };
+  if (!Number.isInteger(port) || port < min || port > max) return { ...base, free: false, reason: 'range' };
+  if (!usableForBedrock(port)) return { ...base, free: false, reason: 'reserved' };
+  const row = exceptServerId && db.get('SELECT extra_ports_json FROM servers WHERE id = ?', exceptServerId);
+  const extras = row ? JSON.parse(row.extra_ports_json || '[]') : [];
+  if (
+    takenInside(extras).has(port) ||
+    extras.some((/** @type {any} */ p) => p.hostPort === port && !leadsToGeyser(p))
+  ) {
+    return { ...base, free: false, reason: 'extra' };
+  }
+  const free = await (await portChecker({ exceptServerId, moving: 'bedrock' }))(port, BOTH);
+  return { ...base, free, reason: free ? null : 'taken' };
+}
+
+/** What to tell a person whose Bedrock port can't be one, whoever uses it. */
+const reservedForServers = (/** @type {number} */ port) =>
+  `Port ${port} can't be a Bedrock port, because the server uses it for something else. Pick another, or use the next free port.`;
+
+/**
+ * Throw the friendly 400 matching checkBedrockPort's verdict.
+ * @param {number} port
+ * @param {{ exceptServerId?: string, isAdmin?: boolean }} [opts]
+ */
+async function assertBedrockPortFree(port, opts = {}) {
+  const r = await checkBedrockPort(port, opts);
+  if (r.reason === 'range') throw httpError(400, `Pick a Bedrock port from ${r.min} to ${r.max}.`);
+  if (r.reason === 'reserved') throw httpError(400, reservedForServers(port));
+  if (r.reason === 'extra') {
+    throw httpError(
+      400,
+      `Port ${port} is already in one of this server's extra port rows. Change that row first, or pick another port.`
+    );
+  }
+  if (r.reason === 'taken') {
+    throw httpError(400, `Port ${port} is already in use on TCP or UDP. Pick another, or use the next free port.`);
+  }
+}
+
+/**
+ * The first free Bedrock port, by a portChecker() check that also leaves out
+ * whatever the caller must avoid.
+ * @param {(port: number, protocols: Protocol[]) => Promise<boolean>} isFree
+ */
+async function nextBedrockPort(isFree) {
+  for (let port = config.ports.bedrockStart; port <= 65535; port += 1) {
+    if (usableForBedrock(port) && (await isFree(port, BOTH))) return port;
+  }
+  throw httpError(409, 'No free Bedrock ports are available. Delete a server or widen the port range in your .env.');
+}
+
+/**
+ * The Bedrock port to offer an existing server: the next free one. A server without
+ * one is first offered what its own extra port mapping uses for Geyser, since
+ * players know that number.
+ * @param {string} serverId
+ * @param {{ isAdmin?: boolean }} [opts]
+ */
+async function suggestBedrockPort(serverId, { isAdmin = false } = {}) {
+  const row = db.get('SELECT port_bedrock, extra_ports_json FROM servers WHERE id = ?', serverId);
+  const extras = JSON.parse(row?.extra_ports_json || '[]');
+  const known = row?.port_bedrock ? null : extras.find(leadsToGeyser)?.hostPort;
+  if (known && (await checkBedrockPort(known, { exceptServerId: serverId, isAdmin })).free) return known;
+  const inside = takenInside(extras);
+  const isFree = await portChecker({ exceptServerId: serverId, moving: 'bedrock' });
+  return nextBedrockPort(async (port, protocols) => !inside.has(port) && (await isFree(port, protocols)));
+}
+
+/**
  * Suggest a { game, rcon } pair (and bedrock when requested). With
  * `exceptServerId`, the answer may be that server's current pair. Ports in
  * `avoid` are never suggested: Docker just refused them, whatever the checks say.
- * @param {{ withBedrock?: boolean, exceptServerId?: string, avoid?: Set<number> }} [opts]
+ * `extraPorts` are the server's own, which its Bedrock port must not meet inside.
+ * @param {{ withBedrock?: boolean, exceptServerId?: string, avoid?: Set<number>, extraPorts?: { containerPort: number }[] }} [opts]
  */
-async function suggestPorts({ withBedrock = false, exceptServerId, avoid = new Set() } = {}) {
+async function suggestPorts({ withBedrock = false, exceptServerId, avoid = new Set(), extraPorts = [] } = {}) {
   const check = await portChecker({ exceptServerId });
-  /** @param {number} port */
-  const isFree = async (port) => !avoid.has(port) && check(port);
+  /** @param {number} port @param {Protocol[]} [protocols] */
+  const isFree = async (port, protocols) => !avoid.has(port) && check(port, protocols);
   // RCON = game + offset, so the largest LEGAL game port is 65535 - offset.
   // Probing an rcon > 65535 would fail every candidate and misreport "no free
   // game ports" for a perfectly good range.
@@ -262,25 +427,31 @@ async function suggestPorts({ withBedrock = false, exceptServerId, avoid = new S
   let game = config.ports.gameStart;
   for (;;) {
     const rcon = game + config.ports.rconOffset;
-    if ((await isFree(game)) && (await isFree(rcon))) break;
+    if ((await isFree(game, BOTH)) && (await isFree(rcon))) break;
     game += 1;
     if (game > maxGame)
       throw httpError(409, 'No free game ports are available. Delete a server or widen the port range in your .env.');
   }
-  const result = { game, rcon: game + config.ports.rconOffset, bedrock: null };
-  if (withBedrock) {
-    let b = config.ports.bedrockStart;
-    while (!(await isFree(b))) {
-      b += 1;
-      if (b > 65000)
-        throw httpError(
-          409,
-          'No free Bedrock ports are available. Delete a server or widen the port range in your .env.'
-        );
-    }
-    result.bedrock = b;
-  }
-  return result;
+  const rcon = game + config.ports.rconOffset;
+  const inside = takenInside(extraPorts);
+  const bedrock = withBedrock
+    ? await nextBedrockPort(
+        async (port, protocols) =>
+          port !== game && port !== rcon && !inside.has(port) && (await isFree(port, protocols))
+      )
+    : null;
+  return { game, rcon, bedrock };
+}
+
+/**
+ * Whether TCP on a Bedrock port is still to be had, for a server whose container
+ * publishes it on UDP only. Asked by itself, because the server's own claim on the
+ * number says nothing about TCP. A panel in a container sees other containers'
+ * ports here, but not a program on the host itself.
+ * @param {number} port
+ */
+async function bedrockTcpFree(port) {
+  return (await module.exports.probe(port, 'tcp')) && !(await containers.tcpPortPublished(port));
 }
 
 /**
@@ -305,10 +476,18 @@ function clashingPort(err, list) {
 }
 
 module.exports = {
+  BOTH,
   isPortFree,
   assertPortsFree,
   checkGamePort,
   assertGamePortFree,
+  takenInside,
+  bedrockTcpFree,
+  checkBedrockPort,
+  assertBedrockPortFree,
+  suggestBedrockPort,
+  reservedForServers,
+  leadsToGeyser,
   reserve,
   gamePortRange,
   suggestPorts,
