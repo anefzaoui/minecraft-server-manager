@@ -261,10 +261,12 @@ document.addEventListener('click', async (e) => {
     const ok = await confirmDelete({ name, id });
     if (!ok) return;
     const restore = setBusy(btn, 'Deleting…');
-    const res = await api(
-      `/api/servers/${id}?deleteFiles=${ok.deleteFiles}&deleteBackups=${ok.deleteBackups}`,
-      'DELETE'
-    );
+    const params = [
+      `deleteFiles=${ok.deleteFiles}`,
+      `deleteBackups=${ok.deleteBackups}`,
+      `keepPlayerStats=${ok.keepPlayerStats}`,
+    ];
+    const res = await api(`/api/servers/${id}?${params.join('&')}`, 'DELETE');
     if (res.ok) {
       toast('Server deleted.');
       location.href = '/';
@@ -342,7 +344,7 @@ window.CD.api = api;
 
 // ---- Delete confirmation: requires typing the server name. Files and backups
 // are KEPT on disk by default; a danger checkbox opts in to permanently
-// deleting them. Resolves to falsy when cancelled, or { deleteFiles, deleteBackups }. ----
+// deleting them. Resolves to falsy when cancelled, or { deleteFiles, deleteBackups, keepPlayerStats }. ----
 function confirmDelete({ name }) {
   return new Promise((resolve) => {
     let settled = false;
@@ -359,6 +361,23 @@ function confirmDelete({ name }) {
     p.textContent =
       'This removes the server from the panel. Its files and backups stay on disk, unless you tick them here.';
     content.appendChild(p);
+
+    const keepWrap = document.createElement('label');
+    keepWrap.className = 'flex cursor-pointer items-start gap-2 rounded-md border border-line bg-inset p-2.5';
+    const keepInput = document.createElement('input');
+    keepInput.type = 'checkbox';
+    keepInput.className = 'msm-check mt-0.5 shrink-0';
+    keepInput.checked = true;
+    const keepText = document.createElement('span');
+    const keepTitle = document.createElement('span');
+    keepTitle.className = 'block font-semibold';
+    keepTitle.textContent = 'Keep Player Stats';
+    const keepHelp = document.createElement('span');
+    keepHelp.className = 'block text-sm text-ink-soft';
+    keepHelp.textContent = 'Play time and player stats stay on the Analytics page after the server is gone.';
+    keepText.append(keepTitle, keepHelp);
+    keepWrap.append(keepInput, keepText);
+    content.appendChild(keepWrap);
 
     // Two separate choices: keeping the backups of a server whose files go is common.
     const tick = (text) => {
@@ -408,7 +427,11 @@ function confirmDelete({ name }) {
               mismatch();
               return false;
             }
-            settle({ deleteFiles: delFiles.checked, deleteBackups: delBackups.checked });
+            settle({
+              deleteFiles: delFiles.checked,
+              deleteBackups: delBackups.checked,
+              keepPlayerStats: keepInput.checked,
+            });
           },
         },
       ],

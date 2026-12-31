@@ -83,7 +83,7 @@ designed, reviewed and tested by a human. The details are in [AI-DECLARATION.md]
 - 📜 **Blueprints** (`.mcserver.zip`): portable server recipes you export, import anywhere, and get the same server from
 - 🔥 **Crash forensics**: auto-detected, parsed, suspects identified, plus one-click **mclo.gs sharing and automated insights**
 - 🗺️ One-click **BlueMap live map**, served through the panel's authenticated proxy
-- 📈 **Storage analytics & panel-enforced disk quotas**, playtime/deaths/mining **analytics & scoreboard**, **inventory forensics**, advisory x-ray **investigation**
+- 📈 **Panel-wide & per-server analytics** (cross-server playtime, players-online charts, hourly activity heatmap, playtime/deaths/mining **scoreboard**, and **Keep Player Stats** on delete), **storage analytics & panel-enforced disk quotas**, **inventory forensics**, advisory x-ray **investigation**
 - 🪄 Optional **per-server chatbot** (local/OpenAI-compatible LLM) with constrained in-game powers ([docs](docs/chatbot.md))
 - 🔔 **Discord webhooks** with per-event toggles and an Alerts category
 - 👥 **Multi-user roles** (admin / operator / viewer) with **per-server permissions** + **TOTP two-factor auth**
@@ -719,7 +719,7 @@ src/
   events/      recordEvent() - the single history entry point
   docker/      dockerode: connect, containers, logs, stats, images, event watcher
   services/    domain logic (servers, ports, library, mods, packs, backups, players, …)
-  analytics/   player-event ingestion, log classifier, stats + scoreboard
+  analytics/   player-event ingestion, log classifier, global analytics, stats + scoreboard
   integrations/ Discord webhooks + bot, invites, mclo.gs, public status pages
   updates/     update checker + safe-upgrade orchestrator (rollback)
   crashes/     crash watcher + parser

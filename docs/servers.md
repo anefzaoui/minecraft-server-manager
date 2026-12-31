@@ -102,7 +102,25 @@ Both actions sit behind an explicit confirmation, because a paste is public: cra
 
 ## Deleting a server
 
-**Delete Server** (Settings → Configuration, or the menu on a server card) takes the server out of the panel. Two checkboxes decide what goes with it: its **files** and its **backups**. Leave both off and everything stays on disk; backups you keep can be restored [onto another server](backups.md#restoring).
+**Delete Server** (Settings → Configuration, or the menu on a server card) takes the server out of the panel. Three checkboxes decide what stays or goes with it:
+
+- **Keep Player Stats** (ticked by default): keeps the server's play sessions and player stat snapshots so its playtime stays visible on the **Analytics** page under **Include Deleted Servers**. Chat, deaths, advancements, and commands are still removed with the server. Admins can remove kept stats later from the server's detail view on the Analytics page.
+- **Also delete its files (world, mods, and configs) for good.**
+- **Also delete its backups for good.**
+
+Leave the files and backups checkboxes off and both stay on disk; backups you keep can be restored [onto another server](backups.md#restoring).
+
+## Analytics across servers
+
+The **Analytics** page in the sidebar (also linked from a server's **Players → Stats** tab via **See Across All Servers**) rolls up play sessions across every server your account can see:
+
+- **Overview:** panel-wide play time, unique players, peak online, sessions, busiest server, a **Players Online** chart (combined or split by server), a **When Players Are Online** weekday × hour heatmap in the panel's time zone, **Play Time by Server**, and **Top Players**.
+- **Servers:** sortable breakdown per server. Selecting a server shows its players, daily play time in the panel's time zone, and its activity heatmap.
+- **Players:** sortable, searchable list across servers (grouping renamed online-mode players by UUID) with per-server breakdowns, stacked daily play time, and recent sessions.
+
+Under **Settings → Analytics**, admins set how long server events (chat, deaths, advancements, commands) and closed play sessions are kept (default **90 Days**, up to **Forever**). After you pick a shorter time, everything older is removed for good within a day. Kept stats from deleted servers stay until an admin removes them.
+
+A long history is counted in the background, so the rest of the panel stays quick: with hundreds of thousands of sessions the page can take a few seconds to fill in.
 
 ## Keeping crash reports tidy
 

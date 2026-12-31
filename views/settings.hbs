@@ -149,6 +149,34 @@
     </div>
   {{/settings/card}}
 
+  {{#> settings/card heading="Analytics" id="analytics-card"}}
+    <div class="space-y-3">
+      <div>
+        <label class="label" for="set-event-retention">Keep Server Events For</label>
+        <select class="input w-auto" id="set-event-retention" data-label="Keep server events for">
+          <option value="30"{{#if (eq eventRetentionDays 30)}} selected{{/if}}>30 Days</option>
+          <option value="90"{{#if (eq eventRetentionDays 90)}} selected{{/if}}>90 Days</option>
+          <option value="365"{{#if (eq eventRetentionDays 365)}} selected{{/if}}>1 Year</option>
+          <option value="forever"{{#if (eq eventRetentionDays 'forever')}} selected{{/if}}>Forever</option>
+        </select>
+        <p class="help">Chat, deaths, advancements, and commands older than this are removed.</p>
+      </div>
+      <div>
+        <label class="label" for="set-session-retention">Keep Play Sessions For</label>
+        <select class="input w-auto" id="set-session-retention" data-label="Keep play sessions for">
+          <option value="30"{{#if (eq sessionRetentionDays 30)}} selected{{/if}}>30 Days</option>
+          <option value="90"{{#if (eq sessionRetentionDays 90)}} selected{{/if}}>90 Days</option>
+          <option value="365"{{#if (eq sessionRetentionDays 365)}} selected{{/if}}>1 Year</option>
+          <option value="forever"{{#if (eq sessionRetentionDays 'forever')}} selected{{/if}}>Forever</option>
+        </select>
+        <p class="help">Closed play sessions older than this are removed. Stats kept from deleted servers stay until you remove them.</p>
+      </div>
+      <div>
+        <button class="btn" id="set-event-retention-save">Save Analytics</button>
+      </div>
+    </div>
+  {{/settings/card}}
+
   {{#> settings/card heading="Users" wide=true}}
     <div class="overflow-x-auto">
       <table class="table-base table-stack" id="users-table">

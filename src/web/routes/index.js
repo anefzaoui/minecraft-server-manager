@@ -1245,6 +1245,19 @@ router.get('/activity', (req, res) => {
   });
 });
 
+// Global analytics: the page shell. Data comes from /api/analytics, scoped per user.
+router.get('/analytics', (req, res) => {
+  const { meta } = require('../../analytics/global').scope(req.user, { deleted: true });
+  const pickable = [...meta.values()].map((m) => ({ id: m.id, name: m.name, deleted: m.deleted }));
+  res.render('analytics', {
+    title: 'Analytics',
+    active: 'analytics',
+    isAdmin: req.user.role === 'admin',
+    pickable,
+    hasServers: pickable.length > 0,
+  });
+});
+
 // Global file manager over ./data (admin only - full panel data access).
 router.get(
   '/files',
@@ -1317,6 +1330,8 @@ router.get(
       downloader: await require('../../services/mdm').status(),
       defaults: settings.getDefaults(),
       defaultsBase: config.defaults,
+      eventRetentionDays: settings.getEventRetentionDays() ?? 'forever',
+      sessionRetentionDays: settings.getSessionRetentionDays() ?? 'forever',
       retention: backupRetention.globalConfig(),
       retentionDefaults: backupRetention.DEFAULTS,
       publicApiEnabled: settings.isPublicApiEnabled(),

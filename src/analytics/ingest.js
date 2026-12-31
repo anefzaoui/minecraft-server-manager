@@ -56,6 +56,19 @@ function buildTs(hms, now = new Date()) {
   return d.toISOString();
 }
 
+// Recently seen "UUID of player X is Y" lines, so the join that follows (or
+// already happened) can carry the player's identity. Bounded; oldest evicted.
+const UUID_CACHE_MAX = 1000;
+const recentUuids = new Map(); // `${serverId}\0${lower(name)}` -> dashed uuid
+const uuidKey = (serverId, player) => `${serverId}\0${String(player).toLowerCase()}`;
+
+function rememberUuid(serverId, player, uuid) {
+  const key = uuidKey(serverId, player);
+  recentUuids.delete(key); // re-insert so the newest sits last
+  recentUuids.set(key, uuid);
+  if (recentUuids.size > UUID_CACHE_MAX) recentUuids.delete(recentUuids.keys().next().value);
+}
+
 function openSession(serverId, player, ts) {
   // A dangling open session means we missed the leave - close it at the new join.
   db.run(
@@ -65,10 +78,11 @@ function openSession(serverId, player, ts) {
     player
   );
   db.run(
-    'INSERT OR IGNORE INTO player_sessions (server_id, player, started_at) VALUES (?, ?, ?)',
+    'INSERT OR IGNORE INTO player_sessions (server_id, player, started_at, player_uuid) VALUES (?, ?, ?, ?)',
     serverId,
     player,
-    ts
+    ts,
+    recentUuids.get(uuidKey(serverId, player)) || null
   );
 }
 
@@ -133,6 +147,21 @@ function handleLine(serverId, line) {
   const raw = rest;
   const evt = classify(raw);
   if (!evt) return;
+  if (evt.type === 'uuid') {
+    try {
+      rememberUuid(serverId, evt.player, evt.target);
+      // The join may have been handled first: attach to the open session.
+      db.run(
+        'UPDATE player_sessions SET player_uuid = ? WHERE server_id = ? AND player = ? AND ended_at IS NULL AND player_uuid IS NULL',
+        evt.target,
+        serverId,
+        evt.player
+      );
+    } catch (err) {
+      logger.error('Recording a player UUID failed.', { serverId, err: serializeError(err, { includeStack: false }) });
+    }
+    return;
+  }
   const eventTs = dockerTs || buildTs(evt.time);
   let inserted = false;
   try {
@@ -363,7 +392,7 @@ async function backfillFromLogs(serverId, { tail = 5000 } = {}) {
     if (!rawLine.trim()) continue;
     const { ts: dockerTs, rest: line } = splitDockerTimestamp(rawLine);
     const evt = classify(line);
-    if (!evt) continue;
+    if (!evt || evt.type === 'uuid') continue;
     const ts = dockerTs || buildTs(evt.time, now);
     if (newest && ts < newest.ts) continue;
     const key = `${ts}\u0000${line}`;
@@ -374,13 +403,31 @@ async function backfillFromLogs(serverId, { tail = 5000 } = {}) {
   return { inserted };
 }
 
-/** Prune old timeline rows and closed sessions. Returns deleted counts. */
-function pruneOlderThan(days) {
-  const cutoff = new Date(Date.now() - days * 86_400_000).toISOString();
-  const events = Number(db.run('DELETE FROM player_events WHERE ts < ?', cutoff).changes);
-  const sessions = Number(
-    db.run('DELETE FROM player_sessions WHERE ended_at IS NOT NULL AND ended_at < ?', cutoff).changes
-  );
+/**
+ * Prune old timeline events and closed sessions. Pass `null` for either window
+ * to keep that tier forever. Sessions of deleted servers whose stats were
+ * explicitly kept (`stats_kept = 1`) are never pruned.
+ * @param {number | null} eventDays
+ * @param {number | null} [sessionDays]
+ */
+function pruneOlderThan(eventDays, sessionDays = eventDays) {
+  let events = 0;
+  if (eventDays !== null && eventDays !== undefined) {
+    const cutoff = new Date(Date.now() - eventDays * 86_400_000).toISOString();
+    events = Number(db.run('DELETE FROM player_events WHERE ts < ?', cutoff).changes);
+  }
+  let sessions = 0;
+  if (sessionDays !== null && sessionDays !== undefined) {
+    const cutoff = new Date(Date.now() - sessionDays * 86_400_000).toISOString();
+    sessions = Number(
+      db.run(
+        `DELETE FROM player_sessions
+          WHERE ended_at IS NOT NULL AND ended_at < ?
+            AND server_id NOT IN (SELECT id FROM servers WHERE deleted_at IS NOT NULL AND stats_kept = 1)`,
+        cutoff
+      ).changes
+    );
+  }
   return { events, sessions };
 }
 
@@ -393,4 +440,5 @@ module.exports = {
   buildTs,
   splitDockerTimestamp,
   closeAllSessions,
+  handleLine,
 };

@@ -1598,7 +1598,10 @@ const changeBedrockPort = (id, port, opts = {}) => orBusy(() => changeBedrockPor
  * never silently destroyed. Pass `keepWorld: false` and/or `keepBackups: false`
  * to explicitly remove them (the UI makes this an opt-in checkbox).
  */
-async function deleteServerImpl(id, { actor = 'system', keepWorld = true, keepBackups = true } = {}) {
+async function deleteServerImpl(
+  id,
+  { actor = 'system', keepWorld = true, keepBackups = true, keepPlayerStats = false } = {}
+) {
   const server = mustGet(id);
   // Same stop-requested marker as stopServerImpl/recreateServerImpl: the
   // deleted container's `die` must not be read by the watcher as an
@@ -1610,6 +1613,8 @@ async function deleteServerImpl(id, { actor = 'system', keepWorld = true, keepBa
   await containers.stopContainer(id).catch(() => {});
   await containers.removeContainer(id);
   keepPorts(id);
+  // The kept sessions get their players' UUIDs now: the file with them may go below.
+  if (keepPlayerStats) await require('../analytics/identity').resolveSessionUuids(id);
   let freedBytes = 0;
   const dir = dataPath('servers', id);
   if (!keepWorld && fs.existsSync(dir)) {
@@ -1670,6 +1675,11 @@ async function deleteServerImpl(id, { actor = 'system', keepWorld = true, keepBa
   // error can't leave a "live" (deleted_at IS NULL) server whose content/backups
   // are already gone - a zombie. Either everything is removed or nothing is.
   const contentIds = db.all('SELECT id FROM server_content WHERE server_id = ?', id).map((r) => r.id);
+  const deletedAt = new Date().toISOString();
+  if (keepPlayerStats) {
+    // Container is gone: no leave lines will arrive, so end open sessions now.
+    require('../analytics/ingest').closeAllSessions(id, deletedAt);
+  }
   db.transaction(() => {
     db.run("DELETE FROM update_checks WHERE subject_type = 'pack' AND subject_id = ?", id);
     for (const cid of contentIds) {
@@ -1680,8 +1690,10 @@ async function deleteServerImpl(id, { actor = 'system', keepWorld = true, keepBa
     db.run('DELETE FROM running_updates WHERE server_id = ?', id);
     db.run('DELETE FROM integrations WHERE server_id = ?', id);
     db.run('DELETE FROM player_events WHERE server_id = ?', id);
-    db.run('DELETE FROM player_sessions WHERE server_id = ?', id);
-    db.run('DELETE FROM player_stat_snapshots WHERE server_id = ?', id);
+    if (!keepPlayerStats) {
+      db.run('DELETE FROM player_sessions WHERE server_id = ?', id);
+      db.run('DELETE FROM player_stat_snapshots WHERE server_id = ?', id);
+    }
     db.run('DELETE FROM crash_reports WHERE server_id = ?', id);
     // Added: these were previously leaked on delete (no FK cascade).
     db.run('DELETE FROM chat_commands WHERE server_id = ?', id);
@@ -1694,29 +1706,57 @@ async function deleteServerImpl(id, { actor = 'system', keepWorld = true, keepBa
       `servers/${id}`,
       `servers/${require('../events').escapeLike(id)}/%`
     );
-    // Keep the soft-deleted server row itself (history retains context).
-    db.run("UPDATE servers SET deleted_at = datetime('now'), status = 'stopped' WHERE id = ?", id);
+    // Keep the soft-deleted server row itself (history and kept stats reuse its
+    // label and per-server permissions).
+    db.run(
+      "UPDATE servers SET deleted_at = datetime('now'), status = 'stopped', stats_kept = ? WHERE id = ?",
+      keepPlayerStats ? 1 : 0,
+      id
+    );
   });
+  const keptParts = [];
+  if (keepPlayerStats) keptParts.push('player stats kept');
+  if (keepWorld && keepBackups) keptParts.push('files and backups kept on disk');
+  else if (keepWorld) keptParts.push('files kept on disk');
+  else if (keepBackups) keptParts.push('backups kept');
   recordEvent({
     serverId: id,
     actor,
     type: 'deleted',
-    summary: `Server deleted: ${server.display_name}${
-      keepWorld
-        ? keepBackups
-          ? ' (files and backups kept on disk)'
-          : ' (files kept on disk)'
-        : keepBackups
-          ? ' (backups kept)'
-          : ''
-    }.`,
-    details: { keepWorld, keepBackups, freedBytes },
+    summary: `Server deleted: ${server.display_name}${keptParts.length ? ` (${keptParts.join(', ')})` : ''}.`,
+    details: { keepWorld, keepBackups, keepPlayerStats, freedBytes },
   });
-  logger.info('Deleted a server.', { serverId: id, actor, keepWorld, keepBackups, freedBytes });
+  logger.info('Deleted a server.', { serverId: id, actor, keepWorld, keepBackups, keepPlayerStats, freedBytes });
   return { freedBytes };
 }
 
 const deleteServer = guardOp('delete', deleteServerImpl);
+
+/**
+ * Remove the player stats kept from a deleted server (sessions and stat
+ * snapshots) and clear `stats_kept`. 404 when nothing was kept for that id.
+ * @param {string} id
+ * @param {{ actor?: string }} [opts]
+ */
+function purgeDeletedServerStats(id, { actor = 'system' } = {}) {
+  const kept = db.get(
+    'SELECT id, display_name FROM servers WHERE id = ? AND deleted_at IS NOT NULL AND stats_kept = 1',
+    id
+  );
+  if (!kept) throw httpError(404, 'No kept player stats were found for that server.');
+  db.transaction(() => {
+    db.run('DELETE FROM player_sessions WHERE server_id = ?', id);
+    db.run('DELETE FROM player_stat_snapshots WHERE server_id = ?', id);
+    db.run('UPDATE servers SET stats_kept = 0 WHERE id = ?', id);
+  });
+  recordEvent({
+    serverId: id,
+    actor,
+    type: 'config-changed',
+    summary: `Kept player stats removed for ${kept.display_name}.`,
+  });
+  logger.info('Removed kept player stats for a deleted server.', { serverId: id, actor });
+}
 
 // A container's healthcheck stays in `starting` for the whole StartPeriod
 // (see docker/containers.js healthcheckSpec - 2h), and a hang - as opposed to
@@ -2084,6 +2124,7 @@ module.exports = {
   changeBedrockPort,
   summarizeServerChanges,
   deleteServer,
+  purgeDeletedServerStats,
   startServer,
   stopServer,
   restartServer,

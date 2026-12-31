@@ -111,11 +111,28 @@ test('reads the console format of Paper, Purpur and Spigot', () => {
   );
   assert.equal(login.type, 'join');
   assert.equal(login.target, '172.17.0.1');
+  assert.deepEqual(classify('[00:33:55 INFO]: UUID of player Steve_Test is 6f5715ad-41c3-3bee-adc8-653d30970306'), {
+    time: '00:33:55',
+    type: 'uuid',
+    player: 'Steve_Test',
+    target: '6f5715ad-41c3-3bee-adc8-653d30970306',
+    message: '',
+  });
   for (const other of [
-    '[00:33:55 INFO]: UUID of player Steve_Test is 6f5715ad-41c3-3bee-adc8-653d30970306',
     '[00:33:46 INFO]: Done (607.030s)! For help, type "help"',
     '[23:48:59 INFO]: [voicechat] Loading server plugin voicechat v2.6.28',
     '[00:34:30 INFO]: [SomePlugin] Steve_Test joined the game',
   ])
     assert.equal(classify(other), null, other);
+});
+
+test('classifies the UUID-of-player line with a lowercase dashed target', () => {
+  const e = classify(`${P}UUID of player Steve is 069A79F4-44E9-4726-A5BE-FCA90E38AAF5`);
+  assert.deepEqual(e, {
+    time: '12:34:56',
+    type: 'uuid',
+    player: 'Steve',
+    target: '069a79f4-44e9-4726-a5be-fca90e38aaf5',
+    message: '',
+  });
 });

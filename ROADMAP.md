@@ -87,6 +87,8 @@ request for it is reviewed, verified on a real panel and merged.
   ([#157](https://github.com/anefzaoui/minecraft-server-manager/issues/157))
 - ✅ A Discord bot that starts, stops and restarts servers for the people you pick
   ([#155](https://github.com/anefzaoui/minecraft-server-manager/issues/155))
+- ✅ Panel-wide Analytics page (Overview, Servers, Players, activity heatmap) and Keep Player Stats on server delete
+  ([#184](https://github.com/anefzaoui/minecraft-server-manager/issues/184))
 - ✅ Automations: when something happens on a server (a join, everyone leaving, a crash, a failed backup, low disk
   space), say something, run a command, back up, restart, or tell Discord
 - ✅ A server's Minecraft version can be changed from its Overview, with a backup first, and no start opens a world with

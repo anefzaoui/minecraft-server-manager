@@ -327,6 +327,7 @@ router.delete(
           actor,
           keepWorld: req.query.deleteFiles !== 'true' && req.query.keepFiles !== 'false',
           keepBackups: req.query.deleteBackups !== 'true' && req.query.keepBackups !== 'false',
+          keepPlayerStats: req.query.keepPlayerStats === 'true',
         })
     );
     res.json({ ok: true, freedBytes });
@@ -802,6 +803,44 @@ router.post(
     }
     if (country !== undefined) settingsService.setCountry(country);
     res.json({ ok: true, localization: settingsService.localization() });
+  })
+);
+
+// ---- Analytics: how long server events and closed play sessions are kept ----
+router.post(
+  '/settings/analytics',
+  requireRoleKeys('admin'),
+  asyncHandler((req, res) => {
+    const retentionChoice = z.union([z.literal(30), z.literal(90), z.literal(365), z.literal('forever')]);
+    const body = z
+      .object({
+        eventRetentionDays: retentionChoice.optional(),
+        sessionRetentionDays: retentionChoice.optional(),
+      })
+      .refine((v) => v.eventRetentionDays !== undefined || v.sessionRetentionDays !== undefined, {
+        message: 'Choose a retention period to update.',
+      })
+      .parse(req.body);
+    const eventDays =
+      body.eventRetentionDays !== undefined
+        ? settingsService.setEventRetentionDays(body.eventRetentionDays)
+        : settingsService.getEventRetentionDays();
+    const sessionDays =
+      body.sessionRetentionDays !== undefined
+        ? settingsService.setSessionRetentionDays(body.sessionRetentionDays)
+        : settingsService.getSessionRetentionDays();
+    const fmt = (d) => (d === null ? 'forever' : `${d} days`);
+    eventsService.recordEvent({
+      actor: req.user.username,
+      type: 'config-changed',
+      summary: `Analytics retention updated: server events ${fmt(eventDays)}, play sessions ${fmt(sessionDays)}.`,
+    });
+    logger.info('Changed the analytics retention.', { eventDays, sessionDays, actor: req.user.username });
+    res.json({
+      ok: true,
+      eventRetentionDays: eventDays === null ? 'forever' : eventDays,
+      sessionRetentionDays: sessionDays === null ? 'forever' : sessionDays,
+    });
   })
 );
 

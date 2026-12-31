@@ -288,7 +288,8 @@ Cross-cutting:
    hard-exit for supervised deployments).
 9. Start background services: WS broker, storage indexer, crash + inventory watchers, scheduler,
    Discord event bridge, the Discord bot (when turned on), chatbot outreach watcher, and the **daily maintenance timer** (prune old
-   analytics rows, chatbot transcripts, event history (365 days) and API cache rows, then snapshot
+   server events and closed play sessions per the configurable retention settings, thin old stat
+   snapshots, prune chatbot transcripts, event history (365 days) and API cache rows, then snapshot
    `panel.db`).
 10. Initialize Docker **in the background**. The UI is fully usable while the daemon is down;
     Docker features light up when it becomes reachable. Once connected, `refreshStatuses({ boot })`
@@ -316,6 +317,12 @@ and `public/dist/` are gitignored build artifacts; the Dockerfile build stage ru
 `services/versionChange.js` holds the rules for a move: which servers have no version of their own, that a world never goes to an older version (`force` doesn't override that), what LATEST installs right now, and what the picker lists. `services/versionUpgrade.js` applies it, and the settings form asks the same rules. All of them go through `wouldInstall`, which answers for a whole server row (the setting, a leftover `VERSION`, a channel, a NeoForge build), because any of those can decide the version. `servers.js` asks `holdForWorld` before every start. A version is compared by name or id (`compareMc`), and `null` means nobody can tell: never treat it as the same. `loaderVersions.mcBuildState` tells a finished build from an early one and from none; when a registry doesn't answer, the version is treated as unknown and never refused for it.
 
 Cleanroom's first start waits for an answer in the console. `services/cleanroom.js` writes the setting that skips the question before the container is created and before each start. The Java flag that answers every Forge question isn't used, because it would also accept a world with missing blocks.
+
+## Analytics across servers
+
+`analytics/global.js` answers everything on the Analytics page from `player_sessions` alone, for the servers `permissions.visibleServerIds()` allows, plus deleted ones whose `stats_kept` is 1. A player is their UUID; until one is known (`analytics/identity.js` fills it in from the server's `usercache.json`) the name stands in. Days and hours are cut in the panel's time zone.
+
+The routes ask through `analytics/globalQueries.js`: up to 10,000 sessions are counted on the spot, more in a worker thread (`globalWorker.js`) with its own database connection, which ends after a minute without a question. Nothing else in the panel waits for it.
 
 ## Interface toolkit
 
