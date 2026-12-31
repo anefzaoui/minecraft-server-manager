@@ -10,7 +10,7 @@ Click **Create a Server** (top bar) or the **Create a Server** card to open the 
 
 ![Create a server](images/create-wizard.png)
 
-The wizard pre-fills the Java heap and disk quota from **Defaults for new servers** on the Settings page, which an admin can change at any time. A new server takes its CPU limit from there too. Every other setting of the wizard can [have a default as well](#defaults-for-every-setting).
+The wizard pre-fills the Java heap and disk quota from **Defaults for New Servers** on the Settings page, which an admin can change at any time. A new server takes its CPU limit from there too. Every other setting of the wizard can [have a default as well](#defaults-for-every-setting).
 
 ![Defaults for new servers](images/settings-defaults.png)
 
@@ -189,7 +189,7 @@ A **server image** update on the Updates page doesn't change the version a serve
 
 ## Defaults for every setting
 
-An admin can decide what the create wizard starts with: PvP, flight, Aikar's flags, command blocks, the auto-pause times, the time zone, and every other setting it shows. Open **Settings → Defaults for new servers → More Defaults**.
+An admin can decide what the create wizard starts with: PvP, flight, Aikar's flags, command blocks, the auto-pause times, the time zone, and every other setting it shows. Open **Settings → Defaults for New Servers → More Defaults**.
 
 - **Search** finds a setting by its name, its variable, or its description. **Only Changed** shows what differs from the built-in defaults.
 - **Use Built-in** takes one setting back to its built-in default, and **Restore All Built-ins** does that for all of them.
