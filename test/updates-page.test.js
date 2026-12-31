@@ -52,6 +52,29 @@ test('an ignored update keeps to the end, can be found, and is not offered', asy
   assert.match(offered, /data-update-ignore[\s\S]*data-update-upgrade/);
 });
 
+test('a button that is only an icon on a laptop has its name, and a version its whole text', async () => {
+  const list = checker.listOutdated;
+  checker.listOutdated = () => [
+    {
+      ...list()[1],
+      latest: '21.8.10+fabric-1.21.8',
+      changelog: 'https://example.com/changes',
+    },
+    { ...list()[0], latest: '21.8.10+fabric-1.21.8' },
+  ];
+  try {
+    const [offered, ignored] = await rows(admin);
+    const buttons = (html) => html.split('</tr>')[0].match(/<(?:a|button) class="btn[^>]*>/g);
+    assert.equal(buttons(offered).length, 3);
+    for (const b of [...buttons(offered), ...buttons(ignored)]) assert.match(b, /aria-label="[^"]*One/);
+    for (const row of [offered, ignored]) {
+      assert.match(row, /title="21\.8\.10\+fabric-1\.21\.8">\s*21\.8\.10\+<wbr>fabric-<wbr>1\.21\.8/);
+    }
+  } finally {
+    checker.listOutdated = list;
+  }
+});
+
 test('a viewer reads the list without its buttons', async () => {
   const seen = await rows(viewer);
   assert.equal(seen.length, 3);
