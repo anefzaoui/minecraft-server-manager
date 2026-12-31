@@ -148,7 +148,15 @@ export const PICTURES = [
   { files: ['images/automations'], path: server('harbor', 'automations'), full: true },
   { files: ['images/players'], path: server('harbor', 'players') },
   { files: ['images/server-analytics'], path: server('harbor', 'analytics'), full: true, wait: 1200 },
-  { files: ['images/mods', 'images/mods-revert', 'screenshots/06-mods'], path: server('fabric', 'mods'), full: true },
+  { files: ['images/mods', 'screenshots/06-mods'], path: server('fabric', 'mods'), full: true },
+  {
+    files: ['images/mods-revert'],
+    path: server('fabric', 'mods'),
+    before: async (page) => {
+      await page.locator('[data-mod-row]:not([data-revert=""]) [data-menu]').click();
+      await page.locator('[data-mod-act="revert"]:visible').hover();
+    },
+  },
   {
     files: ['images/mods-add-by-link'],
     path: server('fabric', 'mods'),
@@ -166,7 +174,8 @@ export const PICTURES = [
     files: ['images/world-shrink'],
     path: server('harbor', 'worlds'),
     before: async (page) => {
-      await page.locator('[data-world-shrink]').first().click();
+      await page.locator('#server-worlds-table [data-menu]').first().click();
+      await page.locator('[data-world-act="shrink"]:visible').click();
       await dialog(page).waitFor();
     },
   },
@@ -191,7 +200,7 @@ export const PICTURES = [
     files: ['images/backup-rename'],
     path: server('harbor', 'backups'),
     before: async (page) => {
-      await page.locator('[data-backup-rename]').first().click();
+      await page.locator('[data-backup-action="rename"]').first().click();
       await dialog(page).locator('input').first().fill('before-the-spawn-rebuild');
     },
   },
@@ -255,7 +264,7 @@ export const PICTURES = [
   },
   { screen: 'phone', files: ['images/mobile/login'], path: '/login', user: null },
 
-  // ---- Last, because their tasks stay in the list at the top of every page ----
+  // ---- What the panel looks up first ----
   {
     files: ['images/mods-collection'],
     path: server('fabric', 'mods'),

@@ -41,12 +41,13 @@ async function looksSame(sharp, one, other) {
  * @param {any} sharp
  * @param {Buffer} png as the browser took it
  * @param {string} target
+ * @param {boolean} [always] also when the file there looks the same
  * @returns {Promise<boolean>} false when the file there shows the same and stayed
  */
-async function savePicture(sharp, png, target) {
+async function savePicture(sharp, png, target, always = false) {
   const small = await sharp(png).png({ palette: true, quality: 90, effort: 8, colours: 256, dither: 0.5 }).toBuffer();
   // Read first: sharp would keep the file open, and Windows can't replace an open file.
-  const old = fs.existsSync(target) && fs.readFileSync(target);
+  const old = !always && fs.existsSync(target) && fs.readFileSync(target);
   if (old && (await looksSame(sharp, old, small).catch(() => false))) return false;
   fs.mkdirSync(path.dirname(target), { recursive: true });
   fs.writeFileSync(target, small);

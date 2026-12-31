@@ -229,14 +229,15 @@ npx -y -p playwright node scripts/docs-screenshots.mjs
 It uses the Chrome or Edge you have. Without either, run `npx playwright install chromium` once.
 Playwright comes from npx and is not a dependency of this repository.
 
-| Option             | What it does                                                                |
-| ------------------ | --------------------------------------------------------------------------- |
-| `--only <text>`    | Only the pictures whose name contains this. Can be given more than once.    |
-| `--out <folder>`   | Puts them somewhere else, to look at them first.                            |
-| `--list`           | Says which pictures there are.                                              |
-| `--keep`           | Leaves the sample panel running at the end, to look around in it.           |
-| `--browser <name>` | `msedge`, `chrome`, `chromium`, or the path of a browser.                   |
-| `--port <number>`  | The port of the sample panel (default 35648). The one after it is used too. |
+| Option             | What it does                                                                                 |
+| ------------------ | -------------------------------------------------------------------------------------------- |
+| `--only <text>`    | Only the pictures whose name contains this. Can be given more than once.                     |
+| `--out <folder>`   | Puts them somewhere else, to look at them first.                                             |
+| `--all`            | Also replaces pictures that look the same. Use it when only a label or a small icon changed. |
+| `--list`           | Says which pictures there are.                                                               |
+| `--keep`           | Leaves the sample panel running at the end, to look around in it.                            |
+| `--browser <name>` | `msedge`, `chrome`, `chromium`, or the path of a browser.                                    |
+| `--port <number>`  | The port of the sample panel (default 35648). The one after it is used too.                  |
 
 How it works, in `scripts/docs-screenshots/`:
 

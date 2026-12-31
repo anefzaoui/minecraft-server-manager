@@ -539,6 +539,7 @@ async function people() {
       role: /** @type {any} */ (u.role),
     });
     auth.setAvatarPreset(made.id, AVATAR_PRESETS[u.avatar].key);
+    db.run('UPDATE users SET created_at = ? WHERE id = ?', sqlTime(NOW - u.days * DAY), made.id);
   }
   const byName = Object.fromEntries(auth.listUsers().map((u) => [u.username, u]));
   permissions.setGrant(byName.jamie.id, S.fabric.id, ['view', 'power', 'console', 'players', 'content', 'backups'], {
@@ -991,7 +992,7 @@ function library() {
   for (let i = 39; i >= 0; i--) {
     db.run(
       'INSERT INTO storage_snapshots (total_bytes, per_server_json, created_at) VALUES (?, ?, ?)',
-      Math.round((92 - i * 0.55 + (i % 7) * 0.4) * GB),
+      Math.round((130 - i * 0.55 + (i % 7) * 0.4) * GB),
       '{}',
       sqlTime(NOW - i * 6 * HOUR)
     );
@@ -1109,6 +1110,8 @@ async function main() {
   );
 
   ageServerFiles();
+  // Making the blueprints measured the folder too, with the small files this script writes.
+  db.run("DELETE FROM storage_snapshots WHERE per_server_json <> '{}'");
   fs.writeFileSync(String(process.env.DOCS_SIZES), JSON.stringify(sizes));
   console.log(
     `Sample data ready: ${everyServer.length} servers, ${PLAYERS.length} players, ${past.length} history lines.`

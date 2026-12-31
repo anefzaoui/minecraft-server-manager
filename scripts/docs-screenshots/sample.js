@@ -47,10 +47,10 @@ const LAN_ADDRESS = '192.168.1.50';
 const SHOWN_DATA_DIR = '/app/data';
 
 const USERS = [
-  { username: 'alex', role: 'admin', avatar: 0 },
-  { username: 'jamie', role: 'operator', avatar: 3 },
-  { username: 'sam', role: 'viewer', avatar: 5 },
-  { username: 'riley', role: 'viewer', avatar: 7 },
+  { username: 'alex', role: 'admin', avatar: 0, days: 236 },
+  { username: 'jamie', role: 'operator', avatar: 3, days: 221 },
+  { username: 'sam', role: 'viewer', avatar: 5, days: 94 },
+  { username: 'riley', role: 'viewer', avatar: 7, days: 33 },
 ];
 
 /** `era` is how the game names its rules: new since 1.21.11 (src/services/gameRules.js). */

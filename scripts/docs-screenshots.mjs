@@ -31,6 +31,7 @@ const { values: opts } = parseArgs({
   options: {
     out: { type: 'string', default: path.join(root, 'docs') },
     only: { type: 'string', multiple: true },
+    all: { type: 'boolean', default: false },
     port: { type: 'string', default: '35648' },
     browser: { type: 'string' },
     keep: { type: 'boolean', default: false },
@@ -45,6 +46,7 @@ const HELP = `Takes the pictures of the documentation again.
 
   --out <folder>      where they go (default: docs, over the current ones)
   --only <text>       only pictures whose name contains this; can be given more than once
+  --all               also replace pictures that look the same as the file there
   --port <number>     the panel's port (default 35648; the next one is used too)
   --browser <name>    msedge, chrome, chromium, or the path of a browser
   --keep              keep the panel running at the end, to look around (Ctrl+C ends it)
@@ -427,7 +429,8 @@ async function main() {
       if (picture.full || picture.element) await fitWindow(page);
       await page.waitForTimeout(picture.wait || 300);
       await checkPage(page);
-      const how = { animations: 'disabled', caret: 'hide' };
+      // Finished tasks stay in the list at the top for ten minutes; the pictures before this one started them.
+      const how = { animations: 'disabled', caret: 'hide', style: '#task-tray { display: none !important; }' };
       const png = picture.element
         ? await page.locator(picture.element).first().screenshot(how)
         : picture.full
@@ -436,7 +439,7 @@ async function main() {
       if (problems.length) throw new Error(`The page reported an error: ${problems.join('; ')}`);
       const saved = [];
       for (const file of picture.files) {
-        saved.push(await savePicture(sharp, png, path.join(path.resolve(opts.out), `${file}.png`)));
+        saved.push(await savePicture(sharp, png, path.join(path.resolve(opts.out), `${file}.png`), opts.all));
       }
       console.log(`  ${picture.files.map((file, i) => (saved[i] ? file : `${file} (as before)`)).join(', ')}`);
     } catch (err) {
