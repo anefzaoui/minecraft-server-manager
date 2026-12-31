@@ -10,6 +10,7 @@ const settings = require('../services/settings');
 const routes = require('./routes');
 const { icon } = require('./icons');
 const { avatarSrc } = require('../config/avatars');
+const { eventLabel } = require('../events/labels');
 const { marked } = require('marked');
 const sanitizeHtml = require('sanitize-html');
 const logger = require('../logger')('web');
@@ -171,6 +172,7 @@ function createApp() {
       helpers: {
         icon,
         markdown,
+        eventLabel,
         eq: (a, b) => a === b,
         startsWith: (s, p) => typeof s === 'string' && s.startsWith(p),
         ne: (a, b) => a !== b,

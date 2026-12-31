@@ -2,8 +2,8 @@
      data-running="{{#if (or (eq server.status 'running') (eq server.status 'unhealthy'))}}1{{else}}0{{/if}}">
 
   <div class="card mb-4 p-4">
-    <div class="flex flex-wrap items-start gap-4">
-      <div class="min-w-0 flex-1">
+    <div class="flex flex-col gap-4 sm:flex-row sm:items-start">
+      <div class="min-w-0 sm:flex-1">
         <h3 class="flex items-center gap-2 font-semibold">{{{icon 'terminal' 'size-4 text-link'}}} Custom Chat Commands</h3>
         <p class="mt-1 max-w-prose text-sm text-ink-faint">
           Players type a trigger in the game chat, such as <code class="code-inline" data-cc-prefix-sample>{{chatPrefix}}rtp2</code>,
