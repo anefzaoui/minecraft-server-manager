@@ -40,3 +40,15 @@ Anything slow shows up in the **Background Tasks** menu in the top bar (the chec
 **Health** in the sidebar lists what went wrong in the last 24 hours on the servers you can see: crashes, stops for running out of memory, and automatic restarts. A crash shows its reason, the suspected mods, a link to its [crash report](servers.md#crash-reports--mclogs-analysis), and whether the panel will start the server again. The number next to **Health** in the sidebar is how many alerts you haven't dismissed.
 
 **Dismiss** and **Dismiss All** hide alerts for you only. Everything stays in each server's history.
+
+## Finding your way in long lists
+
+Longer lists, such as a server's **Players**, **History** and **Crashes**, are tables you can arrange:
+
+- **Search** looks through every row, not only the ones on screen.
+- **Filters** shows only some of the rows, for example the players who are online. Common choices are buttons above the table.
+- **Sort** by clicking a heading, and again for the other direction. Hold Shift and click a second heading to sort by both.
+- **Columns** hides the ones you don't need. Drag a heading to move a column, or its edge to make it wider. **Reset the Table** in the same menu undoes all of it.
+- **The download button** saves the rows you have filtered as a CSV file.
+
+On a phone each row is a card, and **Sort and Filter** holds all of this. The panel remembers the arrangement of each table in your browser, so it doesn't change what other people see.
