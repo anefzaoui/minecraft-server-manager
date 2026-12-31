@@ -40,8 +40,8 @@ function friendlyError(err) {
  * infrastructure errors to friendly text, and - crucially - never leaks raw
  * internal error text (SQLite messages, absolute paths) on an unexpected 5xx.
  */
-// Error codes the panel's own clients act on (see changeGamePort, guardOp).
-const CLIENT_CODES = new Set(['BUSY', 'NEEDS_CONFIRM', 'PENDING_CHANGES']);
+// Error codes the panel's own clients act on (see changeGamePort, guardOp, modConfigs).
+const CLIENT_CODES = new Set(['BUSY', 'NEEDS_CONFIRM', 'PENDING_CHANGES', 'FILE_CHANGED']);
 
 function makeJsonErrorHandler(tag, { fileTooLarge = 'File too large' } = {}) {
   const log = getLogger(tag);
