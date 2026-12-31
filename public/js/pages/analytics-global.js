@@ -181,6 +181,7 @@ function init(el) {
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        animation: matchMedia('(prefers-reduced-motion: reduce)').matches ? false : { duration: 200 },
         interaction: { mode: 'index', intersect: false },
         scales: {
           x: {
