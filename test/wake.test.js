@@ -10,6 +10,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const net = require('node:net');
+const { once } = require('node:events');
 const path = require('node:path');
 const mc = require('./helpers/mcClient');
 const db = require('../src/db');
@@ -613,9 +614,10 @@ test('a listener that breaks lets go of the port, and the next check takes it ag
   assert.equal(await taken(port), false, 'nothing is left on it');
 });
 
-test('a port something else holds: it reads as stopped, says so once, and recovers by itself', async () => {
+test('a port something else holds: it reads as stopped, says so once, and recovers by itself', async (t) => {
   const other = net.createServer().listen(port, '127.0.0.1');
-  await new Promise((r) => other.once('listening', r));
+  t.after(() => other.close()); // left open, it would keep this file from ever finishing
+  await once(other, 'listening');
   await containerEnds();
   assert.equal(row().status, 'stopped');
   await wake.syncAll();
@@ -842,6 +844,8 @@ test('a panel that ends while it starts a sleeping server finds it running, and 
   let isUp;
   const up = new Promise((r) => (isUp = r));
   let answer;
+  // Also when an assertion fails: the next test waits until this start is over.
+  t.after(() => answer?.());
   t.mock.method(containers, 'startContainer', async () => {
     box.up = true;
     isUp();
