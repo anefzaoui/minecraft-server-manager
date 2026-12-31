@@ -889,6 +889,19 @@
   fieldset:disabled {
     @apply opacity-60;
   }
+  /* A page somebody may read but not change: off, and as easy to read as ever. */
+  fieldset[data-reading]:disabled,
+  fieldset[data-reading] :is(fieldset, .chip, .input, .swatch, .msm-range):disabled,
+  fieldset[data-reading] :is(.msm-toggle, .choice):has(input:disabled) {
+    @apply opacity-100;
+  }
+  fieldset[data-reading] :is(.chip:not([aria-pressed='true']), .input):disabled {
+    @apply border-line bg-transparent;
+  }
+  /* What only helps to change something has nothing to show. */
+  fieldset[data-reading] [data-edit-only] {
+    @apply hidden!;
+  }
 
   .input {
     @apply w-full rounded-md border border-line-strong bg-inset px-3 py-2 text-sm text-ink

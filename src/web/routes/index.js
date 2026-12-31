@@ -466,6 +466,13 @@ router.get('/servers/import', requireRole('admin'), (req, res) => {
 });
 
 router.get('/servers/new', async (req, res) => {
+  if (req.user.role === 'viewer') {
+    return res.status(403).render('error', {
+      title: 'Creating Servers Is for Operators',
+      code: 403,
+      message: 'Your role (Viewer) is read-only. An operator or an admin can create a server.',
+    });
+  }
   let versions = [];
   let latestRelease = '';
   let paperLatestRelease = null;
@@ -901,14 +908,19 @@ router.get(
       // shared with field-catalog and contractually property-backed (`prop`),
       // so their direct edits are always unlockable (- enforced by test).
       const EXCLUDED_GAMEPLAY_KEYS = catalog.SETTINGS_EXCLUDED_ENV_KEYS;
-      context.advancedSections = catalog.SECTIONS.filter((s) => !EXCLUDED_SECTIONS.has(s.id))
-        .map((s) => ({
-          ...s,
-          fields: catalog
-            .forSection(s.id, 'advanced')
-            .filter((f) => f.scope === 'env' && !(s.id === 'gameplay' && EXCLUDED_GAMEPLAY_KEYS.has(f.key))),
-        }))
-        .filter((s) => s.fields.length);
+      // Their values are only sent to those who may change them, so nobody else gets the empty fields.
+      // Exporting and cloning are for operators and admins who may read the server's files.
+      context.canCopy = perms.files && req.user.role !== 'viewer';
+      context.advancedSections = !perms.settings
+        ? []
+        : catalog.SECTIONS.filter((s) => !EXCLUDED_SECTIONS.has(s.id))
+            .map((s) => ({
+              ...s,
+              fields: catalog
+                .forSection(s.id, 'advanced')
+                .filter((f) => f.scope === 'env' && !(s.id === 'gameplay' && EXCLUDED_GAMEPLAY_KEYS.has(f.key))),
+            }))
+            .filter((s) => s.fields.length);
     } else if (tab === 'discord' || tab === 'status-page' || tab === 'invites' || tab === 'chatbot') {
       // Each integration is its own page now; hydrate only the slice it needs.
       // integrations.hbs switches on `sub` and renders exactly one card.

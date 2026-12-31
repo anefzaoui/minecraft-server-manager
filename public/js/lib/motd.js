@@ -133,6 +133,7 @@ export function toAmpCodes(text) {
 export function attachMotdEditor(input, { preview, getName = () => 'My Server' } = {}) {
   const wrap = document.createElement('div');
   wrap.className = 'mt-1.5 flex flex-wrap items-center gap-1';
+  wrap.dataset.editOnly = '';
 
   // Color swatches - .swatch borders are theme-aware; the old white ring was
   // invisible around the White/Yellow swatches on the light theme's white card.

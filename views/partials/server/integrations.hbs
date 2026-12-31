@@ -170,7 +170,12 @@
   {{/if}}
   {{/if}}
 
+  {{#unless (or perms.settings (eq sub 'chatbot') (eq sub 'invites'))}}
+    <p class="notice notice-info max-w-prose">You can see how this is set up. Changing it needs the Settings permission on this server.</p>
+  {{/unless}}
+
   {{#if (eq sub 'discord')}}
+  <fieldset class="min-w-0"{{#unless perms.settings}} disabled data-reading{{/unless}}>
   <div class="card p-4 lg:col-span-2">
     <div class="mb-4 flex items-center justify-between gap-3">
       <h3 class="flex items-center gap-2 font-semibold">{{{icon 'webhook' 'size-4 text-link'}}} Discord Notifications</h3>
@@ -199,7 +204,7 @@
           <label class="flex items-center gap-2" data-tip="Out of memory, a start that hangs, a failed scheduled task, a stop for disk space, or a server that stopped answering."><input type="checkbox" class="msm-check" data-dc-event="alerts" {{#if integrations.discord.events.alerts}}checked{{/if}}> Alerts</label>
         </div>
       </div>
-      <div class="flex items-center gap-2">
+      <div class="flex items-center gap-2{{#unless perms.settings}} hidden{{/unless}}">
         <button class="btn btn-primary" id="ig-dc-save">Save</button>
         {{#if integrations.discord.hasWebhook}}
           <button class="btn" id="ig-dc-test">{{{icon 'send' 'size-4'}}} Send Test</button>
@@ -211,6 +216,8 @@
       </div>
     </div>
   </div>
+
+  </fieldset>
 
   {{#with integrations.bot}}
   <div class="card p-4 lg:col-span-2" id="ig-bot">
@@ -247,6 +254,7 @@
   {{/if}}
 
   {{#if (eq sub 'status-page')}}
+  <fieldset class="min-w-0"{{#unless perms.settings}} disabled data-reading{{/unless}}>
   <div class="card p-4 lg:col-span-2">
     <div class="mb-4 flex items-center justify-between gap-3">
       <h3 class="flex items-center gap-2 font-semibold">{{{icon 'globe' 'size-4 text-ok'}}} Public Status Page</h3>
@@ -264,15 +272,16 @@
         <p class="help">Anyone with the link sees the name, MOTD, version, player count, and uptime, and nothing else. There is no way into the panel from it. Off by default.</p>
       </div>
       <div class="flex flex-col sm:flex-row sm:items-center sm:flex-wrap gap-2">
-        <button class="btn btn-primary" id="ig-sp-save">Save</button>
+        <button class="btn btn-primary{{#unless perms.settings}} hidden{{/unless}}" id="ig-sp-save">Save</button>
         {{#if (and integrations.statusPage.enabled integrations.statusPage.path)}}
           <a class="btn" href="{{integrations.statusPage.path}}" target="_blank" rel="noopener" id="ig-sp-link">{{{icon 'link' 'size-4'}}} Open Page</a>
-          <button class="btn btn-ghost" id="ig-sp-copy">{{{icon 'copy' 'size-4'}}} Copy Link</button>
+          <button class="btn btn-ghost{{#unless perms.settings}} hidden{{/unless}}" id="ig-sp-copy">{{{icon 'copy' 'size-4'}}} Copy Link</button>
         {{/if}}
         <span class="hidden text-xs text-warn" data-ig-dirty="sp">Unsaved changes</span>
       </div>
     </div>
   </div>
+  </fieldset>
   {{/if}}
 
   {{#if (eq sub 'invites')}}

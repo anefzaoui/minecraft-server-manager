@@ -1,6 +1,6 @@
 <div data-inventory-root data-server-id="{{server.id}}"
      data-fixed-uuid="{{#if fixedPlayer}}{{fixedPlayer.uuid}}{{/if}}" data-fixed-name="{{#if fixedPlayer}}{{fixedPlayer.name}}{{/if}}"
-     data-running="{{#if (or (eq server.status 'running') (eq server.status 'unhealthy'))}}1{{else}}0{{/if}}">
+     data-running="{{#if (or (eq server.status 'running') (eq server.status 'unhealthy'))}}1{{else}}0{{/if}}"{{#if perms.content}} data-can-edit{{/if}}>
 
   <div class="mb-4 flex flex-col sm:flex-row sm:items-end sm:flex-wrap gap-3">
     <div class="w-72 max-w-full{{#if fixedPlayer}} hidden{{/if}}">
@@ -10,6 +10,7 @@
       </select>
     </div>
     <button class="btn btn-sm" id="inv-refresh" data-tip="Re-read the player's saved data file.">{{{icon 'refresh-cw' 'size-3.5'}}} Refresh</button>
+    {{#if perms.content}}
     <button class="btn btn-sm" id="inv-snapshot" data-tip="Save this inventory as a snapshot for later comparison.">{{{icon 'camera' 'size-3.5'}}} Snapshot</button>
     <div class="ml-auto flex gap-2">
       {{#if (or (eq server.status 'running') (eq server.status 'unhealthy'))}}
@@ -20,13 +21,14 @@
         <span data-tip="Start the server to clear items in bulk, or delete slots one by one below."><button class="btn btn-sm" id="inv-clear" disabled>{{{icon 'eraser' 'size-3.5'}}} Clear Items</button></span>
       {{/if}}
     </div>
+    {{/if}}
   </div>
 
   <div class="notice mb-4 max-w-prose text-xs">
     {{{icon 'info' 'size-4 mt-0.5 shrink-0'}}}
     <div>Inventories are read from each player's saved data. For online players, this shows the state as of the last world save.
-    Click any slot to edit it: change counts, replace, move, or delete items.
-    Snapshots are taken automatically on joins and deaths.</div>
+    {{#if perms.content}}Click any slot to edit it: change counts, replace, move, or delete items.
+    {{/if}}Snapshots are taken automatically on joins and deaths.</div>
   </div>
 
   <div class="hidden card p-10 text-center text-sm text-ink-faint" id="inv-empty">
