@@ -165,6 +165,50 @@ test('restore swaps the archived world in and leaves a safety backup of the one 
   assert.deepEqual(leftovers, [], 'the displaced copy is cleaned up');
 });
 
+test('a mod updated since the backup is listed as the build that came back with it', async () => {
+  const id = seed({
+    files: { 'plugins/map-1.jar': 'ONE', 'plugins/off-1.jar.disabled': 'OFF', 'world/level.dat': 'L' },
+  });
+  const lib = (name, v) =>
+    db.run(
+      `INSERT INTO library_files (id, category, name, filename, rel_path, sha256, size_bytes, platform, project_id, version)
+       VALUES (?, 'plugin', ?, ?, ?, ?, 3, 'modrinth', ?, ?)`,
+      ...[`${name}${v}`, name, `${name}-${v}.jar`, `library/plugins/${name}-${v}.jar`, `${name}${v}`, name, String(v)]
+    );
+  for (const name of ['map', 'off', 'new']) for (const v of [1, 2, 3]) lib(name, v);
+  const row = (name, v) =>
+    db.run(
+      `INSERT INTO server_content (id, server_id, library_id, kind, managed_by, name, filename, version, enabled, previous_library_id)
+       VALUES (?, ?, ?, 'plugin', 'overlay', ?, ?, ?, 1, ?)`,
+      ...[`c_${name}`, id, `${name}${v}`, name, `${name}-${v}.jar`, String(v), `${name}${v - 1}`]
+    );
+  const b = await backups.createBackup(id);
+  const rows = () =>
+    db
+      .all('SELECT filename, version, enabled, library_id FROM server_content WHERE server_id = ? ORDER BY name', id)
+      .map((r) => `${r.filename} ${r.version} ${r.enabled} ${r.library_id}`);
+  // Two updates since, so the build before the last one isn't the one in the backup.
+  for (const name of ['map', 'off', 'new']) row(name, 3);
+  fs.rmSync(dataPath('servers', id, 'plugins/map-1.jar'));
+  fs.writeFileSync(dataPath('servers', id, 'plugins/map-3.jar'), 'THREE');
+
+  await backups.restoreBackup(id, b.id, { skipSafety: true, followFiles: false });
+  assert.deepEqual(rows(), ['map-3.jar 3 1 map3', 'new-3.jar 3 1 new3', 'off-3.jar 3 1 off3'], 'left to the caller');
+  await backups.restoreBackup(id, b.id, { skipSafety: true });
+  assert.deepEqual(rows(), ['map-1.jar 1 1 map1', 'new-3.jar 3 1 new3', 'off-1.jar 1 0 off1']);
+  assert.equal(db.get("SELECT previous_library_id AS p FROM server_content WHERE id = 'c_map'").p, null);
+
+  // So putting missing files back, as a pack update does, adds no second build of it.
+  fs.mkdirSync(dataPath('library/plugins'), { recursive: true });
+  fs.writeFileSync(dataPath('library/plugins/new-3.jar'), 'NEW');
+  await require('../src/services/mods').reapplyOverlay(id);
+  assert.deepEqual(fs.readdirSync(dataPath('servers', id, 'plugins')).sort(), [
+    'map-1.jar',
+    'new-3.jar',
+    'off-1.jar.disabled',
+  ]);
+});
+
 test('skipSafety restores without making a pre-restore backup', async () => {
   const id = seed();
   const b = await backups.createBackup(id);

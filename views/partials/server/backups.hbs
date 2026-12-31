@@ -2,7 +2,7 @@
 <div class="mb-4 flex flex-col sm:flex-row sm:items-center sm:flex-wrap gap-2">
   <p class="text-sm text-ink-faint">
     Keeps the newest {{retention.keepScheduled}} scheduled, {{retention.keepManual}} manual, {{retention.keepPreUpdate}} pre-update
-    and {{retention.keepPreRestore}} safety backups, and trims older ones after each new backup.{{#if retention.maxAgeDays}} Backups older than {{retention.maxAgeDays}} days are removed too.{{/if}}{{#if retention.maxTotalGb}} The total is capped at {{retention.maxTotalGb}} GB, oldest first.{{/if}}
+    and {{retention.keepPreRestore}} safety backups, and trims older ones after each new backup. Backups from before automatic mod updates are counted apart: the newest 3 stay.{{#if retention.maxAgeDays}} Backups older than {{retention.maxAgeDays}} days are removed too.{{/if}}{{#if retention.maxTotalGb}} The total is capped at {{retention.maxTotalGb}} GB, oldest first.{{/if}}
     {{#if retentionOwnAll}}All of these limits are set for this server.{{else if retentionOverride}}Some of these limits are set for this server; the rest are panel-wide.{{else}}This server uses the panel-wide limits.{{/if}}
   </p>
   <div class="sm:ml-auto flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3">

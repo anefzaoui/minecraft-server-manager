@@ -259,3 +259,53 @@ test('a revert makes no network call at all: the library is the source', async (
   }
   assert.ok(oldBuild);
 });
+
+test('an update whose download fails leaves the mod as it is, and one of a disabled mod keeps it off', async () => {
+  const id = seedServer('srv_dlfail');
+  const oldBuild = seedLibraryFile({ id: 'lib_dl_old', filename: 'other-1.0.jar', version: '1.0', projectId: 'PROJ2' });
+  const newBuild = seedLibraryFile({ id: 'lib_dl_new', filename: 'other-2.0.jar', version: '2.0', projectId: 'PROJ2' });
+  installOverlay(id, oldBuild, { contentId: 'sc_dl' });
+  db.run(
+    `INSERT INTO update_checks (subject_type, subject_id, current_version, latest_version, latest_name, checked_at)
+     VALUES ('content', 'sc_dl', '1.0', 'ver_2', '2.0', datetime('now'))`
+  );
+  const files = () => fs.readdirSync(dataPath('servers', id, 'mods'));
+  const row = () => db.get("SELECT * FROM server_content WHERE id = 'sc_dl'");
+  const real = [modrinth.resolveUrl, modrinth.getVersion, library.downloadToLibrary];
+  modrinth.resolveUrl = async () => ({ projectId: 'PROJ2', versionId: 'ver_2', projectType: 'mod' });
+  modrinth.getVersion = async () => ({
+    id: 'ver_2',
+    version_number: '2.0',
+    loaders: ['fabric'],
+    game_versions: ['1.20.1'],
+    files: [{ url: 'https://example.invalid/other-2.0.jar', filename: 'other-2.0.jar', primary: true }],
+  });
+  try {
+    library.downloadToLibrary = async () => {
+      throw new Error('Connection reset.');
+    };
+    await assert.rejects(() => mods.applyOverlayUpdate(id, { contentId: 'sc_dl' }), /Connection reset/);
+    assert.deepEqual(files(), ['other-1.0.jar']);
+    assert.equal(row().version, '1.0');
+
+    library.downloadToLibrary = async () => {
+      await mods.setEnabled(id, 'other-1.0.jar', false); // while it downloads
+      return newBuild;
+    };
+    const out = await mods.applyOverlayUpdate(id, { contentId: 'sc_dl' });
+    assert.equal(out.wasEnabled, false);
+    assert.deepEqual(files(), ['other-2.0.jar.disabled']);
+    assert.equal(row().version, '2.0');
+    assert.equal(row().enabled, 0);
+
+    db.run("UPDATE update_checks SET latest_name = '3.0' WHERE subject_id = 'sc_dl'");
+    library.downloadToLibrary = async () => {
+      await mods.removeContent(id, 'other-2.0.jar');
+      return oldBuild;
+    };
+    await assert.rejects(() => mods.applyOverlayUpdate(id, { contentId: 'sc_dl' }), { status: 409 });
+    assert.deepEqual(files(), [], 'removed is removed');
+  } finally {
+    [modrinth.resolveUrl, modrinth.getVersion, library.downloadToLibrary] = real;
+  }
+});

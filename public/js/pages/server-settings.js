@@ -236,6 +236,7 @@ function init(serverId) {
       cpus: value('st-cpu').trim(),
       diskQuotaGb: value('st-quota').trim(),
       updatePolicy: root.querySelector('input[name="up"]:checked')?.value || '',
+      modUpdatePolicy: root.querySelector('input[name="up-mods"]:checked')?.value || '',
       autoStart: checked('st-autostart'),
       autoRestart: checked('st-autorestart'),
       quotaStrict: checked('st-quota-strict'),
@@ -751,8 +752,14 @@ function init(serverId) {
     const changed = new Set(changedKeys(initialFields, now));
     /** @type {Record<string, unknown>} */
     const body = {};
-    for (const key of ['name', 'description', 'notes', 'icon', 'accent', 'updatePolicy']) {
+    for (const key of ['name', 'description', 'notes', 'icon', 'accent', 'updatePolicy', 'modUpdatePolicy']) {
       if (changed.has(key)) body[key] = now[key];
+    }
+    // While nobody has chosen a policy for mods, it follows the other one. Keep
+    // what the card shows for them when only the other one moves.
+    if (body.updatePolicy && document.querySelector('#update-policy[data-mods-follow]')) {
+      const wouldBe = body.updatePolicy === 'manual' ? 'manual' : 'notify';
+      if (now.modUpdatePolicy !== wouldBe) body.modUpdatePolicy = now.modUpdatePolicy;
     }
     if (changed.has('tags')) body.tags = [...tags];
     for (const key of ['autoStart', 'autoRestart', 'quotaStrict']) {

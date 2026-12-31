@@ -444,9 +444,9 @@ async function createServerImpl(
       `INSERT INTO servers (id, display_name, description, icon, accent, tags_json, type, mc_version,
        java_tag, env_json, port_game, port_rcon, port_query, port_bedrock, rcon_password_cipher,
        heap_mb, container_memory_mb, container_swap_mb, cpus, disk_quota_bytes, quota_strict,
-       update_policy, auto_start, auto_restart, status, container_name, network_name,
+       update_policy, mod_update_policy, auto_start, auto_restart, status, container_name, network_name,
        extra_ports_json, extra_binds_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'stopped', ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'stopped', ?, ?, ?, ?)`,
       id,
       input.name,
       input.description || '',
@@ -469,6 +469,7 @@ async function createServerImpl(
       (input.diskQuotaGb ?? defaults.diskQuotaGb) * 1024 ** 3,
       input.quotaStrict ? 1 : 0,
       input.updatePolicy || 'notify', // a badge when there's an update; nothing installs by itself
+      input.modUpdatePolicy || null, // none chosen: follows the one above (updates/policies.js)
       input.autoStart ? 1 : 0,
       input.autoRestart === false ? 0 : 1,
       input.containerName || null,
@@ -1056,6 +1057,7 @@ function computeServerDiff(id, changes, { keepPins = [] } = {}) {
     containerMemoryMb: 'container_memory_mb',
     cpus: 'cpus',
     updatePolicy: 'update_policy',
+    modUpdatePolicy: 'mod_update_policy',
   };
   const diff = {};
   const sets = [];
@@ -1172,6 +1174,7 @@ function summarizeServerChanges(id, changes) {
     containerMemoryMb: 'Container memory limit',
     cpus: 'CPU limit',
     updatePolicy: 'Update policy',
+    modUpdatePolicy: 'Update policy for mods and plugins',
     containerName: 'Container name',
     networkName: 'Docker network',
     diskQuotaGb: 'Disk quota',
@@ -1684,6 +1687,7 @@ async function deleteServerImpl(
     }
     db.run('DELETE FROM server_content WHERE server_id = ?', id);
     db.run('DELETE FROM server_packs WHERE server_id = ?', id);
+    db.run('DELETE FROM running_updates WHERE server_id = ?', id);
     db.run('DELETE FROM integrations WHERE server_id = ?', id);
     db.run('DELETE FROM player_events WHERE server_id = ?', id);
     if (!keepPlayerStats) {

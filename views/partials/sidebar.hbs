@@ -5,39 +5,39 @@
     </a>
 
     <nav class="flex-1 space-y-0.5 overflow-y-auto p-3">
-      <a class="nav-item {{#if (eq active 'dashboard')}}active{{/if}}" href="/">
+      <a class="nav-item {{#if (eq active 'dashboard')}}active{{/if}}" {{#if (eq active 'dashboard')}}aria-current="page" {{/if}}href="/">
         {{{icon 'house' 'size-4'}}} Dashboard
       </a>
-      <a class="nav-item {{#if (eq active 'servers')}}active{{/if}}" href="/servers">
+      <a class="nav-item {{#if (eq active 'servers')}}active{{/if}}" {{#if (eq active 'servers')}}aria-current="page" {{/if}}href="/servers">
         {{{icon 'server' 'size-4'}}} Servers
       </a>
-      <a class="nav-item {{#if (eq active 'modpacks')}}active{{/if}}" href="/modpacks">
+      <a class="nav-item {{#if (eq active 'modpacks')}}active{{/if}}" {{#if (eq active 'modpacks')}}aria-current="page" {{/if}}href="/modpacks">
         {{{icon 'package' 'size-4'}}} Modpacks
       </a>
-      <a class="nav-item {{#if (eq active 'worlds')}}active{{/if}}" href="/worlds">
+      <a class="nav-item {{#if (eq active 'worlds')}}active{{/if}}" {{#if (eq active 'worlds')}}aria-current="page" {{/if}}href="/worlds">
         {{{icon 'earth' 'size-4'}}} Worlds
       </a>
-      <a class="nav-item {{#if (eq active 'blueprints')}}active{{/if}}" href="/blueprints">
+      <a class="nav-item {{#if (eq active 'blueprints')}}active{{/if}}" {{#if (eq active 'blueprints')}}aria-current="page" {{/if}}href="/blueprints">
         {{{icon 'drafting-compass' 'size-4'}}} Blueprints
       </a>
-      <a class="nav-item {{#if (eq active 'updates')}}active{{/if}}" href="/updates">
+      <a class="nav-item {{#if (eq active 'updates')}}active{{/if}}" {{#if (eq active 'updates')}}aria-current="page" {{/if}}href="/updates">
         {{{icon 'circle-arrow-up' 'size-4'}}} Updates
         {{#if updatesCount}}<span class="badge badge-warn ml-auto">{{updatesCount}}</span>{{/if}}
       </a>
-      <a class="nav-item {{#if (eq active 'health')}}active{{/if}}" href="/health">
+      <a class="nav-item {{#if (eq active 'health')}}active{{/if}}" {{#if (eq active 'health')}}aria-current="page" {{/if}}href="/health">
         {{{icon 'activity' 'size-4'}}} Health
         {{#if healthCount}}<span data-health-badge class="badge badge-danger ml-auto">{{healthCount}}</span>{{/if}}
       </a>
-      <a class="nav-item {{#if (eq active 'backups')}}active{{/if}}" href="/backups">
+      <a class="nav-item {{#if (eq active 'backups')}}active{{/if}}" {{#if (eq active 'backups')}}aria-current="page" {{/if}}href="/backups">
         {{{icon 'archive' 'size-4'}}} Backups
       </a>
-      <a class="nav-item {{#if (eq active 'schedules')}}active{{/if}}" href="/schedules">
+      <a class="nav-item {{#if (eq active 'schedules')}}active{{/if}}" {{#if (eq active 'schedules')}}aria-current="page" {{/if}}href="/schedules">
         {{{icon 'calendar-clock' 'size-4'}}} Schedules
       </a>
-      <a class="nav-item {{#if (eq active 'storage')}}active{{/if}}" href="/storage">
+      <a class="nav-item {{#if (eq active 'storage')}}active{{/if}}" {{#if (eq active 'storage')}}aria-current="page" {{/if}}href="/storage">
         {{{icon 'hard-drive' 'size-4'}}} Storage
       </a>
-      <a class="nav-item {{#if (eq active 'activity')}}active{{/if}}" href="/activity">
+      <a class="nav-item {{#if (eq active 'activity')}}active{{/if}}" {{#if (eq active 'activity')}}aria-current="page" {{/if}}href="/activity">
         {{{icon 'history' 'size-4'}}} Activity
       </a>
       <a class="nav-item {{#if (eq active 'analytics')}}active{{/if}}" href="/analytics">
@@ -47,7 +47,7 @@
       {{#if servers.length}}
         <div class="pt-3 pb-1 pl-3 eyebrow">Servers</div>
         {{#each servers}}
-          <a class="nav-item" href="/servers/{{id}}">
+          <a class="nav-item {{#if (eq @root.server.id id)}}bg-inset text-ink{{/if}}" {{#if (eq @root.server.id id)}}aria-current="true" {{/if}}href="/servers/{{id}}">
             <img src="{{iconSrc this.icon}}" alt="" class="size-5 rounded-sm" style="background: {{this.accent}}" data-fallback-icon="/icons/servers/grass.svg">
             <span class="truncate" title="{{name}}">{{name}}</span>
             <span class="status-dot relative ml-auto shrink-0 {{statusDot status}} {{#if (statusPulse status)}}pulse{{/if}}" title="{{statusLabel status}}"></span>
@@ -58,10 +58,10 @@
 
     {{#if (eq user.role 'admin')}}
       <div class="space-y-0.5 border-t border-line p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
-        <a href="/settings/permissions" class="nav-item {{#if (eq active 'permissions')}}active{{/if}}">
+        <a href="/settings/permissions" class="nav-item {{#if (eq active 'permissions')}}active{{/if}}" {{#if (eq active 'permissions')}}aria-current="page"{{/if}}>
           {{{icon 'shield-check' 'size-4'}}} Permissions
         </a>
-        <a href="/settings" class="nav-item {{#if (eq active 'settings')}}active{{/if}}">
+        <a href="/settings" class="nav-item {{#if (eq active 'settings')}}active{{/if}}" {{#if (eq active 'settings')}}aria-current="page"{{/if}}>
           {{{icon 'settings' 'size-4'}}} Settings
         </a>
       </div>

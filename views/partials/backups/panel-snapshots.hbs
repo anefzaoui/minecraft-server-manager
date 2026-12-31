@@ -15,7 +15,7 @@
         <tbody>
           {{#each panelSnapshots.items}}
             <tr{{#if (gt @index 4)}} hidden{{/if}}>
-              <td data-th="File" class="sm:w-full sm:max-w-0"><div class="min-w-0"><span class="block min-w-0 text-right font-mono text-xs break-all sm:truncate sm:text-left" title="{{file}}">{{file}}</span>{{#if (eq kind 'pre-upgrade')}}<span class="block min-w-0 text-right text-xs text-ink-faint sm:truncate sm:text-left">{{#if version}}Goes back to version {{version}}, saved before {{toVersion}}.{{else}}Goes back to the version you had before {{toVersion}}.{{/if}}</span>{{/if}}</div></td>
+              <td data-th="File" class="sm:w-full sm:max-w-0"><div class="min-w-0"><span class="block min-w-0 text-right font-mono text-xs break-all sm:truncate sm:text-left" title="{{file}}">{{file}}</span>{{#if (eq kind 'pre-upgrade')}}<span class="block min-w-0 text-right text-xs text-ink-faint sm:truncate sm:text-left">{{#if (eq version toVersion)}}Saved before the panel changed its database.{{else if version}}Goes back to version {{version}}, saved before {{toVersion}}.{{else}}Goes back to the version you had before {{toVersion}}.{{/if}}</span>{{/if}}</div></td>
               <td data-th="Kind"><span class="badge whitespace-nowrap {{#if (eq kind 'pre-upgrade')}}badge-warn{{/if}}">{{#if (eq kind 'pre-upgrade')}}before upgrade{{else}}{{kind}}{{/if}}</span></td>
               <td data-th="Size" class="whitespace-nowrap text-right text-ink-faint">{{bytes sizeBytes}}</td>
               <td data-th="Created" class="whitespace-nowrap text-right text-ink-faint" data-ts="{{createdAt}}">{{createdAt}}</td>

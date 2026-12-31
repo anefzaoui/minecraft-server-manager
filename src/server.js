@@ -380,7 +380,10 @@ function startBackgroundServices(httpServer) {
     // nothing scheduled the auto-restart for them. guardOp de-dupes a server
     // that matches both conditions.
     const { inCrashLoopBackoff } = require('./docker/watcher');
+    // First the updates that were under way when the panel ended: they start their servers themselves.
+    const resumed = require('./updates/resume').resumeInterrupted();
     for (const s of serversService.listServers()) {
+      if (resumed.servers.has(s.id)) continue;
       const autoStart = s.auto_start && !['running', 'starting'].includes(s.status);
       const crashRecover = serversService.wantsCrashRestart(s, s.status);
       if (!autoStart && !crashRecover) continue;

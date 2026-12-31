@@ -116,6 +116,8 @@ const manifestSchema = z.object({
     diskQuotaGb: z.number().min(0).max(16384),
     quotaStrict: z.boolean().default(false),
     updatePolicy: z.enum(['manual', 'notify', 'auto']).default('manual'),
+    // Absent in blueprints from before mods had a policy of their own: they follow updatePolicy.
+    modUpdatePolicy: z.enum(['manual', 'notify', 'auto']).optional(),
     bedrock: z.boolean().default(false), // open to Bedrock players; the number is the new machine's
   }),
   pack: z
@@ -187,7 +189,7 @@ async function exportBlueprint(serverId, options = {}, { actor = 'system' } = {}
       type: server.type,
       mcVersion: server.mc_version,
       javaTag: server.java_tag || '',
-      env: sanitizeEnv(server.env),
+      env: sanitizeEnv(require('../services/keptFiles').envForCopy(server, configFiles)),
     },
     resources: {
       heapMb: server.heap_mb,
@@ -196,6 +198,7 @@ async function exportBlueprint(serverId, options = {}, { actor = 'system' } = {}
       diskQuotaGb: Math.round(server.disk_quota_bytes / 1024 ** 3),
       quotaStrict: Boolean(server.quota_strict),
       updatePolicy: server.update_policy || 'manual',
+      ...(server.mod_update_policy ? { modUpdatePolicy: server.mod_update_policy } : {}),
       bedrock: Boolean(server.port_bedrock),
     },
     pack: pack
@@ -385,6 +388,7 @@ async function importBlueprint(zipRef, overrides = {}, { actor = 'system', onPro
       cpus: o.cpus ?? manifest.resources.cpus,
       diskQuotaGb: o.diskQuotaGb ?? manifest.resources.diskQuotaGb,
       updatePolicy: manifest.resources.updatePolicy,
+      modUpdatePolicy: manifest.resources.modUpdatePolicy,
       portGame: o.portGame,
       portBedrock: o.portBedrock,
       withBedrock: o.withBedrock ?? manifest.resources.bedrock,

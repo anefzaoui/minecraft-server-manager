@@ -18,6 +18,7 @@ let logText = '';
 containers.inspectStatus = async () => {
   const next = inspectQueue.length > 1 ? inspectQueue.shift() : inspectQueue[0];
   if (next instanceof Error) throw next;
+  if (typeof next === 'function') return next();
   return next;
 };
 let fetchLogsImpl = async () => logText;
@@ -368,6 +369,165 @@ test('auto-upgrade rolls back automatically after a failed boot', async () => {
   assert.equal(r.failed >= 1, true);
   assert.ok(calls.includes('restoreBackup'), 'the pre-update backup was restored');
   assert.equal(events('srv_au_rb', 'update-failed').length, 1);
+});
+
+test('a version that was rolled back is not installed by itself again, a newer one is', async () => {
+  reset({ versionId: '400', versionName: 'v400' });
+  await runAutoUpgrades(); // whatever earlier tests left pending
+  seed('srv_au_once', { policy: 'auto', prev: '90' });
+  seedCheck('srv_au_once', '400');
+  // What applying writes down, here without the pack's files.
+  const plain = packsService.applyPack;
+  packsService.applyPack = async (id, to) => {
+    calls.push('applyPack');
+    const previous = packsService.getPack(id);
+    db.run(
+      `UPDATE server_packs SET pinned_version_id = ?, pinned_version_name = ?, previous_version_id = ?,
+         previous_version_name = ? WHERE server_id = ?`,
+      to.versionId,
+      to.versionName,
+      previous.pinned_version_id,
+      previous.pinned_version_name,
+      id
+    );
+    return { previous };
+  };
+  const plainResolve = packsService.resolvePack;
+  packsService.resolvePack = async (_platform, _ref, { versionId }) => ({
+    ...resolved,
+    versionId: String(versionId),
+    versionName: `v${versionId}`,
+  });
+  const pin = () => packsService.getPack('srv_au_once').pinned_version_id;
+  try {
+    inspectQueue = [{ exists: true, status: 'crashed' }];
+    await runAutoUpgrades();
+    assert.equal(pin(), '100', 'rolled back');
+    assert.match(events('srv_au_once', 'update-rolled-back')[0].summary, /v400 is not installed automatically again\./);
+
+    inspectQueue = [{ exists: true, status: 'running', health: 'healthy' }];
+    await runAutoUpgrades();
+    assert.equal(pin(), '100', 'the next night leaves it alone');
+    assert.equal(events('srv_au_once', 'update-failed').length, 1);
+
+    await upgradePack('srv_au_once', { versionId: '400', actor: 'steve' });
+    assert.equal(pin(), '400', 'a person can still take it');
+    await rollbackPack('srv_au_once', { actor: 'steve' });
+    await runAutoUpgrades();
+    assert.equal(pin(), '100', 'nor does it undo what a person rolled back');
+
+    db.run("UPDATE update_checks SET latest_version = '500', latest_name = 'v500' WHERE subject_id = 'srv_au_once'");
+    await runAutoUpgrades();
+    assert.equal(pin(), '500', 'a newer version gets its chance');
+  } finally {
+    packsService.applyPack = plain;
+    packsService.resolvePack = plainResolve;
+  }
+});
+
+const { recordEvent } = require('../src/events');
+const lifecycle = (serverId, type, actor) => recordEvent({ serverId, actor, type, summary: 'Asked for.' });
+
+test('somebody stops or restarts the server while the change waits for it: no failure, no rollback', async () => {
+  for (const [id, type] of [
+    ['srv_au_stop', 'stop-requested'],
+    ['srv_au_restart', 'restart-requested'],
+  ]) {
+    reset({ versionId: '600', versionName: 'v600' });
+    seed(id, { policy: 'auto', prev: '90' });
+    seedCheck(id, '600');
+    serversService.startServer = async () => {
+      inspectQueue = [
+        () => {
+          lifecycle(id, type, 'steve');
+          return { exists: true, status: 'crashed' }; // how a container looks that Docker had to end
+        },
+      ];
+    };
+    db.run("UPDATE servers SET update_policy = 'manual' WHERE id != ?", id);
+    const r = await runAutoUpgrades();
+    stub(serversService, 'startServer', async () => {});
+    assert.deepEqual(r, { applied: 1, skipped: 0, failed: 0 });
+    assert.ok(!calls.includes('restoreBackup'));
+    assert.equal(events(id, 'update-failed').length, 0);
+    assert.match(events(id, 'update-applied')[0].summary, /Somebody stopped or restarted the server before it was up/);
+    db.run("UPDATE servers SET update_policy = 'manual' WHERE id = ?", id);
+  }
+});
+
+test('a server somebody stopped while the pack was being applied is not started', async () => {
+  reset();
+  seed('srv_up_off');
+  const realApply = packsService.applyPack;
+  packsService.applyPack = async (...args) => {
+    lifecycle('srv_up_off', 'stop-requested', 'steve');
+    return realApply(...args);
+  };
+  try {
+    await upgradePack('srv_up_off');
+  } finally {
+    packsService.applyPack = realApply;
+  }
+  assert.ok(!calls.includes('startServer'));
+});
+
+test('still loading when the time is up: a person is asked, and nothing goes back by itself', async () => {
+  reset({ versionId: '700', versionName: 'v700' });
+  seed('srv_au_slow', { policy: 'auto', prev: '90' });
+  seedCheck('srv_au_slow', '700');
+  inspectQueue = [{ exists: true, status: 'starting', health: 'starting' }];
+  logText = 'Loading 400 mods';
+  const realNow = Date.now;
+  let polls = 0;
+  Date.now = () => realNow() + polls * 5000;
+  const instant = globalThis.setTimeout;
+  globalThis.setTimeout = (fn) => {
+    polls += 1;
+    return realSetTimeout(fn, 0);
+  };
+  try {
+    await runAutoUpgrades();
+  } finally {
+    Date.now = realNow;
+    globalThis.setTimeout = instant;
+  }
+  assert.ok(!calls.includes('restoreBackup'));
+  assert.match(
+    events('srv_au_slow', 'update-failed')[0].summary,
+    /was not up 20 minutes after .* may still be starting\.$/
+  );
+  assert.match(events('srv_au_slow', 'auto-update-failed')[0].summary, /nothing was put back/);
+  db.run("UPDATE servers SET update_policy = 'manual' WHERE id = 'srv_au_slow'");
+});
+
+test('a pack change the panel was restarted in is told about at boot, with what to do', async () => {
+  const { resumeInterrupted } = require('../src/updates/resume');
+  const { save } = require('../src/updates/runningUpdates');
+  const at = async (id, step, { pinned, status }) => {
+    reset();
+    seed(id, { pinned });
+    save(id, 'pack', step, {
+      backupId: 'bk_1',
+      data: { from: 'v100', to: 'v200', versionId: '200', wasRunning: true },
+    });
+    inspectQueue = [{ exists: true, status }];
+    await resumeInterrupted().done;
+    assert.equal(db.get('SELECT COUNT(*) AS n FROM running_updates').n, 0);
+    return [...events(id, 'update-failed'), ...events(id, 'update-applied')].map((e) => e.summary);
+  };
+  assert.deepEqual(await at('srv_rs_a', 'stopping', { pinned: '100', status: 'stopped' }), [
+    'The panel was restarted before it could change the pack to v200. The server is still on v100.',
+  ]);
+  assert.deepEqual(calls, ['startServer'], 'it was running before');
+  assert.match(
+    (await at('srv_rs_b', 'applying', { pinned: '200', status: 'stopped' }))[0],
+    /so the server is off\. Start it to finish the change, or pick another version on the Overview tab\./
+  );
+  assert.deepEqual(calls, []);
+  assert.match(
+    (await at('srv_rs_c', 'monitoring', { pinned: '200', status: 'running' }))[0],
+    /^Pack version changed: /
+  );
 });
 
 test('auto-upgrade escalates when the automatic rollback also fails', async () => {

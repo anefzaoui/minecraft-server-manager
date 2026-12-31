@@ -123,7 +123,14 @@ function makeRouter(scope) {
           content: z.string().max(8 * 1024 * 1024, 'Content exceeds the 8 MB editor limit.'),
         })
         .parse(req.body);
-      res.json({ ok: true, ...(await files.writeText(sid(req), rel, content, { actor: actorOf(req) })) });
+      const saved = await files.writeText(sid(req), rel, content, { actor: actorOf(req) });
+      // A file the modpack brought is kept across pack updates from here on. Not
+      // server.properties: the panel's own settings decide that one.
+      const kept =
+        sid(req) && saved.path !== 'server.properties'
+          ? await require('../../services/keptFiles').keepIfFromPack(sid(req), saved.path, actorOf(req))
+          : {};
+      res.json({ ok: true, ...saved, ...kept });
     })
   );
 

@@ -233,6 +233,39 @@ test('an ignored overlay build is not a finding, and one broken mod does not sto
   assert.deepEqual(await checker.checkAll(), []);
 });
 
+test('the badge: no beta over a release, nothing older than the installed build, betas for who runs betas', async () => {
+  const id = server({ type: 'PAPER', mc: '1.21.4' });
+  const sc = overlayMod(id, { platform: 'modrinth', projectId: 'P1', version: '2.0', kind: 'plugin' });
+  const v = (version_number, day, version_type = 'release', loaders = ['paper']) => ({
+    id: version_number,
+    version_number,
+    version_type,
+    loaders,
+    game_versions: ['1.21.4'],
+    date_published: `2026-01-${day}T00:00:00Z`,
+  });
+  const offered = async (list, installed) => {
+    db.run('UPDATE library_files SET version = ?', installed);
+    modrinth.getVersions = async () => list;
+    await checker.checkAll();
+    return check('content', sc).latest_name;
+  };
+  const beta = v('3.0-beta', 20, 'beta');
+  assert.equal(await offered([beta, v('2.0', 10)], '2.0'), null);
+  assert.equal(await offered([beta, v('2.1', 15), v('2.0', 10)], '2.0'), '2.1');
+  assert.equal(await offered([beta, v('2.9-beta', 10, 'beta')], '2.9-beta'), '3.0-beta');
+  assert.equal(await offered([v('1.9', 5), v('2.0', 10)], '2.0'), null, 'a backport from before the installed one');
+  assert.equal(await offered([v('2.1', 15, 'release', ['folia']), v('2.0', 10)], '2.0'), null);
+
+  // GitHub knows pre-releases too.
+  const hub = overlayMod(id, { platform: 'github', projectId: 'o/r', version: 'v3-rc' });
+  const rel = (tag, day, prerelease) => ({ tag, prerelease, assets: [1], publishedAt: `2026-01-${day}T00:00:00Z` });
+  github.getReleases = async () => [rel('v3-rc', 20, true), rel('v2', 10, false)];
+  db.run("UPDATE library_files SET version = 'v3-rc' WHERE platform = 'github'");
+  await checker.checkAll();
+  assert.equal(check('content', hub).latest_name, null, 'the last release is older than the release candidate');
+});
+
 test('datapacks are matched on the newest version that carries a zip, ignoring the loader', async () => {
   const id = server({ type: 'PAPER' });
   const sc = overlayMod(id, { platform: 'modrinth', projectId: 'DP', version: '1.0', kind: 'datapack' });

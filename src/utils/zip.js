@@ -36,7 +36,7 @@ function safeEntryName(name) {
  * List entries and stream out selected small text entries without extracting.
  * @param {string} zipPath
  * @param {{textEntry?: (name: string) => boolean, maxTextBytes?: number}} opts
- * @returns {Promise<{entries: {name, size}[], texts: Map<string, string>}>}
+ * @returns {Promise<{entries: {name: string, size: number, crc32: number}[], texts: Map<string, string>}>}
  */
 function readZipIndex(zipPath, { textEntry, maxTextBytes = 20 * 1024 * 1024 } = {}) {
   return new Promise((resolve, reject) => {
@@ -51,7 +51,7 @@ function readZipIndex(zipPath, { textEntry, maxTextBytes = 20 * 1024 * 1024 } = 
           zip.close();
           return reject(httpError(400, `Archive entry escapes its destination: ${entry.fileName}.`));
         }
-        entries.push({ name: entry.fileName, size: entry.uncompressedSize });
+        entries.push({ name: entry.fileName, size: entry.uncompressedSize, crc32: entry.crc32 });
         const wantText = textEntry && !/\/$/.test(entry.fileName) && textEntry(entry.fileName);
         if (wantText && entry.uncompressedSize <= maxTextBytes) {
           zip.openReadStream(entry, (streamErr, readStream) => {

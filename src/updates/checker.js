@@ -13,14 +13,14 @@ const serversService = require('../services/servers');
 const logger = require('../logger')(path.basename(__filename));
 const { serializeError } = require('../utils/logSanitize');
 const packsService = require('../services/packs');
-const modrinth = require('../services/modrinthApi');
-const curseforge = require('../services/curseforgeApi');
 const modsService = require('../services/mods');
 const containers = require('../docker/containers');
 const images = require('../docker/images');
 const javaAdvisory = require('../config/javaAdvisory');
 const mojang = require('../services/mojang');
 const loaderVersions = require('../services/loaderVersions');
+const { modPolicyOf, MODS_SHOWN_SQL } = require('./policies');
+const { offerFor } = require('./contentTargets');
 const {
   installedMc,
   effectiveMc,
@@ -66,6 +66,7 @@ async function checkAll({ actor = 'scheduler' } = {}) {
     // lands in findings - no badge, no "updates available" event, no bridge
     // notification (#24).
     const quiet = server.update_policy === 'manual';
+    const quietMods = modPolicyOf(server) === 'manual'; // mods and plugins have their own
     // Pack updates
     try {
       const result = await packsService.latestFor(server.id);
@@ -100,7 +101,7 @@ async function checkAll({ actor = 'scheduler' } = {}) {
 
     // Overlay mod updates
     const rows = db.all(
-      `SELECT sc.*, lf.platform, lf.project_id, lf.version AS lib_version
+      `SELECT sc.*, lf.platform, lf.project_id, lf.file_id, lf.version AS lib_version
        FROM server_content sc JOIN library_files lf ON lf.id = sc.library_id
        WHERE sc.server_id = ? AND sc.managed_by = 'overlay' AND lf.project_id IS NOT NULL`,
       server.id
@@ -110,56 +111,23 @@ async function checkAll({ actor = 'scheduler' } = {}) {
     const loader = modsService.loaderOf(server);
     for (const row of rows) {
       try {
-        let latest = null;
-        let changelogUrl = null;
-        if (row.platform === 'modrinth') {
-          // Datapacks / resource packs are installed as real .zip files (never
-          // the `+mod` jar build a dual-published datapack also ships), so the
-          // loader filter does not apply and the newest version that actually
-          // carries a .zip is the one on offer - otherwise a jar-only build
-          // would surface as a phantom update that can never be applied.
-          const zipOnly = modsService.isZipOnlyKind(row.kind);
-          const versions = await modrinth.getVersions(row.project_id, {
-            loader: zipOnly ? undefined : loader,
-            mcVersion,
-          });
-          const pick = zipOnly ? versions.find((v) => modsService.pickDownloadFile(v, row.kind)) : versions[0];
-          if (pick) latest = { id: pick.id, name: pick.version_number };
-          changelogUrl = `https://modrinth.com/project/${row.project_id}/changelog`;
-        } else if (row.platform === 'curseforge') {
-          const files = await curseforge.getFiles(Number(row.project_id), { mcVersion, loader });
-          if (files.length) latest = { id: String(files[0].fileId), name: files[0].name };
-          changelogUrl = `https://www.curseforge.com/projects/${row.project_id}`;
-        } else if (row.platform === 'hangar') {
-          const versions = await require('../services/hangarApi').getVersions(row.project_id, { mcVersion });
-          if (versions.length) latest = { id: versions[0].name, name: versions[0].name };
-          changelogUrl = `https://hangar.papermc.io/${row.project_id}/versions`;
-        } else if (row.platform === 'spiget') {
-          const versions = await require('../services/spigetApi').getVersions(row.project_id, { limit: 1 });
-          if (versions.length) latest = { id: versions[0].versionId, name: versions[0].name };
-          changelogUrl = `https://www.spigotmc.org/resources/${row.project_id}/updates`;
-        } else if (row.platform === 'github') {
-          const releases = await require('../services/githubApi').getReleases(row.project_id);
-          const withJars = releases.filter((r) => r.assets.length);
-          const rel = withJars.find((r) => !r.prerelease) || withJars[0];
-          if (rel) {
-            latest = { id: rel.tag, name: rel.tag };
-            changelogUrl = rel.htmlUrl;
-          }
-        }
-        if (latest) {
-          // Name-to-name comparison - mods.updateFor and listOutdated use the
-          // same rule, so a check can never invent a phantom update.
-          const isNew = latest.name !== row.lib_version;
+        // The same choice as an automatic update makes (contentTargets.js).
+        const latest = await offerFor(
+          { kind: row.kind, version: row.lib_version },
+          { platform: row.platform, project_id: row.project_id, file_id: row.file_id },
+          { mcVersion, loader, type: server.type }
+        );
+        if (latest !== undefined) {
+          const isNew = Boolean(latest);
           upsertCheck('content', row.id, row.lib_version || '?', {
             isNew,
-            latestId: latest.id,
-            latestName: latest.name,
-            changelogUrl: isNew ? changelogUrl : null,
+            latestId: latest && latest.id,
+            latestName: latest && latest.name,
+            changelogUrl: latest && (latest.url || contentChangelogUrl(row.platform, row.project_id)),
           });
           // Cache stays accurate above so "un-ignore" needs no re-check; only
           // keep an ignored build out of the findings notification.
-          if (isNew && !quiet && latest.name !== row.ignored_update_version)
+          if (isNew && !quietMods && latest.name !== row.ignored_update_version)
             findings.push({
               server: server.display_name,
               kind: 'mod',
@@ -524,6 +492,14 @@ function upsertCheck(subjectType, subjectId, current, { isNew, latestId, latestN
   );
 }
 
+function contentChangelogUrl(platform, projectId) {
+  if (platform === 'modrinth') return `https://modrinth.com/project/${projectId}/changelog`;
+  if (platform === 'curseforge') return `https://www.curseforge.com/projects/${projectId}`;
+  if (platform === 'hangar') return `https://hangar.papermc.io/${projectId}/versions`;
+  if (platform === 'spiget') return `https://www.spigotmc.org/resources/${projectId}/updates`;
+  return null;
+}
+
 function packChangelogUrl(platform, projectRef) {
   if (platform === 'modrinth') return `https://modrinth.com/project/${projectRef}/changelog`;
   if (platform === 'curseforge') return `https://www.curseforge.com/minecraft/modpacks/${projectRef}/files`;
@@ -567,7 +543,7 @@ function listOutdated() {
     const ids = JSON.stringify(contentIds);
     for (const r of db.all(
       `SELECT sc.*, s.display_name, s.id AS sid FROM server_content sc
-         JOIN servers s ON s.id = sc.server_id AND s.deleted_at IS NULL AND s.update_policy != 'manual'
+         JOIN servers s ON s.id = sc.server_id AND s.deleted_at IS NULL AND ${MODS_SHOWN_SQL}
         WHERE sc.id IN (SELECT value FROM json_each(?))`,
       ids
     ))
@@ -717,7 +693,7 @@ function countOutdatedByKind({ serverIds = null } = {}) {
       AS packs,
       (SELECT COUNT(*) FROM update_checks c
          JOIN server_content sc ON sc.id = c.subject_id
-         JOIN servers s ON s.id = sc.server_id AND s.deleted_at IS NULL AND s.update_policy != 'manual'${scope}
+         JOIN servers s ON s.id = sc.server_id AND s.deleted_at IS NULL AND ${MODS_SHOWN_SQL}${scope}
          WHERE c.subject_type = 'content' AND c.latest_version IS NOT NULL
            AND c.latest_name IS NOT NULL AND c.latest_name != sc.version
            AND (sc.ignored_update_version IS NULL OR sc.ignored_update_version != c.latest_name))
