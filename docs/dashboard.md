@@ -49,6 +49,6 @@ Longer lists, such as a server's **Players**, **History** and **Crashes**, are t
 - **Filters** shows only some of the rows, for example the players who are online. Common choices are buttons above the table.
 - **Sort** by clicking a heading, and again for the other direction. Hold Shift and click a second heading to sort by both.
 - **Columns** hides the ones you don't need. Drag a heading to move a column, or its edge to make it wider. **Reset the Table** in the same menu undoes all of it.
-- **The download button** saves the rows you have filtered as a CSV file.
+- **The download button** (**Export** in the history) saves the listed rows as a CSV file.
 
 On a phone each row is a card, and **Sort and Filter** holds all of this. The panel remembers the arrangement of each table in your browser, so it doesn't change what other people see.
