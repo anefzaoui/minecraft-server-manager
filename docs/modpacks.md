@@ -65,3 +65,7 @@ Files from 4 MB up come through [Mister Download Manager](https://github.com/ane
 Smaller files, and everything when Mister Download Manager isn't there, go through the panel's own downloader, which also takes over if the other one ever gives up. There is nothing to set up either way. If you run the panel from its source code, get it with `pnpm run mdm` and restart the panel.
 
 A modpack's own mods are the exception: the server's container downloads those itself while it installs the pack.
+
+## Popular modpacks
+
+Before a search, the **Modpacks** page lists the most downloaded modpacks below the installed ones: **Popular on Modrinth**, or **Popular on CurseForge** when that chip is picked and an API key is stored. Modrinth's list leaves out packs made only for the player's game. The order is the site's own download count, not a recommendation, and the panel keeps each list for three hours. When the site can't be reached, the page shows only your installed packs.

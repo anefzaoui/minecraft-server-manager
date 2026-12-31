@@ -242,6 +242,11 @@
 }
 
 @layer base {
+  /* A long name in a card must not push a one-column grid wider than the phone. */
+  :where(.grid) > :where(*) {
+    min-width: 0;
+  }
+
   html {
     @apply bg-canvas text-ink antialiased;
     color-scheme: dark;
@@ -658,6 +663,11 @@
      the label and let its buttons sit on their own line. Keep the usual
      overflow-x-auto wrapper for the sm-and-up table. */
   @media (width < 40rem) {
+    /* As wide as the screen, never as its longest file name. */
+    .table-stack,
+    .table-stack tbody {
+      @apply block;
+    }
     .table-stack thead {
       @apply sr-only;
     }
@@ -669,6 +679,10 @@
     }
     .table-stack td {
       @apply flex items-baseline justify-between gap-4 border-0 px-0 py-1 text-sm;
+      overflow-wrap: anywhere;
+    }
+    .table-stack td > * {
+      @apply min-w-0;
     }
     .table-stack td::before {
       content: attr(data-th);

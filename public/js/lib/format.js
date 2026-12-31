@@ -14,6 +14,12 @@ export function fmtBytes(bytes) {
   return `${value >= 100 || i === 0 ? Math.round(value) : value.toFixed(1)} ${units[i]}`;
 }
 
+/** "fabric" → "Fabric", and the one loader with a capital inside. */
+export function capitalize(s) {
+  const text = String(s ?? '');
+  return text === 'neoforge' ? 'NeoForge' : text && text[0].toUpperCase() + text.slice(1);
+}
+
 // One HTML-escaper for the whole panel - a dozen-plus pages had drifted
 // copies, some missing the `?? ''` coercion (throws on null/undefined).
 export function escapeHtml(s) {

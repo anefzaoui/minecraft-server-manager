@@ -124,7 +124,7 @@ const CAPABILITY_INFO = {
     label: 'Content',
     help: 'Install and remove mods, plugins, packs, worlds, datapacks, and edit inventories.',
     covers: [
-      'Add, update, disable, and remove mods, plugins, and datapacks; import zips; check for updates.',
+      'Add, update, disable, and remove mods, plugins, and datapacks; import zips; install from a Modrinth collection; check for updates.',
       'Put a mod back on the build it was updated from, and check which future Minecraft versions the installed mods support.',
       'Install the managed modpack, change its version, and roll it back; export it as an .mrpack.',
       'Install, copy, download, delete, and shrink worlds on this server, and extract a world from it into the library.',
@@ -136,6 +136,8 @@ const CAPABILITY_INFO = {
       'POST /api/servers/:id/mods/upload',
       'POST /api/servers/:id/mods/import-zip',
       'POST /api/servers/:id/mods/import-zip/preview',
+      'POST /api/servers/:id/mods/collection',
+      'POST /api/servers/:id/mods/collection/preview',
       'POST /api/servers/:id/mods/update',
       'POST /api/servers/:id/mods/update-all',
       'POST /api/servers/:id/mods/revert',

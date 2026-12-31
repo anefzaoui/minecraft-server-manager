@@ -36,6 +36,32 @@ function effectiveLoader(kind, loader) {
   return kind === 'mod' ? loader : undefined;
 }
 
+/** One CurseForge search hit in the browser's shared shape. */
+function fromCurseforge(m) {
+  return {
+    platform: 'curseforge',
+    ref: m.slug,
+    projectId: String(m.modId),
+    name: m.name,
+    description: m.summary || '',
+    iconUrl: m.iconUrl || null,
+    downloads: m.downloads || 0,
+  };
+}
+
+/** One Modrinth search hit in the browser's shared shape. */
+function fromModrinth(h) {
+  return {
+    platform: 'modrinth',
+    ref: h.slug,
+    projectId: h.projectId,
+    name: h.title,
+    description: h.description || '',
+    iconUrl: h.iconUrl || null,
+    downloads: h.downloads || 0,
+  };
+}
+
 /** Unified mod/plugin search. Returns [{platform, ref, projectId, name, description, iconUrl, downloads}]. */
 async function search({ query, platform, kind = 'mod', loader, mc, limit = 20 }) {
   const q = String(query || '').trim();
@@ -44,15 +70,7 @@ async function search({ query, platform, kind = 'mod', loader, mc, limit = 20 })
   loader = effectiveLoader(kind, loader);
   if (platform === 'curseforge') {
     const hits = await curseforge.search({ query: q, kind, loader, mcVersion, limit });
-    return hits.map((m) => ({
-      platform: 'curseforge',
-      ref: m.slug,
-      projectId: String(m.modId),
-      name: m.name,
-      description: m.summary || '',
-      iconUrl: m.iconUrl || null,
-      downloads: m.downloads || 0,
-    }));
+    return hits.map(fromCurseforge);
   }
   if (platform === 'hangar') {
     const hits = await hangar.search({ query: q, mcVersion, limit });
@@ -80,15 +98,7 @@ async function search({ query, platform, kind = 'mod', loader, mc, limit = 20 })
     }));
   }
   const hits = await modrinth.search({ query: q, kind, loader, mcVersion, limit });
-  return hits.map((h) => ({
-    platform: 'modrinth',
-    ref: h.slug,
-    projectId: h.projectId,
-    name: h.title,
-    description: h.description || '',
-    iconUrl: h.iconUrl || null,
-    downloads: h.downloads || 0,
-  }));
+  return hits.map(fromModrinth);
 }
 
 // ---- Project metadata + versions -------------------------------------------
@@ -262,4 +272,13 @@ async function resolveDependencies({ loader, mc, selection = [] }) {
   return { deps, warnings };
 }
 
-module.exports = { search, versions, resolveDependencies, metaFor };
+module.exports = {
+  search,
+  versions,
+  resolveDependencies,
+  metaFor,
+  normMc,
+  effectiveLoader,
+  fromCurseforge,
+  fromModrinth,
+};
