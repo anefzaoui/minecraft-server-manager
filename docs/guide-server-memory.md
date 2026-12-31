@@ -76,6 +76,10 @@ If you want an honest idle figure, set the starting heap lower than the maximum.
 a few more collections early on. If you would rather have flat frame times, leave it alone and stop
 watching the graph.
 
+If the memory is needed for something else while nobody plays, let the server stop when it is empty. A
+stopped server uses none. In Minecraft Server Manager, **Sleep When Empty** does that and starts the server
+again when somebody joins: [sleeping servers](servers.md#sleeping-servers).
+
 ## Players matter less than you think
 
 Doubling from 10 to 20 players costs far less than adding fifty mods. Players mostly add entities

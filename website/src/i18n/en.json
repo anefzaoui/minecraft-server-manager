@@ -209,6 +209,11 @@
             "title": "Panel upgrades you can undo",
             "body": "Before a new version changes the panel's own database, the panel saves a snapshot of it, and the docs explain how to go back.",
             "icon": "copy"
+          },
+          {
+            "title": "Sleep when empty",
+            "body": "A server nobody plays on stops by itself and gives its memory back. It stays in the game's server list, and the first player who joins wakes it.",
+            "icon": "moon"
           }
         ]
       },
@@ -1331,7 +1336,7 @@
       },
       {
         "title": "Make It Behave Like a Server",
-        "body": "A home computer that sleeps takes your server with it, so turn off sleep on the machine that hosts it. Tick Start on Panel Boot in a server's settings and it comes back with the panel. Auto-restart on crash brings a crashed server back with growing waits between tries. Daily backups are scheduled for every new server, and schedules can restart servers at quiet hours.",
+        "body": "A home computer that sleeps takes your server with it, so turn off sleep on the machine that hosts it. Tick Start on Panel Boot in a server's settings and it comes back with the panel. Auto-restart on crash brings a crashed server back with growing waits between tries. Daily backups are scheduled for every new server, and schedules can restart servers at quiet hours. If the machine is short on memory, Sleep When Empty stops a server while nobody plays and starts it again when a friend joins.",
         "shot": "schedules"
       }
     ],
@@ -1493,7 +1498,8 @@
         "points": [
           "Per-server CPU, heap, and memory limit.",
           "Panel-enforced disk quotas.",
-          "Defaults for new servers adapt to the machine's memory."
+          "Defaults for new servers adapt to the machine's memory.",
+          "Sleep When Empty stops a server nobody plays on, and wakes it when somebody joins."
         ],
         "shot": "storage"
       },
@@ -1539,6 +1545,10 @@
         {
           "q": "Can players switch between my servers in game?",
           "a": "Not through the panel itself. Each server has its own address and port. Linking servers so players move between them in game takes a proxy server, which you would run alongside them."
+        },
+        {
+          "q": "Can a server stop by itself when nobody plays?",
+          "a": "Yes. Turn on Sleep When Empty in its settings. An empty server stops after a while and frees its memory, but stays in the game's server list. The first player who joins starts it and can play about a minute later. With the whitelist on, only the names on it and operators can wake it."
         }
       ]
     },

@@ -94,6 +94,7 @@ designed, reviewed and tested by a human. The details are in [AI-DECLARATION.md]
 **Let them run themselves**
 
 - ⏰ **Schedules and automations**: restart, back up, or run a command by the clock, or when a player joins, everyone has left, or the server crashes
+- 😴 **Sleep When Empty**: a server nobody plays on stops by itself and gives its memory back. The first player who joins wakes it ([how](docs/servers.md#sleeping-servers))
 - 🔄 **Updates on your terms**: one policy for the modpack, one for the mods and plugins you added. Leave them alone, get told, or [let them install by themselves](docs/updates.md#automatic-updates-for-mods-and-plugins) after a backup, with the old files put back if the server doesn't start
 - 🔔 **Discord**: notifications by webhook, and an optional **bot** that starts and stops servers for the people you pick
 - 🔌 **Public API** with Prometheus metrics. Keys only read, unless you let one start and stop the servers you choose
@@ -399,6 +400,9 @@ Not affiliated with any of them.
   fails, or the disk is nearly full, the panel says something in chat, runs a command, backs up, restarts, or tells
   Discord. With ready-made ones, a **Test** button, and limits
   ([details](docs/schedules.md#automations-when-something-happens)).
+- **Sleeping servers**: with **Sleep When Empty**, an empty server stops after a while. The panel answers for it in the
+  game's server list, and the first player who joins starts it. With the whitelist on, only names on it and operators can
+  ([details](docs/servers.md#sleeping-servers)).
 - **Discord**: webhook notifications with per-event toggles, plus an **Alerts** category for what quietly leaves a server
   broken. An optional **bot** lets the roles and people you pick start, stop, and restart a server from Discord. See the
   [integrations guide](docs/integrations.md).
