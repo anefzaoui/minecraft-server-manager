@@ -1,4 +1,4 @@
-// Schedules page: New-task modal (how often in plain choices, with the next runs),
+// Schedules page: the New Schedule dialog (how often in plain choices, with the next runs),
 // enable/disable toggle, delete, and edit.
 
 import { toast } from '../lib/toast.js';
@@ -12,7 +12,21 @@ import { fieldError, showErrors } from '../lib/forms.js';
 import { reveal } from '../lib/motion.js';
 import { HOUR_STEPS, fromCron, toCron } from '../lib/cronForm.js';
 
-const table = document.getElementById('schedules-table'); // absent when the list is empty
+// Whether the panel's own tasks are shown, in this browser.
+const ownShown = {
+  get: () => {
+    try {
+      return localStorage.getItem('msm-own-schedules') === '1';
+    } catch {
+      return false;
+    }
+  },
+  set: (on) => {
+    try {
+      localStorage.setItem('msm-own-schedules', on ? '1' : '0');
+    } catch {} // a blocked store only means it isn't remembered
+  },
+};
 const dataEl = document.getElementById('msm-schedule-data');
 if (dataEl) init();
 
@@ -30,7 +44,18 @@ function init() {
 
   document.getElementById('schedule-new')?.addEventListener('click', () => scheduleModal({ servers, taskTypes }));
 
-  table?.addEventListener('click', async (e) => {
+  const own = document.getElementById('schedules-own');
+  if (own) {
+    const list = document.getElementById('schedules-own-list');
+    own.checked = ownShown.get();
+    list.hidden = !own.checked;
+    own.addEventListener('change', () => {
+      ownShown.set(own.checked);
+      reveal(list, own.checked);
+    });
+  }
+
+  document.addEventListener('click', async (e) => {
     const row = e.target.closest('[data-schedule-row]');
     if (!row) return;
 
@@ -76,7 +101,7 @@ function init() {
   });
 
   // Toggle: the checkbox is the source of truth; revert it if the API fails.
-  table?.addEventListener('change', async (e) => {
+  document.addEventListener('change', async (e) => {
     const input = e.target.closest('[data-schedule-toggle]');
     if (!input) return;
     const row = input.closest('[data-schedule-row]');
@@ -273,7 +298,7 @@ function scheduleModal({ servers, taskTypes, edit = null }) {
   sync({ animate: false });
   drawPreview();
   openModal({
-    title: edit ? 'Edit Schedule' : 'New Scheduled Task',
+    title: edit ? 'Edit Schedule' : 'New Schedule',
     content,
     submitOnEnter: true,
     actions: [
@@ -299,6 +324,8 @@ function scheduleModal({ servers, taskTypes, edit = null }) {
               return false;
             }
             toast(edit ? 'Schedule updated.' : 'Schedule created.');
+            // One of the panel's own kind is shown, or it would seem to be lost.
+            if (typeMeta().own) ownShown.set(true);
             setTimeout(() => location.reload(), 600);
           } catch (err) {
             toast(err instanceof TypeError ? friendlyError(err, { action: 'save that schedule' }) : err.message, {

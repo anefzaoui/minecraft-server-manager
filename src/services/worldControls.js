@@ -243,7 +243,7 @@ function writePvp(serverId, on, { actor = 'system' } = {}) {
 }
 
 // A running getState() is ~1 + N sequential `docker exec rcon-cli` round trips
-// (N = number of gamerules asked for); opening "Show all world rules" makes that
+// (N = number of gamerules asked for); opening "Show All World Rules" makes that
 // ~40. Several browser tabs, plus the immediate post-action refresh, would each
 // pay that in full. Memoise the live read briefly so concurrent/rapid polls
 // share one sweep. runQuick() busts the entry for its server so a toggle is

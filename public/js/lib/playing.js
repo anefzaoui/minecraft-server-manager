@@ -7,7 +7,7 @@ const WORDS = {
   recreate: { title: 'Rebuild', label: 'Rebuild', then: 'They will be disconnected until the server is back.' },
 };
 
-const people = (n) => (n === 1 ? '1 person is playing.' : `${n} people are playing.`);
+export const people = (n) => (n === 1 ? '1 person is playing.' : `${n} people are playing.`);
 
 /**
  * The question before a power action, as confirmDialog takes it, or null when there is
@@ -35,13 +35,16 @@ export function powerQuestion(action, name, online) {
   };
 }
 
-/** How many play on a server right now, from the panel's own live numbers. 0 when it can't say. */
-export async function playingNow(serverId) {
+/** What the panel knows of a server right now: its status and players, or null when it can't say. */
+export async function liveNow(serverId) {
   try {
     const res = await fetch('/api/servers/live', { signal: AbortSignal.timeout(3000) });
     const { servers } = await res.json();
-    return servers[serverId]?.players?.online || 0;
+    return servers[serverId] || null;
   } catch {
-    return 0; // The question is a courtesy: without a number the button does what it says.
+    return null; // The question is a courtesy: without an answer the button does what it says.
   }
 }
+
+/** How many play on a server right now. 0 when the panel can't say. */
+export const playingNow = async (serverId) => (await liveNow(serverId))?.players?.online || 0;

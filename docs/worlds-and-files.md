@@ -28,7 +28,7 @@ Every file operation is confined to the server's own data directory. The panel r
 
 ## Mods
 
-For modded and plugin servers, the **Mods** tab manages the mod set: browse and add mods, and see what's installed. From each installed mod's row you can update it (or ignore that update), [revert](updates.md#undoing-a-mod-update) it, disable it, or remove it, and **Update All** applies every available update with one restart. On a modpack server, mods you took out of the pack are listed under **Left Out of the Pack**, where **Include Again** brings one back at the next start. Mod and pack updates also surface on the [Updates](updates.md) page.
+For modded and plugin servers, the **Mods** tab manages the mod set. On a server that runs plugins, such as Paper, the tab and its buttons say **Plugins** instead: browse and add mods, and see what's installed. From each installed mod's row you can update it (or ignore that update), [revert](updates.md#undoing-a-mod-update) it, disable it, or remove it, and **Update All** applies every available update with one restart. On a modpack server, mods you took out of the pack are listed under **Left Out of the Pack**, where **Include Again** brings one back at the next start. Mod and pack updates also surface on the [Updates](updates.md) page.
 
 ### Adding mods
 

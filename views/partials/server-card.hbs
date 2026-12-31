@@ -51,8 +51,13 @@
     </div>
 
     <div class="mt-2 flex justify-between text-[11px]" data-card-backup>
+      {{#if (and backup.never nextBackup (not backup.stale))}}
+      <span class="text-ink-faint">First Backup</span>
+      <span class="tabular-nums text-ink-faint">{{capitalize nextBackup}}</span>
+      {{else}}
       <span class="text-ink-faint">Last Backup</span>
       <span class="tabular-nums {{#if backup.stale}}font-semibold text-warn{{else}}text-ink-faint{{/if}}"{{#if backup.stale}} data-tip="{{#if backup.never}}This server has never been backed up.{{else}}No backup in over 7 days.{{/if}}"{{/if}}>{{backup.text}}</span>
+      {{/if}}
     </div>
 
     {{#if tags.length}}

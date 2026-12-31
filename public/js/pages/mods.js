@@ -14,24 +14,22 @@ import { capitalize, escapeHtml as escAttr } from '../lib/format.js';
 import { fieldError } from '../lib/forms.js';
 import { enhanceTable } from '../lib/dataTable.js';
 import { reveal } from '../lib/motion.js';
+import { askRestartWords } from '../lib/restartWords.js';
 
 const root = document.querySelector('[data-mods-server]');
 if (root)
   init(
     root.dataset.modsServer,
     root.dataset.modsType,
+    root.dataset.modsKind,
     root.dataset.modsMc,
     root.dataset.modsLoader,
     root.dataset.modsCf === 'true'
   );
 
-function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
+function init(serverId, serverType, contentKind, mcVersion, serverLoader, cfEnabled) {
   const mc = (mcVersion || '').replace(/^(LATEST|SNAPSHOT) \((.+)\)$/, '$2');
-  const contentKind = ['PAPER', 'PURPUR', 'SPIGOT', 'BUKKIT', 'FOLIA', 'LEAF', 'PUFFERFISH', 'CANYON'].includes(
-    serverType
-  )
-    ? 'plugin'
-    : 'mod';
+  const ContentKind = capitalize(contentKind);
   // CF page section differs for plugins; also used for "open in browser" fallbacks.
   const cfSection = contentKind === 'plugin' ? 'bukkit-plugins' : 'mc-mods';
 
@@ -39,6 +37,21 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
   const table = document.getElementById('mods-table');
   const reloadSoon = (ms = 700) => setTimeout(() => location.reload(), ms);
   const nameOf = (row) => row.dataset.name || row.dataset.file;
+  /** Load the list again, with the focus back on the same button of the same row. */
+  const SWITCHED = `msm-mods-switched:${serverId}`;
+  function reloadAt(row) {
+    sessionStorage.setItem(SWITCHED, row.dataset.file);
+    reloadSoon();
+  }
+  const switched = sessionStorage.getItem(SWITCHED);
+  if (switched !== null) {
+    sessionStorage.removeItem(SWITCHED);
+    const row = table?.querySelector(`[data-mod-row][data-file="${CSS.escape(switched)}"]`);
+    if (row) {
+      enhanceTable(table)?.reveal(row);
+      row.querySelector('[data-mod-toggle]')?.focus({ preventScroll: true });
+    }
+  }
   /** After an update or a revert: say what runs now, then show it. */
   function sayInstalled(verb, res, file) {
     const inst = res.installed || {};
@@ -50,7 +63,17 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
 
   const actions = {
     async update(row, btn) {
-      const { file } = row.dataset;
+      const { file, update } = row.dataset;
+      const restart = await withBusy(btn, () => askRestartWords(serverId));
+      if (restart) {
+        const ok = await confirmDialog({
+          title: `Update ${nameOf(row)}?`,
+          message: `It moves to ${update}. ${restart}`,
+          detail: 'No backup is taken. The earlier file is kept, and Revert in the menu of this row brings it back.',
+          confirmLabel: 'Update Now',
+        });
+        if (!ok) return;
+      }
       const res = await withBusy(btn, 'Updating…', () => post(`/api/servers/${serverId}/mods/update`, { file }));
       if (res) sayInstalled('Updated to', res, file);
     },
@@ -66,7 +89,7 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
           : `${nameOf(row)} ${enabled ? 'stays on' : 'is off'} from the next restart.`,
         { kind: 'success' }
       );
-      reloadSoon();
+      reloadAt(row);
     },
 
     async ignore(row, btn, ignore = true) {
@@ -96,9 +119,11 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
 
     async revert(row, btn) {
       const { file, revert } = row.dataset;
+      const restart = await withBusy(btn, () => askRestartWords(serverId));
       const ok = await confirmDialog({
         title: 'Go back to the earlier build?',
-        message: `${nameOf(row)} goes back to ${revert}, and the newer build stops being offered as an update until another one appears. The server restarts if it is running.`,
+        message:
+          `${nameOf(row)} goes back to ${revert}, and the newer build stops being offered as an update until another one appears. ${restart}`.trim(),
         confirmLabel: 'Revert',
       });
       if (!ok) return;
@@ -202,7 +227,7 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
       return false;
     };
     const modal = openModal({
-      title: 'Add Mod by URL',
+      title: `Add ${ContentKind} by URL`,
       content,
       submitOnEnter: true,
       actions: [
@@ -217,7 +242,13 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
             fieldError(field);
             // People paste a collection link here too: show what is in it instead.
             if (isCollectionLink(url))
-              return showCollection({ serverId, collection: url, replaces: () => modal.close(), onError: wrong });
+              return showCollection({
+                serverId,
+                kind: contentKind,
+                collection: url,
+                replaces: () => modal.close(),
+                onError: wrong,
+              });
             const kind = content.querySelector('#mod-url-kind').value;
             const ignoreVersion = Boolean(content.querySelector('#mod-url-ignore-version')?.checked);
             const progress = content.querySelector('#mod-url-progress');
@@ -243,7 +274,9 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
     });
   });
 
-  document.getElementById('mods-collection')?.addEventListener('click', () => openCollection({ serverId }));
+  document
+    .getElementById('mods-collection')
+    ?.addEventListener('click', () => openCollection({ serverId, kind: contentKind }));
 
   // ---- Import zip: .mrpack / CurseForge modpack export / hand-assembled jar zip ----
   const zipInput = document.createElement('input');
@@ -438,7 +471,11 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
     }
 
     const modal = openModal({
-      title: isMrpack ? 'Import Modrinth Modpack' : isPack ? 'Import CurseForge Modpack' : 'Import Mods from Zip',
+      title: isMrpack
+        ? 'Import Modrinth Modpack'
+        : isPack
+          ? 'Import CurseForge Modpack'
+          : `Import ${ContentKind}s from Zip`,
       content,
       size: 'lg',
       actions: [
@@ -458,7 +495,7 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
             let report;
             try {
               report = await runTask({
-                title: 'Importing mod zip…',
+                title: 'Importing the zip…',
                 start: async () => {
                   const res = await post(`/api/servers/${serverId}/mods/import-zip`, {
                     uploadToken,
@@ -522,7 +559,7 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
       ${
         allowDatapacks
           ? `<div class="seg mt-2" id="mr-kind" role="tablist" aria-label="Content type">
-               <button type="button" class="seg-btn" role="tab" aria-selected="true" data-search-kind="content">${contentKind === 'plugin' ? 'Plugins' : 'Mods'}</button>
+               <button type="button" class="seg-btn" role="tab" aria-selected="true" data-search-kind="content">${ContentKind}s</button>
                <button type="button" class="seg-btn" role="tab" aria-selected="false" data-search-kind="datapack">Datapacks</button>
              </div>`
           : ''
@@ -539,7 +576,7 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
         ${IDLE}
       </div>`;
     const modal = openModal({
-      title: contentKind === 'plugin' ? 'Search Plugins' : 'Search Mods',
+      title: `Search ${ContentKind}s`,
       content,
       size: 'lg',
       // Several can be installed in one go; the list behind is redrawn once at the end.
@@ -759,7 +796,8 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
       let versions;
       try {
         const data = await fetch(`/api/mods/versions?${params}`).then((r) => r.json());
-        if (!data.ok) throw new Error(data.error || 'The builds of this mod could not be looked up. Please try again.');
+        if (!data.ok)
+          throw new Error(data.error || `The builds of this ${contentKind} could not be looked up. Please try again.`);
         versions = data.versions || [];
       } catch (err) {
         restore();
@@ -857,11 +895,14 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
     const unseen = waiting.filter((row) => !listed.has(row)).length;
     const names = waiting.slice(0, 5).map(nameOf).join(', ');
     const n = waiting.length;
+    const restart = await askRestartWords(serverId, 'once, after the last one');
     const ok = await confirmDialog({
       title: n === 1 ? 'Install the update?' : `Install all ${n} updates?`,
       message:
-        'The server restarts once afterwards if it is running. Ignored updates are skipped.' +
-        (unseen ? ` The search or filters hide ${unseen} of these mods right now, and they are updated too.` : ''),
+        `${restart} Ignored updates are skipped.`.trim() +
+        (unseen
+          ? ` The search or filters hide ${unseen} of these ${contentKind}s right now, and they are updated too.`
+          : ''),
       detail: n > 5 ? `${names}, and ${n - 5} more.` : names,
       confirmLabel: 'Update All',
     });
@@ -869,7 +910,7 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
     let result;
     try {
       result = await runTask({
-        title: 'Updating mods…',
+        title: `Updating ${contentKind}s…`,
         start: async () => {
           const res = await post(`/api/servers/${serverId}/mods/update-all`, {
             files: waiting.map((row) => row.dataset.file),
@@ -885,7 +926,7 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
     const updated = (result && result.updated) || [];
     const failed = (result && result.failed) || [];
     toast(
-      `Updated ${updated.length} mod${updated.length === 1 ? '' : 's'}` +
+      `Updated ${updated.length} ${contentKind}${updated.length === 1 ? '' : 's'}` +
         (failed.length ? `, ${failed.length} failed` : '') +
         (result && result.restarted ? ', server restarting.' : '.'),
       { kind: failed.length ? 'warn' : 'success', timeout: failed.length ? 9000 : 5000 }

@@ -1,9 +1,11 @@
-// Admin chat: send styled tellraw/say messages with a live in-game preview.
-// History is server-side (chat-sent events) and replayed on load.
+// Chat: what players say and what the panel sends, in one log. The page brings the
+// last messages and asks for new ones while it is looked at. Sending styled
+// tellraw/say messages has a live in-game preview.
 import { capitalize } from '../lib/format.js';
 import { toast } from '../lib/toast.js';
 import { setBusy } from '../lib/loading.js';
-import { formatTime } from '../lib/datetime.js';
+import { formatDateTime, formatTime } from '../lib/datetime.js';
+import { reveal } from '../lib/motion.js';
 
 // The 16 vanilla text colors → hex (mirrors src/services/chat.js).
 const COLORS = {
@@ -37,6 +39,9 @@ const STYLE_BTN_CLASS =
   'grid size-7 pointer-coarse:size-11 place-items-center rounded-sm border border-line bg-inset text-xs transition ' +
   'hover:border-line-strong aria-pressed:border-grass-500 aria-pressed:bg-grass-600/15 aria-pressed:text-ok ' +
   'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-diamond-400 disabled:opacity-50';
+
+const ASK_EVERY_MS = 2000;
+const LINES_KEPT = 500; // a page left open all day must not grow without end
 
 const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const OBF_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz0123456789#$%&?';
@@ -116,32 +121,75 @@ function init(serverId) {
   function appendMessage(m, { autoScroll = true, animate = true } = {}) {
     log.querySelector('[data-chat-empty]')?.remove();
     const line = document.createElement('div');
+    const at = Date.parse(m.ts);
+    line.dataset.at = at;
     // Entrance only for genuinely new messages - a 50-line history replay
     // animating on load would be noise, not feedback.
     line.className = animate ? 'py-0.5 animate-[msg-in_.15s_ease-out]' : 'py-0.5';
     const time = document.createElement('span');
-    time.className = 'mr-2 text-stone-500';
-    time.textContent = formatTime(m.ts || Date.now());
+    time.className = 'mr-2 text-stone-400';
+    time.textContent = formatTime(at);
+    time.title = formatDateTime(at);
     const prefix = document.createElement('span');
-    prefix.className = 'mr-2 text-stone-400';
-    prefix.textContent = m.mode === 'say' ? '[Server]' : `→ ${m.target}`;
-    if (m.actor) prefix.title = `Sent by ${m.actor}`;
+    if (m.player) {
+      prefix.className = 'mr-2 font-semibold text-stone-100';
+      prefix.textContent = `<${m.player}>`;
+    } else {
+      prefix.className = 'mr-2 text-stone-400';
+      prefix.textContent = m.mode === 'say' ? '[Server]' : `→ ${m.target === '@a' ? 'Everyone' : m.target}`;
+      if (m.actor) prefix.title = `Sent by ${m.actor}`;
+    }
     line.append(time, prefix, styledSpan(m));
     // Stick to the bottom only when already reading the bottom - never yank
     // someone who scrolled up into history.
     const nearBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 40;
-    log.appendChild(line);
+    // One read late (from the time the panel was off) goes where it belongs.
+    let before = log.lastElementChild;
+    while (before && Number(before.dataset.at) > at) before = before.previousElementSibling;
+    if (before) before.after(line);
+    else log.prepend(line);
+    while (log.childElementCount > LINES_KEPT) log.firstElementChild.remove();
     if (autoScroll && nearBottom) log.scrollTop = log.scrollHeight;
   }
 
   // Replay persisted history (oldest first), then jump to the latest.
+  let cursor = '';
   try {
-    const history = JSON.parse(document.getElementById('chat-history')?.textContent || '[]');
-    for (const m of history) appendMessage(m, { autoScroll: false, animate: false });
-    if (history.length) log.scrollTop = log.scrollHeight;
+    const { messages, cursor: at } = JSON.parse(document.getElementById('chat-history').textContent);
+    for (const m of messages) appendMessage(m, { autoScroll: false, animate: false });
+    log.scrollTop = log.scrollHeight;
+    cursor = at;
   } catch {
     /* corrupt island - start with the empty state */
   }
+
+  // ---- New messages, while somebody looks ----
+  let asking = null;
+  /** Show what was said since the last answer. A panel that gives none is asked again at the next turn. */
+  function refresh() {
+    asking ||= fetch(`/api/servers/${serverId}/chat?after=${cursor}`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (!data.ok) return;
+        cursor = data.cursor;
+        for (const m of data.messages) appendMessage(m);
+      })
+      .catch(() => {})
+      .finally(() => (asking = null));
+    return asking;
+  }
+  if (cursor) {
+    setInterval(() => !document.hidden && refresh(), ASK_EVERY_MS);
+    document.addEventListener('visibilitychange', () => !document.hidden && refresh());
+  }
+
+  const fold = root.querySelector('[data-chat-fold]');
+  fold?.addEventListener('click', () => {
+    const open = fold.getAttribute('aria-expanded') !== 'true';
+    fold.setAttribute('aria-expanded', String(open));
+    fold.querySelector('svg').classList.toggle('rotate-180', open);
+    reveal(stylesBox, open);
+  });
 
   // ---- Build the formatting toolbar ----
   const noneBtn = document.createElement('button');
@@ -253,7 +301,8 @@ function init(serverId) {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) throw new Error(data.error || 'That message could not be sent. Please try again.');
-      appendMessage(data);
+      await asking; // it may have been asked before this one was sent
+      await refresh();
       if (input.value === typed) input.value = ''; // or the next message is being typed already
       updatePreview();
       input.focus();

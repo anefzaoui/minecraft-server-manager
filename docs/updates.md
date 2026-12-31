@@ -59,7 +59,7 @@ The panel checks that the build exists before it asks you anything. A Forge or N
 
 ## Undoing a mod update
 
-Every build a mod is updated from stays in the shared library, so an update that breaks something is reversible. The mod's row on the **Mods** tab gets a **Revert** button that puts the previous build back. There is no download, so it works even if the project has since been pulled from its registry. The build you reverted away from stops being offered until a newer one appears.
+Updating a mod or plugin yourself takes no backup, but every build it is updated from stays in the shared library, so an update that breaks something is reversible. The mod's row on the **Mods** tab gets a **Revert** button that puts the previous build back. There is no download, so it works even if the project has since been pulled from its registry. The build you reverted away from stops being offered until a newer one appears.
 
 ![Revert a mod to the build it was updated from](images/mods-revert.png)
 

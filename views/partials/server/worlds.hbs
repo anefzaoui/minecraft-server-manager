@@ -1,8 +1,8 @@
 <div data-worlds-server="{{server.id}}" data-worlds-server-name="{{server.name}}" data-worlds-status="{{server.status}}" class="contents">
-  <div class="mb-4 flex flex-col sm:flex-row sm:items-center sm:flex-wrap gap-2">
+  <div class="mb-4 space-y-3">
     <h3 class="font-semibold">Worlds on This Server</h3>
     {{#if perms.content}}
-    <div class="flex flex-wrap gap-2 sm:ml-auto">
+    <div class="flex flex-wrap gap-2">
       <button class="btn btn-sm" id="worlds-extract" data-tip="Save the active world into the library. Works while the server is running.">{{{icon 'camera' 'size-3.5'}}} Save to Library</button>
       {{#if canUploadWorld}}<button class="btn btn-primary btn-sm" id="worlds-upload" data-tip="Upload a world archive. The world root is found automatically, and it lands in the library below.">{{{icon 'upload' 'size-3.5'}}} Upload World</button>{{/if}}
     </div>

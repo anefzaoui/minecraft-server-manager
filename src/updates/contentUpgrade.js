@@ -641,7 +641,7 @@ async function resumeModUpdate(record, { actor = 'system' } = {}) {
       tell(
         run,
         'auto-update-failed',
-        `An automatic update could not be finished: ${listed(batch)}. Check the versions on the Mods tab, then start the server. The backup from before the update is on the Backups tab.`
+        `An automatic update could not be finished: ${listed(batch)}. Check the versions on the ${modsService.contentKindOf(server) === 'plugin' ? 'Plugins' : 'Mods'} tab, then start the server. The backup from before the update is on the Backups tab.`
       );
       return 'failed';
     }
