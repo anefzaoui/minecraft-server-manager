@@ -31,6 +31,8 @@ const { copyTree, withoutLinks, leftOutNote } = require('../utils/copyTree');
 const indexer = require('../storage/indexer');
 const worldSwap = require('../storage/worldSwap');
 const library = require('./library');
+const propertiesFile = require('../storage/serverProperties');
+const { valuesIn, withValue } = require('../utils/javaProperties');
 const { withSaveLock } = require('./serverLocks');
 const { guardOp } = require('./opLock');
 const logger = require('../logger')(path.basename(__filename));
@@ -380,8 +382,8 @@ const extractFromServer = guardOp('extract', extractFromServerImpl);
 async function listServerWorlds(serverId, { sizesFromIndex = false } = {}) {
   const server = mustServer(serverId);
   const base = dataPath('servers', serverId);
-  const level = activeLevelName(server);
-  const props = readProps(serverId);
+  const level = shownLevelName(server);
+  const props = valuesIn(propertiesFile.readForDisplay(serverId)?.text ?? '');
 
   let entries;
   try {
@@ -590,7 +592,7 @@ const installToServer = guardOp('install', installToServerImpl, (_libraryId, ser
 function copyWarnings(sourceServerId, targetServerId, world = '') {
   const source = mustServer(sourceServerId);
   const target = mustServer(targetServerId);
-  const level = world || activeLevelName(source);
+  const level = world || shownLevelName(source);
   const version =
     readLevelVersion(dataPath('servers', sourceServerId, level, 'level.dat')) ||
     (source.mc_version !== 'LATEST' && source.mc_version !== 'SNAPSHOT' ? source.mc_version : null);
@@ -703,12 +705,12 @@ async function renameWorldImpl(serverId, worldName, newName, { actor = 'system' 
     throw httpError(409, `A world named "${clean}" already exists on this server.`);
   }
 
+  const wasActive = worldName === activeLevelName(server);
+  if (wasActive) readProps(serverId); // its level-name changes next: stop here when the file can't be read
   for (const dim of dims) {
     const suffix = path.basename(dim).slice(worldName.length);
     await moveEntry(dim, dataPath('servers', serverId, clean + suffix));
   }
-
-  const wasActive = worldName === activeLevelName(server);
   if (wasActive) setActiveLevel(server, clean, { actor });
 
   recordEvent({
@@ -790,19 +792,16 @@ async function resetWorldImpl(
     });
   }
 
+  // Persist the seed in server.properties + the SEED env var (itzg applies SEED
+  // to level-seed on start); world type rides on the LEVEL_TYPE env the same way.
+  // The file comes first: when it can't be changed, the world is still there.
+  setProp(serverId, 'level-seed', newSeed ? String(newSeed) : '');
   const freedBytes = await dirsSize(dims);
   for (const dim of dims) await fsp.rm(dim, { recursive: true, force: true });
 
-  // Persist the seed in server.properties + the SEED env var (itzg applies SEED
-  // to level-seed on start); world type rides on the LEVEL_TYPE env the same way.
   const env = { ...server.env };
-  if (newSeed) {
-    setProp(serverId, 'level-seed', String(newSeed));
-    env.SEED = String(newSeed);
-  } else {
-    setProp(serverId, 'level-seed', '');
-    delete env.SEED;
-  }
+  if (newSeed) env.SEED = String(newSeed);
+  else delete env.SEED;
   if (applyType) env.LEVEL_TYPE = applyType;
   if (JSON.stringify(env) !== JSON.stringify(server.env)) {
     require('./servers').updateServer(serverId, { env }, { actor });
@@ -982,48 +981,26 @@ async function deleteLibraryWorld(id, { actor = 'system' } = {}) {
 /**
  * Active level name: LEVEL env wins, then server.properties, then 'world'.
  * A name that isn't a folder inside the server's own counts as not set.
+ * Throws when server.properties can't be read, so nothing happens to the wrong world.
  */
-function activeLevelName(server) {
-  const name = (server.env && server.env.LEVEL) || readProps(server.id).get('level-name') || 'world';
+const activeLevelName = (server) => levelNameFrom(server, propertiesFile.readFile);
+
+/** The same for a page that only shows it: still 'world' when the file can't be read. */
+const shownLevelName = (server) => levelNameFrom(server, propertiesFile.readForDisplay);
+
+function levelNameFrom(server, read) {
+  const name = (server.env && server.env.LEVEL) || valuesIn(read(server.id)?.text ?? '').get('level-name') || 'world';
   const inside = path.posix.normalize(String(name).replaceAll('\\', '/'));
   return inside === '.' || inside === '..' || inside.startsWith('../') || path.isAbsolute(name) ? 'world' : name;
 }
 
-/** Parse server.properties into a Map (empty when missing). */
-function readProps(serverId) {
-  const map = new Map();
-  try {
-    const text = fs.readFileSync(dataPath('servers', serverId, 'server.properties'), 'utf8');
-    for (const line of text.split(/\r?\n/)) {
-      if (!line || line.startsWith('#')) continue;
-      const eq = line.indexOf('=');
-      if (eq > 0) map.set(line.slice(0, eq).trim(), line.slice(eq + 1).trim());
-    }
-  } catch {
-    /* fresh server */
-  }
-  return map;
-}
+/** The values of server.properties (empty when missing). */
+const readProps = (serverId) => valuesIn(propertiesFile.readFile(serverId)?.text ?? '');
 
-/** Set one server.properties key atomically (create the file when missing). */
+/** Set one server.properties key (creates the file when missing). The caller takes care of its env var. */
 function setProp(serverId, key, value) {
-  const file = dataPath('servers', serverId, 'server.properties');
-  let text = '';
-  try {
-    text = fs.readFileSync(file, 'utf8');
-  } catch {
-    /* create fresh */
-  }
-  const re = new RegExp(`^${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}=.*$`, 'm');
-  // A replacer function, not a string: in a replacement STRING `$&`, `$1`, `$$`
-  // are patterns, so a level name like "base$&2" would be rewritten on save.
-  const line = `${key}=${value}`;
-  if (re.test(text)) text = text.replace(re, () => line);
-  else text += `${text && !text.endsWith('\n') ? '\n' : ''}${line}\n`;
-  const tmp = dataPath('servers', serverId, 'server.properties.tmp');
-  fs.mkdirSync(dataPath('servers', serverId), { recursive: true });
-  fs.writeFileSync(tmp, text);
-  fs.renameSync(tmp, file);
+  const { text, encoding } = propertiesFile.readFile(serverId) ?? { text: '', encoding: 'utf8' };
+  propertiesFile.writeFile(serverId, { text: withValue(text, key, value), encoding });
 }
 
 /** Point the server at a new level: property always, LEVEL env when present. */
@@ -1392,6 +1369,7 @@ module.exports = {
   libraryWorlds,
   deleteLibraryWorld,
   activeLevelName,
+  shownLevelName,
   serverWorldDims,
   compatWarnings,
   readLevelVersion,

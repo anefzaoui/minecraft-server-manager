@@ -12,6 +12,8 @@ const { dataPath } = require('../storage/pathGuard');
 const { installedMc, followsNewest, compareMc, versionId } = require('./installedVersion');
 const versionChange = require('./versionChange');
 const mojang = require('./mojang');
+const { decode } = require('../storage/serverProperties');
+const { valuesIn } = require('../utils/javaProperties');
 const logger = require('../logger')(require('node:path').basename(__filename));
 const { serializeError } = require('../utils/logSanitize');
 
@@ -31,8 +33,9 @@ async function worldIn(server, relPath) {
     (name) => name === 'server.properties' || LEVEL_FILE.test(name),
     { maxEntryBytes: 16 * 1024 * 1024, maxTotalBytes: 256 * 1024 * 1024 }
   );
-  const named = /^\s*level-name\s*=\s*(.*?)\s*$/m.exec(String(files.get('server.properties') || ''));
-  const level = files.get(`${server.env.LEVEL || (named && named[1]) || 'world'}/level.dat`);
+  const properties = files.get('server.properties');
+  const named = properties && valuesIn(decode(properties).text).get('level-name');
+  const level = files.get(`${server.env.LEVEL || named || 'world'}/level.dat`);
   if (!level) return { hasWorld: false, mc: null };
   const name = require('./worlds').levelVersionOf(level);
   return { hasWorld: true, mc: name ? versionId(name) : null };

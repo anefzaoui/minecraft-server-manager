@@ -16,6 +16,8 @@ const path = require('node:path');
 const db = require('../db');
 const config = require('../config');
 const { readSmallFile } = require('../storage/readSmallFile');
+const { decode } = require('../storage/serverProperties');
+const { valuesIn } = require('../utils/javaProperties');
 const { recordEvent } = require('../events');
 const { createKeyedMutex } = require('../utils/keyedMutex');
 const httpError = require('../utils/httpError');
@@ -237,8 +239,8 @@ function recordWoken(id, name) {
 function motdOf(server) {
   let motd = server.env.MOTD;
   if (!motd) {
-    const text = readSmallFile(['servers', server.id, 'server.properties'], MAX_PROPERTIES_BYTES);
-    motd = /^motd=(.*)$/m.exec(String(text || ''))?.[1];
+    const bytes = readSmallFile(['servers', server.id, 'server.properties'], MAX_PROPERTIES_BYTES);
+    motd = bytes && valuesIn(decode(bytes).text).get('motd');
   }
   return (
     String(motd || server.display_name)

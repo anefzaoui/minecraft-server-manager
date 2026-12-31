@@ -1,15 +1,17 @@
 import { enhanceCards } from '../lib/cardList.js';
-import { changeValues, keepLineEnds, parseConfig } from '../lib/configText.js';
+import { changeValues, parseConfig } from '../lib/configText.js';
 import { fieldError } from '../lib/forms.js';
 import { jsonProblem } from '../lib/jsonProblem.js';
+import { keepLineEnds } from '../lib/lineEnds.js';
 import { withBusy } from '../lib/loading.js';
 import { foldText, searchTerms } from '../lib/tableModel.js';
 import { toast } from '../lib/toast.js';
-import { friendlyError } from '../lib/errors.js';
 import { openModal } from '../lib/modal.js';
 import { escapeHtml } from '../lib/format.js';
 import { confirmDialog } from '../lib/confirm.js';
 import { runTask } from '../lib/progress.js';
+import { request } from '../lib/request.js';
+import { NOT_UTF8, UNCHANGED, saveTextFile } from '../lib/textFile.js';
 
 const root = document.querySelector('[data-mod-configs]');
 enhanceCards(document.querySelector('[data-cards]'));
@@ -18,22 +20,13 @@ root?.addEventListener('click', (event) => {
   if (button) withBusy(button, () => openConfig(button.dataset.path));
 });
 
-async function request(url, options) {
-  const response = await fetch(url, options);
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok || data.ok === false) {
-    throw Object.assign(new Error(data.error || friendlyError(response)), { code: data.code });
-  }
-  return data;
-}
-
 const fileUrl = (filePath) => `/api/servers/${root.dataset.serverId}/configs/file?path=${encodeURIComponent(filePath)}`;
 
 async function openConfig(filePath) {
   try {
-    showEditor(await request(fileUrl(filePath)));
+    showEditor(await request('GET', fileUrl(filePath), undefined, 'load this config'));
   } catch (error) {
-    toast(error.message || friendlyError(error, { action: 'load this config' }), { kind: 'error' });
+    toast(error.message, { kind: 'error' });
   }
 }
 
@@ -57,7 +50,7 @@ function showEditor({ path: filePath, content: original, version, readOnly, maxB
     </div>
     <div data-editor-form>${renderForm(parsed)}</div>
     <div data-editor-raw-box>
-      ${parsed ? '' : `<p class="help mb-2 mt-0">${readOnly ? NOT_UTF8 : NO_FORM}</p>`}
+      ${parsed ? '' : `<p class="help mb-2 mt-0">${readOnly ? `${NOT_UTF8} Download it from the Files tab to edit it.` : NO_FORM}</p>`}
       <textarea class="input min-h-80 w-full resize-y font-mono text-xs" data-editor-raw spellcheck="false" aria-label="File contents"></textarea>
     </div>
     <p class="help mt-3">Some settings only take effect after the server restarts.</p>`;
@@ -115,27 +108,6 @@ function showEditor({ path: filePath, content: original, version, readOnly, maxB
     text = keepLineEnds(text, raw.value);
   }
 
-  const save = (from) =>
-    request(fileUrl(filePath), {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path: filePath, content: text, version: from }),
-    });
-
-  /** The server or somebody else wrote the file meanwhile: only a yes saves over that. */
-  async function saveAnyway() {
-    const { version: now } = await request(fileUrl(filePath));
-    const ok = await confirmDialog({
-      title: 'Save over the newer file?',
-      message:
-        'This file changed since you opened it. The server or somebody else saved it. Saving now replaces those changes with what you have here.',
-      detail: filePath,
-      confirmLabel: 'Save Anyway',
-      danger: true,
-    });
-    return ok ? save(now) : null;
-  }
-
   function sayRawIsWrong() {
     fieldError(raw, problem() || 'No settings were found in this text.');
     raw.focus();
@@ -164,14 +136,12 @@ function showEditor({ path: filePath, content: original, version, readOnly, maxB
           try {
             if (mode === 'raw') takeRaw();
             else if (!takeForm()) return false;
-            if (new TextEncoder().encode(text).length > maxBytes) throw new Error(TOO_LARGE);
-            const saved = await save(version).catch((error) => {
-              if (error.code !== 'FILE_CHANGED') throw error;
-              return saveAnyway();
-            });
+            const url = fileUrl(filePath);
+            const opened = { path: filePath, version, maxBytes };
+            const saved = await saveTextFile(opened, text, { readUrl: url, method: 'PUT', url });
             if (!saved) return false;
             if (saved.unchanged) {
-              toast('Nothing was changed, so the file stays as it is.', { kind: 'info' });
+              toast(UNCHANGED, { kind: 'info' });
               return undefined;
             }
             toast(
@@ -181,7 +151,7 @@ function showEditor({ path: filePath, content: original, version, readOnly, maxB
               saved.packReplaces ? { kind: 'warn', timeout: 12000 } : undefined
             );
           } catch (error) {
-            toast(error.message || friendlyError(error, { action: 'save this config' }), { kind: 'error' });
+            toast(error.message, { kind: 'error' });
             return false;
           }
         },
@@ -190,9 +160,6 @@ function showEditor({ path: filePath, content: original, version, readOnly, maxB
   });
 }
 
-const TOO_LARGE = 'This config would be larger than 2 MB, the most the panel can open, so it was not saved.';
-const NOT_UTF8 =
-  'This file is not saved as UTF-8, and saving it here would damage its special characters. Download it from the Files tab to edit it.';
 const NO_FORM = 'The settings in this file cannot be shown as a form, so here is the file itself.';
 const SEARCH_FROM = 12;
 
@@ -338,11 +305,12 @@ root?.addEventListener('click', async (event) => {
       title: "Getting the pack's file…",
       start: async () =>
         (
-          await request(`/api/servers/${root.dataset.serverId}/configs/use-pack`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ path }),
-          })
+          await request(
+            'POST',
+            `/api/servers/${root.dataset.serverId}/configs/use-pack`,
+            { path },
+            "get the pack's file"
+          )
         ).taskId,
     });
     toast(

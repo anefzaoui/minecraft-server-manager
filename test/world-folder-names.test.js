@@ -55,7 +55,8 @@ for (const level of ['../..', '../../backups/_panel', `../${B}/world`, '..', '.'
   test(`world name ${level} falls back to the default`, async () => {
     const saved = await app.req('POST', `/api/servers/${A}/files/write`, {
       cookie,
-      body: { path: 'server.properties', content: `level-name=${level}\n` },
+      // A backslash is written twice in this file, or the game leaves it out.
+      body: { path: 'server.properties', content: `level-name=${level.replaceAll('\\', '\\\\')}\n` },
     });
     assert.equal(saved.status, 200);
     assert.equal(worlds.activeLevelName(getServer(A)), 'world');

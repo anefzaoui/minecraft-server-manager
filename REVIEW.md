@@ -80,6 +80,9 @@ These don't need a reviewer's eye; the review judges whether what was written is
 - **Triggered by:** deleting, pruning, overwriting or renaming files, backups or library entries.
   - [ ] It removes only what it showed or was asked for, holds the server's lock while it does, and
         can't remove a backup a restore is using. Tried for real on a throwaway server.
+- **Triggered by:** code that reads a file or folder before it writes, replaces or deletes something.
+  - [ ] Only "not found" counts as empty. Any other read error (locked, no permission, a folder in its
+        place) stops the write and leaves what is there.
 
 ## Docker and containers
 

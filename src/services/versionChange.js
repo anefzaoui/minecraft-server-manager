@@ -165,7 +165,7 @@ function afterMove(server, { targetVersion, targetLoaderBuild, envKey }) {
   return { ...server, mc_version: targetVersion || server.mc_version, env };
 }
 
-const levelOf = (/** @type {Server} */ server) => require('./worlds').activeLevelName(server);
+const levelOf = (/** @type {Server} */ server) => require('./worlds').shownLevelName(server);
 
 /**
  * Refuse settings that would open the world with a version older than itself.

@@ -7,6 +7,8 @@
 // escape ./data, and server-scoped calls can't escape their server dir.
 
 const httpError = require('../utils/httpError');
+const orNone = require('../utils/orNone');
+const { forEditor, mayReplace } = require('../utils/textBytes');
 const { dirSize, STAT_BATCH } = require('../utils/statSizes');
 const { copyTree, leftOutNote } = require('../utils/copyTree');
 const crypto = require('node:crypto');
@@ -116,23 +118,35 @@ async function readText(serverId, relPath) {
   if (buf.subarray(0, 8192).includes(0)) {
     throw httpError(415, 'This looks like a binary file. Download it instead of editing.');
   }
-  return { content: buf.toString('utf8'), size: st.size };
+  return { ...forEditor(buf), size: st.size, maxBytes: MAX_TEXT_BYTES };
 }
 
-/** Write a text file atomically (tmp + rename). Creates the file when missing. */
-async function writeText(serverId, relPath, content, { actor = 'system' } = {}) {
+/**
+ * Write a text file atomically (tmp + rename). Creates the file when missing. The same
+ * content as on disk isn't written at all; what else is refused: see mayReplace.
+ * @param {string | null} serverId @param {string} relPath @param {string} content
+ * @param {{ actor?: string, version?: string }} [options] version: from readText, of the file that was opened
+ */
+async function writeText(serverId, relPath, content, { actor = 'system', version } = {}) {
   const { abs, rel } = resolvePath(serverId, relPath);
   guardProtected(serverId, rel);
   if (!rel) throw httpError(400, 'Cannot write the root.');
   const bytes = Buffer.byteLength(content, 'utf8');
   if (bytes > MAX_TEXT_BYTES) throw httpError(413, `Content exceeds the ${MAX_TEXT_MB_LABEL} editor limit.`);
-  assertRoom(serverId, bytes);
 
   const parent = path.dirname(abs);
   const pst = await fsp.stat(parent).catch(() => null);
   if (!pst || !pst.isDirectory()) throw httpError(404, 'Parent folder not found.');
-  const existing = await fsp.stat(abs).catch(() => null);
+  const existing = await fsp.stat(abs).catch((err) => orNone(err, 'that file'));
   if (existing && existing.isDirectory()) throw httpError(400, 'That path is a folder.');
+  if (existing) {
+    if (existing.size > MAX_TEXT_BYTES) {
+      throw httpError(413, `The file there is too large for the editor (limit ${MAX_TEXT_MB_LABEL}).`);
+    }
+    const onDisk = await fsp.readFile(abs).catch((err) => orNone(err, 'that file'));
+    if (onDisk && !mayReplace(onDisk, content, version)) return { path: rel, size: bytes, unchanged: true };
+  }
+  assertRoom(serverId, bytes);
 
   // server.properties is the one file whose values the itzg image re-asserts
   // from env on every start. Route those writes through the server.properties

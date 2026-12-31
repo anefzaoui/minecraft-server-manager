@@ -20,6 +20,8 @@ Under a server's **World** section, the **Files** tab is a full in-browser file 
 
 Text files open in an editor with an 8 MB limit; larger files can be downloaded. Uploads accept up to 20 files at once.
 
+Saving changes only what you typed: the file keeps its line ends (Windows or Unix) and its byte order mark, and saving without a change writes nothing. If the server or somebody else saved the file while you had it open, the panel asks before it replaces the newer one. A file that isn't saved as UTF-8 opens for reading only, because saving it would damage its special characters. Download it, edit it on your computer, and upload it again. The Raw view of **Configs** works the same way.
+
 ### Staying inside the sandbox
 
 Every file operation is confined to the server's own data directory. The panel resolves each path and refuses anything that would escape: `..` traversal, absolute paths, and even symlinks that point outside the directory (including dangling ones that don't exist yet). A mod or plugin can't plant a link to trick the file manager into reading or writing elsewhere on the host.
