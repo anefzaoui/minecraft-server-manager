@@ -20,7 +20,12 @@ function init() {
 
     const delBtn = e.target.closest('[data-bp-delete]');
     if (e.target.closest('[data-bp-create]')) {
-      createFrom({ blueprintId: id }, name);
+      const ok = await confirmDialog({
+        title: 'Create a server from this blueprint?',
+        message: `The panel downloads what "${name}" needs and sets the server up. You can change its name and settings afterwards.`,
+        confirmLabel: 'Create Server',
+      });
+      if (ok) createFrom({ blueprintId: id }, name);
     } else if (delBtn) {
       const ok = await confirmDialog({
         title: `Delete blueprint "${name}"?`,

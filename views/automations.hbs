@@ -70,6 +70,8 @@
   </div>
 {{else if automationForm.servers.length}}
   {{> automation-examples}}
+{{else if noServers}}
+  {{> empty-state iconName='workflow' title='No Automations Yet' message='An automation is for a server, so create a server first.' ctaHref='/servers/new' ctaLabel='Create a Server'}}
 {{else}}
   {{> empty-state iconName='workflow' title='No Automations Yet' message='Nobody has set one up for the servers you see. You need the Console permission on a server to add one.'}}
 {{/if}}

@@ -47,6 +47,23 @@ test.before(async () => {
 });
 test.after(() => app.stop());
 
+test('Automations without any server: whoever can create one is told to, a viewer is not', async () => {
+  const servers = db.all('SELECT id FROM servers');
+  assert.equal(servers.length, 1);
+  db.run('UPDATE servers SET deleted_at = 1 WHERE id = ?', ID);
+  try {
+    for (const role of ['admin', 'operator']) {
+      const { html } = await page(role, '/schedules/automations');
+      assert.match(html, /create a server first/, role);
+      assert.doesNotMatch(html, /You need the Console permission/, role);
+    }
+    const { html } = await page('viewer', '/schedules/automations');
+    assert.doesNotMatch(html, /create a server first/);
+  } finally {
+    db.run('UPDATE servers SET deleted_at = NULL WHERE id = ?', ID);
+  }
+});
+
 test('Players: a viewer sees the roles, and no button that changes them', async () => {
   const { html } = await page('viewer', `/servers/${ID}/players`);
   assert.match(html, /Op L3/);

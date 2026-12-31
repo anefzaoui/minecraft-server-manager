@@ -1242,6 +1242,7 @@ router.get('/schedules/automations', (req, res) => {
     active: 'schedules',
     automations: list,
     hasActions: list.some((a) => a.canSwitch || a.canEdit),
+    noServers: !res.locals.servers?.length && req.user.role !== 'viewer',
     automationForm: automations.formData(req.user),
   });
 });

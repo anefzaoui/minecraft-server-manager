@@ -16,7 +16,7 @@ From a server's **Settings → Configuration** tab, use **Export as Blueprint** 
 
 ## Importing & creating from a blueprint
 
-Import a blueprint file (**Import Blueprint** on the **Blueprints** page) or pick one from the library (**Create a Server** on its card, or the wizard's **From Blueprint** tab) to create a new server pre-configured exactly like the original. The new server gets its own ports (a Bedrock port too, when the original had one) and a fresh RCON password. Custom mods that were not embedded are downloaded again and checked against the hashes the blueprint recorded. The library also starts with two starter blueprints, one Paper and one Fabric.
+Import a blueprint file (**Import Blueprint** on the **Blueprints** page) or pick one from the library (**Create a Server** on its card, or the wizard's **From Blueprint** tab) to create a new server pre-configured exactly like the original. **Create a Server** on a card asks first; you can change the server's name and settings afterwards. The new server gets its own ports (a Bedrock port too, when the original had one) and a fresh RCON password. Custom mods that were not embedded are downloaded again and checked against the hashes the blueprint recorded. The library also starts with two starter blueprints, one Paper and one Fabric.
 
 It's the fastest way to:
 
