@@ -13,6 +13,7 @@ const { playerKey } = require('./identity');
 
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
+const QUARTER_MS = 900_000;
 const MAX_BUCKETS = 1000;
 const RANGES = ['24h', '7d', '30d', '90d', 'all'];
 const RANGE_MS = { '24h': DAY_MS, '7d': 7 * DAY_MS, '30d': 30 * DAY_MS, '90d': 90 * DAY_MS };
@@ -21,7 +22,9 @@ const BUCKET_MS = { '24h': 15 * 60_000, '7d': HOUR_MS, '30d': 6 * HOUR_MS, '90d'
 // Must match identity.playerKey.
 const KEY_SQL = "COALESCE(lower(player_uuid), 'name:' || lower(player))";
 
-const placeholders = (list) => list.map(() => '?').join(',');
+// A list goes in as one JSON value: the statement cache is keyed by the SQL text,
+// so a different number of servers must not make a different statement.
+const IN_SCOPE = 'server_id IN (SELECT value FROM json_each(?))';
 const uuidOfKey = (key) => (key.startsWith('name:') ? null : key);
 const round3 = (n) => Math.round(n * 1000) / 1000;
 const maxStr = (a, b) => (a && a > b ? a : b);
@@ -40,13 +43,12 @@ function minStartOf(sessions, fallback) {
 // Pure helpers (exported for tests)
 
 /**
- * Build a fast UTC-ms -> local { day, hour, dayKey } mapper for an IANA time
- * zone. day 0 = Monday; dayKey is local 'YYYY-MM-DD'. The zone's UTC offset is
- * looked up once per UTC hour (via Intl) and memoized, so long walks never call
- * Intl per step. Offsets only change on hour boundaries, so DST and half-hour
- * zones both hold.
+ * The clock of an IANA time zone, fast enough to walk years of sessions. The
+ * UTC offset is asked from Intl once per UTC day; only a day whose offset
+ * changes (daylight saving) is looked at per quarter hour, which also fits the
+ * zones that are 30 or 45 minutes off. Called with a UTC time it returns the
+ * local { day, hour, dayKey }: day 0 = Monday, dayKey 'YYYY-MM-DD'.
  * @param {string} timeZone
- * @returns {(ms: number) => { day: number, hour: number, dayKey: string }}
  */
 function makeLocalizer(timeZone) {
   const fmt = new Intl.DateTimeFormat('en-US', {
@@ -59,87 +61,102 @@ function makeLocalizer(timeZone) {
     minute: 'numeric',
     second: 'numeric',
   });
-  /** @type {Map<number, number>} */
-  const offsets = new Map();
+  const ask = (t) => {
+    /** @type {Record<string, number>} */
+    const p = {};
+    for (const part of fmt.formatToParts(t)) if (part.type !== 'literal') p[part.type] = Number(part.value);
+    return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - t;
+  };
+  /** @type {Map<number, number>} offset at the start of a UTC day */
+  const dayOffsets = new Map();
+  /** @type {Map<number, number>} offset at the start of a quarter hour, on days it changes */
+  const quarterOffsets = new Map();
   /** @type {Map<number, string>} */
   const dayKeys = new Map();
-  const offsetAt = (hourIdx) => {
-    let off = offsets.get(hourIdx);
-    if (off === undefined) {
-      const t = hourIdx * HOUR_MS;
-      /** @type {Record<string, number>} */
-      const p = {};
-      for (const part of fmt.formatToParts(t)) if (part.type !== 'literal') p[part.type] = Number(part.value);
-      off = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - t;
-      offsets.set(hourIdx, off);
-    }
+  const memo = (map, idx, size) => {
+    let off = map.get(idx);
+    if (off === undefined) map.set(idx, (off = ask(idx * size)));
     return off;
   };
+  const changes = (utcDay) => memo(dayOffsets, utcDay, DAY_MS) !== memo(dayOffsets, utcDay + 1, DAY_MS);
+  const offsetAt = (ms) => {
+    const utcDay = Math.floor(ms / DAY_MS);
+    if (changes(utcDay)) return memo(quarterOffsets, Math.floor(ms / QUARTER_MS), QUARTER_MS);
+    return memo(dayOffsets, utcDay, DAY_MS);
+  };
+  // The next time a local hour or day (`size`) ends, or the offset may change.
+  const nextCut = (ms, size) => {
+    const utcDay = Math.floor(ms / DAY_MS);
+    const local = ms + offsetAt(ms);
+    const sizeEnd = ms + size - (((local % size) + size) % size);
+    const offsetEnd = changes(utcDay) ? (Math.floor(ms / QUARTER_MS) + 1) * QUARTER_MS : (utcDay + 1) * DAY_MS;
+    return Math.min(sizeEnd, offsetEnd);
+  };
+  const dayIndex = (ms) => Math.floor((ms + offsetAt(ms)) / DAY_MS);
   const dayKeyOf = (dayIdx) => {
     let k = dayKeys.get(dayIdx);
-    if (k === undefined) {
-      k = new Date(dayIdx * DAY_MS).toISOString().slice(0, 10);
-      dayKeys.set(dayIdx, k);
-    }
+    if (k === undefined) dayKeys.set(dayIdx, (k = new Date(dayIdx * DAY_MS).toISOString().slice(0, 10)));
     return k;
   };
-  return (ms) => {
-    const local = ms + offsetAt(Math.floor(ms / HOUR_MS));
-    const dayIdx = Math.floor(local / DAY_MS);
-    return {
-      day: (((dayIdx + 3) % 7) + 7) % 7,
-      hour: Math.floor((local - dayIdx * DAY_MS) / HOUR_MS),
-      dayKey: dayKeyOf(dayIdx),
-    };
+  /** UTC time a local day begins (the first quarter hour that belongs to it). */
+  const dayStart = (dayIdx) => {
+    let lo = (dayIdx * DAY_MS - 15 * HOUR_MS) / QUARTER_MS;
+    let hi = (dayIdx * DAY_MS + 15 * HOUR_MS) / QUARTER_MS;
+    while (hi - lo > 1) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (dayIndex(mid * QUARTER_MS) >= dayIdx) hi = mid;
+      else lo = mid;
+    }
+    return hi * QUARTER_MS;
   };
+  /** Weekday-hour slot, day * 24 + hour. */
+  const slotAt = (ms) => {
+    const local = ms + offsetAt(ms);
+    const dayIdx = Math.floor(local / DAY_MS);
+    return ((((dayIdx + 3) % 7) + 7) % 7) * 24 + Math.floor((local - dayIdx * DAY_MS) / HOUR_MS);
+  };
+  const localize = (ms) => {
+    const slot = slotAt(ms);
+    return { day: Math.floor(slot / 24), hour: slot % 24, dayKey: dayKeyOf(dayIndex(ms)) };
+  };
+  return Object.assign(localize, { nextCut, dayIndex, dayKeyOf, dayStart, slotAt });
 }
 
+/** @typedef {ReturnType<typeof makeLocalizer>} Localizer */
+
 /**
- * Seconds inside each of the 7x24 local weekday-hour slots, clipped to [from, to],
- * walking on UTC hour boundaries (offsets only shift on hour boundaries, so
- * half-hour zones split cleanly at the half-hour inside each UTC hour).
+ * Seconds inside each of the 7x24 local weekday-hour slots, clipped to [from, to].
  * @param {{ start: number, end: number }[]} intervals
+ * @param {number} from
+ * @param {number} to
+ * @param {Localizer} localize
  * @returns {number[]} 168 entries, index day * 24 + hour
  */
 function slotSecondsFor(intervals, from, to, localize) {
   const out = new Array(168).fill(0);
-  // Half-hour zones (e.g. Asia/Kolkata) cross a local hour boundary at :30 UTC,
-  // so 30-minute UTC steps align with both whole-hour and half-hour offsets.
-  const STEP_MS = 30 * 60_000;
   for (let i = 0; i < intervals.length; i++) {
-    const iv = intervals[i];
-    const a = iv.start > from ? iv.start : from;
-    const b = iv.end < to ? iv.end : to;
-    if (b <= a) continue;
-    for (let t = Math.floor(a / STEP_MS) * STEP_MS; t < b; t += STEP_MS) {
-      const segStart = a > t ? a : t;
-      const segEnd = b < t + STEP_MS ? b : t + STEP_MS;
-      const ms = segEnd - segStart;
-      if (ms <= 0) continue;
-      const { day, hour } = localize(segStart);
-      out[day * 24 + hour] += ms / 1000;
+    const b = Math.min(intervals[i].end, to);
+    for (let t = Math.max(intervals[i].start, from); t < b;) {
+      const cut = Math.min(b, localize.nextCut(t, HOUR_MS));
+      out[localize.slotAt(t)] += (cut - t) / 1000;
+      t = cut;
     }
   }
   return out;
 }
 
 /**
- * Accumulate clipped session seconds into local-day buckets (`YYYY-MM-DD`).
- * Walks 30-minute UTC steps so half-hour zones and DST transitions split on
- * the exact local midnight.
+ * Split [a, b) at every local midnight and add each part to its day.
  * @param {number} a
  * @param {number} b
- * @param {(ms: number) => { dayKey: string }} localize
+ * @param {Localizer} localize
  * @param {(dayKey: string, ms: number) => void} add
  */
 function addLocalDayMs(a, b, localize, add) {
-  if (b <= a) return;
-  const STEP_MS = 30 * 60_000;
-  for (let t = Math.floor(a / STEP_MS) * STEP_MS; t < b; t += STEP_MS) {
-    const segStart = a > t ? a : t;
-    const segEnd = b < t + STEP_MS ? b : t + STEP_MS;
-    const ms = segEnd - segStart;
-    if (ms > 0) add(localize(segStart).dayKey, ms);
+  for (let t = a; t < b;) {
+    const cut = Math.min(b, localize.nextCut(t, DAY_MS));
+    add(localize.dayKeyOf(localize.dayIndex(t)), cut - t);
+    t = cut;
   }
 }
 
@@ -230,28 +247,24 @@ function sweepPeak(intervals, clipFrom = null, clipTo = null) {
 }
 
 /**
- * Maximum concurrent intervals inside each bucket [start + i*bucketMs, +bucketMs).
+ * Maximum concurrent intervals between each pair of neighbouring edges.
  * @param {{ start: number, end: number }[]} intervals
- * @param {number} start
- * @param {number} bucketMs
- * @param {number} count
+ * @param {number[]} edges ascending, one more than there are buckets
  * @param {number | null} [clipTo]
  * @returns {number[]}
  */
-function bucketMax(intervals, start, bucketMs, count, clipTo = null) {
-  const ev = packEvents(intervals, start, clipTo);
-  const out = new Array(count);
+function peaksBetween(intervals, edges, clipTo = null) {
+  const ev = packEvents(intervals, edges[0], clipTo);
+  const out = new Array(edges.length - 1);
   let cur = 0;
   let e = 0;
-  for (let b = 0; b < count; b++) {
-    const bs = start + b * bucketMs;
-    const be = bs + bucketMs;
-    const bsKey = bs * 2 + 1; // include both ends (bs*2) and starts (bs*2+1) at <= bs
+  for (let b = 0; b < out.length; b++) {
+    const bsKey = edges[b] * 2 + 1; // both ends (edge * 2) and starts (edge * 2 + 1) at the edge itself
     while (e < ev.length && ev[e] <= bsKey) {
       cur += ev[e++] % 2 === 1 ? 1 : -1;
     }
     let max = cur;
-    const beKey = be * 2;
+    const beKey = edges[b + 1] * 2;
     while (e < ev.length && ev[e] < beKey) {
       cur += ev[e++] % 2 === 1 ? 1 : -1;
       if (cur > max) max = cur;
@@ -259,6 +272,39 @@ function bucketMax(intervals, start, bucketMs, count, clipTo = null) {
     out[b] = max;
   }
   return out;
+}
+
+/** peaksBetween() over `count` buckets of the same length. */
+function bucketMax(intervals, start, bucketMs, count, clipTo = null) {
+  return peaksBetween(
+    intervals,
+    Array.from({ length: count + 1 }, (_, i) => start + i * bucketMs),
+    clipTo
+  );
+}
+
+/**
+ * Bucket edges from the one `from` falls in up to at least `now`. Buckets of a
+ * day or more begin at local midnight, so a day with daylight saving is 23 or
+ * 25 hours long instead of moving every later day by an hour.
+ * @param {number} from
+ * @param {number} now
+ * @param {number} bucketMs
+ * @param {Localizer} localize
+ * @returns {number[]}
+ */
+function bucketEdges(from, now, bucketMs, localize) {
+  const edges = [];
+  if (bucketMs < DAY_MS) {
+    for (let t = Math.floor(from / bucketMs) * bucketMs; ; t += bucketMs) {
+      edges.push(t);
+      if (t >= now && edges.length > 1) return edges;
+    }
+  }
+  for (let day = localize.dayIndex(from); ; day += Math.round(bucketMs / DAY_MS)) {
+    edges.push(localize.dayStart(day));
+    if (edges[edges.length - 1] >= now && edges.length > 1) return edges;
+  }
 }
 
 /**
@@ -364,15 +410,15 @@ function keyFilter(key) {
  */
 function loadSessions(ids, fromMs, now, key) {
   if (!ids.length) return [];
-  const ph = placeholders(ids);
+  const scopeJson = JSON.stringify(ids);
   const nowIso = new Date(now).toISOString();
   const kf = keyFilter(key);
   let rows;
   if (fromMs === null) {
     rows = db.all(
       `SELECT server_id, player, player_uuid, started_at, ended_at FROM player_sessions
-        WHERE server_id IN (${ph}) AND started_at <= ?${kf.sql}`,
-      ...ids,
+        WHERE ${IN_SCOPE} AND started_at <= ?${kf.sql}`,
+      scopeJson,
       nowIso,
       ...kf.params
     );
@@ -380,15 +426,15 @@ function loadSessions(ids, fromMs, now, key) {
     const fromIso = new Date(fromMs).toISOString();
     rows = db.all(
       `SELECT server_id, player, player_uuid, started_at, ended_at FROM player_sessions
-        WHERE server_id IN (${ph}) AND ended_at >= ? AND started_at <= ?${kf.sql}
+        WHERE ${IN_SCOPE} AND ended_at >= ? AND started_at <= ?${kf.sql}
        UNION ALL
        SELECT server_id, player, player_uuid, started_at, ended_at FROM player_sessions
-        WHERE server_id IN (${ph}) AND ended_at IS NULL AND started_at <= ?${kf.sql}`,
-      ...ids,
+        WHERE ${IN_SCOPE} AND ended_at IS NULL AND started_at <= ?${kf.sql}`,
+      scopeJson,
       fromIso,
       nowIso,
       ...kf.params,
-      ...ids,
+      scopeJson,
       nowIso,
       ...kf.params
     );
@@ -465,10 +511,10 @@ function seenStats(ids, now, key) {
     `SELECT server_id, ${KEY_SQL} AS k, MIN(started_at) AS first_at, MAX(COALESCE(ended_at, ?)) AS last_at,
             MAX(ended_at IS NULL) AS open
        FROM player_sessions
-      WHERE server_id IN (${placeholders(ids)})${kf.sql}
+      WHERE ${IN_SCOPE}${kf.sql}
       GROUP BY server_id, k`,
     new Date(now).toISOString(),
-    ...ids,
+    JSON.stringify(ids),
     ...kf.params
   )) {
     out.set(`${r.server_id}\0${r.k}`, {
@@ -581,23 +627,9 @@ function buildSummary(ids, meta, sessions, from, now) {
 function buildOnlineSeries(ids, meta, sessions, range, from, now, split, timezone = settings.getTimezone()) {
   const effectiveFrom = from === null ? minStartOf(sessions, now - DAY_MS) : from;
   const bucketMs = chooseBucketMs(range, Math.max(1, now - effectiveFrom));
-  let start = Math.floor(effectiveFrom / bucketMs) * bucketMs;
-  if (bucketMs >= DAY_MS) {
-    // Align daily/multi-day buckets to local midnight in the panel's time zone so
-    // evening play stays on its local day and 90d/All labels don't shift back one day.
-    const localize = makeLocalizer(timezone);
-    const localStart = localize(effectiveFrom);
-    const localMidnightUtc = Date.parse(`${localStart.dayKey}T00:00:00.000Z`);
-    // Shift UTC midnight by the zone's offset at that instant (e.g. UTC-5 -> 05:00Z).
-    const probe = localMidnightUtc;
-    const probeLocal = Date.parse(`${localize(probe).dayKey}T00:00:00.000Z`) + localize(probe).hour * HOUR_MS;
-    const offMs = probeLocal - probe;
-    start = localMidnightUtc - offMs;
-    if (start > effectiveFrom) start -= DAY_MS;
-  }
-  const count = Math.max(1, Math.ceil((now - start) / bucketMs));
-  const buckets = new Array(count);
-  for (let i = 0; i < count; i++) buckets[i] = new Date(start + i * bucketMs).toISOString();
+  const edges = bucketEdges(effectiveFrom, now, bucketMs, makeLocalizer(timezone));
+  const start = edges[0];
+  const buckets = edges.slice(0, -1).map((t) => new Date(t).toISOString());
   let series;
   if (split) {
     const by = new Map(ids.map((id) => [id, []]));
@@ -605,10 +637,10 @@ function buildOnlineSeries(ids, meta, sessions, range, from, now, split, timezon
     series = ids.map((id) => ({
       serverId: id,
       name: meta.get(id).name,
-      values: bucketMax(by.get(id), start, bucketMs, count, now),
+      values: peaksBetween(by.get(id), edges, now),
     }));
   } else {
-    series = [{ serverId: null, name: 'All servers', values: bucketMax(sessions, start, bucketMs, count, now) }];
+    series = [{ serverId: null, name: 'All servers', values: peaksBetween(sessions, edges, now) }];
   }
   return { bucketMs, start: new Date(start).toISOString(), buckets, series };
 }
@@ -867,8 +899,8 @@ function playerDetail(user, key, opts = {}) {
   const kf = keyFilter(key);
   const recent = db.all(
     `SELECT server_id, player, started_at, ended_at FROM player_sessions
-      WHERE server_id IN (${placeholders(ids)})${kf.sql} ORDER BY started_at DESC LIMIT 20`,
-    ...ids,
+      WHERE ${IN_SCOPE}${kf.sql} ORDER BY started_at DESC LIMIT 20`,
+    JSON.stringify(ids),
     ...kf.params
   );
 
@@ -946,5 +978,6 @@ module.exports = {
   playerDetail,
   sweepPeak,
   bucketMax,
+  bucketEdges,
   chooseBucketMs,
 };

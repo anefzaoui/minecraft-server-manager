@@ -119,6 +119,54 @@ test('half-hour offsets (Asia/Kolkata) bucket into local hours', () => {
   assert.equal(r.cells[1][0], 0.5);
 });
 
+test('a zone that is 45 minutes off (Asia/Kathmandu) splits at its own full hours', () => {
+  const loc = analytics.makeLocalizer('Asia/Kathmandu');
+  // Mon 23:30 to Tue 00:30 there; local midnight is 18:15 UTC.
+  const session = { start: z('2026-01-05T17:45:00Z'), end: z('2026-01-05T18:45:00Z') };
+  const out = analytics.slotSecondsFor([session], 0, Date.now(), loc);
+  assert.equal(out[0 * 24 + 23], 1800);
+  assert.equal(out[1 * 24 + 0], 1800);
+});
+
+test('daylight saving that moves the clock by 30 minutes (Lord Howe Island) is followed', () => {
+  const loc = analytics.makeLocalizer('Australia/Lord_Howe');
+  // Sun 5 April 2026, 02:00 at +11 becomes 01:30 at +10:30, so that hour lasts 90 minutes.
+  const out = analytics.slotSecondsFor(
+    [{ start: z('2026-04-04T14:00:00Z'), end: z('2026-04-04T16:30:00Z') }],
+    0,
+    Date.now(),
+    loc
+  );
+  assert.equal(out[6 * 24 + 1], 5400);
+  assert.equal(out[6 * 24 + 2], 3600);
+});
+
+test('daily buckets begin at local midnight, also after daylight saving and in half-hour zones', () => {
+  const day = 86_400_000;
+  const edges = (zone, from, to, size = day) =>
+    analytics
+      .bucketEdges(z(from), z(to), size, analytics.makeLocalizer(zone))
+      .map((t) => new Date(t).toISOString().slice(0, 16));
+  assert.deepEqual(edges('America/New_York', '2026-03-06T12:00:00Z', '2026-03-10T03:00:00Z'), [
+    '2026-03-06T05:00',
+    '2026-03-07T05:00',
+    '2026-03-08T05:00',
+    '2026-03-09T04:00',
+    '2026-03-10T04:00',
+  ]);
+  assert.deepEqual(edges('Asia/Kolkata', '2026-01-05T12:00:00Z', '2026-01-06T12:00:00Z'), [
+    '2026-01-04T18:30',
+    '2026-01-05T18:30',
+    '2026-01-06T18:30',
+  ]);
+  // Weeks count local days too.
+  assert.deepEqual(edges('Europe/Berlin', '2026-03-23T12:00:00Z', '2026-04-05T12:00:00Z', 7 * day), [
+    '2026-03-22T23:00',
+    '2026-03-29T22:00',
+    '2026-04-05T22:00',
+  ]);
+});
+
 test('every Monday 20:00 hour online gives 1.0 for a player and for the server', () => {
   settings.setTimezone('UTC');
   for (const d of ['05', '12', '19', '26'])
