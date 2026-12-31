@@ -100,7 +100,7 @@ function newName(/** @type {string} */ dir, /** @type {Kind} */ kind, versions =
  * Make the file, private before a byte of the database is in it. It gets its real name
  * only once it is complete, so a copy that was cut off is never taken for a snapshot.
  */
-function begin(/** @type {Kind} */ kind, versions = '') {
+function begin(/** @type {Kind} */ kind, versions = '', { makeRoom = true } = {}) {
   const dir = root();
   for (const f of fs.readdirSync(dir)) {
     if (!f.endsWith(PARTIAL)) continue;
@@ -113,18 +113,23 @@ function begin(/** @type {Kind} */ kind, versions = '') {
   return {
     partial,
     finish() {
-      const fd = fs.openSync(partial, 'r+');
-      try {
-        fs.fsyncSync(fd); // on the disk before anything relies on it
-      } finally {
-        fs.closeSync(fd);
-      }
-      fs.renameSync(partial, path.join(dir, file));
-      prune(kind, file);
+      putInPlace(partial, path.join(dir, file));
+      if (makeRoom) prune(kind, file);
       return file;
     },
     discard: () => fs.rmSync(partial, { force: true }),
   };
+}
+
+/** Give a complete copy its real name, once it is on the disk. */
+function putInPlace(/** @type {string} */ partial, /** @type {string} */ target) {
+  const fd = fs.openSync(partial, 'r+');
+  try {
+    fs.fsyncSync(fd); // on the disk before anything relies on it
+  } finally {
+    fs.closeSync(fd);
+  }
+  fs.renameSync(partial, target);
 }
 
 /** Keep the newest of one kind, and always the one just made (a clock can go backwards). */
@@ -145,11 +150,14 @@ function remove(/** @type {string} */ file) {
 }
 
 /**
- * Take a nightly or manual snapshot of the running panel, off the event loop.
- * @param {'nightly' | 'manual'} kind
+ * Take a snapshot of the running panel, off the event loop.
+ * @param {Kind} kind
+ * @param {{ toVersion?: string, makeRoom?: boolean }} [o] toVersion: for a pre-upgrade one, the
+ *   version that comes next; makeRoom: false keeps the older ones until prune() is called
  */
-async function create(kind) {
-  const target = begin(kind, `-v${nameVersion(appVersion())}`);
+async function create(kind, { toVersion = '', makeRoom = true } = {}) {
+  const next = toVersion ? `-to-v${nameVersion(toVersion)}` : '';
+  const target = begin(kind, `-v${nameVersion(appVersion())}${next}`, { makeRoom });
   try {
     const blockedMs = await db.backupTo(target.partial);
     return { file: target.finish(), blockedMs };
@@ -202,13 +210,15 @@ const hasNotes = () => Boolean(db.get("SELECT 1 AS x FROM sqlite_master WHERE ty
  * After an upgrade that failed, `applied` tells the two cases apart. More migrations in
  * than at its snapshot: the database is half-upgraded, and that snapshot stays the one to
  * go back to. As many as then: nothing was upgraded, and the older version may have been
- * in use since, so a new snapshot takes the place of that one.
+ * in use since, so a new snapshot takes the place of that one. When the panel replaced
+ * itself, its helper made the snapshot after the old version had stopped (refresh), and the
+ * way back needs exactly that file.
  * @param {number} applied how many migrations the database has
  */
 function beforeUpgrade(applied) {
   const pending = hasNotes() ? note('panel_upgrade') : null;
   const kept = Boolean(pending) && list().some((s) => s.file === pending.file);
-  if (kept && applied > pending.applied && Date.now() - pending.at < REUSE_MS) {
+  if (kept && (pending.byHelper || applied > pending.applied) && Date.now() - pending.at < REUSE_MS) {
     logger.info('Continuing an unfinished upgrade. The snapshot from before it is still there.', {
       file: pending.file,
     });
@@ -254,4 +264,67 @@ function upgradeFinished() {
   db.run("DELETE FROM settings WHERE key = 'panel_upgrade'");
 }
 
-module.exports = { list, create, createManual, beforeUpgrade, upgradeFinished, KEEP };
+/**
+ * When the panel replaces itself (src/services/selfUpdate/): `file` was made while the panel
+ * still ran. Now that it has stopped, make it again under the same name, so nothing from the
+ * minute in between is missing, and let the new version's beforeUpgrade() use it.
+ * @param {string} file
+ */
+function refresh(file) {
+  const target = dataPath(SNAPSHOT_DIR, file);
+  const partial = target + PARTIAL;
+  fs.rmSync(partial, { force: true });
+  fs.closeSync(fs.openSync(partial, 'wx', 0o600));
+  try {
+    db.backupToSync(partial);
+    putInPlace(partial, target);
+  } catch (err) {
+    fs.rmSync(partial, { force: true });
+    throw err;
+  }
+  setNote('panel_upgrade', { file, at: Date.now(), byHelper: true });
+}
+
+/**
+ * Save the database as it is, at once, while no panel runs. It counts as one made by hand, and
+ * no other makes room for it.
+ * @returns {string} its file name
+ */
+function keep() {
+  const by = hasNotes() ? note('panel_version') : null;
+  const target = begin('manual', by ? `-v${nameVersion(by)}` : '', { makeRoom: false });
+  try {
+    db.backupToSync(target.partial);
+    return target.finish();
+  } catch (err) {
+    target.discard();
+    throw err;
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * The snapshot to go back to `version` with: the newest one a version made that is not newer
+ * than it. An older one is fine too, the version brings it up to date when it starts. One that
+ * doesn't say which version made it is never picked.
+ * @param {string} version
+ * @param {(a: string, b: string) => number | null} compare
+ */
+function forVersion(version, compare) {
+  return list().find((s) => s.version && /** @type {number} */ (compare(s.version, version) ?? 1) <= 0) || null;
+}
+
+module.exports = {
+  list,
+  create,
+  createManual,
+  beforeUpgrade,
+  upgradeFinished,
+  refresh,
+  keep,
+  prune,
+  remove,
+  forVersion,
+  KEEP,
+};

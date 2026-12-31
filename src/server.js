@@ -59,8 +59,10 @@ try {
   const { ensureDataRoot } = require('./storage/dataRoot');
   const { migrate } = require('./db/migrate');
 
-  // Boot order matters: data root first (the DB lives inside it), then schema.
+  // Boot order matters: data root first (the DB lives inside it), then schema. An update of
+  // the panel that was cut off comes in between: it may put the older database back.
   const recoveries = ensureDataRoot();
+  require('./services/selfUpdate').settleBeforeBoot();
   migrate();
   try {
     require('./storage/restoreSwap').recordRecoveries(recoveries);
@@ -224,6 +226,7 @@ function startBackgroundServices(httpServer) {
     .catch((err) => logger.error('Undoing an interrupted copy of a container failed.', { err: serializeError(err) }));
   require('./integrations/discord').startEventBridge();
   startDiscordBot();
+  require('./services/selfUpdate').watch();
   require('./services/inventory').startSnapshotWatcher();
   require('./services/wizard').startOutreachWatcher();
 

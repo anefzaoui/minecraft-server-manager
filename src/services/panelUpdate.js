@@ -1,11 +1,10 @@
 'use strict';
 
-// Panel self-update check ("Update MSM" on the Settings page): compares the
-// installed app version against the newest GitHub release and surfaces a link
-// to it. Never modifies panel files - the admin downloads and installs the
-// release themselves. On-demand only: rendering the Settings page never calls
-// GitHub; the button (or the API) triggers the lookup, backed by the same
-// ETag-cached github: api_cache row every other GitHub lookup uses.
+// Which versions of the panel there are: compares the installed one against the
+// newest GitHub release and lists the released ones. Installing one is
+// selfUpdate/. On-demand only: rendering the Settings page never calls GitHub;
+// the button (or the API) triggers the lookup, backed by the same ETag-cached
+// github: api_cache row every other GitHub lookup uses.
 
 const httpError = require('../utils/httpError');
 const db = require('../db');
@@ -15,7 +14,8 @@ const installedVersion = require('../../package.json').version;
 const PANEL_REPO = 'anefzaoui/minecraft-server-manager';
 // Mapped result row (the underlying github: row already carries ETag + TTL).
 const CACHE_KEY = 'panel-latest-release';
-const RELEASES_CACHE_KEY = `github:/repos/${PANEL_REPO}/releases?per_page=10`;
+const RELEASES = 30;
+const RELEASES_CACHE_KEY = `github:/repos/${PANEL_REPO}/releases?per_page=${RELEASES}`;
 
 /** "v1.2.3" or "1.2.3" -> [1,2,3]; anything else (pre-release tags, junk) -> null. */
 function parseVersion(v) {
@@ -55,7 +55,7 @@ async function checkLatest({ refresh = false } = {}) {
   try {
     // Newest STABLE release: a pre-release tag (v0.13.0-rc.1) must never be
     // offered as "the update" to a panel running the stable line.
-    const releases = await githubApi.getReleases(PANEL_REPO, { limit: 10 });
+    const releases = await githubApi.getReleases(PANEL_REPO, { limit: RELEASES });
     const release = (releases || []).find((r) => !r.prerelease);
     const latest = release
       ? {
@@ -89,4 +89,27 @@ async function checkLatest({ refresh = false } = {}) {
   }
 }
 
-module.exports = { checkLatest, compareVersions, parseVersion, PANEL_REPO, installedVersion };
+/**
+ * The released versions, newest first. Only plain x.y.z ones: a version ends up in an image
+ * tag (selfUpdate/), and pre-releases are never offered.
+ * @returns {Promise<{ version: string, notesUrl: string, publishedAt: string | null }[]>}
+ */
+async function listReleases() {
+  let releases;
+  try {
+    releases = await githubApi.getReleases(PANEL_REPO, { limit: RELEASES });
+  } catch (err) {
+    if (err.status) throw err;
+    throw httpError(502, 'Could not reach GitHub. Check the connection and try again.');
+  }
+  return (releases || [])
+    .filter((r) => !r.prerelease && /^v\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(r.tag))
+    .map((r) => ({
+      version: r.tag.slice(1),
+      notesUrl: `https://github.com/${PANEL_REPO}/releases/tag/${r.tag}`,
+      publishedAt: r.publishedAt || null,
+    }))
+    .sort((a, b) => /** @type {number} */ (compareVersions(b.version, a.version)));
+}
+
+module.exports = { checkLatest, listReleases, compareVersions, parseVersion, PANEL_REPO, installedVersion };

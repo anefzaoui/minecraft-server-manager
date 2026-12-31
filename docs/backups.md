@@ -98,7 +98,9 @@ Admins see every snapshot under **Panel Snapshots** on the **Backups** page, and
 
 The time is in UTC. The version in the name is the one that was running, so it's the one to go back to. The first upgrade to a version that makes snapshots can't know what ran before it: that file is called `pre-upgrade-<time>-to-v<version>.db`.
 
-To go back:
+With the official image on Docker, the panel does all of this for you: pick the older version on the **Settings** page ([how that works](updates.md#going-back-to-an-older-version)).
+
+To go back by hand:
 
 1. Stop the panel. With Docker Compose: `docker compose stop` in the panel's folder. Your Minecraft servers are containers of their own and keep running.
 2. In the data folder, move `panel.db` aside, for example to `panel-new.db`. Move `panel.db-wal` and `panel.db-shm` aside too if they are there: they belong to the database you are replacing and would damage the older one.
@@ -106,7 +108,7 @@ To go back:
 4. Set the older version. In the compose file that is the end of the `image:` line: `ghcr.io/anefzaoui/minecraft-server-manager:v0.15.0` instead of `:latest`. Leave it there until you want to update again.
 5. Start the panel: `docker compose up -d`.
 
-What was changed in the panel after the snapshot is gone: new accounts, edited settings and schedules, history. Worlds and server files aren't touched. A server created after the snapshot isn't in the older database, so the panel doesn't list it, but its files are still in `servers` in the data folder. A backup made after the snapshot is still in `backups`, only not listed.
+What was changed in the panel after the snapshot is gone: new accounts, edited settings and schedules, history. Worlds and server files aren't touched. A server created after the snapshot isn't in the older database, so the panel doesn't list it, but its files are still in `servers` in the data folder. A backup made after the snapshot is still in `backups`, only not listed. What the panel knows about each server goes back too, and deleted accounts and cancelled API keys work again: [what to do about that](updates.md#going-back-to-an-older-version).
 
 **The key isn't in the snapshots.** API keys, 2FA secrets and other credentials in the database are encrypted with `.secret-key` from the data folder. An upgrade never changes that file, so going back as described works. To use a snapshot on another machine, or after losing the data folder, you also need `.secret-key`: keep a copy of it somewhere safe, apart from the snapshots. It isn't put next to them, so a copied or synced `backups` folder never contains it. Without it, accounts and settings still work, but stored API keys have to be entered again, and accounts with two-factor sign-in get in only with a backup code until it is set up again.
 

@@ -123,11 +123,98 @@ To keep one mod out, use the pin on its row on the **Mods** tab. An update you i
 
 ## Updating the panel itself
 
-The **Updates** page is about your servers. The panel is updated where you installed it, and the Minecraft servers keep running meanwhile because they are containers of their own:
+Everything above is about your servers. The panel has its own version, on the **Settings** page under **Panel version**. Only admins can use it. Press **Check for Updates** to see the version you run, the newest one, and a list of released versions with a link to each one's release notes.
 
-- **With the Linux installer:** run the same command again. It keeps your data and settings.
-- **With Docker Compose:** `docker compose pull`, then `docker compose up -d`, in the folder with the compose file. In Portainer or Dockge, pull the image again and redeploy the stack.
-- **With Podman:** see [Upgrading](podman.md#notes-and-known-behavior).
-- **From source:** `git pull`, `pnpm install`, `pnpm run build`, then restart the panel.
+What you get for a version depends on how the panel was installed:
 
-The panel saves a snapshot of its own database before a new version changes it, so you can [go back to the older version](backups.md#going-back-to-an-older-panel-version).
+| Installed with                                           | What Settings offers                                                        |
+| -------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Docker Compose or `docker run`, with the official image  | An **Update** button                                                        |
+| Podman (a quadlet, `podman-compose`, or `podman run`)    | The command for your install, to copy                                       |
+| From source                                              | The command for your install, to copy                                       |
+| An image you built yourself, or one pinned by its digest | The command for your install, to copy                                       |
+| Portainer, Unraid, CasaOS, TrueNAS, Swarm, or Kubernetes | The reason there is no button. Update it in that tool, which would undo it. |
+
+There is also no button when the panel can't be sure that the update would work or could be undone, for example when its container was started with `--rm`, has no restart policy, or doesn't have the Docker socket mounted. The page always says which it is.
+
+### With the button
+
+The panel downloads the new version while it goes on running, saves a [snapshot of its database](backups.md#going-back-to-an-older-panel-version), and restarts. It is away for a minute or two, and the page loads again by itself. Your Minecraft servers keep running all the time.
+
+The new container gets everything yours has: folders, ports, environment, networks, labels, and limits. The old one is only deleted once the new one works. If the new version doesn't answer within five minutes, the panel goes back to the old version with its database as it was, and Settings says why. Start, result, and who did it are in [Activity](activity.md).
+
+The update waits for nobody: while a backup, a restore, an installation, or any other task runs, it is refused and you can try again when that is done.
+
+**Your Compose file or `docker run` command is yours, so the panel never edits it.** What that means for you depends on the image in it:
+
+- **`:latest`, and you update to the newest version:** nothing to do. A later `docker compose up -d` leaves the panel alone.
+- **`:latest`, and you pick another version:** set the image to that version in your file, for example `ghcr.io/anefzaoui/minecraft-server-manager:v0.15.0`. Otherwise the next `docker compose pull` brings the newest one back.
+- **A fixed version such as `:v0.15.0`:** set it to the version you updated to. A plain `docker compose up -d` leaves the panel alone until you do, but anything that makes the container again, such as `docker compose down` and then `up`, would start the old version on the newer database.
+
+The confirmation tells you which of these is yours, with the exact line.
+
+### By hand
+
+With the Linux installer, run the same command again. It keeps your data and settings.
+
+With Docker Compose, in the folder of your Compose file (in Portainer or Dockge, pull the image again and redeploy the stack):
+
+```bash
+docker compose pull
+docker compose up -d
+```
+
+With `docker run`, pull the image, move the old container out of the way, and use the same command as the first time:
+
+```bash
+docker pull ghcr.io/anefzaoui/minecraft-server-manager:latest
+docker stop minecraft-server-manager
+docker rename minecraft-server-manager minecraft-server-manager-old
+```
+
+Delete `minecraft-server-manager-old` once the new one works. With a [Podman quadlet](podman.md):
+
+```bash
+podman pull ghcr.io/anefzaoui/minecraft-server-manager:latest
+systemctl --user restart msm.service
+```
+
+From source, in the folder of the panel, with the version you want. Restart the panel afterwards:
+
+```bash
+git fetch --tags
+git checkout v0.15.0
+pnpm install --frozen-lockfile
+pnpm run build
+```
+
+If a file or command names a fixed version, change it there first.
+
+### Going back to an older version
+
+An older version can't read the database of a newer one, so going back always means going back to a panel snapshot from that version or an older one. With the button, pick the older version in the list: the confirmation says which snapshot it uses. Everything the panel recorded since that snapshot is lost: accounts, settings, schedules, and history. Servers you created since are not listed anymore, but their files stay in the data folder. Three more things to know:
+
+- **What the panel knows about each server goes back too:** its Minecraft version, modpack, ports, and memory. Its world and its container stay as they are now, so the two can differ. If a server got a newer Minecraft version since the snapshot, the confirmation names it. Set its version to what it is now before you change or rebuild it: Minecraft can't open a world on an older version, and trying can damage the world. If the version you go back to can update itself from Settings, it refuses such a rebuild. Older ones don't.
+- **Accounts you deleted and API keys you cancelled since the snapshot work again.** Delete and cancel them once more.
+- **Everybody is signed out,** and signs in with the password they had then.
+
+The database you leave is saved as a snapshot too, so you can undo it. If there is no snapshot from that version or an older one, there is no way back to it, and the page says so.
+
+Without the button, all of this is the same, except that nobody is signed out. Follow [the steps by hand](backups.md#going-back-to-an-older-panel-version), and use the image or the source code of the older version.
+
+### If the panel doesn't come back
+
+If the machine loses power or Docker is restarted in the middle of an update, the panel sorts it out by itself the next time it starts: it finishes the update if the new version already works, and goes back to the old one if not.
+
+Leave the panel's containers alone while an update runs. If you run `docker compose up -d` in the middle of one, Compose removes the new container, so the update ends there and you keep the version you had. The two versions never use the database at the same time.
+
+If you make a new container with the panel's name in the middle of an update, the update can't use that name. The new version then keeps running as `minecraft-server-manager-new`, your container is left alone, and Settings says how to clear it up. Do that soon: after a restart of the machine both may start, and the older version could open the newer database.
+
+If there is no panel after some minutes, these two commands start the version you had. Use your own container's name:
+
+```bash
+docker stop minecraft-server-manager-new
+docker start minecraft-server-manager
+```
+
+They delete nothing. The old panel puts its database back if the new version had changed it, and removes the new container. If the first command says there is no such container, that is fine. If the second one says it, the update was already through: start the new one again with `docker start minecraft-server-manager-new`.
