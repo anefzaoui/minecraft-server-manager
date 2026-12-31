@@ -118,7 +118,9 @@ The **Analytics** page in the sidebar (also linked from a server's **Players →
 - **Servers:** sortable breakdown per server. Selecting a server shows its players, daily play time in the panel's time zone, and its activity heatmap.
 - **Players:** sortable, searchable list across servers (grouping renamed online-mode players by UUID) with per-server breakdowns, stacked daily play time, and recent sessions.
 
-Under **Settings → Analytics**, admins set how long server events (chat, deaths, advancements, commands) and closed play sessions are kept (default **90 Days**, up to **Forever**). Kept stats from deleted servers stay until an admin removes them.
+Under **Settings → Analytics**, admins set how long server events (chat, deaths, advancements, commands) and closed play sessions are kept (default **90 Days**, up to **Forever**). After you pick a shorter time, everything older is removed for good within a day. Kept stats from deleted servers stay until an admin removes them.
+
+A long history is counted in the background, so the rest of the panel stays quick: with hundreds of thousands of sessions the page can take a few seconds to fill in.
 
 ## Keeping crash reports tidy
 
