@@ -72,13 +72,13 @@ designed, reviewed and tested by a human. The details are in [AI-DECLARATION.md]
 
 - 🐳 **One Docker container per server**, with its own memory, CPU, and disk limits. Start, stop, restart, and rebuild from the browser, on a phone too
 - 🧙 **Guided wizard**: Simple or Advanced, every setting explained in plain English, with defaults you choose. Or [bring in a server](docs/servers.md#bringing-in-a-server-that-already-runs-in-docker) that already runs in Docker: the panel copies it and leaves the original as it is
-- 🖥️ **Live console and chat**, world controls, and **player moderation**: whitelist, ops, bans, teleports
+- 🖥️ **Live console and chat** with what players say, world controls, and **player moderation**: whitelist, ops, bans, teleports
 - 📁 **File manager**: edit in the browser, or tick several files and folders to download, move, copy, or delete them together
 - 📱 **Bedrock players can join**: one setting opens the port on TCP and UDP and tells Geyser ([how](docs/bedrock-players.md)). The port a voice chat mod needs is offered in one click
 
 **Mods and modpacks**
 
-- 📌 **Modpacks pinned to an exact version**: CurseForge, Modrinth, FTB, and GT New Horizons. An upgrade takes a backup first and rolls back in one click
+- 📌 **Modpacks pinned to an exact version**: CurseForge, Modrinth, FTB, and GT New Horizons. An update takes a backup first and rolls back in one click. On CurseForge and Modrinth packs it leaves the config files you changed alone
 - 🧩 **Mods and plugins from five sources**: search Modrinth, CurseForge, Hangar, and SpigotMC, with the popular ones listed before you type, or add from GitHub Releases by link. Only CurseForge needs an API key
 - 🔗 **Add by link, or import**: a project page, a GitHub repo, a whole **Modrinth collection**, a `.mrpack`, a CurseForge export, or your own zip of jars
 - 🧠 **Versions that fit**: pick mods and get the newest loader and Minecraft version they all support. Change a server's Minecraft version later, with a backup first and versions older than the world greyed out
@@ -87,19 +87,22 @@ designed, reviewed and tested by a human. The details are in [AI-DECLARATION.md]
 **Keep them safe**
 
 - 💾 **Backups** every day from the start, checked for damage, with retention you set. The panel also saves a **snapshot of itself before every upgrade**
+- ⬆️ **Update the panel from Settings**: one button on a Docker install. Your servers keep running, and if the new version doesn't start, the panel goes back to the one you had
 - 🔥 **Crashes and failed starts explained** in plain words, naming the mod at fault, with one-click [mclo.gs](https://mclo.gs) insights
 - 🛡️ **Java security notice** when a server still runs a Java from before a critical fix, with a button that updates it
 - 👥 **Several users** with roles, **per-server permissions**, and **two-factor sign-in**
 
 **Let them run themselves**
 
-- ⏰ **Schedules and automations**: restart, back up, or run a command by the clock, or when a player joins, everyone has left, or the server crashes
+- ⏰ **Schedules and automations**: restart, back up, or run a command by the clock, or when a player joins, everyone has left, or the server crashes. For one server, several, or all of them
+- 😴 **Sleep When Empty**: a server nobody plays on stops by itself and gives its memory back. The first player who joins wakes it ([how](docs/servers.md#sleeping-servers))
+- 🔄 **Updates on your terms**: one policy for the modpack, one for the mods and plugins you added. Leave them alone, get told, or [let them install by themselves](docs/updates.md#automatic-updates-for-mods-and-plugins) after a backup, with the old files put back if the server doesn't start
 - 🔔 **Discord**: notifications by webhook, and an optional **bot** that starts and stops servers for the people you pick
 - 🔌 **Public API** with Prometheus metrics. Keys only read, unless you let one start and stop the servers you choose
 
 **And more**
 
-- 🗺️ One-click **live map** (BlueMap), a **public status page**, and invites with a client modpack
+- 🗺️ One-click **live map** (BlueMap), which you can share with a **public link**, a **public status page**, and invites with a client modpack
 - 📈 **Analytics** for the whole panel and per server: playtime, players online, the busiest hours, and a scoreboard. Also inventory history, and storage use with quotas
 - 📜 **Blueprints** (`.mcserver.zip`): export a server, import it anywhere, get the same server
 - 🪄 Optional **in-game chatbot** on your own or any OpenAI-compatible model ([docs](docs/chatbot.md))
@@ -138,7 +141,8 @@ On a fresh Linux server, the installer does the whole thing: installs Docker if 
 curl -fsSL https://raw.githubusercontent.com/anefzaoui/minecraft-server-manager/main/deploy/install.sh | sudo bash
 ```
 
-Run it again any time to upgrade; it keeps your data, your `.env`, and any edits you made to the
+Later, update from **Settings** in the panel ([how](docs/updates.md#updating-the-panel-itself)), or run the installer
+again: it keeps your data, your `.env`, and any edits you made to the
 compose file. `--help` lists the rest: `--dir`, `--port`, `--bind 127.0.0.1` for a reverse-proxy
 setup, `--tag v0.15.0` to pin a version, and `--uninstall`, which asks you to type `yes` first (add
 `--yes` where there is no terminal to answer on, such as cron or cloud-init).
@@ -269,20 +273,32 @@ pm2 save
     <td><img src="docs/screenshots/07-worlds.png" alt="Worlds"><br><sub><b>Worlds</b>: reset/re-roll with a custom or random seed, duplicate, and a shared world library.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/09-settings.png" alt="Settings"><br><sub><b>Settings</b>: the full image env catalog with plain-English help, resource sliders, and a MOTD editor.</sub></td>
+    <td><img src="docs/screenshots/09-settings.png" alt="Settings"><br><sub><b>Settings</b>: the full image env catalog with plain-English help, resource sliders, and an editor for the message in the server list.</sub></td>
     <td><img src="docs/screenshots/08-backups.png" alt="Backups"><br><sub><b>Backups</b>: save-safe archives with retention classes and one-click restore.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/10-history.png" alt="History"><br><sub><b>History</b>: every action is a structured event with its actor and captured log excerpts.</sub></td>
+    <td><img src="docs/screenshots/10-history.png" alt="History"><br><sub><b>History</b>: every action is a structured event that says who did it, with captured log excerpts.</sub></td>
     <td><img src="docs/screenshots/11-chat-commands.png" alt="Custom chat commands"><br><sub><b>Custom chat commands</b>: owner-defined <code>!triggers</code> (RTP, warp, console) with cooldowns &amp; permissions.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/14-schedules.png" alt="Schedules"><br><sub><b>Schedules</b>: per-server and global cron tasks (restart / backup / RCON) with next-run previews.</sub></td>
+    <td><img src="docs/screenshots/14-schedules.png" alt="Schedules"><br><sub><b>Schedules</b>: restarts, backups, and commands every hour, day, week, or month, or on a cron expression, with the next run shown.</sub></td>
     <td><img src="docs/screenshots/15-storage.png" alt="Storage analytics"><br><sub><b>Storage analytics</b>: per-server usage, largest files, orphan detection, and panel-enforced quotas.</sub></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/13-blueprints.png" alt="Blueprints"><br><sub><b>Blueprints</b>: portable <code>.mcserver.zip</code> recipes; export a server, import it anywhere, get the same server.</sub></td>
-    <td><img src="docs/screenshots/16-versions.png" alt="Minecraft version compatibility"><br><sub><b>Version compatibility</b>: which future Minecraft versions your mods actually have builds for, per version, so an upgrade is only ever offered when the mods can follow.</sub></td>
+    <td><img src="docs/screenshots/16-versions.png" alt="Minecraft version compatibility"><br><sub><b>Version compatibility</b>: which future Minecraft versions your mods actually have builds for, per version, so an update is only ever offered when the mods can follow.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/analytics.png" alt="Analytics"><br><sub><b>Analytics</b>: playtime, players online, and the busiest hours across every server, with top players and servers.</sub></td>
+    <td><img src="docs/images/automations.png" alt="Automations"><br><sub><b>Automations</b>: when a player joins, everyone has left, or the disk is nearly full, the panel says something, runs a command, backs up, or tells Discord.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/crash-mclogs-card.png" alt="Crash reports"><br><sub><b>Crash reports</b>: the newest one opened up, with its likely cause and the suspected mods.</sub></td>
+    <td><img src="docs/images/change-version.png" alt="Changing the Minecraft version"><br><sub><b>Change the Minecraft version</b>: what it means for the world and the mods, before anything happens.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/config-form.png" alt="A mod's config file as a form"><br><sub><b>Mod configs</b>: a config file as a form, with the comments of the file as help. Only the values you changed are replaced.</sub></td>
+    <td><img src="docs/images/updates-selected.png" alt="Several updates at once"><br><sub><b>Update Selected</b>: tick several mods and update them together, with one restart per server.</sub></td>
   </tr>
 </table>
 
@@ -311,18 +327,21 @@ Not affiliated with any of them.
 
 **Servers**
 
+- **Made for many servers too**: the list shows one short row per server, with **Start**, **Stop**, and **Restart**, and
+  what needs a look comes first ([details](docs/dashboard.md)).
 - **Lifecycle**: create, start, stop, restart, rebuild, and delete, with a graceful RCON `stop` before the container
-  stops, health-aware status, and crash detection with backoff. The game port can be changed later
+  stops, health-aware status, and crash detection with backoff. **Stop**, **Restart**, and **Rebuild Server** ask first when
+  people are playing, and say how many. The game port can be changed later
   ([how](#ports-at-a-glance)).
-- **Guided wizard**: Simple mode (the common knobs) or Advanced mode with every environment variable the image
-  supports, each with plain-English help, plus a raw `KEY=value` escape hatch. Only non-default values are applied, and
+- **Guided wizard**: a name, what the server runs, and **Create**. **Advanced Options** has every environment variable the
+  image supports, each with plain-English help, plus a raw `KEY=value` escape hatch. Only non-default values are applied, and
   only Minecraft versions the server type has a build for are offered. An admin can set a
   [default for every setting](docs/servers.md#defaults-for-every-setting).
 - **Bring in a server**: an admin can copy a container that runs the `itzg/minecraft-server` image into the panel, with its
   world and settings. The page says first what comes along and what stays behind. The original stops only while its files
   are copied and is never changed ([details](docs/servers.md#bringing-in-a-server-that-already-runs-in-docker)).
 - **Console, chat & RCON**: live console over WebSocket with colors, search and level filters, command history, and
-  autocomplete with syntax help. Every server gets a generated, encrypted RCON password.
+  autocomplete with syntax help. **Chat** shows what players say and what you send in one log. Every server gets a generated, encrypted RCON password.
 - **Player moderation**: whitelist, ops (levels 1 to 4), bans, and IP bans, through RCON while running and in the JSON
   files while stopped. Teleport by coordinates, to a player, or to the nearest biome.
 - **File manager**: read, edit, upload, and search a server's files. Tick several files and folders to move, copy, or
@@ -334,8 +353,10 @@ Not affiliated with any of them.
 **Mods, plugins, and modpacks**
 
 - **Modpacks are always pinned**: "latest" is resolved to a concrete version when you install, so a restart never
-  upgrades a pack. Upgrades are explicit: preview → backup → graceful stop → re-pin → rebuild → health monitoring →
-  **one-click rollback** if it doesn't come up. A server can also [leave its pack](docs/modpacks.md#unlinking-a-modpack)
+  updates a pack. Updates are explicit: preview → backup → graceful stop → re-pin → rebuild → health monitoring →
+  **one-click rollback** if it doesn't come up. On CurseForge and Modrinth packs, the config files you changed in the
+  panel stay yours, and you see first which of them the new version changes too
+  ([details](docs/modpacks.md#files-you-changed-in-a-modpack)). A server can also [leave its pack](docs/modpacks.md#unlinking-a-modpack)
   and keep everything installed.
 - **Five sources, one browser**: search Modrinth and CurseForge, and on plugin servers also **Hangar** (PaperMC's
   plugin registry) and **SpigotMC** (via Spiget). **GitHub Releases** work by link. All five feed the update checker and
@@ -345,6 +366,10 @@ Not affiliated with any of them.
 - **Modrinth collections**: paste the link of a public collection. The panel sorts it into what fits, what those mods
   need, and what can't be installed and why, and installs the rest in one go
   ([details](docs/worlds-and-files.md#mods-from-a-modrinth-collection)).
+- **Several at once**: drop jar files anywhere on the **Mods** tab (**Plugins** on a Paper or Purpur server), or install one after another from the same search, and
+  restart once.
+- **Mod configs**: change a mod's settings in a form. Saving replaces only the values you changed, and the panel asks
+  before it saves over a newer file ([details](docs/worlds-and-files.md#changing-a-mods-config-file)).
 - **Imports**: a Modrinth `.mrpack`, a CurseForge export, or a zip of jars, previewed first, with every jar identified and
   checked against the server. Each can also start a new server.
 - **Downloads**: files from 4 MB up are fetched by
@@ -373,25 +398,38 @@ Not affiliated with any of them.
   verified file by file, and a restore saves the current files first.
 - **Panel snapshots**: the panel copies its own database every day and before a new version changes it, so an upgrade
   [can be undone](docs/backups.md#going-back-to-an-older-panel-version).
+- **Updating the panel**: on Docker with the official image, an admin updates it with a button in **Settings**. The new
+  version takes over only once it works, otherwise the old one comes back with its database as it was. Other installs get
+  the command to copy ([details](docs/updates.md#updating-the-panel-itself)).
 - **Crashes and failed starts**: **Monitoring → Crashes** opens the newest report with its likely cause and suspected
   mods, and keeps track of read and unread ones. A server that can't start says why and names the mod, instead of looking
   like a normal stop. One click shares a report on mclo.gs (after a confirmation, since it's public) and shows its
   insights: known problems with suggested fixes.
-- **Updates**: one page for packs, mods, plugins, Minecraft versions, and server images, with a policy per server. When a
-  server's image has a Java from before a critical security fix, the panel says so and offers the update.
+- **Updates**: one page for packs, mods, plugins, Minecraft versions, and server images. Tick several mods and press
+  **Update Selected**: the servers take turns, and each running one restarts once. Each server has a policy for its
+  pack and one for the mods and plugins you added. When a server's image has a Java from before a critical security fix,
+  the panel says so and offers the update.
+- **Automatic mod updates**: with **Auto-Update**, new builds go in after the daily check, with a backup first and one
+  restart for all of them. If the server goes down, the old files go back, and on the next days the panel tries the mods
+  one at a time to find the one at fault ([details](docs/updates.md#automatic-updates-for-mods-and-plugins)).
 - **Accounts**: **admin / operator / viewer** roles, refined per server on the **Permissions** page (view, power,
-  console, players, content, backups, files, settings, delete), down to hiding a server entirely, and optional
+  console, players, content, backups, files, settings, delete), down to hiding a server entirely. What someone can't change, they
+  can still read, with the permission it takes. Plus optional
   **two-factor sign-in (TOTP)** with backup codes for any account ([guide](docs/two-factor-authentication.md)).
 - **History**: every action is a structured event with who did it and captured log excerpts.
 
 **Automation and integrations**
 
-- **Schedules**: cron tasks per server (restart, stop, start, backup, command) or for all servers at once, with next-run
-  previews.
+- **Schedules**: restart, stop, start, back up, or run a command every hour, day, week, or month, or on a cron expression
+  of your own. For one server or, for restarts and backups, all of them, with the next runs shown.
 - **Automations**: when a player joins or leaves, everyone has left, the server is ready, stops, or crashes, a backup
   fails, or the disk is nearly full, the panel says something in chat, runs a command, backs up, restarts, or tells
-  Discord. With ready-made ones, a **Test** button, and limits
+  Discord. One automation can be for one server, for several, or for every server, including ones added later, with a
+  switch for each. With ready-made ones, a **Test** button, and limits
   ([details](docs/schedules.md#automations-when-something-happens)).
+- **Sleeping servers**: with **Sleep When Empty**, an empty server stops after a while. The panel answers for it in the
+  game's server list, and the first player who joins starts it. With the whitelist on, only names on it and operators can
+  ([details](docs/servers.md#sleeping-servers)).
 - **Discord**: webhook notifications with per-event toggles, plus an **Alerts** category for what quietly leaves a server
   broken. An optional **bot** lets the roles and people you pick start, stop, and restart a server from Discord. See the
   [integrations guide](docs/integrations.md).
@@ -404,7 +442,12 @@ Not affiliated with any of them.
 **Worlds, players, and sharing**
 
 - **Live map**: one click installs BlueMap for the server's loader and shows it in a tab, behind the panel's sign-in.
+  A [public link](docs/live-map.md#sharing-the-map-with-a-public-link), off by default, shows it to players who have no
+  account.
 - **Statistics**: playtime, deaths, kills, blocks mined, and distance, with player profiles and a scoreboard.
+- **Analytics**: playtime, players online, sessions, and the busiest hours across every server you may see, as one page
+  in the sidebar. When you delete a server you can keep its player statistics
+  ([details](docs/servers.md#analytics-across-servers)).
 - **Activity timeline**: chat, joins, leaves, deaths, and advancements, searchable per server. Chat stays on your machine.
 - **Inventories**: look into any player's inventory, armor, and ender chest, compare snapshots taken on join and death,
   search items across players, and give or clear items.
@@ -412,7 +455,7 @@ Not affiliated with any of them.
   punishes.
 - **Invites**: a paste-ready invite with the address and version, and a client `.mrpack` with the server already in the
   list. On a modpack server the invite names the pack to install instead.
-- **Status page**: an optional public page per server with its status, MOTD, version, uptime, and player count.
+- **Status page**: an optional public page per server with its status, its message in the server list, version, uptime, and player count.
 - **Blueprints (`.mcserver.zip`)**: a portable recipe of a server: configuration without secrets, the pinned pack, custom
   mods with their hashes, chosen config files, and optionally a world. Clone is an export and an import in one step.
 - **Storage & quotas**: use per server, the largest files, orphans, and trends. The panel enforces a disk quota per
@@ -561,6 +604,7 @@ Exposing the raw panel port on the internet means logins travel over **plain HTT
 | `TRUST_PROXY` / `COOKIE_SECURE` / `COOKIE_SAMESITE`                                      | - / - / `lax`              | Set when behind a TLS-terminating reverse proxy. `TRUST_PROXY` (hop count, `loopback`, or IP/CIDR list) is required for `req.ip` to see the real client, which the rate limiters key on. A bare `true` is deprecated and treated as `1` with a boot warning, because it trusts a spoofable `X-Forwarded-For`. `COOKIE_SECURE` is `true`/`false`/`auto` (`auto` only works together with `TRUST_PROXY`; the panel warns at boot when it is set alone). `COOKIE_SAMESITE` is `lax`/`strict`/`none`; `none` requires `COOKIE_SECURE`. |
 | `RATE_LIMIT_API_PER_MIN` / `RATE_LIMIT_AUTH_PER_15MIN` / `RATE_LIMIT_PUBLIC_API_PER_MIN` | `1200` / `100` / `120`     | Per-client-IP request ceilings: all of `/api`, login / 2FA / setup POSTs, and per-token requests to the public `/api/v1`. `0` disables that limiter. A volume backstop on top of the per-account login lockout.                                                                                                                                                                                                                                                                                                                    |
 | `RATE_LIMIT_OUTSIDE_POWER_PER_MIN`                                                       | `10`                       | Start, stop, and restart requests per minute from outside the panel, for each API token and each Discord member. `0` disables that limiter.                                                                                                                                                                                                                                                                                                                                                                                        |
+| `RATE_LIMIT_PUBLIC_MAP_PER_MIN`                                                          | `3000`                     | Requests per minute and client IP on live maps, map tiles included. Public links and the signed-in map count apart. `0` turns it off.                                                                                                                                                                                                                                                                                                                                                                                              |
 | `MSM_EXIT_ON_FATAL`                                                                      | -                          | `1`/`true`/`yes` makes the post-boot runtime guard hard-exit on an uncaught exception/rejection instead of logging and staying up. Meant for supervised deployments (`systemd`, Docker `restart:`).                                                                                                                                                                                                                                                                                                                                |
 | `DOCKER_HOST`                                                                            | auto-detected              | Docker endpoint override for rootless Docker, Podman, or a remote daemon (per-OS socket/pipe otherwise).                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `PODMAN_HOST`                                                                            | auto-detected              | Podman socket override: a `unix://` URL or a bare socket path. Wins over the default socket probes when it points at an existing socket; `DOCKER_HOST` still takes precedence.                                                                                                                                                                                                                                                                                                                                                     |
@@ -613,7 +657,7 @@ world. Every file operation is contained to this root (path-guard enforced).
 
 ### Two memory limits
 
-- **Java heap** (`MEMORY`): what Minecraft may use.
+- **Memory for Minecraft** (the Java heap, `MEMORY`): what the game itself may use.
 - **Container limit** (Docker `HostConfig.Memory`): the hard cap; hitting it runs the server out of
   memory and stops it.
 
@@ -631,12 +675,12 @@ for three minutes after "Done" (each figure moved by under 50 MB in that time):
 | ------------------------------------------------------------- | ----------- |
 | Default (`MEMORY` only), with or without a flag preset        | ~2.6 GB     |
 | Aikar's flags plus `-XX:-AlwaysPreTouch` in Extra JVM options | ~1.95 GB    |
-| Aikar's flags plus `INIT_MEMORY=512M` ("Initial heap")        | ~1.4 GB     |
+| Aikar's flags plus `INIT_MEMORY=512M` ("Memory at the Start") | ~1.4 GB     |
 | No preset, `INIT_MEMORY=512M`                                 | ~1.25 GB    |
 
 Turning off pre-touch only delays the fill: Java still works through the whole heap over time and
 never hands it back (a Forge 1.20.1 server with a 4 GB heap and no preset read 3.7 GB after a week
-with nobody on). A smaller **Initial heap** (Resources card on Settings → Configuration) is the setting that changes what Java asks for, so that
+with nobody on). A smaller **Memory at the Start** (Resources card on Settings → Configuration) is the setting that changes what Java asks for, so that
 is the lever if you want idle memory to follow real use; the trade-off is that Aikar's flags
 recommend equal heaps for the steadiest tick times. Java also needs memory outside the heap: about
 0.5 GB on vanilla, 0.8 GB on Fabric packs with 80 to 110 mods, 1.5-2 GB on a large modpack, which is what the headroom above is for.

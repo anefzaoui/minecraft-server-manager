@@ -188,8 +188,8 @@ GitHub does not render the comment, and the site strips it from the page.
   BCP-47 `lang`, `wideNav: true` if its menu is too long for a small laptop's header). Then run the
   translator for it. Jersey 15 only covers Latin scripts: a language it can't write belongs in the
   `:lang()` list in `site.css` and the one in `starlight.css`, which set its headings in the body face.
-- **Screenshot:** drop the PNG in `docs/screenshots/` and register it in
-  `website/src/data/screenshots.js` with a caption key in `en.json`.
+- **Screenshot:** add it to `scripts/docs-screenshots/pictures.mjs`, [take it](#pictures-of-the-panel),
+  and register it in `website/src/data/screenshots.js` with a caption key in `en.json`.
 - **Illustration:** add an entry to `IMAGES` in `website/scripts/gen-images.js`, run it, reference
   the id through `art('<id>')`. After regenerating a hero panorama, run
   `node website/scripts/hero-extend.js` and copy the sky colour it prints into `--color-sky` in
@@ -218,3 +218,41 @@ app pins at a different major than Astro or Starlight use (today: `js-yaml`, app
 bundled rather than externalised, see `NESTED_REPO_NO_EXTERNAL` in `website/astro.config.mjs`. A
 build failure of the shape "module X does not provide an export named Y" during "generating static
 routes" is this, and the fix is one more entry in that list.
+
+## Pictures of the panel
+
+One script takes every picture in `docs/images/` and `docs/screenshots/` again, so they can follow the
+panel. From the repo root, with the panel's own packages installed:
+
+```bash
+npx -y -p playwright node scripts/docs-screenshots.mjs
+```
+
+It uses the Chrome or Edge you have. Without either, run `npx playwright install chromium` once.
+Playwright comes from npx and is not a dependency of this repository.
+
+| Option             | What it does                                                                                 |
+| ------------------ | -------------------------------------------------------------------------------------------- |
+| `--only <text>`    | Only the pictures whose name contains this. Can be given more than once.                     |
+| `--out <folder>`   | Puts them somewhere else, to look at them first.                                             |
+| `--all`            | Also replaces pictures that look the same. Use it when only a label or a small icon changed. |
+| `--list`           | Says which pictures there are.                                                               |
+| `--keep`           | Leaves the sample panel running at the end, to look around in it.                            |
+| `--browser <name>` | `msedge`, `chrome`, `chromium`, or the path of a browser.                                    |
+| `--port <number>`  | The port of the sample panel (default 35648). The one after it is used too.                  |
+
+How it works, in `scripts/docs-screenshots/`:
+
+- `sample.js` and `seed.js` fill a throwaway data folder with made-up servers, players, backups, schedules,
+  and history. The mods are looked up on Modrinth, so their names, versions, and icons are real.
+- `docker.js` stands in for Docker, and `panel.js` starts the real panel next to it on a made-up machine.
+  Nothing is started or stopped, and neither Docker nor Minecraft is needed.
+- `pictures.mjs` is the list: which page, what to click first, and which files it becomes.
+
+The panel's version is left out, so no picture is wrong after a release.
+
+The pictures are saved with 256 colors, which makes them much smaller. The script takes `sharp` for that
+from the website's packages. A picture that shows the same as the file already there leaves that file as it is.
+
+A page that shows this computer's name, its addresses, or your home folder is refused, so none of that
+gets into a picture. Look at the pictures before you commit them all the same.

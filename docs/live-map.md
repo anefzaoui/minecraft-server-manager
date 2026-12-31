@@ -35,6 +35,8 @@ By default only people who sign in to the panel see the map. To show it to your 
 1. Turn the switch on and pick an address, for example `my-server`.
 2. Press **Save**. The map is now at `https://your-panel/live-map/my-server/`, and **Copy Link** copies the full address.
 
+![The Public Map Link card](images/public-map.png)
+
 Anyone who has the link can open it, without an account. Think about what that shows before you turn it on: **the map shows where players are, live, with their names**, and everything they have built. BlueMap's own settings can hide players or parts of the world if you want to share the map without them.
 
 What the link does and doesn't do:

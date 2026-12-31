@@ -13,6 +13,8 @@ You need three things: a Bedrock port, Geyser, and usually Floodgate.
 - **New server:** tick **Let Bedrock Players Join** in the wizard's **Ports** card. The panel fills in the next free port, starting at 19132, the number Bedrock uses by default.
 - **Existing server:** open **Settings → Configuration** and find the **Bedrock Port** card, right after the Game Port. Enter a port or click **Use Next Free Port**, then **Save Bedrock Port**. A running server asks first and then restarts, because ports can only change with a restart. The same card changes the port later, or removes it.
 
+![The Bedrock Port card](images/bedrock-port.png)
+
 The panel opens the port for **TCP and UDP**. Bedrock needs both: it connects over TCP first and plays over UDP. The panel also tells Geyser which port to use each time the server starts, so you don't need to set the port in Geyser's own config file.
 
 Keep the Bedrock port and the game port different. Geyser can't share the Java port.
@@ -21,7 +23,7 @@ Keep the Bedrock port and the game port different. Geyser can't share the Java p
 
 Geyser is a plugin for **Paper** (and Purpur or Spigot), and a mod for **Fabric** and **NeoForge**. Vanilla and Forge servers can't run it.
 
-Get the newest build from [geysermc.org/download](https://geysermc.org/download), upload it on the server's **Mods** tab, and restart the server. Keep it up to date: Bedrock updates itself on most devices, and an old Geyser turns new game versions away.
+Get the newest build from [geysermc.org/download](https://geysermc.org/download), upload it on the server's **Plugins** or **Mods** tab, and restart the server. Keep it up to date: Bedrock updates itself on most devices, and an old Geyser turns new game versions away.
 
 Geyser supports one Java version at a time, usually the newest. If your server runs an older version, also install [ViaVersion](https://geysermc.org/wiki/geyser/setup/).
 

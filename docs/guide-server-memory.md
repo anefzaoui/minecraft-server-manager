@@ -76,6 +76,10 @@ If you want an honest idle figure, set the starting heap lower than the maximum.
 a few more collections early on. If you would rather have flat frame times, leave it alone and stop
 watching the graph.
 
+If the memory is needed for something else while nobody plays, let the server stop when it is empty. A
+stopped server uses none. In Minecraft Server Manager, **Sleep When Empty** does that and starts the server
+again when somebody joins: [sleeping servers](servers.md#sleeping-servers).
+
 ## Players matter less than you think
 
 Doubling from 10 to 20 players costs far less than adding fifty mods. Players mostly add entities
@@ -89,12 +93,13 @@ server and is barely noticeable in play.
 ## In Minecraft Server Manager
 
 Each server has two separate fields, **Memory for Minecraft** (the Java heap) and **container memory limit**, precisely because
-they are different questions. The create wizard sets the container limit 50 percent above the heap
-for you, and at least 1 GB above it, and the panel refuses to save a server whose container limit is not above its heap, because
+they are different questions. The create wizard sets the container limit 50 percent above the memory for Minecraft,
+and at least 1 GB above it, and the panel refuses to save a server whose container limit is not above it, because
 that combination ends in exit code 137 rather than an error message.
 
-The memory meter on a server shows what the container is really using, with a note when the heap was
-claimed up front, so a pre-touched heap does not read as a runaway. A server that the kernel killed
+The memory meter on a server shows what the container is really using, with a note when Minecraft
+took all of its memory at the start, so a server that sits at its full size does not read as a runaway. **Memory at the Start**
+in the server's settings makes it begin with less. A server that the kernel killed
 for memory is recorded as exactly that in the history, rather than as a mystery crash.
 
 Related: [creating and managing servers](servers.md),

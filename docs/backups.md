@@ -12,7 +12,7 @@ From a server's **Backups** tab (or via a [schedule](schedules.md)) you can snap
 
 Every archive is **integrity-checked** the moment it's written: the panel reopens the zip and reads its directory. A torn or unopenable archive is deleted and the backup call fails there and then, rather than the problem surfacing months later when a restore is the only thing between you and data loss. A zero-entry archive (a server that has never started) is allowed but flagged on the event.
 
-Tick **"Shrink World Afterwards"** (on the Backups tab) or **"Shrink the World After Each Backup"** (in a backup schedule) to remove rarely-visited chunks once the archive is safely written (see **[Shrinking a world](world-shrink.md)**). The shrink only runs while the server is stopped; on a running server the backup still happens and the shrink is skipped.
+Tick **Also Shrink the World Afterwards** (on the Backups tab) or **Shrink the World After Each Backup** (in a backup schedule) to remove rarely-visited chunks once the archive is safely written (see **[Shrinking a world](world-shrink.md)**). The shrink only runs while the server is stopped; on a running server the backup still happens and the shrink is skipped.
 
 ![Server backups](images/server-backups.png)
 
@@ -22,7 +22,7 @@ Backups are tagged by why they were taken:
 
 - **manual**: you clicked **Back Up Now**. Replacing a server's active world with one from the library also takes a `manual` backup first.
 - **scheduled**: created by a [schedule](schedules.md) or an [automation](schedules.md#automations-when-something-happens). Every new server is also seeded a daily scheduled backup automatically (staggered between 02:00 and 05:59), so a server has automatic coverage from day one, not just before updates. Until the first one is made, the server's card and its **Backups** tab say when it comes.
-- **pre-update**: taken automatically before a pack upgrade or a Minecraft version change, so an upgrade is always reversible. [Automatic mod updates](updates.md#automatic-updates-for-mods-and-plugins) take one too. Of those the newest 3 stay, whatever the limit below, and they don't count towards it.
+- **pre-update**: taken automatically before a pack update or a Minecraft version change, so an update is always reversible. [Automatic mod updates](updates.md#automatic-updates-for-mods-and-plugins) take one too. Of those the newest 3 stay, whatever the limit below, and they don't count towards it.
 - **pre-restore**: taken automatically right before a restore or a world reset, as a safety net in case the restore isn't what you wanted.
 
 ## Retention
@@ -71,13 +71,15 @@ Backups can be **renamed** from the backup list (the rename button on each row).
 
 ## Restoring
 
-Restoring a backup stops the server (verifying the container really stopped before touching any files), takes a `pre-restore` safety backup, replaces the **whole server directory** with the snapshot, and leaves it stopped for you to start again. The archive is unpacked next to the server's folder first and swapped in only once it has fully extracted, so a restore that fails partway leaves the current files untouched. That needs free space for the unpacked backup on the disk that holds the `servers` folder. The list on the **Mods** tab follows the restored files: a mod you updated since that backup is back on the build from it, one you added since then leaves the list, and one you removed is listed again. The history says which ones. Because pack upgrades always take a `pre-update` backup first, you can always roll back a bad upgrade.
+Restoring a backup stops the server (verifying the container really stopped before touching any files), takes a `pre-restore` safety backup, replaces the **whole server directory** with the snapshot, and leaves it stopped for you to start again. The archive is unpacked next to the server's folder first and swapped in only once it has fully extracted, so a restore that fails partway leaves the current files untouched. That needs free space for the unpacked backup on the disk that holds the `servers` folder. The list on the **Mods** tab follows the restored files: a mod you updated since that backup is back on the build from it, one you added since then leaves the list, and one you removed is listed again. The history says which ones. Because pack updates always take a `pre-update` backup first, you can always roll back a bad update.
 
 Backups you kept from a **deleted server** stay on the **Backups** page. **Restore** there asks which server the files go onto; you need the Backups permission on that server, and its own files are saved as a `pre-restore` backup first.
 
 ## The panel's own database
 
 Server backups only cover each server's own folder. The panel's own database (`panel.db`, holding users, roles, 2FA secrets, schedules, pack pins, and history) has its own snapshots, described in [the next section](#going-back-to-an-older-panel-version):
+
+![Panel snapshots on the Backups page](images/panel-snapshots.png)
 
 - `VACUUM INTO` writes a consistent, defragmented copy to `backups/_panel/` in the data folder every day, and before an upgrade. Each copy is checked before it counts.
 - On boot the panel runs `PRAGMA integrity_check` and logs loudly if it fails, pointing you at `backups/_panel` for the newest good copy.

@@ -24,11 +24,11 @@ Notifications are grouped into toggleable categories. All are on by default.
 
 | Category         | Events                                                    |
 | ---------------- | --------------------------------------------------------- |
-| **Start / stop** | Server started, server stopped, server fell asleep        |
+| **Start / Stop** | Server started, server stopped, server fell asleep        |
 | **Crashes**      | Crash, crash loop detected, new crash report              |
 | **Backups**      | Backup created, backup restored                           |
 | **Updates**      | Update applied, rolled back, failed, or skipped           |
-| **Kicks / bans** | Player kicked, player banned                              |
+| **Kicks / Bans** | Player kicked, player banned                              |
 | **Alerts**       | The things that quietly leave a server broken (see below) |
 
 ### The Alerts category
@@ -60,6 +60,8 @@ A background bridge polls the [event log](activity.md) every 15 seconds and forw
 The bot lets people you choose start, stop, and restart servers from Discord. It is separate from the
 notifications above: use one, the other, or both. It is **off** until an admin turns it on, and even
 then nobody can use it until you pick who may.
+
+![The Discord Bot card in Settings](images/settings-discord-bot.png)
 
 | Command    | What it does                                                                         |
 | ---------- | ------------------------------------------------------------------------------------ |

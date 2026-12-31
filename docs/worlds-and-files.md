@@ -8,7 +8,7 @@
 
 The **Worlds** page is the world library: every saved world in one place. **Upload World** takes a `.zip` or `.tar` archive and finds the world inside it automatically, **Save to Library** snapshots a server's live world (it works while the server is running), and each library world can be renamed, downloaded, or installed to any server with **Install to…**. Installing either replaces the server's world (the server must be stopped, and its current world is backed up first) or adds it alongside, to activate later. A compatibility check runs before every install.
 
-A server's own **World → Worlds** tab lists the worlds on that server. From there you can activate another world (with the server stopped), download, duplicate, rename, or [shrink](world-shrink.md) a world, copy it to another server, delete an inactive one, and reset the active world with a new, kept, or custom seed (a safety backup is offered first). The same library sits below, with **Install Here**.
+A server's own **World → Worlds** tab lists the worlds on that server. From there you can activate another world (with the server stopped), download a world, delete an inactive one, and reset the active world with a new, kept, or custom seed (**Take a Safety Backup First** is already ticked). The **⋯** menu of a world has **Duplicate**, **Copy to Another Server…**, **Rename…**, and **[Shrink…](world-shrink.md)**. The same library sits below, with **Install Here**.
 
 ![Worlds](images/worlds.png)
 
@@ -28,7 +28,7 @@ Every file operation is confined to the server's own data directory. The panel r
 
 ## Mods
 
-For modded and plugin servers, the **Mods** tab manages the mod set. On a server that runs plugins, such as Paper, the tab and its buttons say **Plugins** instead: browse and add mods, and see what's installed. From each installed mod's row you can update it (or ignore that update), [revert](updates.md#undoing-a-mod-update) it, disable it, or remove it, and **Update All** applies every available update with one restart. On a modpack server, mods you took out of the pack are listed under **Left Out of the Pack**, where **Include Again** brings one back at the next start. Mod and pack updates also surface on the [Updates](updates.md) page.
+For modded and plugin servers, the **Mods** tab manages the mod set: browse and add mods, and see what's installed. On a server that runs plugins, such as Paper, the tab and its buttons say **Plugins** instead. Each installed mod can be updated and disabled from its row, and the row's **⋯** menu can ignore that update, [revert](updates.md#undoing-a-mod-update) the mod, or delete it. **Update All** applies every available update with one restart. On a modpack server, mods you took out of the pack are listed under **Left Out of the Pack**, where **Include Again** brings one back at the next start. Mod and pack updates also surface on the [Updates](updates.md) page.
 
 ### Adding mods
 
@@ -67,6 +67,8 @@ A whole zip (`.mrpack` included) can also **create a server**: in the wizard's *
 
 **Add Collection** on the Mods tab takes the link of a **public** [Modrinth](https://modrinth.com) collection (**Add by URL** accepts the same link) and shows what's in it before anything is installed:
 
+![What is in a Modrinth collection](images/mods-collection.png)
+
 - **Ready to Install**: everything with a version for this server's loader and Minecraft version, ticked. Untick what you don't want.
 - **Added Because Others Need Them**: the required dependencies of what is ticked. They are installed along with it.
 - **Can't Be Installed**: the rest, each with its reason, such as no version for this Minecraft version, a different loader, a mod that only runs in the player's game, a shader, or a modpack.
@@ -82,7 +84,7 @@ In the create wizard, **Add Collection** on the **From Mods** tab adds a collect
 
 Every row in the file manager has a checkbox. Tick the files and folders you want, and a bar appears at the bottom of the list with how many are selected and what you can do with them: **Download as Zip**, **Move to…**, **Copy to…** and **Delete**.
 
-- **Shift** and a click takes every row between the last one you ticked and this one. The checkbox at the top of the list (**Select All** on a phone) takes the whole folder. With the keyboard, move with **Tab** and tick with **Space**.
+- **Shift** and a click takes every row between the last one you ticked and this one. The checkbox at the top of the list (**Select All** on a phone) takes the rows on this page. In a folder with more pages, the bar then offers **Select All** with the number of all of them. With the keyboard, move with **Tab** and tick with **Space**.
 - The **X** in the bar or the **Esc** key clears the selection.
 
 Each item is checked by itself. When some can't be done, for example because a file with the same name is already there, the rest still is, and a list says which ones failed and why. After a delete the failed ones stay selected, so you can try them again.
@@ -97,9 +99,28 @@ The panel names what it left out when the copy is done, and in the server's hist
 
 ## Finding things in a long mod list
 
-The **Mods** tab lists every mod, plugin, and datapack in one table. Search it by name or file, sort it by any column, and press a chip above it to see only the disabled ones, the pinned ones, or the ones with an update. **Enable** or **Disable** and the update arrow are on each row, and the **⋯** menu holds the rest: ignore an update, pin, revert, and delete. Jar files can be dropped anywhere on the tab, and **Search Mods** stays open after an install, so you can add several in one go.
+The **Mods** tab lists every mod, plugin, and datapack in one table. Search it by name or file, sort it by any column, and press a chip above it to see only the disabled ones, the pinned ones, or the ones with an update. **Enable** or **Disable** and the update arrow are on each row, and the **⋯** menu holds the rest: ignore an update, pin, revert, and delete.
 
-The **Configs** tab has a search too, for mods and for files. Mods that have no config file are listed at the end. A long config file gets its own search for settings.
+To add several in one go:
+
+- **From your computer:** drop the jar files anywhere on the tab, or pick them all with **Upload Jar**. They are added one after another, and a file that can't be added is named with the reason while the others still go in.
+- **From a search:** **Search Mods** stays open after an install, so press **Install** on the next one.
+
+Restart the server once at the end to load them all.
+
+The **Configs** tab has a search too, for mods or plugins and for files. Those without a config file are listed at the end. A long config file gets its own search for settings.
+
+## Changing a mod's config file
+
+![The config files of every mod](images/server-configs.png)
+
+Open a file on the **Configs** tab to change its settings in a form, or press **Raw** to edit the text itself. **Save Changes** replaces only the values you changed. Comments, order, and everything else in the file stay as they are, and saving without a change writes nothing.
+
+![A config file as a form](images/config-form.png)
+
+If the server or somebody else saved the file while you had it open, the panel asks **Save over the newer file?** first. **Save Anyway** replaces their changes with yours. To keep theirs, cancel, close the file, and open it again.
+
+Most mods and plugins read their config at the next start, so restart the server afterwards.
 
 A `.jar` or `.zip` that is damaged or was cut off is refused with its name, and the others of the same upload or zip are added. The panel looks at the list of files at the end of the archive, so this is quick for large files too. Download the refused one again.
 

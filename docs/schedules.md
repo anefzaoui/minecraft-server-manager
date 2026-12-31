@@ -16,7 +16,7 @@ The **Schedules** page has two parts: **Schedules** and **Automations**. A sched
 - **Back Up All Servers**: one schedule that backs up every server in turn, skipping stopped servers that are already backed up.
 - **Restart All Running Servers**: one schedule that restarts every running server in turn. Servers that are still starting up or stopped are left alone.
 
-Each schedule targets a specific server (or the panel globally), has its own **How Often** (pick **Custom** to write a cron expression), and can be enabled or disabled without deleting it. The editor previews the next run times, all times follow the panel's time zone (set in **Settings**), and the table shows each schedule's next and last run. Search it, sort it, and filter it by server or task. Every firing is recorded as a history event, and so is a failed run.
+Each schedule targets a specific server (or the panel globally), has its own **How Often** (every hour, every few hours, every day, every week, or every month, or **Custom** to write a cron expression), and can be enabled or disabled without deleting it. The editor previews the next run times, all times follow the panel's time zone (set in **Settings**), and the table shows each schedule's next and last run. Search it, sort it, and filter it by server or task. Every firing is recorded as a history event, and so is a failed run.
 
 The panel also has tasks of its own: a daily update check, a storage re-scan every six hours, a daily clear of old temporary files, a ban expiry sweep every 15 minutes (lifting temporary bans that have run out), and a nightly content metadata backfill (filling in missing mod names and icons). They are out of the way until you turn on **Show the Panel's Own Tasks** under the list. You can retime them or turn them off.
 
@@ -30,7 +30,11 @@ A scheduled backup or start that finds its server in the middle of another actio
 
 A schedule works by the clock. An **automation** waits for something to happen on a server and then does something for you. For one server, open it, go to **Console**, then **Automations**. For several at once, open **Schedules**, then **Automations**: it lists the automations of all your servers. Pick a ready-made one, change what you like, and save it. It is on right away.
 
+![Automations of every server on the Schedules page](images/automations-page.png)
+
 **Several servers at once.** Choose the servers one by one. An admin can also choose every server, including ones added later. What it waits for and does is the same everywhere. The rest is separate for each server: its switch, its limits, its last run, and the reason when it was turned off. So you can turn it off on one server, and trouble on one server doesn't stop it on another. The button in the **On** column opens the switches. **Turn All Off** and **Turn All On** there also decide how it begins on a server that is added later. With every switch off, it begins turned off. After **Turn All Off**, switching the servers on one by one counts for later ones too, once all of them are on and somebody who may change the automation did the last one. The history of the new server says that it was added, and for whom it acts. When you change which servers it is for, the form says which ones are added or taken off before you save. A server's own **Automations** tab shows these too, marked **Shared**, with the switch for that server. A nearly full disk is told once for each server it is for, so one server is enough for that.
+
+![Automations of a server](images/automations.png)
 
 | When                                        | It can                                                                                        |
 | ------------------------------------------- | --------------------------------------------------------------------------------------------- |
@@ -72,10 +76,10 @@ For one that is for several servers you picked, all of this counts for each serv
 
 One for **every server** is for admins to set up, change, and delete. Others can switch and test it on the servers where they have the permissions. It acts for the admin who saved it last. When that person is no longer an admin, it goes off on every server and says why. An admin who turns it on again takes it over.
 
-**First join** means that neither the panel's records nor the world hold that player yet. **Clones, blueprints, and restored servers** start without automations of their own, but one for every server covers them within a few seconds. Deleting a server takes it out of the automations that are shared, and deletes the ones that were only for it. One for every server stays, also when no server is left.
+**A Player Joins for the First Time** means that neither the panel's records nor the world hold that player yet. **Clones, blueprints, and restored servers** start without automations of their own, but one for every server covers them within a few seconds. Deleting a server takes it out of the automations that are shared, and deletes the ones that were only for it. One for every server stays, also when no server is left.
 
 ## When the server is asleep
 
 A [sleeping server](servers.md#sleeping-servers) is only empty, so schedules leave it alone where they can. A scheduled restart or command is skipped, and the server's history says so. A backup runs and leaves it asleep, a start starts it, and a stop switches it off, so joining no longer wakes it.
 
-Automations don't wake a server either. Falling asleep counts as **The server stops**, and **Everyone has left** goes on counting its minutes while the server sleeps, so a backup or a Discord message still comes. A restart or a console command is skipped, and the list says so. When a join has started the server, **The server is ready to play** comes as after any start.
+Automations don't wake a server either. Falling asleep counts as **The Server Stops**, and **Everyone Has Left** goes on counting its minutes while the server sleeps, so a backup or a Discord message still comes. A restart or a console command is skipped, and the list says so. When a join has started the server, **The Server Is Ready to Play** comes as after any start.

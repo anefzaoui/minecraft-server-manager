@@ -10,14 +10,14 @@ Click **Create a Server** (top bar) or the **Create a Server** card to open the 
 
 ![Create a server](images/create-wizard.png)
 
-The wizard pre-fills the memory for Minecraft and the disk quota from **Defaults for new servers** on the Settings page, which an admin can change at any time. A new server takes its CPU limit from there too. Every other setting of the wizard can [have a default as well](#defaults-for-every-setting).
+The wizard pre-fills the memory for Minecraft and the disk quota from **Defaults for New Servers** on the Settings page, which an admin can change at any time. A new server takes its CPU limit from there too. Every other setting of the wizard can [have a default as well](#defaults-for-every-setting).
 
 ![Defaults for new servers](images/settings-defaults.png)
 
 You choose:
 
 - A **name** (and an optional description, icon, and accent color). Tags to organize your fleet are added later, on the server's settings.
-- A **server type**: Vanilla, Paper, or Purpur on the **Vanilla** tab. For a modded server, the **From Mods** tab picks the loader (Fabric, Forge, NeoForge, Quilt, or [Cleanroom](#cleanroom-servers)), the Minecraft version, and a loader build (the latest, or a specific one), then lets you search for mods.
+- A **server type**: Vanilla, or Paper or Purpur for plugins, on the **Vanilla or Plugins** tab. A line under each one says what it is for. For a modded server, the **From Mods** tab picks the loader (Fabric, Forge, NeoForge, Quilt, or [Cleanroom](#cleanroom-servers)), the Minecraft version, and a loader build (the latest, or a specific one), then lets you search for mods.
 - A **Minecraft version**: `LATEST`, a snapshot, or a specific version (betas and alphas included).
 - A **game port**: a free one is suggested. If you leave it as suggested and something takes that port before the server first starts, the server moves to the next free one and its history says so. A port you type yourself never changes on its own. The remote console (RCON) uses the port 1000 higher (by default). You can change it later (see [Changing the game port](#changing-the-game-port)).
 - **Resources**: the memory for Minecraft, which is the Java heap (the container memory limit is set 50% above it, and at least 1 GB above it) and a disk quota.
@@ -34,6 +34,10 @@ The **Servers** page lists your whole fleet with status and quick stats.
 
 ![Servers list](images/servers-list.png)
 
+The two buttons at the top right switch between cards and a list with one row for each server.
+
+![The same servers as a list](images/servers-rows.png)
+
 ## A single server
 
 ![Players](images/players.png)
@@ -42,14 +46,14 @@ Opening a server gives you a tabbed workspace:
 
 - **Overview**: the address to share with players, the description, live usage, and who's online.
 - **Console**: the live log stream and command input, in-game chat, [chat commands](console-and-chat.md), and [automations](schedules.md#automations-when-something-happens).
-- **Players**: the roster, plus inventory and statistics.
+- **Players**: the roster, plus inventory and statistics. **Op** asks for the level (1 to 4) first. Taking it away is one click, and **Undo** in the message gives the same level back.
 - **Mods** (**Plugins** on a server that runs plugins, such as Paper): the installed mod list, the [mod browser](modpacks.md), and content updates. On a modded server, its **Versions** sub-tab checks which future Minecraft versions your mods have builds for ([updates](updates.md#minecraft-version-compatibility)).
 - **World**: [worlds, the live map, and the file manager](worlds-and-files.md).
 - **Backups**: [snapshots and restore](backups.md) for this server.
 - **Monitoring**: the server's history, its [crash reports](#crash-reports--mclogs-analysis), and live metrics.
 - **Settings**: **Configuration** (everything about how the server runs), plus the [integrations](integrations.md) (Discord, Status Page, Invites, and, for admins, Chatbot).
 
-The start, stop, and restart controls sit in the header above every tab. When somebody is playing, stopping, restarting, or rebuilding the server from there asks first and says how many people that throws out. What you can do on each tab depends on your [permissions on that server](users-and-roles.md#per-server-permissions): for example, the **Files** sub-tab needs the Files permission, and sending console commands needs Console.
+The start, stop, and restart controls sit in the header above every tab. When somebody is playing, stopping, restarting, or rebuilding the server from there asks first and says how many people will be disconnected. On an empty server it happens at once, and schedules and the [public API](public-api.md) never ask. What you can do on each tab depends on your [permissions on that server](users-and-roles.md#per-server-permissions): for example, the **Files** sub-tab needs the Files permission, and sending console commands needs Console.
 
 The **Configs** tab groups discovered text configuration files by their detected mod when the match is unambiguous. On a server that runs plugins, such as Paper, it shows the files right in each plugin's folder; deeper ones, mostly what a plugin stores about players, are on the **Files** tab. Files in JSON, JSONC, JSON5, TOML, `.properties`, `.cfg`, `.conf`, and `.ini` open as a form, with the comments of the file as descriptions (Lithium's come from its bundled documentation). Saving the form replaces only the values you changed: comments, order, number formats, and everything else in the file stay as they are, and a save without a change writes nothing. A value the form can't change safely, such as a list over several lines, is shown for reading, and **Raw** changes it. A value that would break the file is refused beside its field. Other formats open in **Raw**. Files up to 2 MB can be opened and saved here. If the server or somebody else changed the file while you had it open, the panel asks before it saves over that.
 
@@ -112,11 +116,15 @@ Leave the files and backups checkboxes off and both stay on disk; backups you ke
 
 ## Analytics across servers
 
+![The Analytics page](images/analytics.png)
+
 The **Analytics** page in the sidebar (also linked from a server's **Players → Stats** tab via **See Across All Servers**) rolls up play sessions across every server your account can see:
 
 - **Overview:** panel-wide play time, unique players, peak online, sessions, busiest server, a **Players Online** chart (combined or split by server), a **When Players Are Online** weekday × hour heatmap in the panel's time zone, **Play Time by Server**, and **Top Players**.
 - **Servers:** sortable breakdown per server. Selecting a server shows its players, daily play time in the panel's time zone, and its activity heatmap.
 - **Players:** sortable, searchable list across servers (grouping renamed online-mode players by UUID) with per-server breakdowns, stacked daily play time, and recent sessions.
+
+![How long analytics are kept](images/settings-analytics.png)
 
 Under **Settings → Analytics**, admins set how long server events (chat, deaths, advancements, commands) and closed play sessions are kept (default **90 Days**, up to **Forever**). After you pick a shorter time, everything older is removed for good within a day. Kept stats from deleted servers stay until an admin removes them.
 
@@ -160,6 +168,8 @@ Click **Save Changes**, then **Apply Changes**: ports only open once the server 
 
 The **Overview** shows the Minecraft version a server is set to and, for a server that follows the newest one, what is really installed: "LATEST (26.3 installed, 26.4.1 available as beta)". **Change Version** next to it moves the server to another version. It needs the **Settings** permission.
 
+![What a change of the Minecraft version means, before it happens](images/change-version.png)
+
 1. Pick a version. The list says which versions only have beta or alpha builds for your server type, and which have no build yet.
 2. The panel checks the move and tells you what it means before anything changes: that the world will be converted, that the build is an early one, and which mods or plugins have no build for that version.
 3. After you confirm, it takes a backup, stops the server, looks at the world once more, then rebuilds the server with the new version. If the world moved on meanwhile, nothing is changed and the server starts again as it was. A running server starts again by itself, a stopped one installs the version at its next start.
@@ -189,7 +199,9 @@ A **server image** update on the Updates page doesn't change the version a serve
 
 ## Defaults for every setting
 
-An admin can decide what the create wizard starts with: PvP, flight, Aikar's flags, command blocks, the auto-pause times, the time zone, and every other setting it shows. Open **Settings → Defaults for new servers → More Defaults**.
+An admin can decide what the create wizard starts with: PvP, flight, Aikar's flags, command blocks, the auto-pause times, the time zone, and every other setting it shows. Open **Settings → Defaults for New Servers → More Defaults**.
+
+![Defaults for new servers](images/new-server-defaults.png)
 
 - **Search** finds a setting by its name, its variable, or its description. **Only Changed** shows what differs from the built-in defaults.
 - **Use Built-in** takes one setting back to its built-in default, and **Restore All Built-ins** does that for all of them.
@@ -213,6 +225,8 @@ Everybody who can create a server sees these values, so the panel refuses anythi
 Do you already have a Minecraft server that runs the `itzg/minecraft-server` image, started by hand or with Docker Compose? An admin can copy it into the panel: **Create a Server → Bring it in**. The page lists the containers on this machine that run that image and that the panel did not make.
 
 Pick one to see, before anything happens, what comes along (type, version, memory, CPU limit, ports, settings), what is different in the copy, and what stays behind.
+
+![What comes along when you bring in a server](images/bring-in-a-server.png)
 
 **It's a copy, never a move.** The original container and its files stay exactly as they are. Files are copied from a named volume and from a folder on the machine alike, also when the panel itself runs in a container.
 
@@ -262,6 +276,8 @@ By default Docker puts every server in its standard network, and you don't have 
 ## Sleeping servers
 
 A server that nobody plays on still uses memory. With **Sleep When Empty** on, the panel lets it stop after a while and starts it again when somebody joins. Turn it on in **Settings**, under **Start on Panel Boot**, then click **Save Changes** and **Apply Changes**. How long the server waits is under **Auto-Pause / Auto-Stop**, further down the same page.
+
+![A sleeping server](images/sleeping-server.png)
 
 While it sleeps:
 

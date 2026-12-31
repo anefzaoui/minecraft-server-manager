@@ -40,7 +40,7 @@
     "secondary": "Explore the features",
     "facts": ["MIT licensed", "Zero paid services", "Self-hosted"],
     "scroll": "See the tutorial",
-    "shotCaption": "The real panel: its dashboard with six example servers, in the dark theme."
+    "shotCaption": "The real panel: its dashboard with a few example servers, in the dark theme."
   },
   "pillars": {
     "title": "Made for people who run servers, not tickets",
@@ -59,7 +59,7 @@
       {
         "icon": "pin",
         "title": "Modpacks stay pinned",
-        "body": "Packs are locked to an exact version. Upgrades are explicit, previewed, backed up first, health-checked, and rolled back with one click.",
+        "body": "Packs are locked to an exact version. Updates are explicit, previewed, backed up first, health-checked, and rolled back with one click.",
         "pills": ["packs-curseforge", "packs-modrinth", "ftb", "gtnh"]
       }
     ]
@@ -74,18 +74,18 @@
         "items": [
           {
             "title": "Resource-capped containers",
-            "body": "Create, start, stop, restart, rebuild, and delete servers with graceful RCON stops and automatic crash detection.",
+            "body": "Create, start, stop, restart, rebuild, and delete servers with graceful RCON stops and automatic crash detection. Stop and Restart ask first when people are playing.",
             "icon": "server",
             "pills": ["docker"]
           },
           {
             "title": "Guided creation wizard",
-            "body": "Simple or Advanced mode, with every image setting explained in plain English before you pick it. An admin can set a default for each one.",
+            "body": "A name, what it runs, and Create. Advanced Options has every image setting, explained in plain English before you pick it. An admin can set a default for each one.",
             "icon": "wand"
           },
           {
             "title": "Live console",
-            "body": "A WebSocket console with an RCON command bar, log filters, and one-click player actions.",
+            "body": "A WebSocket console with an RCON command bar, log filters, and one-click player actions. The chat shows what players say, and you can answer.",
             "icon": "terminal"
           },
           {
@@ -113,6 +113,11 @@
             "title": "Bring in a server you already have",
             "body": "Copy a server that already runs in Docker, with its world and settings. You see first what comes along and what stays behind, and the original stays as it is.",
             "icon": "docker"
+          },
+          {
+            "title": "Many servers, one short list",
+            "body": "One row per server with its status, players, version, and address, and buttons to start, stop, and restart. What needs a look comes first.",
+            "icon": "stack"
           }
         ]
       },
@@ -154,7 +159,7 @@
           },
           {
             "title": "Any pack version, any loader build",
-            "body": "Move a modpack to any published version, newer or older, or switch the mod loader build. A backup comes first, and a pack version that doesn't start is rolled back in one click.",
+            "body": "Move a modpack to any published version, newer or older, or switch the mod loader build. A backup comes first, and a pack version that doesn't start is rolled back in one click. Config files you changed stay yours on CurseForge and Modrinth packs.",
             "icon": "refresh"
           },
           {
@@ -168,6 +173,11 @@
             "body": "Large mods, packs, and worlds come through Mister Download Manager, our open-source download manager, which is built in. It uses several connections at once, and a dropped one goes on where it stopped.",
             "icon": "box",
             "pills": ["mdm"]
+          },
+          {
+            "title": "Mod configs as a form",
+            "body": "Change a mod's settings without editing its file by hand. Only the values you changed are replaced, and the panel asks before it saves over a newer file.",
+            "icon": "code"
           }
         ]
       },
@@ -180,8 +190,8 @@
             "icon": "archive"
           },
           {
-            "title": "Cron schedules",
-            "body": "Restarts, backups, and RCON commands on a schedule, with the next run shown up front.",
+            "title": "Schedules without cron",
+            "body": "Restarts, backups, and commands every hour, day, week, or month, with the next run shown up front. A cron expression works too.",
             "icon": "clock"
           },
           {
@@ -197,18 +207,23 @@
           },
           {
             "title": "Update tracking",
-            "body": "New server, pack, image, and mod versions are tracked, with pre-update backups and one-click rollback. A server with a Java from before a critical security fix says so.",
+            "body": "New server, pack, image, and mod versions are tracked, with a way back. Tick several mods and update them together, with one restart per server. Mods and plugins you added can update themselves if you let them. A server with a Java from before a critical security fix says so.",
             "icon": "refresh"
           },
           {
             "title": "Automations",
-            "body": "When a player joins, everyone has left, or the server crashes, the panel can say something in chat, run a command, make a backup, restart, or tell Discord.",
+            "body": "When a player joins, everyone has left, or the server crashes, the panel can say something in chat, run a command, make a backup, restart, or tell Discord. One automation can be for one server, for several, or for all of them, with a switch for each.",
             "icon": "play"
           },
           {
             "title": "Panel upgrades you can undo",
-            "body": "Before a new version changes the panel's own database, the panel saves a snapshot of it, and the docs explain how to go back.",
+            "body": "On a Docker install, update the panel with a button in Settings while your servers keep running. If the new version doesn't start, the old one comes back by itself. A snapshot of the panel's database is saved first, so you can also go back later.",
             "icon": "copy"
+          },
+          {
+            "title": "Sleep when empty",
+            "body": "A server nobody plays on stops by itself and gives its memory back. It stays in the game's server list, and the first player who joins wakes it.",
+            "icon": "moon"
           }
         ]
       },
@@ -217,13 +232,13 @@
         "items": [
           {
             "title": "Live map",
-            "body": "One click to a live map, served through the panel's authenticated proxy.",
+            "body": "One click to a live map, behind the panel's sign-in. Turn on a public link to show it to your players without an account.",
             "icon": "map",
             "pills": ["bluemap"]
           },
           {
             "title": "Analytics and storage",
-            "body": "Playtime, deaths, and mining scoreboards, inventory forensics, per-server disk usage, and enforced quotas.",
+            "body": "Playtime, players, and the busiest hours across all your servers, scoreboards for each one, inventory forensics, disk usage, and enforced quotas.",
             "icon": "chart"
           },
           {
@@ -245,7 +260,7 @@
           },
           {
             "title": "Users, roles, and 2FA",
-            "body": "Admin, operator, and viewer roles, permissions for each server, and TOTP two-factor authentication.",
+            "body": "Admin, operator, and viewer roles, permissions for each server, and TOTP two-factor authentication. What someone can't change, they can still read.",
             "icon": "lock"
           }
         ]
@@ -266,9 +281,17 @@
       "modpacks": "Modpacks: search CurseForge and Modrinth, and every pack installs pinned to an exact version.",
       "worlds": "Swap worlds and manage files from the browser.",
       "backups": "Backups with retention classes and in-place restore.",
-      "schedules": "Cron schedules for restarts, backups, and commands.",
+      "schedules": "Schedules for restarts, backups, and commands, with or without cron.",
       "blueprints": "Blueprints: portable server recipes.",
-      "storage": "Storage analytics and enforced quotas."
+      "storage": "Storage analytics and enforced quotas.",
+      "analytics": "Analytics: playtime, players online, and the busiest hours across every server.",
+      "automations": "Automations: something happens on a server, and the panel reacts.",
+      "crashes": "Crash reports with the likely cause and the suspected mods.",
+      "versions": "Changing the Minecraft version: what it means for the world and the mods, before it happens.",
+      "bringIn": "Bringing in a server that already runs in Docker, with its world and settings.",
+      "updates": "Updates for modpacks, mods, Minecraft versions, and server images on one page, several at once.",
+      "configs": "A mod's config file as a form, with the comments of the file as help.",
+      "chat": "What players say and what the panel sends, in one log."
     }
   },
   "install": {
@@ -381,7 +404,7 @@
       },
       {
         "q": "How do I update the panel, and can I go back?",
-        "a": "Run the Linux installer again, or pull the new image and start the stack again. Your Minecraft servers keep running meanwhile. The panel saves a snapshot of its own database before a new version changes it, and the docs explain how to return to the older version."
+        "a": "With Docker Compose or docker run, an admin presses Update in Settings. The panel is away for a minute or two, your Minecraft servers keep running, and if the new version doesn't start, the old one comes back by itself. Other installs, such as Podman or from source, show the command to run there, or the reason why another tool has to do it. To go back later, pick an older version in the same list. It brings back the snapshot of the panel's database from that time, so what the panel recorded since is lost. Your worlds are not touched."
       },
       {
         "q": "What is Mister Download Manager?",
@@ -638,7 +661,7 @@
     ],
     "cards": {
       "serverPaper": "Paper and Purpur plugin servers, with plugins from four registries and players joining on an unmodified client.",
-      "serverFabric": "Fabric and Quilt servers for lightweight, fast-updating mods, with a version check before every Minecraft upgrade.",
+      "serverFabric": "Fabric and Quilt servers for lightweight, fast-updating mods, with a version check before every Minecraft update.",
       "serverForge": "Forge and NeoForge for heavyweight mods, from 1.7.10 classics to current packs, with the right Java picked for you.",
       "serverVanilla": "The unchanged game, from snapshots to old betas, with world controls, backups, and player stats around it.",
       "serverModpacks": "CurseForge, Modrinth, FTB, and GT New Horizons packs pinned to an exact version, plus your own zip or .mrpack."
@@ -683,7 +706,7 @@
       },
       {
         "title": "Four Plugin Registries in One Search",
-        "body": "The Mods tab of a plugin server searches Hangar (PaperMC's own plugin registry), SpigotMC, Modrinth, and CurseForge, filtered to the server's Minecraft version. Only CurseForge needs an API key. You can also paste a project page, a GitHub repository or release, or a direct jar link, and the panel finds the right build. Every registry download is checked against the strongest checksum the registry publishes before it reaches the server, so a corrupted or tampered file never lands.",
+        "body": "The Plugins tab of a Paper or Purpur server searches Hangar (PaperMC's own plugin registry), SpigotMC, Modrinth, and CurseForge, filtered to the server's Minecraft version. Only CurseForge needs an API key. You can also paste a project page, a GitHub repository or release, or a direct jar link, and the panel finds the right build. Every registry download is checked against the strongest checksum the registry publishes before it reaches the server, so a corrupted or tampered file never lands.",
         "pills": ["hangar", "spigotmc", "modrinth", "curseforge", "github-releases", "sha512", "sha256"],
         "points": [
           "Results already on the server show an Installed badge.",
@@ -694,7 +717,7 @@
       },
       {
         "title": "Plugin Updates Without the Guesswork",
-        "body": "Every plugin you add is checked against its source on a daily schedule, and on demand. Update one plugin, ignore a version you do not want, or press Update All to apply everything with a single restart. If an update turns out badly, revert to the previous build from the shared library. Turn on Notify Me in the server's update policy and pending updates show up as a badge and on the Updates page.",
+        "body": "Every plugin you add is checked against its source on a daily schedule, and on demand. Update one plugin, ignore a version you do not want, or press Update All to apply everything with a single restart. If an update turns out badly, revert to the previous build from the shared library. Plugins have an update policy of their own: Notify Me shows a badge and lists them on the Updates page, and Auto-Update installs them after the daily check, with a backup first. A plugin that reports an error after its update is put back.",
         "points": [
           "Daily checks against Hangar, SpigotMC, Modrinth, CurseForge, and GitHub Releases.",
           "A revert puts the previous build back from the library.",
@@ -703,7 +726,7 @@
       },
       {
         "title": "Run It Like a Community Server",
-        "body": "Paper servers get the same tools as every other server in the panel: a live console with an RCON command bar, whitelist, ops, bans and IP bans, teleports, and custom chat commands with cooldowns. Give your staff accounts with per-server permissions, so a moderator can run the console without touching backups or files. One click adds a BlueMap live map, served only through the panel's own sign-in, and Discord alerts tell you when something needs you.",
+        "body": "Paper servers get the same tools as every other server in the panel: a live console with an RCON command bar, whitelist, ops, bans and IP bans, teleports, and custom chat commands with cooldowns. Give your staff accounts with per-server permissions, so a moderator can run the console without touching backups or files. One click adds a BlueMap live map, which you can share with your players through a public link, and Discord alerts tell you when something needs you.",
         "pills": ["bluemap", "discord"],
         "shot": "console"
       }
@@ -713,11 +736,11 @@
       "items": [
         {
           "title": "Pick Paper in the Wizard",
-          "body": "Open Create a Server, stay on the Vanilla tab, choose Paper or Purpur, and pick a Minecraft version. A free game port and sensible memory are filled in for you."
+          "body": "Open Create a Server, stay on the Vanilla or Plugins tab, choose Paper or Purpur, and pick a Minecraft version. A free game port and sensible memory are filled in for you."
         },
         {
           "title": "Add Your Plugins",
-          "body": "On the server's Mods tab, search Hangar, SpigotMC, Modrinth, or CurseForge, or paste a link. Installs are verified as they download."
+          "body": "On the server's Plugins tab, search Hangar, SpigotMC, Modrinth, or CurseForge, or paste a link. Installs are verified as they download."
         },
         {
           "title": "Share the Address",
@@ -759,7 +782,7 @@
   "serverFabric": {
     "meta": {
       "title": "Self-hosted Fabric server with a mod browser",
-      "description": "Host a Fabric or Quilt Minecraft server yourself. Search Modrinth and CurseForge, pin the loader build, and check every mod before upgrading."
+      "description": "Host a Fabric or Quilt Minecraft server yourself. Search Modrinth and CurseForge, pin the loader build, and check every mod before updating."
     },
     "eyebrow": "Fabric and Quilt",
     "title": "A self-hosted Fabric server that knows what your mods support",
@@ -787,7 +810,7 @@
         "shot": "wizard"
       },
       {
-        "title": "A Version Check Before Every Upgrade",
+        "title": "A Version Check Before Every Update",
         "body": "A Fabric server's Mods tab has a Versions sub-tab. It checks every installed mod against Modrinth and CurseForge and reports the highest Minecraft version they all have a build for, plus a breakdown of what each newer version would leave behind. A newer Minecraft version is only offered once that check backs it, and never while a jar cannot be identified.",
         "pills": ["modrinth", "curseforge"]
       },
@@ -832,7 +855,7 @@
         },
         {
           "q": "A mod update broke the server. Can I go back?",
-          "a": "Yes. Revert the mod from its row on the Mods tab and the previous build comes back from the shared library."
+          "a": "Yes. Open the menu of its row on the Mods tab, choose Revert to the Earlier Build, and the previous build comes back from the shared library."
         }
       ]
     },
@@ -863,15 +886,15 @@
       },
       {
         "title": "The Right Java, Every Time",
-        "body": "Minecraft's Java requirement moves with the game, and the wrong one gives you an unhelpful UnsupportedClassVersionError instead of a clear message. Old packs really do need Java 8, and current versions need 21 or newer. The creation wizard reads the Minecraft version you pick and chooses the runtime itself, so the mismatch never happens by accident. Upgrading a pack re-resolves Java if the new version needs a different one.",
+        "body": "Minecraft's Java requirement moves with the game, and the wrong one gives you an unhelpful UnsupportedClassVersionError instead of a clear message. Old packs really do need Java 8, and current versions need 21 or newer. The creation wizard reads the Minecraft version you pick and chooses the runtime itself, so the mismatch never happens by accident. Updating a pack re-resolves Java if the new version needs a different one.",
         "points": ["1.16.5 and earlier: Java 8.", "1.18 to 1.20.4: Java 17.", "1.20.5 to 1.21: Java 21."]
       },
       {
         "title": "Memory Sized for Modded",
-        "body": "Each server has two numbers: the Java heap and the container memory limit. Java needs memory beyond the heap, about 1.5 to 2 GB on a large modpack, and a container with no headroom is killed the moment Java reaches for it. The wizard sets the limit 50 percent above the heap, and the panel refuses a container limit that is not above the heap. A kitchen-sink pack of 150 to 300 mods wants a 6 to 8 GB heap.",
+        "body": "Each server has two numbers: the memory for Minecraft and the container memory limit. Java needs some memory beside the first one, about 1.5 to 2 GB on a large modpack, and a container with no headroom is killed the moment Java reaches for it. The wizard sets the limit 50 percent above the memory for Minecraft and at least 1 GB above it, and the panel refuses a limit that is not above it. A kitchen-sink pack of 150 to 300 mods wants 6 to 8 GB for Minecraft.",
         "points": [
           "A server stopped for running out of memory is recorded as exactly that in its history.",
-          "Set a smaller initial heap to see memory follow real use."
+          "Set a smaller Memory at the Start to see memory follow real use."
         ]
       },
       {
@@ -890,7 +913,7 @@
         },
         {
           "title": "Give It Enough Memory",
-          "body": "Set the Java heap for the size of your mod list. The container limit follows, 50 percent above it."
+          "body": "Set the memory for Minecraft for the size of your mod list. The container limit follows, 50 percent and at least 1 GB above it."
         },
         {
           "title": "Add Mods or Import a Zip",
@@ -907,7 +930,7 @@
         },
         {
           "q": "How much memory does a Forge server need?",
-          "a": "A light pack of 40 to 80 mods runs well on a 4 GB heap in a 6 GB container. A pack of 150 to 300 mods wants 6 to 8 GB of heap and about 10 GB for the container."
+          "a": "A light pack of 40 to 80 mods runs well with 4 GB for Minecraft in a 6 GB container. A pack of 150 to 300 mods wants 6 to 8 GB for Minecraft and about 10 GB for the container."
         },
         {
           "q": "Can I pin a specific Forge build?",
@@ -998,8 +1021,8 @@
       "description": "Run a Minecraft modpack server from CurseForge, Modrinth, FTB, or GT New Horizons. Packs stay pinned, and every update comes with a backup and a rollback."
     },
     "eyebrow": "Modpack servers",
-    "title": "A Minecraft modpack server that never upgrades behind your back",
-    "intro": "Install a pack by name, pin it to an exact version, and upgrade only when you choose, with a backup first and a one-click rollback if the new version will not start.",
+    "title": "A Minecraft modpack server that never updates behind your back",
+    "intro": "Install a pack by name, pin it to an exact version, and update only when you choose, with a backup first and a one-click rollback if the new version will not start.",
     "pills": ["packs-curseforge", "packs-modrinth", "ftb", "gtnh", "mrpack", "cf-export"],
     "sections": [
       {
@@ -1014,21 +1037,22 @@
       },
       {
         "title": "Pinned to an Exact Version",
-        "body": "When you pick a pack, the panel resolves the exact version, records it, and installs that one. A restart can never quietly upgrade the pack. You choose how each server hears about new versions: Manual Only leaves it alone entirely, Notify Me shows a badge and lists it on the Updates page, and Auto-Update applies pack updates after the daily check through the same guarded path. Updates that would move a world to a different Minecraft version are always skipped, because converting a world is your decision.",
+        "body": "When you pick a pack, the panel resolves the exact version, records it, and installs that one. A restart can never quietly update the pack. You choose how each server hears about new versions: Manual Only leaves it alone entirely, Notify Me shows a badge and lists it on the Updates page, and Auto-Update applies pack updates after the daily check through the same guarded path. Updates that would move a world to a different Minecraft version are always skipped, because converting a world is your decision.",
         "points": [
           "Notify Me is the default.",
           "Servers tracking stable releases are never offered a beta.",
-          "Auto-Update never crosses a Minecraft version."
+          "Auto-Update never crosses a Minecraft version.",
+          "The mods you added yourself have an update policy of their own."
         ]
       },
       {
-        "title": "Upgrades With a Way Back",
-        "body": "Upgrading a pack is one action. The panel takes a backup, stops the server gracefully, swaps the pinned version, rebuilds the server with the right Java for the new version, and watches the first boot, with a generous window for large packs that download gigabytes on first start. If the new version does not come up, roll back with one click.",
+        "title": "Updates With a Way Back",
+        "body": "Updating a pack is one action. The panel takes a backup, stops the server gracefully, swaps the pinned version, rebuilds the server with the right Java for the new version, and watches the first boot, with a generous window for large packs that download gigabytes on first start. If the new version does not come up, roll back with one click. On CurseForge and Modrinth packs, the config files you changed in the panel stay yours, and before the update you see which of them the new version changes too.",
         "shot": "backups"
       },
       {
         "title": "Your Own Mods on Top",
-        "body": "Mods you add to a pack server live in a shared library and are linked into the server, so they survive pack updates. Disable a pack mod you do not want, add a performance mod the pack lacks, and keep both through the next upgrade. Players install the same pack at the same version from CurseForge or Modrinth, and the Invites tab gives you a paste-ready invite with the address and version.",
+        "body": "Mods you add to a pack server live in a shared library and are linked into the server, so they survive pack updates. Disable a pack mod you do not want, add a performance mod the pack lacks, and keep both through the next update. Players install the same pack at the same version from CurseForge or Modrinth, and the Invites tab gives you a paste-ready invite with the address and version.",
         "shot": "mods"
       }
     ],
@@ -1041,7 +1065,7 @@
         },
         {
           "title": "Pick the Version and Memory",
-          "body": "Choose the exact pack version. Give the Java heap room for the mod count; the container limit follows."
+          "body": "Choose the exact pack version. Give Minecraft enough memory for the mod count; the container limit follows."
         },
         {
           "title": "Create and Watch It Boot",
@@ -1054,7 +1078,7 @@
       "items": [
         {
           "q": "Will restarting the server update my modpack?",
-          "a": "No. The pack is pinned to the exact version you installed. It only changes when you upgrade it, or after the daily check if you set the server to Auto-Update."
+          "a": "No. The pack is pinned to the exact version you installed. It only changes when you update it, or after the daily check if you set the server to Auto-Update."
         },
         {
           "q": "Why does CurseForge need an API key when Modrinth does not?",
@@ -1071,6 +1095,10 @@
         {
           "q": "Can I leave the pack later and keep the server?",
           "a": "Yes. Unlink Modpack turns it into an ordinary Fabric, Quilt, Forge, or NeoForge server with the same mods, configs, and world, after a backup. From then on every version is yours to change. GT New Horizons cannot be unlinked, because it runs on its own server files."
+        },
+        {
+          "q": "Does a pack update overwrite the config files I changed?",
+          "a": "Not on CurseForge and Modrinth packs. A file you saved on the Configs or Files tab stays as you left it. If the new version changes the same file, the panel lists it before the update and you choose: keep yours, or use the pack's. GT New Horizons replaces its whole config folder and leaves the old one beside it."
         }
       ]
     },
@@ -1113,7 +1141,7 @@
     "sections": [
       {
         "title": "Pick the Pack From the Wizard",
-        "body": "The Modpacks page and the From Modpack tab of the creation wizard search CurseForge and Modrinth by name; the wizard also takes FTB packs by ID, or a pack export you already have. Choose the version your friends will play. The panel installs exactly that version and keeps it there: a restart never upgrades the pack behind your back. CurseForge needs a free API key, added once under Settings, API Keys; Modrinth needs none.",
+        "body": "The Modpacks page and the From Modpack tab of the creation wizard search CurseForge and Modrinth by name; the wizard also takes FTB packs by ID, or a pack export you already have. Choose the version your friends will play. The panel installs exactly that version and keeps it there: a restart never updates the pack behind your back. CurseForge needs a free API key, added once under Settings, API Keys; Modrinth needs none.",
         "points": [
           "Search CurseForge and Modrinth, or upload a .mrpack, a CurseForge export or a zip of mod jars.",
           "The pack version is pinned, so everyone plays the same one.",
@@ -1124,7 +1152,7 @@
       },
       {
         "title": "Give It Enough Memory",
-        "body": "Modpacks need far more memory than a vanilla server, and a server has two numbers: the Java heap, and the container limit around it, which must be larger because Java uses memory beyond its heap. A light pack of 40 to 80 mods wants a 4 GB heap in a 6 GB container; a big kitchen-sink pack 6 to 8 GB of heap in 10 GB. The panel tells a server stopped for running out of memory apart from a crash, so you know which setting to change.",
+        "body": "Modpacks need far more memory than a vanilla server, and a server has two numbers: the memory for Minecraft, and the container limit around it, which must be larger because Java needs some memory beside it. A light pack of 40 to 80 mods wants 4 GB for Minecraft in a 6 GB container; a big kitchen-sink pack 6 to 8 GB in 10 GB. The panel tells a server stopped for running out of memory apart from a crash, so you know which setting to change.",
         "points": [
           "Set the memory in the wizard, and change it later in the server's settings.",
           "Leave memory for the operating system and the panel.",
@@ -1178,7 +1206,7 @@
       "items": [
         {
           "q": "How much RAM does a modpack server need?",
-          "a": "About 6 GB for a light pack of 40 to 80 mods and 10 GB for a big pack of 150 to 300, each with a smaller Java heap inside. Expert packs such as GregTech New Horizons want 16 GB. Leave room for the operating system too."
+          "a": "About 6 GB for a light pack of 40 to 80 mods and 10 GB for a big pack of 150 to 300, with a smaller part of it for Minecraft itself. Expert packs such as GregTech New Horizons want 16 GB. Leave room for the operating system too."
         },
         {
           "q": "Do my friends need the same modpack version?",
@@ -1212,7 +1240,7 @@
     "sections": [
       {
         "title": "What You Need",
-        "body": "The panel and its server image are published for arm64, so a 64-bit Raspberry Pi runs them like any other Linux machine. Memory is the limit that matters most: a vanilla or Paper server for up to ten players wants a 2 GB Java heap on a 4 GB machine, and a light modpack wants a 4 GB heap on a 6 GB machine. That puts a 4 GB Pi at the small end and an 8 GB Pi in the comfortable middle.",
+        "body": "The panel and its server image are published for arm64, so a 64-bit Raspberry Pi runs them like any other Linux machine. Memory is the limit that matters most: a vanilla or Paper server for up to ten players wants 2 GB for Minecraft on a 4 GB machine, and a light modpack wants a 4 GB heap on a 6 GB machine. That puts a 4 GB Pi at the small end and an 8 GB Pi in the comfortable middle.",
         "points": [
           "A Raspberry Pi 4 or 5 with 4 GB of memory or more. 8 GB if you want mods.",
           "A 64-bit operating system, such as 64-bit Raspberry Pi OS.",
@@ -1232,7 +1260,7 @@
       },
       {
         "title": "Keep an Eye on It",
-        "body": "The server's Monitoring tab shows ticks per second and milliseconds per tick, so you can see when the Pi is falling behind. The memory meter shows what the container really uses. Java claims its whole heap up front by default; if you would rather see memory follow real use, set a smaller initial heap in the server's Resources card. Daily backups are on from the first day.",
+        "body": "The server's Monitoring tab shows ticks per second and milliseconds per tick, so you can see when the Pi is falling behind. The memory meter shows what the container really uses. Minecraft takes all of its memory at the start by default; if you would rather see memory follow real use, set a smaller Memory at the Start in the server's Resources card. Daily backups are on from the first day.",
         "shot": "overview"
       }
     ],
@@ -1262,7 +1290,7 @@
       "items": [
         {
           "q": "Will a Raspberry Pi 3 work?",
-          "a": "It is not a good fit. A Pi 3 has 1 GB of memory, while even a small vanilla or Paper server wants a 2 GB heap on a 4 GB machine. Use a Pi 4 or 5 with 4 GB or more."
+          "a": "It is not a good fit. A Pi 3 has 1 GB of memory, while even a small vanilla or Paper server wants 2 GB for Minecraft on a 4 GB machine. Use a Pi 4 or 5 with 4 GB or more."
         },
         {
           "q": "Do I need a 64-bit operating system?",
@@ -1270,7 +1298,7 @@
         },
         {
           "q": "Can I run a big modpack on a Pi?",
-          "a": "Large packs want 6 to 8 GB of Java heap and around 10 GB of memory in total, more than any Pi has. Stick to Paper or a light Fabric setup."
+          "a": "Large packs want 6 to 8 GB for Minecraft and around 10 GB of memory in total, more than any Pi has. Stick to Paper or a light Fabric setup."
         },
         {
           "q": "How do players outside my home join?",
@@ -1326,7 +1354,7 @@
       },
       {
         "title": "Make It Behave Like a Server",
-        "body": "A home computer that sleeps takes your server with it, so turn off sleep on the machine that hosts it. Tick Start on Panel Boot in a server's settings and it comes back with the panel. Auto-restart on crash brings a crashed server back with growing waits between tries. Daily backups are scheduled for every new server, and schedules can restart servers at quiet hours.",
+        "body": "A home computer that sleeps takes your server with it, so turn off sleep on the machine that hosts it. Tick Start on Panel Boot in a server's settings and it comes back with the panel. Auto-restart on crash brings a crashed server back with growing waits between tries. Daily backups are scheduled for every new server, and schedules can restart servers at quiet hours. If the machine is short on memory, Sleep When Empty stops a server while nobody plays and starts it again when a friend joins.",
         "shot": "schedules"
       }
     ],
@@ -1356,7 +1384,7 @@
       "items": [
         {
           "q": "Can I host on the same PC I play on?",
-          "a": "Yes, as long as it has the memory for both. Give the server its heap plus headroom for Java, and leave enough for the game client. A vanilla server for a few friends wants about 4 GB to itself."
+          "a": "Yes, as long as it has the memory for both. Give the server the memory for Minecraft plus headroom for Java, and leave enough for the game client. A vanilla server for a few friends wants about 4 GB to itself."
         },
         {
           "q": "Why can friends on my Wi-Fi join but friends outside cannot?",
@@ -1484,11 +1512,12 @@
       },
       {
         "title": "Limits So One Server Cannot Starve the Rest",
-        "body": "Each server is its own Docker container with a CPU limit, a Java heap, and a hard memory limit above it. Docker cannot cap the disk use of a folder, so the panel does: every server has a disk quota, and an action that would push a server past it, like installing a mod or uploading a world, is blocked until space is freed. Turn on Stop the Server When Over Quota and a server that grows more than 10 percent past its quota is stopped and noted in its history.",
+        "body": "Each server is its own Docker container with a CPU limit, the memory for Minecraft, and a hard memory limit above it. Docker cannot cap the disk use of a folder, so the panel does: every server has a disk quota, and an action that would push a server past it, like installing a mod or uploading a world, is blocked until space is freed. Turn on Stop the Server When Over Quota and a server that grows more than 10 percent past its quota is stopped and noted in its history.",
         "points": [
-          "Per-server CPU, heap, and memory limit.",
+          "CPU, memory for Minecraft, and memory limit for each server.",
           "Panel-enforced disk quotas.",
-          "Defaults for new servers adapt to the machine's memory."
+          "Defaults for new servers adapt to the machine's memory.",
+          "Sleep When Empty stops a server nobody plays on, and wakes it when somebody joins."
         ],
         "shot": "storage"
       },
@@ -1499,7 +1528,7 @@
       },
       {
         "title": "One View of the Fleet",
-        "body": "The dashboard shows every server at a glance: status, memory, players online, updates waiting, and recent activity. Tags organize the servers list. One schedule can back up every server or restart all the running ones, and the Updates page collects what is out of date across the fleet. Per-server permissions let a friend run their own server in the panel without seeing yours.",
+        "body": "The dashboard shows every server at a glance: status, memory, players online, updates waiting, and recent activity. Tags organize the servers list. One schedule can back up every server or restart all the running ones, the Updates page collects what is out of date across the fleet, and the Analytics page adds up playtime, players, and the busiest hours. Per-server permissions let a friend run their own server in the panel without seeing yours.",
         "shot": "dashboard"
       }
     ],
@@ -1508,11 +1537,11 @@
       "items": [
         {
           "title": "Add Up the Memory",
-          "body": "Sum each server's Java heap and its headroom, then leave room for the system. Servers that are stopped use no memory, so a weekend pack does not cost anything on weekdays."
+          "body": "Sum each server's memory for Minecraft and its headroom, then leave room for the system. Servers that are stopped use no memory, so a weekend pack does not cost anything on weekdays."
         },
         {
           "title": "Set Sensible Defaults",
-          "body": "An admin sets the heap, disk quota, and CPU limit every new server starts with under Settings, Defaults for New Servers."
+          "body": "An admin sets the memory, disk quota, and CPU limit every new server starts with under Settings, Defaults for New Servers."
         },
         {
           "title": "Open One Port Range",
@@ -1525,7 +1554,7 @@
       "items": [
         {
           "q": "How many servers can one machine run?",
-          "a": "Memory decides it first. Add up each running server's heap and its headroom: a small vanilla or Paper server wants about 4 GB in total, a light modpack about 6 GB. Stopped servers cost nothing."
+          "a": "Memory decides it first. Add up each running server's memory for Minecraft and its headroom: a small vanilla or Paper server wants about 4 GB in total, a light modpack about 6 GB. Stopped servers cost nothing."
         },
         {
           "q": "Can each server have its own admins?",
@@ -1534,6 +1563,10 @@
         {
           "q": "Can players switch between my servers in game?",
           "a": "Not through the panel itself. Each server has its own address and port. Linking servers so players move between them in game takes a proxy server, which you would run alongside them."
+        },
+        {
+          "q": "Can a server stop by itself when nobody plays?",
+          "a": "Yes. Turn on Sleep When Empty in its settings. An empty server stops after a while and frees its memory, but stays in the game's server list. The first player who joins starts it and can play about a minute later. With the whitelist on, only the names on it and operators can wake it."
         }
       ]
     },
@@ -1742,11 +1775,11 @@
         "title": "Where Minecraft Server Manager Is Stronger for Minecraft",
         "body": "Because it only runs Minecraft, the panel knows what a modpack, a mod jar and a crash report are. The tools a Minecraft owner reaches for are part of the panel, not something to find and wire in.",
         "points": [
-          "Modpacks are pinned to an exact version, and upgrades take a backup first and roll back in one click.",
+          "Modpacks are pinned to an exact version, and updates take a backup first and roll back in one click.",
           "Mods and plugins from five registries in one browser, filtered to the server's loader and Minecraft version.",
           "Every download is checksum-verified before it reaches the server.",
           "Crashes are detected, parsed and shareable to mclo.gs in one click.",
-          "A one-click BlueMap live map, behind the panel's own sign-in.",
+          "A one-click BlueMap live map, behind the panel's own sign-in, with a public link if you want one.",
           "Every setting of the itzg image is explained in plain English in the wizard."
         ],
         "pills": ["modrinth", "curseforge", "hangar", "spigotmc", "github-releases"],
@@ -1867,12 +1900,12 @@
       },
       {
         "title": "Where Minecraft Server Manager Is Stronger",
-        "body": "The wizard installs modpacks and mods for you and keeps them pinned, so a restart never silently upgrades a pack.",
+        "body": "The wizard installs modpacks and mods for you and keeps them pinned, so a restart never silently updates a pack.",
         "points": [
           "Install CurseForge, Modrinth, FTB and GT New Horizons packs from the wizard.",
           "Import a Modrinth .mrpack, a CurseForge export or your own zip of jars, with every jar identified.",
           "Mods and plugins from five registries in one browser, filtered to the server's loader and Minecraft version.",
-          "Upgrades take a backup first and roll back in one click.",
+          "Updates take a backup first and roll back in one click.",
           "One-click BlueMap live map and mclo.gs crash sharing.",
           "Portable blueprints: export a server's recipe and get the same server anywhere."
         ],
@@ -1984,7 +2017,7 @@
         "points": [
           "CurseForge, Modrinth, FTB and GT New Horizons modpacks, pinned with one-click rollback.",
           "Mods and plugins from five registries, with checksum-verified downloads.",
-          "Version compatibility checks before a Minecraft upgrade is offered.",
+          "Version compatibility checks before a Minecraft update is offered.",
           "Crash forensics with mclo.gs sharing, and a one-click BlueMap live map.",
           "Player analytics, inventory forensics and storage analytics with disk quotas."
         ],
@@ -2214,12 +2247,12 @@
         "title": "Where Minecraft Server Manager Goes Deeper on Minecraft",
         "body": "A template starts a server; the work comes after. Mods to find and update, packs that move on, crashes to read, worlds to back up. Those are built into the panel here.",
         "points": [
-          "Modpacks are pinned to an exact version. Upgrades and downgrades take a backup first and roll back in one click.",
+          "Modpacks are pinned to an exact version. Switching to a newer or older one takes a backup first and rolls back in one click.",
           "Mods and plugins from five registries in one browser, filtered to the server's loader and Minecraft version.",
           "Every download is checksum-verified before it reaches the server.",
           "A version check shows which future Minecraft versions every installed mod already supports.",
           "Crash reports are detected, parsed and shareable to mclo.gs in one click.",
-          "A one-click BlueMap live map, behind the panel's own sign-in."
+          "A one-click BlueMap live map, behind the panel's own sign-in, with a public link if you want one."
         ],
         "pills": ["modrinth", "curseforge", "hangar", "spigotmc", "github-releases"],
         "shot": "mods"
