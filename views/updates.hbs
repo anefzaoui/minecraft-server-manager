@@ -19,10 +19,17 @@
 {{/if}}
 
 {{#if updates.length}}
-<div class="card overflow-x-auto">
+<div class="card">
+  {{#if anyTicks}}
+    {{! Phones only: the table's header, where "select all" lives, isn't shown there. }}
+    <label class="flex cursor-pointer items-center gap-2 border-b border-line px-4 py-1 text-sm text-ink-soft sm:hidden">
+      <input type="checkbox" class="msm-check" data-update-select-all autocomplete="off"> <span data-update-select-words>Select All</span>
+    </label>
+  {{/if}}
+  <div class="overflow-x-auto">
   <table class="table-base table-stack" id="updates-table" data-table="updates" data-table-noun="update|updates">
     <thead><tr>
-      <th data-col="server" data-filter="choice">Server</th>
+      <th data-col="server" data-filter="choice">{{#if anyTicks}}<label data-th-tool class="-my-2 -ml-2 hidden cursor-pointer items-center justify-center p-2 align-middle pointer-coarse:min-w-11 sm:inline-flex"><input type="checkbox" class="msm-check" data-update-select-all aria-label="Select every mod on this page" autocomplete="off"></label>{{/if}}Server</th>
       <th data-col="type" data-filter="choice" data-quick>Type</th>
       <th data-col="what" data-locked data-filter="none">What</th>
       <th data-col="current" data-type="version" data-filter="none">Current</th>
@@ -31,13 +38,17 @@
     </tr></thead>
     <tbody>
       {{#each updates}}
-        <tr data-update-row class="{{#if ignored}}opacity-60{{/if}}" data-rank="{{#if ignored}}1{{else}}0{{/if}}" data-server-id="{{serverId}}" data-server-name="{{server}}"
+        <tr data-update-row class="has-checked:bg-inset{{#if ignored}} opacity-60{{/if}}" data-rank="{{#if ignored}}1{{else}}0{{/if}}" data-server-id="{{serverId}}" data-server-name="{{server}}"
             data-kind="{{kind}}" data-subject-type="{{subjectType}}" data-subject="{{subject}}" data-current="{{current}}" data-latest="{{latest}}"
             {{#if versionId}}data-version-id="{{versionId}}"{{/if}} {{#if contentId}}data-content-id="{{contentId}}"{{/if}}
             {{#if imageUpgrade}}data-image-upgrade="1" data-mc="{{mcSetting}}"{{/if}}
             {{#if targetVersion}}data-target-version="{{targetVersion}}"{{/if}}
             {{#if targetLoaderBuild}}data-target-build="{{targetLoaderBuild}}" data-env-key="{{envKey}}"{{/if}}>
-          <td data-th="Server" class="[overflow-wrap:anywhere] sm:min-w-28">{{#if serverId}}<a class="text-link hover:underline" href="/servers/{{serverId}}">{{server}}</a>{{else}}<span class="text-ink-faint">{{server}}</span>{{/if}}</td>
+          <td data-th="Server" data-text="{{server}}" class="[overflow-wrap:anywhere] sm:min-w-36 lg:min-w-44"><div class="flex items-center gap-2">
+            {{! Without a box the name keeps its place under the others. }}
+            {{#if tick}}<label class="-my-2 -ml-2 flex shrink-0 cursor-pointer select-none items-center justify-center p-2 pointer-coarse:min-w-11"><input type="checkbox" class="msm-check" data-update-select aria-label="Select {{subject}} on {{server}}" autocomplete="off"></label>{{else if ../anyTicks}}<span class="hidden w-6 shrink-0 sm:block pointer-coarse:w-9"></span>{{/if}}
+            {{#if serverId}}<a class="text-link hover:underline" href="/servers/{{serverId}}">{{server}}</a>{{else}}<span class="text-ink-faint">{{server}}</span>{{/if}}
+          </div></td>
           <td data-th="Type" data-values="{{capitalize kind}}{{#if security}}|Java Security Fix{{/if}}{{#if ignored}}|Ignored{{/if}}"><div class="flex flex-wrap justify-end gap-1 sm:justify-start"><span class="badge">{{kind}}</span>{{#if security}} <span class="badge badge-warn" data-tip="Brings the fix for a critical security hole in Java ({{security}}).">Java Security Fix</span>{{/if}}</div></td>
           {{! w-full + max-w-0 (sm+ only) so long pack/mod names truncate instead of widening the table. }}
           <td data-th="What" data-text="{{subject}}" class="sm:w-full sm:min-w-32 sm:max-w-0"><div class="min-w-0"><span class="line-clamp-2 font-medium [overflow-wrap:anywhere]" title="{{subject}}">{{subject}}</span>{{#if imageUpgrade}}<span class="block text-xs text-ink-faint">Doesn't change the Minecraft version you picked.</span>{{/if}}</div></td>
@@ -53,18 +64,30 @@
               <button class="btn btn-ghost btn-sm" data-update-ignore data-tip="Stop offering {{latest}}." aria-label="Ignore {{latest}} of {{subject}}">{{{icon 'bell-off' 'size-3.5'}}}<span class="sm:max-lg:hidden">Ignore</span></button>
             {{/if}}{{/if}}
             {{#if (and canUpgrade (not ignored))}}
-              <button class="btn btn-sm" data-update-upgrade aria-label="Upgrade {{subject}} on {{server}}">{{{icon 'circle-arrow-up' 'size-3.5'}}} Upgrade…</button>
+              <button class="btn btn-sm" data-update-upgrade aria-label="Update {{subject}} on {{server}}">{{{icon 'circle-arrow-up' 'size-3.5'}}} Update…</button>
             {{/if}}
           </div></td>
         </tr>
       {{/each}}
     </tbody>
   </table>
+  </div>
+  {{#if anyTicks}}
+    {{! As in Files: it sticks to the bottom of the screen while the list is longer. }}
+    <div id="updates-selection" hidden role="region" aria-label="Selected updates" class="sticky bottom-0 z-10 flex flex-col gap-2 rounded-b-lg border-t border-line-strong bg-raised p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-modal sm:flex-row sm:items-center">
+      <div class="flex items-center gap-2">
+        <button class="btn btn-ghost btn-sm" type="button" data-selection="clear" aria-label="Clear the selection" data-tip="Clear the selection (Esc).">{{{icon 'x' 'size-3.5'}}}</button>
+        <span class="text-sm font-medium text-ink" id="updates-selection-count" aria-live="polite"></span>
+        <button class="btn btn-ghost btn-sm" type="button" data-selection="all" hidden></button>
+      </div>
+      <button class="btn btn-primary btn-sm sm:ml-auto" type="button" data-selection="update">{{{icon 'circle-arrow-up' 'size-3.5'}}} Update Selected</button>
+    </div>
+  {{/if}}
 </div>
 
 <div class="notice mt-4 text-xs">
   {{{icon 'info' 'size-4 mt-0.5 shrink-0'}}}
-  <div>Your custom mods are always kept across pack updates. If a pack update changes the Minecraft or loader version, each custom mod is checked for compatibility, with a one-click "update this mod too" when a matching build exists. <b class="text-ink">Ignore</b> hides a specific version from this page and the sidebar count; a newer build than the one you ignored comes back on its own.</div>
+  <div>{{#if anyTicks}}Tick mods, plugins, datapacks, and resource packs to update several at once: each server restarts once. Modpacks and server software are updated one by one, because each has its own questions. {{/if}}Your custom mods are always kept across pack updates. If a pack update changes the Minecraft or loader version, each custom mod is checked for compatibility, with a one-click "update this mod too" when a matching build exists. <b class="text-ink">Ignore</b> hides a specific version from this page and the sidebar count; a newer build than the one you ignored comes back on its own.</div>
 </div>
 {{else}}
   {{#if lastChecked}}

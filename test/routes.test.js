@@ -165,26 +165,13 @@ test('the Mods tab marks icon <img>s and ships the puzzle fallback template', as
   assert.match(r.text, /<template id="mod-icon-fallback">.*bg-inset.*<\/template>/s);
 });
 
-test('dashboard renders the combined resource overview', async () => {
+test('the dashboard says memory and CPU once, above the servers', async () => {
   app.seedServer('srv_dashcombined');
   const r = await app.req('GET', '/', { cookie, headers: { Accept: 'text/html' } });
   assert.equal(r.status, 200);
   // The summary cards (memory, storage, health) come first, then the servers.
-  assert.match(r.text, /Memory allotted/);
+  assert.equal(r.text.match(/Memory in use/g).length, 1);
+  assert.match(r.text, /CPU in use/);
   assert.match(r.text, /Storage used/);
   assert.ok(r.text.indexOf('Storage used') < r.text.indexOf('id="server-grid"'));
-  // Combined use only shows up once something runs: a stopped server has none.
-  assert.doesNotMatch(r.text, /id="combined-overview"/);
-});
-
-test('dashboard renders the per-server breakdown with a live server', async () => {
-  app.seedServer('srv_dashlive');
-  db.run("UPDATE servers SET status = 'running', cpus = 2 WHERE id = 'srv_dashlive'");
-  const r = await app.req('GET', '/', { cookie, headers: { Accept: 'text/html' } });
-  assert.equal(r.status, 200, 'a running server must not crash the dashboard');
-  // The running server's CPU segment computes cap = cpus * 100 via the `mul` helper.
-  assert.match(r.text, /data-seg-cap="200"/);
-  assert.match(r.text, /data-combined-row="srv_dashlive"/);
-  // The run-only fallback copy is NOT shown when a server is running.
-  assert.doesNotMatch(r.text, /No servers are running right now\./);
 });

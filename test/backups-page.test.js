@@ -67,14 +67,24 @@ test('a backup says why it was made in words', async () => {
 test('a long list is cut at the newest 500, says so, and still counts everything', async () => {
   seed(503);
   for (const url of PAGES) {
-    const html = await page(url, admin);
-    assert.equal(html.match(/data-backup-row/g).length, 500, url);
-    assert.match(html, /Showing the newest 500 of 503 backups\./);
-    assert.match(html, /data-count="503" data-bytes="515072"/);
-    assert.ok(
-      html.includes('manual-502.tar.gz') && !html.includes('manual-2.tar.gz'),
-      'the oldest are the ones left out'
-    );
+    for (const [query, drawn] of [
+      ['', 100],
+      ['?all=1', 500],
+    ]) {
+      const html = await page(url + query, admin);
+      const [listed, template] = html.split('<template id="backup-row">');
+      assert.equal(listed.match(/<tr data-backup-row/g).length, drawn, url);
+      assert.match(html, /Showing the newest 500 of 503 backups\./);
+      assert.match(html, /data-count="503" data-bytes="515072"/);
+      assert.ok(
+        html.includes('manual-502.tar.gz') && !html.includes('manual-2.tar.gz'),
+        'the oldest are the ones left out'
+      );
+      // The rest goes along as data, with a row to build theirs from.
+      const data = /<script type="application\/json" id="backups-rest">(.*?)<\/script>/s.exec(html);
+      assert.equal(data ? JSON.parse(data[1]).length : 0, 500 - drawn);
+      if (template) assert.match(template, /<tr data-backup-row[\s\S]*data-if="canManage"/);
+    }
   }
 });
 

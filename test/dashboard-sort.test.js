@@ -28,7 +28,7 @@ test('each card knows its place in every order, the same as the server sorts', a
     }
     const cards = async (sort) => {
       const { text } = await h.req('GET', `/servers?sort=${sort}`, { cookie });
-      return [...text.matchAll(/href="\/servers\/(srv_\w)" class="card[\s\S]*?data-at="([^"]+)"/g)].map((m) => ({
+      return [...text.matchAll(/data-server-card="(srv_\w)"[\s\S]*?data-at="([^"]+)"/g)].map((m) => ({
         id: m[1],
         at: JSON.parse(m[2].replaceAll('&quot;', '"')),
       }));
@@ -71,6 +71,11 @@ test('each card knows its place in every order, the same as the server sorts', a
     for (const card of first) Object.assign(card.at, servers[card.id].at);
     assert.deepEqual(sorted(first, 'status'), ['srv_d', 'srv_a', 'srv_b', 'srv_c']);
     assert.deepEqual(sorted(first, 'started'), ['srv_d', 'srv_a', 'srv_b', 'srv_c'], 'one that never ran comes last');
+    assert.deepEqual(
+      ['srv_a', 'srv_b', 'srv_c'].map((id) => servers[id].power),
+      ['up', 'asleep', 'down'],
+      'its buttons follow its state'
+    );
     for (const sort of ['status', 'started']) {
       assert.deepEqual(
         sorted(first, sort),
@@ -78,6 +83,29 @@ test('each card knows its place in every order, the same as the server sorts', a
         `${sort} is the same as after a reload`
       );
     }
+
+    // What needs a look comes before what runs.
+    for (const [id, status] of [
+      ['srv_a', 'running'],
+      ['srv_b', 'unhealthy'],
+      ['srv_c', 'crashed'],
+      ['srv_d', 'over-quota'],
+    ]) {
+      db.run('UPDATE servers SET status = ? WHERE id = ?', status, id);
+    }
+    assert.deepEqual(
+      (await cards('status')).map((c) => c.id),
+      ['srv_c', 'srv_b', 'srv_d', 'srv_a']
+    );
+
+    // The power buttons of a row are there only for somebody who may press them.
+    const viewer = { username: 'row-viewer', password: 'passw0rd-12345' };
+    await require('../src/services/auth').createUser({ ...viewer, role: 'viewer' }, { actor: 'test' });
+    const signIn = await h.req('POST', '/login', { body: viewer });
+    const buttons = async (who) =>
+      (await h.req('GET', '/servers', { cookie: who })).text.match(/data-server-action="\w+"/g)?.length || 0;
+    assert.equal(await buttons(cookie), 4 * 3);
+    assert.equal(await buttons(signIn.setCookie.map((c) => c.split(';')[0]).join('; ')), 0);
   } finally {
     await h.stop();
   }

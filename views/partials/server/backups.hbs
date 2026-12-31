@@ -39,7 +39,7 @@
   {{/if}}
 </section>
 {{#if backups.length}}
-  {{> backups/list name="server-backups" list=backups}}
+  {{> backups/list name="server-backups" list=backups rest=backupsRest}}
 {{else}}
   {{> empty-state iconName='archive' title='No Backups Yet' message=noBackups}}
 {{/if}}

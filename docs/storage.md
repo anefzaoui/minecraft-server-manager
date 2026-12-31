@@ -12,7 +12,7 @@ The **Storage** page shows where your disk is going: usage by category, each ser
 
 Docker can't cap the disk usage of a bind mount, so the panel does it. A background size-indexer walks the data folder (every 15 minutes, after changes, or when you press **Re-Scan Now**), caches each server's footprint, and enforces the disk quota you set per server. An action that would take a server's folder (world, mods, configs, logs, and everything else in it) over its quota, such as installing a mod or a world or uploading files, is blocked until space is freed or the quota is raised, rather than letting one server fill your host.
 
-Set a server's quota in its [settings](servers.md#server-settings). Turning on **Stop the Server When Over Quota** there also stops a running server once its folder grows more than 10% past the quota, and notes it in the server's history. Modded servers can be large, so give them room. [Backups](backups.md) are stored separately and don't count toward the quota.
+The **Server Quotas** table starts with the fullest server. Set a server's quota in its [settings](servers.md#server-settings). Turning on **Stop the Server When Over Quota** there also stops a running server once its folder grows more than 10% past the quota, and notes it in the server's history. Modded servers can be large, so give them room. [Backups](backups.md) are stored separately and don't count toward the quota.
 
 ## Cleanup
 

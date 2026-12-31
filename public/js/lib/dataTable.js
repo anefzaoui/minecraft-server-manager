@@ -30,6 +30,7 @@
 //
 //   const table = enhanceTable(el)    the controller (the same one every time)
 //   table.matching()                  the <tr>s that match, on every page of the table (builds them all)
+//   table.sum('size')                 what those add up to, without building them
 //   table.shown()                     the <tr>s on screen;  table.reveal(tr) goes to one
 //   table.setSearch(q)  table.setFilter('status', { kind: 'choice', values: ['Online'] })
 //   el 'msm:table' event              after every change, detail { matching, total }
@@ -1530,6 +1531,12 @@ class DataTable {
 
   matching() {
     return this.found.map((r) => r.el);
+  }
+
+  /** What the matching rows add up to in a column of numbers or sizes. Builds none of them. */
+  sum(key) {
+    const at = this.columns.findIndex((c) => c.key === key);
+    return this.found.reduce((n, r) => n + (Number(r.cells[at].key) || 0), 0);
   }
 
   shown() {
