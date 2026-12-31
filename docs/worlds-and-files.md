@@ -80,7 +80,7 @@ In the create wizard, **Add Collection** on the **From Mods** tab adds a collect
 
 Every row in the file manager has a checkbox. Tick the files and folders you want, and a bar appears at the bottom of the list with how many are selected and what you can do with them: **Download as Zip**, **Move to…**, **Copy to…** and **Delete**.
 
-- **Shift** and a click takes every row between the last one you ticked and this one. The checkbox at the top of the list (**Select All** on a phone) takes the whole folder. With the keyboard, move with **Tab** and tick with **Space**.
+- **Shift** and a click takes every row between the last one you ticked and this one. The checkbox at the top of the list (**Select All** on a phone) takes the rows on this page. In a folder with more pages, the bar then offers **Select All** with the number of all of them. With the keyboard, move with **Tab** and tick with **Space**.
 - The **X** in the bar or the **Esc** key clears the selection.
 
 Each item is checked by itself. When some can't be done, for example because a file with the same name is already there, the rest still is, and a list says which ones failed and why. After a delete the failed ones stay selected, so you can try them again.
