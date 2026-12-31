@@ -2479,6 +2479,7 @@ router.use('/servers/:id/chat-commands', requireCapForWrites('console'), require
 
 // ---- Automations (when this happens, do that) ----
 router.use('/servers/:id/automations', requireCapForWrites('console'), require('./automations'));
+router.use('/automations', require('./sharedAutomations')); // checks every server it is for
 
 // ---- Integrations (Discord, invites, status page) ----
 router.use('/servers/:id/integrations', requireCapForWrites('settings'), require('./integrations'));

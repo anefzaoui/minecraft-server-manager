@@ -18,7 +18,7 @@ const { execCaptureChecked, inspectStatus } = require('../docker/containers');
 const { cleanText } = require('../utils/ansi');
 const { parsePlayerList } = require('../utils/rconList');
 const { PLAYER_NAME_RE } = require('../utils/playerName');
-const { retryWhileBusy } = require('../services/opLock');
+const { retryWhileBusy, HOLD_MAX_SILENCE_MS } = require('../services/opLock');
 const tasks = require('../services/tasks');
 const getLogger = require('../logger');
 const logger = getLogger(path.basename(__filename));
@@ -43,11 +43,15 @@ const BURST_MS = 10 * MINUTE;
 // The same player sets the same automation off once in this time, so somebody who
 // keeps joining and leaving can neither flood the chat nor use up everyone's share.
 const PLAYER_GAP_MS = MINUTE;
+// Many servers can stop in the same moment, and one automation can be for all of them.
+const BACKUPS_AT_ONCE = 2;
 const MAX_WAITING = 50; // per server: messages and commands go out one at a time
 const DISK_EVERY_MS = 5 * MINUTE;
 const STOP_SETTLE_MS = 15_000;
 const GB = 1024 ** 3;
 const MAX_ANSWER = 500;
+// What happens on one server is written down for that server only.
+const THIS_PART = 'WHERE automation_id = ? AND server_id = ?';
 
 const options = {
   joinDelayMs: 2000,
@@ -87,24 +91,24 @@ class Unsent extends Refused {}
 const recentRuns = new Map();
 /** @type {Map<string, number>} */
 const restingUntil = new Map();
-/** @type {Map<string, number>} `${automationId}:${player}` */
+/** @type {Map<string, number>} `${key}:${player}` */
 const lastForPlayer = new Map();
 
-/** Start counting afresh, after someone saved or switched an automation. @param {string} id */
-function forget(id) {
-  recentRuns.delete(id);
-  restingUntil.delete(id);
+/** Start counting afresh, after someone saved or switched an automation. @param {string} key of its part on one server */
+function forget(key) {
+  recentRuns.delete(key);
+  restingUntil.delete(key);
 }
 
-/** Until when an automation rests after running too often, or null. @param {string} id */
-function pausedUntil(id, now = Date.now()) {
-  const until = restingUntil.get(id) || 0;
+/** Until when an automation rests after running too often, or null. @param {string} key */
+function pausedUntil(key, now = Date.now()) {
+  const until = restingUntil.get(key) || 0;
   return until > now ? until : null;
 }
 
 /** @param {Automation} a @param {string} player @param {number} now */
 function tooSoonForPlayer(a, player, now) {
-  const key = `${a.id}:${player.toLowerCase()}`;
+  const key = `${a.key}:${player.toLowerCase()}`;
   if (now - (lastForPlayer.get(key) ?? -Infinity) < PLAYER_GAP_MS) return true;
   if (lastForPlayer.size > 2000) {
     for (const [k, at] of lastForPlayer) if (now - at >= PLAYER_GAP_MS) lastForPlayer.delete(k);
@@ -115,11 +119,11 @@ function tooSoonForPlayer(a, player, now) {
 
 /** Counts this run. False when the automation has had its share. @param {Automation} a @param {number} now */
 function takeTurn(a, now) {
-  if (pausedUntil(a.id, now)) return false;
-  const runs = (recentRuns.get(a.id) || []).filter((at) => now - at < BURST_MS);
+  if (pausedUntil(a.key, now)) return false;
+  const runs = (recentRuns.get(a.key) || []).filter((at) => now - at < BURST_MS);
   if (runs.length >= BURST) {
-    restingUntil.set(a.id, now + BURST_MS);
-    recentRuns.delete(a.id);
+    restingUntil.set(a.key, now + BURST_MS);
+    recentRuns.delete(a.key);
     const minutes = BURST_MS / MINUTE;
     note(a, 'skipped', `It ran ${BURST} times in ${minutes} minutes, so it is resting for ${minutes} minutes.`);
     recordEvent({
@@ -133,7 +137,7 @@ function takeTurn(a, now) {
     return false;
   }
   runs.push(now);
-  recentRuns.set(a.id, runs);
+  recentRuns.set(a.key, runs);
   return true;
 }
 
@@ -146,13 +150,14 @@ function takeTurn(a, now) {
  */
 function note(a, status, text, answer = '') {
   db.run(
-    'UPDATE automations SET last_run_at = ?, last_status = ?, last_note = ?, last_answer = ?, runs = runs + ? WHERE id = ?',
+    `UPDATE automation_servers SET last_run_at = ?, last_status = ?, last_note = ?, last_answer = ?, runs = runs + ? ${THIS_PART}`,
     Date.now(),
     status,
     text,
     answer || null,
     status === 'ok' || status === 'answered' ? 1 : 0,
-    a.id
+    a.id,
+    a.serverId
   );
 }
 
@@ -269,21 +274,33 @@ async function act(a, cause, { actor = ACTOR, test = false, task = null, stillWa
     }
     case 'backup': {
       const backups = require('../services/backups');
-      if (!test && (await backups.isScheduledBackupRedundant(serverId))) {
-        throw new Skip('Nothing had changed since the last backup.');
-      }
-      const make = () => {
-        if (!stillWanted()) throw new Skip('It was turned off or deleted while it waited.');
-        return backups.createBackup(serverId, {
+      const make = (shownIn = task) =>
+        backups.createBackup(serverId, {
           // 'scheduled', so the retention rules for automatic backups cover these too.
           reason: 'scheduled',
           actor,
           note: test ? 'Test of an automation' : 'Made by an automation',
-          task,
+          task: shownIn,
         });
+      const inTurn = async (alive) => {
+        if (!stillWanted()) throw dropped(a);
+        if (await backups.isScheduledBackupRedundant(serverId)) {
+          throw new Skip('Nothing had changed since the last backup.');
+        }
+        // What it reports to the tray is also its sign of life.
+        const watched = task && {
+          ...task,
+          step: (label) => (alive(), task.step(label)),
+          progress: (now, total) => (alive(), task.progress(now, total)),
+        };
+        return make(watched);
       };
       if (test) await make();
-      else await retryWhileBusy(make, { retryMs: options.busyRetryMs, maxWaitMs: options.busyMaxWaitMs });
+      else
+        await retryWhileBusy(() => backupTurn(a, inTurn), {
+          retryMs: options.busyRetryMs,
+          maxWaitMs: options.busyMaxWaitMs,
+        });
       return { did: 'made a backup' };
     }
     case 'restart': {
@@ -293,7 +310,7 @@ async function act(a, cause, { actor = ACTOR, test = false, task = null, stillWa
         // A backup for the same moment may hold the server for a while, so ask
         // everything again before each try.
         const again = async () => {
-          if (!stillWanted()) throw new Skip('It was turned off or deleted while it waited.');
+          if (!stillWanted()) throw dropped(a);
           if (!(await isRunning(serverId))) throw new Skip('The server was not running.');
           const online = await onlineCount(serverId);
           if (online === null) throw new Skip('The server did not say whether anyone is online.');
@@ -334,43 +351,87 @@ function reason(err) {
 
 const because = (a, cause) => EVENTS[a.event].because.replace('{player}', cause.player || 'a player');
 
-/** Acts for someone who can't do this any more: turn it off, and say why. */
-function turnOff(a, problem) {
-  db.run('UPDATE automations SET enabled = 0, off_reason = ? WHERE id = ?', store.offText(problem), a.id);
-  recordEvent({
-    serverId: a.serverId,
-    actor: ACTOR,
-    type: 'automation-off',
-    summary: `Automation turned off, because ${problem}: ${store.lowerFirst(store.sentence(a))}.`,
-    details: { automationId: a.id },
-  });
-  logger.warn('Turned off an automation whose owner may no longer run it.', {
-    serverId: a.serverId,
-    automationId: a.id,
-  });
-}
-
-/** The automation as it is now, or null when it must not act. */
-function current(id) {
-  const row = db.get(
-    `SELECT a.* FROM automations a JOIN servers s ON s.id = a.server_id AND s.deleted_at IS NULL
-      WHERE a.id = ? AND a.enabled = 1`,
-    id
-  );
-  if (!row) return null;
-  const a = store.hydrate(row);
+/** The automation as it is now on that server, or null when it must not act there. @param {Automation} was */
+function current(was) {
+  const a = store.listEnabled({ serverId: was.serverId }).find((now) => now.id === was.id);
+  if (!a) return null;
   const problem = store.ownerProblem(a);
   if (!problem) return a;
-  turnOff(a, problem);
+  store.turnOff(a, problem); // it acts for someone who can't do this any more
   return null;
 }
 
 /** How a run went; null when it didn't come to one. @typedef {'ok' | 'answered' | 'skipped' | 'failed' | 'again' | null} Outcome */
 
-/** Backups and restarts in progress, by automation. @type {Set<string>} */
+/** Backups and restarts in progress, by automation and server. @type {Set<string>} */
 const busy = new Set();
 /** The last message or command sent to each server. @type {Map<string, { last: Promise<void>, waiting: number }>} */
 const lines = new Map();
+
+/** The backups that have a turn, and when each last got on. @type {Set<{ a: Automation, seenAt: number }>} */
+const backingUp = new Set();
+/** @type {{ a: Automation, go: (turn: any) => void }[]} */
+const backupsWaiting = [];
+
+/**
+ * Backups that automations start: a few at a time in the whole panel, the others wait for their turn.
+ * @template T
+ * @param {Automation} a
+ * @param {(alive: () => void) => Promise<T>} job calls alive() whenever it gets on
+ */
+async function backupTurn(a, job) {
+  const turn =
+    backingUp.size < BACKUPS_AT_ONCE ? takeBackupTurn(a) : await new Promise((go) => backupsWaiting.push({ a, go }));
+  try {
+    return await job(() => (turn.seenAt = Date.now()));
+  } finally {
+    handOn(turn);
+  }
+}
+
+function takeBackupTurn(a) {
+  const turn = { a, seenAt: Date.now() };
+  backingUp.add(turn);
+  return turn;
+}
+
+/** Its turn is over, once. The next one has it at once, so that nobody gets in between. */
+function handOn(turn) {
+  if (!backingUp.delete(turn)) return;
+  const next = backupsWaiting.shift();
+  if (next) next.go(takeBackupTurn(next.a));
+}
+
+/** One that hangs, on a disk that stopped answering say, must not hold up the backups of the other servers for good. */
+function passOnSilentTurns() {
+  for (const turn of [...backingUp]) {
+    if (Date.now() - turn.seenAt <= HOLD_MAX_SILENCE_MS) continue;
+    logger.warn('A backup of an automation has been silent for too long, so the next one starts.', {
+      serverId: turn.a.serverId,
+      automationId: turn.a.id,
+    });
+    handOn(turn);
+  }
+}
+
+const same = (a, b) => a.key === b.key && a.action === b.action && a.armedAt === b.armedAt;
+
+/** Whether it waits for the backups of other servers. @param {Automation} a */
+const isWaiting = (a) => backupsWaiting.some((w) => same(w.a, a));
+
+/** Why one that waited no longer does what it waited for. A deleted server has no list to say it in, so the history does. */
+function dropped(a) {
+  if (!db.get('SELECT 1 AS x FROM servers WHERE id = ? AND deleted_at IS NULL', a.serverId)) {
+    recordEvent({
+      serverId: a.serverId,
+      actor: ACTOR,
+      type: 'automation-dropped',
+      summary: `Automation did not ${ACTIONS[a.action].does}, because the server was deleted while it waited.`,
+      details: { automationId: a.id, action: a.action },
+    });
+  }
+  return new Skip('It was changed, turned off, or deleted while it waited.');
+}
 
 /** Messages and commands of one server go out one after the other. */
 function inLine(serverId, job) {
@@ -388,17 +449,21 @@ function inLine(serverId, job) {
 
 /**
  * Something happened that this automation waits for. Never rejects.
- * @param {string} id
+ * @param {Automation} noticed
  * @param {Cause} [cause]
  * @returns {Promise<Outcome>}
  */
-async function fire(id, cause = {}) {
+async function fire(noticed, cause = {}) {
   try {
-    const a = current(id);
+    const a = current(noticed);
     if (!a) return null;
     return ACTIONS[a.action].minGapMs ? await fireHeavy(a, cause) : await fireLight(a, cause);
   } catch (err) {
-    logger.error('Running an automation failed unexpectedly.', { automationId: id, err: serializeError(err) });
+    logger.error('Running an automation failed unexpectedly.', {
+      serverId: noticed.serverId,
+      automationId: noticed.id,
+      err: serializeError(err),
+    });
     return null;
   }
 }
@@ -414,7 +479,7 @@ async function fireLight(a, cause) {
     /** @type {Outcome} */
     let outcome = null;
     await inLine(a.serverId, async () => {
-      const latest = current(a.id); // it may have waited behind others
+      const latest = current(a); // it may have waited behind others
       if (latest) outcome = await settle(latest, cause, () => act(latest, cause), { more });
     });
     if (outcome !== 'again') return outcome;
@@ -425,17 +490,21 @@ async function fireLight(a, cause) {
 /** @param {Automation} a @param {Cause} cause @returns {Promise<Outcome>} */
 async function fireHeavy(a, cause) {
   const gap = ACTIONS[a.action].minGapMs || 0;
-  if (busy.has(a.id)) return null;
+  const run = `${a.key} ${a.armedAt}`; // one that was changed doesn't wait for what it did before
+  if (busy.has(run)) return null;
   if (a.lastTryAt && Date.now() - a.lastTryAt < gap) {
     const words = gap >= 60 * MINUTE ? `${gap / (60 * MINUTE)} hours` : `${gap / MINUTE} minutes`;
     note(a, 'skipped', `It had already run in the last ${words}.`);
     return 'skipped';
   }
-  busy.add(a.id);
+  busy.add(run);
   try {
     const name = db.get('SELECT display_name FROM servers WHERE id = ?', a.serverId)?.display_name;
     const title = `${a.action === 'backup' ? 'Backing up' : 'Restarting'} ${name} (automation)…`;
-    const stillWanted = () => Boolean(current(a.id));
+    const stillWanted = () => {
+      const now = current(a);
+      return Boolean(now && same(now, a)); // what it was told to do meanwhile may be something else
+    };
     return await settle(a, cause, () =>
       a.action === 'backup'
         ? tasks.track(title, { serverId: a.serverId, actor: ACTOR }, (task) =>
@@ -444,7 +513,7 @@ async function fireHeavy(a, cause) {
         : act(a, cause, { stillWanted })
     );
   } finally {
-    busy.delete(a.id);
+    busy.delete(run);
   }
 }
 
@@ -515,7 +584,8 @@ async function settle(a, cause, run, { more = false } = {}) {
   }
 }
 
-const markTried = (a) => db.run('UPDATE automations SET last_try_at = ? WHERE id = ?', Date.now(), a.id);
+const markTried = (a) =>
+  db.run(`UPDATE automation_servers SET last_try_at = ? ${THIS_PART}`, Date.now(), a.id, a.serverId);
 
 /**
  * The Test button: do it once now, for the person who pressed it. The limits
@@ -562,7 +632,7 @@ async function test(serverId, id, { player = null }, user, task = null) {
 
 /** @param {string} serverId @param {string} event @param {Cause} [cause] */
 function fireAll(serverId, event, cause) {
-  return Promise.all(store.listEnabled({ serverId, event }).map((a) => fire(a.id, cause)));
+  return Promise.all(store.listEnabled({ serverId, event }).map((a) => fire(a, cause)));
 }
 
 /** Nothing in the panel's own record or in the world shows this player before `joinedAt`. */
@@ -597,7 +667,7 @@ async function playerMoved(serverId, what, player, at) {
     const due = first.length && isFirstJoin(serverId, player, at) ? [...first, ...every] : every;
     // The log line comes a moment before the player can see the chat.
     await new Promise((resolve) => setTimeout(resolve, options.joinDelayMs).unref());
-    await Promise.all(due.map((a) => fire(a.id, { player })));
+    await Promise.all(due.map((a) => fire(a, { player })));
   } catch (err) {
     logger.error('Handling a player for the automations failed.', { serverId, err: serializeError(err) });
   }
@@ -648,6 +718,8 @@ const DOWN = new Set(['stopped', 'sleeping', 'crashed', 'starting', 'created', '
 async function tick(now = Date.now()) {
   /** @type {Promise<unknown>[]} */
   const runs = [];
+  store.coverNewServers();
+  passOnSilentTurns();
   const servers = db.all('SELECT id, status FROM servers WHERE deleted_at IS NULL');
 
   // Stops and crashes, from the history. Falling asleep ends a run like a stop does.
@@ -736,7 +808,7 @@ function noticeEmpty(serverId, players, now) {
     .map((a) => {
       fired.add(a.id);
       // One that was just saved on an empty server waits for the next time.
-      return a.armedAt > emptyAt ? null : fire(a.id);
+      return a.armedAt > emptyAt ? null : fire(a);
     })
     .filter((run) => run !== null);
 }
@@ -752,14 +824,19 @@ async function noticeDisk() {
     const limit = (a.gb || 0) * GB;
     if (!a.tripped && free < limit) {
       runs.push(
-        fire(a.id, { freeBytes: free }).then((outcome) => {
+        fire(a, { freeBytes: free }).then((outcome) => {
           if (outcome !== 'ok' && outcome !== 'answered') return;
           // Not when someone changed or switched it meanwhile: then it starts afresh.
-          db.run('UPDATE automations SET tripped = 1 WHERE id = ? AND armed_at = ?', a.id, a.armedAt);
+          db.run(
+            `UPDATE automation_servers SET tripped = 1 ${THIS_PART} AND armed_at = ?`,
+            a.id,
+            a.serverId,
+            a.armedAt
+          );
         })
       );
     } else if (a.tripped && free > limit * 1.1) {
-      db.run('UPDATE automations SET tripped = 0 WHERE id = ?', a.id);
+      db.run(`UPDATE automation_servers SET tripped = 0 ${THIS_PART}`, a.id, a.serverId);
     }
   }
   return runs;
@@ -806,6 +883,7 @@ module.exports = {
   tick,
   test,
   pausedUntil,
+  isWaiting,
   forget,
   configure,
   reset,

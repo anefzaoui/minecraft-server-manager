@@ -271,6 +271,7 @@ test('every route that names its server in the body is either under /servers/:id
         'worlds.js': '/api/worlds',
         'blueprints.js': '/api/blueprints',
         'inventory.js': '/api/inventory',
+        'sharedAutomations.js': '/api/automations',
       }[file];
       if (!full) {
         offenders.push(`${file}: ${method.toUpperCase()} ${routePath} (unknown mount prefix, add it to this test)`);

@@ -983,7 +983,7 @@ router.get(
     } else if (tab === 'automations') {
       const automations = require('../../automations');
       context.automations = automations.listFor(row.id, req.user);
-      context.automationForm = automations.formData(row, req.user);
+      context.automationForm = automations.formData(req.user, row.id);
       context.automationEvents = eventsService
         .listEvents({
           serverId: row.id,
@@ -1206,6 +1206,16 @@ router.get('/schedules', (req, res) => {
         serverScoped: t.serverScoped,
       })),
     serverOptions: (res.locals.servers || []).map((s) => ({ id: s.id, name: s.name, asleep: asleep.has(s.id) })),
+  });
+});
+
+router.get('/schedules/automations', (req, res) => {
+  const automations = require('../../automations');
+  res.render('automations', {
+    title: 'Automations',
+    active: 'schedules',
+    automations: automations.listAll(req.user),
+    automationForm: automations.formData(req.user),
   });
 });
 
