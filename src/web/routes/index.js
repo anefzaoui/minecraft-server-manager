@@ -1387,6 +1387,7 @@ router.get(
         port: config.port,
         version: req.app.locals.appVersion,
       },
+      panelUpdateResult: require('../../services/selfUpdate').lastResult(),
       downloader: await require('../../services/mdm').status(),
       defaults: settings.getDefaults(),
       defaultsBase: config.defaults,

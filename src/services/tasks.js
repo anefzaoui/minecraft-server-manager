@@ -9,6 +9,7 @@ const { nanoid } = require('nanoid');
 const logger = require('../logger')(path.basename(__filename));
 const { serializeError } = require('../utils/logSanitize');
 const { holdServer } = require('./opLock');
+const panelHold = require('./panelHold');
 
 const tasks = new Map(); // id -> task
 const TTL_MS = 10 * 60 * 1000; // finished tasks linger for late polls
@@ -28,6 +29,7 @@ const TTL_MS = 10 * 60 * 1000; // finished tasks linger for late polls
  * joining until it is over (services/wake.js).
  */
 function createTask(title, { serverId = null, actor = 'system', changesFiles = false, adminOnly = false } = {}) {
+  panelHold.assertOpen();
   const id = `task_${nanoid(10)}`;
   const task = {
     id,

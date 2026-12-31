@@ -14,6 +14,7 @@
 // the same in-flight promise instead of failing.
 
 const httpError = require('../utils/httpError');
+const panelHold = require('./panelHold');
 
 const inFlightOps = new Map(); // serverId -> { op, promise }
 
@@ -28,6 +29,7 @@ const inFlightOps = new Map(); // serverId -> { op, promise }
  */
 function guardOp(op, fn, getId = (id) => id) {
   return async function guarded(...args) {
+    panelHold.assertOpen();
     const id = getId(...args);
     const existing = inFlightOps.get(id);
     if (existing) {
@@ -128,4 +130,16 @@ async function retryWhileBusy(fn, { retryMs = 20_000, maxWaitMs = 30 * 60_000 } 
   }
 }
 
-module.exports = { guardOp, operationOn, retryWhileBusy, holdServer, heldBy, onWork, HOLD_MAX_SILENCE_MS };
+/** What is running right now, on any server ('backup', 'restore', 'start', 'pack update', …). */
+const running = () => [...new Set([...inFlightOps.keys(), ...holds.keys()])].map(heldBy).filter(Boolean);
+
+module.exports = {
+  guardOp,
+  operationOn,
+  retryWhileBusy,
+  running,
+  holdServer,
+  heldBy,
+  onWork,
+  HOLD_MAX_SILENCE_MS,
+};

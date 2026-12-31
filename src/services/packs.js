@@ -537,6 +537,7 @@ module.exports = {
   packIdentity,
   listPackVersions,
   compareMcVersions,
+  worldMcVersion,
   baselineMcVersion,
   latestFor,
   isNewerThanPinned,

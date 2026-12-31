@@ -690,15 +690,30 @@ router.get('/settings', (req, res) => {
   });
 });
 
-// ---- Panel self-update check ("Update MSM"). Admin-only, on-demand: the
-// Settings page never hits GitHub at render - the button triggers this GET.
+// ---- The panel's own version: what there is, and changing to it. Admin-only, on-demand:
+// the Settings page never hits GitHub at render - the button triggers the first GET.
 router.get(
   '/settings/panel-update',
   requireRoleKeys('admin'),
   asyncHandler(async (req, res, next) => {
-    res.json({ ok: true, update: await panelUpdate.checkLatest({ refresh: req.query.refresh === '1' }) });
+    res.json({ ok: true, ...(await selfUpdate.overview({ refresh: req.query.refresh === '1' })) });
   })
 );
+router.get('/settings/panel-update/status', requireRoleKeys('admin'), (req, res) => {
+  res.json({ ok: true, ...selfUpdate.status() });
+});
+router.post(
+  '/settings/panel-update',
+  requireRoleKeys('admin'),
+  asyncHandler(async (req, res, next) => {
+    const wanted = z.object({ version: z.string().max(20), snapshot: z.string().max(200).nullish() }).parse(req.body);
+    res.json({ ok: true, taskId: await selfUpdate.start(wanted, { actor: req.user.username }) });
+  })
+);
+router.delete('/settings/panel-update/result', requireRoleKeys('admin'), (req, res) => {
+  selfUpdate.dismissResult();
+  res.json({ ok: true });
+});
 
 // ---- Defaults for new servers (admin-configured wizard/blueprint pre-fills) ----
 router.get('/settings/defaults', (req, res) => {
@@ -1024,7 +1039,7 @@ const packs = require('../../services/packs');
 const upgrade = require('../../updates/upgrade');
 const checker = require('../../updates/checker');
 const backups = require('../../services/backups');
-const panelUpdate = require('../../services/panelUpdate');
+const selfUpdate = require('../../services/selfUpdate');
 
 router.post(
   '/packs/resolve',
