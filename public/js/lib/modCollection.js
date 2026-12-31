@@ -5,6 +5,7 @@
 
 import { toast } from './toast.js';
 import { openModal } from './modal.js';
+import { fieldError } from './forms.js';
 import { withBusy } from './loading.js';
 import { friendlyError } from './errors.js';
 import { runTask } from './progress.js';
@@ -30,9 +31,15 @@ export function openCollection(options) {
     <input class="input font-mono" id="mc-link" placeholder="https://modrinth.com/collection/…" autocomplete="off">
     <p class="help">Paste the link of a public Modrinth collection. You see what's in it first, and choose what to ${options.serverId ? 'install' : 'add'}.</p>`;
   const input = content.querySelector('input');
+  const wrong = (message) => {
+    fieldError(input, message);
+    input.focus();
+    return false;
+  };
   const modal = openModal({
     title: 'Add Collection',
     content,
+    submitOnEnter: true,
     actions: [
       { label: 'Cancel', kind: 'ghost' },
       {
@@ -40,28 +47,23 @@ export function openCollection(options) {
         kind: 'primary',
         busyLabel: 'Reading…',
         onClick: async () => {
-          if (!input.value.trim()) {
-            input.focus();
-            return false;
-          }
-          return showCollection({ ...options, collection: input.value.trim(), replaces: () => modal.close() });
+          const collection = input.value.trim();
+          if (!collection) return wrong('Paste the link of a collection first.');
+          fieldError(input);
+          return showCollection({ ...options, collection, replaces: () => modal.close(), onError: wrong });
         },
       },
     ],
   });
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') modal.el.querySelector('.btn-primary').click();
-  });
-  input.focus();
 }
 
 /**
- * Fetch one page of a collection and show it. Resolves false when that failed (already
- * said in a toast). replaces() closes the dialog this one takes over from, once there is
+ * Fetch one page of a collection and show it. Resolves false when that failed, after
+ * saying why in a toast or through onError(message). replaces() closes the dialog this one takes over from, once there is
  * something to show, so the keyboard focus ends up in the new one.
  */
 export async function showCollection(request) {
-  const { replaces, ...options } = request;
+  const { replaces, onError, ...options } = request;
   const { serverId, target, collection, offset = 0 } = options;
   let preview;
   try {
@@ -78,7 +80,8 @@ export async function showCollection(request) {
     preview = data.preview;
   } catch (err) {
     const message = err instanceof TypeError ? friendlyError(err, { action: 'read that collection' }) : err.message;
-    toast(message, { kind: 'error', timeout: 9000 });
+    if (onError) onError(message);
+    else toast(message, { kind: 'error', timeout: 9000 });
     return false;
   }
   replaces?.();

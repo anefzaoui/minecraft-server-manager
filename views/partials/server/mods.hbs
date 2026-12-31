@@ -1,26 +1,17 @@
 <div data-mods-server="{{server.id}}" data-mods-type="{{server.type}}" data-mods-loader="{{server.loader}}" data-mods-mc="{{server.mcForPlayers}}" data-mods-cf="{{#if curseforgeEnabled}}true{{else}}false{{/if}}">
-  <div class="mb-4 flex flex-col sm:flex-row sm:items-center sm:flex-wrap gap-2">
-    {{#if mods.length}}
-    <input class="input sm:max-w-xs" placeholder="Search installed mods…" id="mods-filter">
-    <select class="input w-auto" data-label="Filter by source" id="mods-source">
-      <option value="">All Sources</option><option value="pack">Pack-managed</option><option value="overlay">Custom</option>
-    </select>
-    {{/if}}
-    {{#if perms.files}}
-      <a class="btn btn-sm" href="/servers/{{server.id}}/configs">{{{icon 'settings-2' 'size-3.5'}}} Config Files</a>
-    {{/if}}
-    <div class="grid grid-cols-2 gap-2 sm:ml-auto sm:flex sm:flex-wrap{{#unless perms.content}} hidden{{/unless}}">
-      {{#if hasModUpdates}}
-      <button class="btn btn-ghost btn-sm text-warn" id="mods-update-all" data-tip="Apply every available update, then restart the server once.">{{{icon 'circle-arrow-up' 'size-3.5'}}} Update All</button>
-      {{/if}}
-      <button class="btn btn-sm" id="mods-search">{{{icon 'search' 'size-3.5'}}} Search Mods</button>
+  {{#if perms.content}}
+    <div class="mb-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+      <button class="btn btn-primary btn-sm" id="mods-search">{{{icon 'search' 'size-3.5'}}} Search Mods</button>
+      <button class="btn btn-sm" id="mods-add-url">{{{icon 'link' 'size-3.5'}}} Add by URL</button>
+      <button class="btn btn-sm" id="mods-upload-jar" data-tip="Add .jar files from this computer. You can also drop them anywhere on this page.">{{{icon 'upload' 'size-3.5'}}} Upload Jar</button>
       <button class="btn btn-sm" id="mods-import-zip" data-tip="Modrinth .mrpack, CurseForge modpack export, or any zip of mod jars.">{{{icon 'archive' 'size-3.5'}}} Import Zip</button>
-      <button class="btn btn-sm" id="mods-upload-jar" data-tip="Add .jar files from this computer.">{{{icon 'upload' 'size-3.5'}}} Upload Jar</button>
       <button class="btn btn-sm" id="mods-collection" data-tip="Install the mods of a public Modrinth collection.">{{{icon 'layers' 'size-3.5'}}} Add Collection</button>
-      <button class="btn btn-primary btn-sm col-span-2" id="mods-add-url">{{{icon 'plus' 'size-3.5'}}} Add by URL</button>
       {{! button labels kept in sync with the modal titles in mods.js }}
+      {{#if hasModUpdates}}
+      <button class="btn btn-sm text-warn" id="mods-update-all" data-tip="Apply every available update, then restart the server once.">{{{icon 'circle-arrow-up' 'size-3.5'}}} Update All</button>
+      {{/if}}
     </div>
-  </div>
+  {{/if}}
 
   {{! Populated by JS when the pack has mods that need manual action (MODS_NEED_DOWNLOAD.txt). }}
   <div id="mods-pending" class="mb-4 hidden"></div>
@@ -71,92 +62,105 @@
 
   {{#if mods.length}}
   <div class="card overflow-x-auto">
-    <table class="table-base table-stack" id="mods-table">
+    <table class="table-base table-stack" id="mods-table" data-table="mods" data-table-noun="mod|mods">
       <thead><tr>
-        <th>Mod</th><th>Source</th><th>Version</th><th class="text-right">Size</th><th>Status</th><th class="text-right">Actions</th>
+        {{! The name gets the room: what matters least starts hidden, and Columns brings it back. }}
+        <th data-col="name" data-locked data-filter="none" class="sm:w-full">Mod</th>
+        <th data-col="status" data-filter="choice" data-quick>Status</th>
+        <th data-col="version" data-type="version" data-filter="none">Version</th>
+        <th data-col="source" data-filter="choice"{{#unless hasPackMods}} data-hidden{{/unless}}>Source</th>
+        <th data-col="size" data-type="size" data-first="desc" data-hidden class="text-right">Size</th>
+        {{#if perms.content}}<th data-col="actions" data-type="none" class="text-right">Actions</th>{{/if}}
       </tr></thead>
       <tbody>
         {{#each mods}}
-          <tr class="{{#unless enabled}}opacity-60{{/unless}}" data-mod-row data-file="{{file}}" data-name="{{name}}" data-source="{{source}}" data-enabled="{{#if (and enabled (not leavingOut))}}true{{else}}false{{/if}}">
-            {{! w-full + max-w-0 (sm+ only) so `truncate` actually engages - long mod file
-                names were widening the table into horizontal scroll. }}
-            <td data-th="" class="sm:w-full sm:max-w-0">
-              <div class="flex items-center gap-2.5">
+          <tr data-mod-row data-file="{{file}}" data-name="{{name}}" data-source="{{source}}" data-enabled="{{#if (and enabled (not leavingOut))}}true{{else}}false{{/if}}" data-update="{{updateAvailable}}" data-ignored="{{updateIgnored}}" data-pinned="{{#if updatePinned}}true{{/if}}" data-can-pin="{{#if canPin}}true{{/if}}" data-revert="{{revertTo}}">
+            <td data-th="" data-value="{{name}}" data-search="{{file}}">
+              <div class="flex w-full items-center gap-2.5 sm:min-w-52{{#unless enabled}} opacity-60{{/unless}}">
                 {{#if iconUrl}}
                   <img src="{{iconUrl}}" alt="" loading="lazy" data-mod-icon class="size-8 shrink-0 rounded bg-inset object-cover">
                 {{else}}
                   <span class="grid size-8 shrink-0 place-items-center rounded bg-inset text-ink-faint">{{{icon 'puzzle' 'size-4'}}}</span>
                 {{/if}}
-                <div class="min-w-0">
-                  <div class="truncate font-medium" title="{{name}}">{{name}}</div>
-                  <div class="truncate font-mono text-xs text-ink-faint" title="{{file}}">{{file}}</div>
+                <div class="min-w-0 flex-1">
+                  <div class="line-clamp-2 font-medium [overflow-wrap:anywhere]" title="{{name}}">{{name}}{{#if (eq kind 'datapack')}} <span class="badge">Datapack</span>{{/if}}</div>
+                  <div class="line-clamp-1 break-all font-mono text-xs text-ink-faint" title="{{file}}">{{file}}</div>
                 </div>
               </div>
             </td>
-            <td data-th="Source">
-              {{#if (eq source 'pack')}}
-                <span class="badge badge-info">pack</span>
-              {{else if (eq source 'overlay')}}
-                <span class="badge badge-ok">custom</span>
-                {{#if sharedWith}}<div class="mt-1 text-[11px] text-ink-faint">on {{sharedWith}} server{{#if (gt sharedWith 1)}}s{{/if}}</div>{{/if}}
-              {{else}}
-                <span class="badge">file</span>
-              {{/if}}
-              {{#if (eq kind 'datapack')}}<div class="mt-1"><span class="badge">datapack</span></div>{{/if}}
+            {{! data-values: what the chips above the table filter by. One mod can be several of these. }}
+            <td data-th="Status" data-values="{{states}}">
+              <div class="flex flex-wrap items-center justify-end gap-1 text-xs sm:justify-start">
+                {{#if missing}}
+                  <span class="font-medium text-danger" data-tip="File missing on disk. Reinstall it from the library.">Missing</span>
+                {{else if enabled}}
+                  {{#if leavingOut}}<span class="whitespace-nowrap font-medium text-warn">Off After Restart</span>{{else}}<span class="font-medium text-ok">Enabled</span>{{/if}}
+                {{else}}
+                  <span class="font-medium text-ink-faint">Disabled</span>
+                {{/if}}
+                {{#if updatePinned}}<span class="badge" data-tip="Automatic updates leave this one alone.">Pinned</span>{{/if}}
+              </div>
             </td>
-            <td data-th="Version">
-              {{default version '-'}}
-              {{#if updateAvailable}}<span class="badge badge-warn ml-1 whitespace-nowrap normal-case" data-tip="Update available">→ {{updateAvailable}}</span>{{/if}}
-              {{#if updateIgnored}}<span class="badge ml-1 text-ink-faint" data-tip="This update is ignored and won't be applied.">ignored → {{updateIgnored}}</span>{{/if}}
-              {{#if updatePinned}}<span class="badge ml-1" data-tip="Automatic updates leave this one alone.">pinned</span>{{/if}}
-              {{#if revertTo}}<div class="mt-1 text-[11px] text-ink-faint">updated from {{revertTo}}</div>{{/if}}
+            <td data-th="Version" data-value="{{version}}" data-search="{{updateAvailable}}">
+              <div class="text-right sm:max-w-32 sm:text-left">
+                <div class="[overflow-wrap:anywhere]">{{default version '-'}}</div>
+                {{#if updateAvailable}}<div class="text-xs font-medium text-warn [overflow-wrap:anywhere]">{{updateAvailable}} available</div>{{/if}}
+                {{#if updateIgnored}}<div class="text-xs text-ink-faint [overflow-wrap:anywhere]" data-tip="This update is ignored and won't be applied.">{{updateIgnored}} ignored</div>{{/if}}
+                {{#if revertTo}}<div class="text-xs text-ink-faint [overflow-wrap:anywhere]">Updated from {{revertTo}}</div>{{/if}}
+              </div>
             </td>
-            <td data-th="Size" class="whitespace-nowrap text-right text-ink-faint">{{bytes size}}</td>
-            <td data-th="Status">
-              {{#if missing}}
-                <span class="text-xs font-medium text-danger" data-tip="File missing on disk. Reinstall it from the library.">Missing</span>
-              {{else if enabled}}
-                {{#if leavingOut}}<span class="text-xs font-medium text-warn">Off After Restart</span>{{else}}<span class="text-xs font-medium text-ok">Enabled</span>{{/if}}
-              {{else}}
-                <span class="text-xs font-medium text-ink-faint">Disabled</span>
-              {{/if}}
-            </td>
-            <td data-th="" class="text-right">
-              <div class="flex flex-wrap gap-1 sm:inline-flex sm:flex-nowrap">
-                {{#if updateAvailable}}
-                  <button class="btn btn-ghost btn-sm text-warn" data-mod-update data-tip="Update to {{updateAvailable}}, then restart the server.">{{{icon 'circle-arrow-up' 'size-3.5'}}} Update</button>
-                  <button class="btn btn-ghost btn-sm" data-mod-ignore-update data-tip="Ignore this update: stop offering {{updateAvailable}}." aria-label="Ignore the update of {{name}}">{{{icon 'bell-off' 'size-3.5'}}}</button>
-                {{/if}}
-                {{#if updateIgnored}}
-                  <button class="btn btn-ghost btn-sm" data-mod-unignore-update data-tip="Offer {{updateIgnored}} again.">{{{icon 'bell' 'size-3.5'}}} Un-ignore</button>
-                {{/if}}
-                {{#if updatePinned}}
-                  <button class="btn btn-ghost btn-sm" data-mod-pin="false" data-tip="Unpin: let automatic updates include it again." aria-label="Unpin {{name}}">{{{icon 'pin-off' 'size-3.5'}}}</button>
-                {{else if canPin}}
-                  <button class="btn btn-ghost btn-sm" data-mod-pin="true" data-tip="Pin: automatic updates leave it on this version." aria-label="Pin {{name}} on this version">{{{icon 'pin' 'size-3.5'}}}</button>
-                {{/if}}
-                {{#if revertTo}}
-                  <button class="btn btn-ghost btn-sm" data-mod-revert data-revert-to="{{revertTo}}" data-tip="Put this mod back on {{revertTo}}, then restart the server.">{{{icon 'undo-2' 'size-3.5'}}} Revert</button>
-                {{/if}}
-                {{#unless (or missing fixed)}}
-                  <button class="btn btn-ghost btn-sm" data-mod-toggle data-tip="Takes effect the next time the server starts.">{{#if (and enabled (not leavingOut))}}Disable{{else}}Enable{{/if}}</button>
-                {{/unless}}
-                {{#if (ne source 'pack')}}
-                  <button class="btn btn-ghost btn-sm text-danger" data-mod-delete aria-label="Delete {{name}}">{{{icon 'x' 'size-3.5'}}}</button>
+            <td data-th="Source" data-values="{{#if (eq source 'pack')}}Pack-Managed{{else if (eq source 'overlay')}}Custom{{else}}Other File{{/if}}{{#if (eq kind 'datapack')}}|Datapack{{/if}}">
+              <div class="flex flex-wrap items-center justify-end gap-1 sm:justify-start">
+                {{#if (eq source 'pack')}}
+                  <span class="badge badge-info whitespace-nowrap">Pack-Managed</span>
+                {{else if (eq source 'overlay')}}
+                  <span class="badge badge-ok">Custom</span>
+                  {{#if (gt sharedWith 1)}}<span class="whitespace-nowrap text-xs text-ink-faint">on {{sharedWith}} servers</span>{{/if}}
+                {{else}}
+                  <span class="badge whitespace-nowrap">Other File</span>
                 {{/if}}
               </div>
             </td>
+            <td data-th="Size" data-value="{{size}}" class="whitespace-nowrap text-right text-ink-soft">{{bytes size}}</td>
+            {{#if @root.perms.content}}
+            <td data-th="" class="text-right">
+              <div class="flex flex-wrap gap-1 sm:inline-flex sm:gap-0 sm:flex-nowrap">
+                {{#if updateAvailable}}
+                  <button class="btn btn-ghost btn-sm text-warn" data-mod-update data-tip="Update to {{updateAvailable}}, then restart the server." aria-label="Update {{name}} to {{updateAvailable}}">{{{icon 'circle-arrow-up' 'size-4'}}}</button>
+                {{/if}}
+                {{#unless (or missing fixed)}}
+                  <button class="btn btn-ghost btn-sm" data-mod-toggle data-tip="Takes effect the next time the server starts." aria-label="{{#if (and enabled (not leavingOut))}}Disable{{else}}Enable{{/if}} {{name}}">{{#if (and enabled (not leavingOut))}}Disable{{else}}Enable{{/if}}</button>
+                {{/unless}}
+                {{#if (or updateAvailable updateIgnored updatePinned canPin revertTo (ne source 'pack'))}}
+                  <button class="btn btn-ghost btn-sm" data-menu="mod-menu" aria-haspopup="menu" aria-expanded="false" data-tip="More actions." aria-label="More actions for {{name}}">{{{icon 'ellipsis' 'size-3.5'}}}</button>
+                {{/if}}
+              </div>
+            </td>
+            {{/if}}
           </tr>
         {{/each}}
       </tbody>
     </table>
   </div>
+  {{! One menu for every row: mods.js takes away what doesn't apply to the row it opens on. }}
+  <template id="mod-menu">
+    <button data-mod-act="ignore">{{{icon 'bell-off' 'size-3.5'}}} Ignore This Update</button>
+    <button data-mod-act="offer">{{{icon 'bell' 'size-3.5'}}} Offer the Update Again</button>
+    <button data-mod-act="pin" data-tip="Automatic updates leave it on this version.">{{{icon 'pin' 'size-3.5'}}} Pin on This Version</button>
+    <button data-mod-act="unpin" data-tip="Let automatic updates include it again.">{{{icon 'pin-off' 'size-3.5'}}} Unpin</button>
+    <button data-mod-act="revert">{{{icon 'undo-2' 'size-3.5'}}} Revert to the Earlier Build…</button>
+    <button class="text-danger" data-mod-act="delete">{{{icon 'trash-2' 'size-3.5'}}} Delete…</button>
+  </template>
   {{! Cloned in by the global image-error handler (app.js) when a /library/icons
       request 404s, so a stale icon path degrades to this exact placeholder
       instead of a broken-image glyph. }}
   <template id="mod-icon-fallback"><span class="grid size-8 shrink-0 place-items-center rounded bg-inset text-ink-faint">{{{icon 'puzzle' 'size-4'}}}</span></template>
   {{else}}
-    {{> empty-state iconName='puzzle' title='No Mods Installed Yet' message='Search Modrinth or CurseForge; add a mod, plugin, or datapack by URL; add a Modrinth collection; or import a zip with the buttons above. Custom content lives in the shared library and survives pack updates.'}}
+    {{#if perms.content}}
+      {{> empty-state iconName='puzzle' title='No Mods Installed Yet' message='Search Modrinth or CurseForge; add a mod, plugin, or datapack by URL; add a Modrinth collection; or import a zip with the buttons above. Custom content lives in the shared library and survives pack updates.'}}
+    {{else}}
+      {{> empty-state iconName='puzzle' title='No Mods Installed Yet' message='Nobody has added one to this server. You need the Content permission to add one.'}}
+    {{/if}}
   {{/if}}
 </div>
 <script type="module" src="/js/pages/mods.js"></script>

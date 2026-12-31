@@ -25,3 +25,13 @@ test('a ban date reads as the same moment as the other forms', async () => {
   assert.equal(formatDateTime('forever', utc), '');
   assert.equal(timeAgo('(unknown)'), '');
 });
+
+test('a timezone reads as people say it', async () => {
+  const { timezoneName } = await browserModule('datetime');
+  const winter = Date.UTC(2026, 0, 5);
+  assert.equal(timezoneName('Etc/GMT-1', winter), 'UTC+1');
+  assert.equal(timezoneName('Etc/GMT+5', winter), 'UTC-5');
+  assert.equal(timezoneName('UTC', winter), 'UTC');
+  assert.equal(timezoneName('America/New_York', winter), 'America/New York (UTC-5)');
+  assert.equal(timezoneName('Europe/Paris', Date.UTC(2026, 6, 5)), 'Europe/Paris (UTC+2)');
+});

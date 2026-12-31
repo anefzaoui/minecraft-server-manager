@@ -101,7 +101,11 @@ async function sendChat(serverId, opts = {}) {
       );
     }
     const out = cleanText(stdout);
-    if (out.trim() && /Unknown or incomplete|Incorrect argument|Expected|No player was found|<--\[HERE\]/i.test(out)) {
+    if (/No player was found/i.test(out)) {
+      const who = target.startsWith('@') ? 'Nobody is online' : `${target} is not online`;
+      throw httpError(409, `${who}, so the message was not sent.`);
+    }
+    if (out.trim() && /Unknown or incomplete|Incorrect argument|Expected|<--\[HERE\]/i.test(out)) {
       throw httpError(502, 'The server rejected the message. Check the console for details.');
     }
   }

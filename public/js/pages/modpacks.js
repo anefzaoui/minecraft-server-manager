@@ -6,6 +6,8 @@ import { friendlyError } from '../lib/errors.js';
 import { confirmDialog } from '../lib/confirm.js';
 import { runTask } from '../lib/progress.js';
 import { askAboutKeptFiles } from '../lib/keptFiles.js';
+import { enhanceCards } from '../lib/cardList.js';
+import { setBusy } from '../lib/loading.js';
 import { openModal } from '../lib/modal.js';
 import { escapeHtml } from '../lib/format.js';
 import { changePackVersion } from '../lib/packVersion.js';
@@ -32,17 +34,21 @@ export function formatDownloads(n) {
 /**
  * showPackDetails({ platform, ref }) for browsed packs, or
  * showPackDetails({ installedServerId }) for a server's pinned pack (adds the
- * pack-managed mod list + a link to the server).
+ * pack-managed mod list + a link to the server). With `button`, that button shows
+ * the wait; without one a small dialog does.
  */
-export async function showPackDetails({ platform, ref, installedServerId } = {}) {
+export async function showPackDetails({ platform, ref, installedServerId, button = null } = {}) {
   const qs = installedServerId
     ? `serverId=${encodeURIComponent(installedServerId)}`
     : `platform=${encodeURIComponent(platform)}&ref=${encodeURIComponent(ref)}`;
-  const loading = openModal({
-    title: 'Loading pack details…',
-    size: 'sm',
-    content: '<p class="text-sm text-ink-faint">Fetching from the platform…</p>',
-  });
+  if (button?.disabled) return;
+  const loading = button
+    ? { close: setBusy(button) }
+    : openModal({
+        title: 'Loading pack details…',
+        size: 'sm',
+        content: '<p class="text-sm text-ink-faint">Asking the platform…</p>',
+      });
   let pack;
   try {
     const res = await fetch(`/api/packs/details?${qs}`);
@@ -215,10 +221,7 @@ function initPage() {
   let popularShown = [];
   const popularLists = new Map(); // platform -> packs, for this visit
 
-  document.getElementById('packs-install-btn')?.addEventListener('click', () => {
-    q.focus();
-    q.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  });
+  enhanceCards(page.querySelector('[data-cards]'));
 
   platformsEl.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-platform]');
@@ -242,6 +245,11 @@ function initPage() {
       return;
     }
     timer = setTimeout(search, 350);
+  });
+  q.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || !q.value.trim()) return;
+    clearTimeout(timer);
+    search();
   });
 
   let searchSeq = 0; // slow earlier responses must not repaint over newer ones
@@ -298,12 +306,12 @@ function initPage() {
   function renderResults() {
     if (!lastResults.length) {
       resultsEl.innerHTML =
-        '<div class="card p-4 text-sm text-ink-faint">No modpacks found. Try another search term.</div>';
+        '<div class="card p-4 text-sm text-ink-faint md:col-span-full">No modpacks found. Try another name, or the other platform.</div>';
       return;
     }
     // Both platforms return a capped page - say what's shown, never imply "all".
     const heading = resultsWrap.querySelector('h3');
-    if (heading) heading.textContent = `Search results: top ${lastResults.length} matches`;
+    if (heading) heading.textContent = `Search Results (${lastResults.length})`;
     resultsEl.innerHTML = lastResults.map(packCard).join('');
   }
 
@@ -319,8 +327,8 @@ function initPage() {
         </div>
         <p class="mt-2 line-clamp-2 flex-1 text-xs text-ink-faint">${escapeHtml(p.description || '')}</p>
         <div class="mt-3 flex gap-2 border-t border-line pt-3">
-          <button type="button" class="btn btn-ghost btn-sm" data-details="${i}">Details</button>
-          <button type="button" class="btn btn-sm ml-auto" data-create="${i}">Create a Server</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-details="${i}" aria-label="Details of ${escapeHtml(p.name)}">Details</button>
+          <button type="button" class="btn btn-sm ml-auto" data-create="${i}" aria-label="Create a server with ${escapeHtml(p.name)}">Create a Server</button>
         </div>
       </div>`;
   }
@@ -329,7 +337,7 @@ function initPage() {
     const detailsBtn = e.target.closest('[data-details]');
     if (detailsBtn) {
       const p = list()[Number(detailsBtn.dataset.details)];
-      if (p) showPackDetails({ platform: p.platform, ref: p.ref });
+      if (p) showPackDetails({ platform: p.platform, ref: p.ref, button: detailsBtn });
       return;
     }
     const createBtn = e.target.closest('[data-create]');
@@ -432,7 +440,7 @@ function initPage() {
 
     // Anywhere else on the card (but not a link) → details modal.
     if (e.target.closest('a')) return;
-    showPackDetails({ installedServerId: serverId });
+    showPackDetails({ installedServerId: serverId, button: card.querySelector('[data-pack-details]') });
   });
 }
 

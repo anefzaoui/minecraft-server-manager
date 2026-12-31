@@ -119,7 +119,7 @@ A server that [sleeps](servers.md#sleeping-servers) is started for its update an
 
 Nothing is updated while the server is off, is not healthy, or has saved settings waiting for a rebuild. A server that follows the newest Minecraft version is left alone too: pick a fixed version first.
 
-To keep one mod out, use the pin on its row on the **Mods** tab. An update you ignored is skipped as well, until a newer one appears.
+To keep one mod out, open the **⋯** menu of its row on the **Mods** tab and choose **Pin on This Version**. An update you ignored is skipped as well, until a newer one appears.
 
 ## Updating the panel itself
 

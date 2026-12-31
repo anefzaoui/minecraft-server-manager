@@ -1750,6 +1750,7 @@ router.post(
 
 // ---- Schedules ----
 const scheduler = require('../../services/scheduler');
+const { cronText } = require('../../utils/cronText');
 
 // Validate a cron expression and preview the next 3 runs.
 router.get('/schedules/preview', (req, res) => {
@@ -1758,10 +1759,14 @@ router.get('/schedules/preview', (req, res) => {
     if (!expr) throw new Error('Empty expression');
     const { Cron } = require('croner');
     const runs = new Cron(expr, { timezone: settingsService.getTimezone() }).nextRuns(3).map((d) => d.toISOString());
-    res.json({ ok: true, cron: expr, runs });
+    res.json({ ok: true, cron: expr, text: cronText(expr), runs });
   } catch (err) {
     logger.debug('Rejected an invalid cron expression.', { cron: expr, reason: err.message });
-    res.status(400).json({ ok: false, error: `Invalid cron expression: ${err.message}` });
+    res.status(400).json({
+      ok: false,
+      error:
+        'That is not a valid cron expression. Use five fields: minute, hour, day of the month, month, and weekday.',
+    });
   }
 });
 
@@ -1792,18 +1797,18 @@ function requireScheduleAccess(req, serverId, taskType) {
   }
 }
 
+const scheduleInput = z.object({
+  serverId: z.string().trim().max(40).nullable().optional(),
+  taskType: z.enum(TASK_TYPE_KEYS),
+  cron: z.string().trim().min(5).max(60),
+  payload: z.record(z.string(), z.any()).optional(),
+  enabled: z.coerce.boolean().optional(),
+});
+
 router.post(
   '/schedules',
   asyncHandler((req, res, next) => {
-    const input = z
-      .object({
-        serverId: z.string().trim().max(40).nullable().optional(),
-        taskType: z.enum(TASK_TYPE_KEYS),
-        cron: z.string().trim().min(5).max(60),
-        payload: z.record(z.string(), z.any()).optional(),
-        enabled: z.coerce.boolean().optional(),
-      })
-      .parse(req.body);
+    const input = scheduleInput.parse(req.body);
     requireScheduleAccess(req, input.serverId || null, input.taskType);
     const scoped = scheduler.TASK_TYPES[input.taskType] && scheduler.TASK_TYPES[input.taskType].serverScoped;
     res.status(201).json({
@@ -1830,6 +1835,26 @@ router.post(
     if (job) requireScheduleAccess(req, job.server_id, job.task_type);
     scheduler.setEnabled(req.params.id, enabled, { actor: req.user.username });
     res.json({ ok: true });
+  })
+);
+
+// Changed in place: the schedule keeps its id, its last run, and its history.
+router.put(
+  '/schedules/:id',
+  asyncHandler((req, res, next) => {
+    const input = scheduleInput.parse(req.body);
+    const job = db.get('SELECT server_id, task_type FROM schedules WHERE id = ?', req.params.id);
+    if (!job) throw httpError(404, 'This schedule no longer exists. Refresh the page.');
+    // Both what it is now and what it becomes.
+    requireScheduleAccess(req, job.server_id, job.task_type);
+    requireScheduleAccess(req, input.serverId || null, input.taskType);
+    const { serverScoped } = scheduler.TASK_TYPES[input.taskType];
+    const schedule = scheduler.updateSchedule(
+      req.params.id,
+      { ...input, serverId: serverScoped ? input.serverId || null : null },
+      { actor: req.user.username }
+    );
+    res.json({ ok: true, schedule });
   })
 );
 
@@ -2672,20 +2697,17 @@ router.post(
   asyncHandler((req, res, next) => {
     const server = requireServer(req.params.id);
     const actor = req.user.username;
+    // The mods the person was asked about. Without them (another client), all that wait.
+    const { files } = z
+      .object({ files: z.array(z.string().min(1).max(300)).max(5000).optional() })
+      .parse(req.body || {});
     const taskId = tasks.run(
       `Updating mods on ${server.display_name}…`,
       { serverId: server.id, actor, changesFiles: true },
       async (t) => {
-        const rows = db.all(
-          `SELECT sc.id, sc.name
-             FROM server_content sc
-             JOIN library_files lf ON lf.id = sc.library_id
-             JOIN update_checks uc ON uc.subject_type = 'content' AND uc.subject_id = sc.id
-            WHERE sc.server_id = ? AND sc.managed_by = 'overlay' AND lf.project_id IS NOT NULL
-              AND uc.latest_name IS NOT NULL AND uc.latest_name != sc.version
-              AND (sc.ignored_update_version IS NULL OR sc.ignored_update_version != uc.latest_name)`,
-          server.id
-        );
+        const rows = mods
+          .waitingUpdates(await mods.listContent(server.id))
+          .filter((mod) => !files || files.includes(mod.file));
         const updated = [];
         const failed = [];
         for (const row of rows) {

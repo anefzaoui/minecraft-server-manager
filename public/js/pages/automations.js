@@ -1,5 +1,7 @@
 // Automations tab: "when this happens, do that". Ready-made examples open the
 // same short form as an empty start; the server checks everything again.
+import { enhanceCards } from '../lib/cardList.js';
+import { fieldError } from '../lib/forms.js';
 import { toast } from '../lib/toast.js';
 import { friendlyError } from '../lib/errors.js';
 import { openModal } from '../lib/modal.js';
@@ -15,6 +17,7 @@ if (root) init(root);
 
 function init(root) {
   const { serverId, serverName } = root.dataset;
+  enhanceCards(root.querySelector('[data-cards]'));
   const read = (id) => JSON.parse(document.getElementById(id).textContent);
   const automations = read('automations-data');
   const form = read('automations-form');
@@ -164,8 +167,9 @@ function init(root) {
     openModal({
       title: id ? 'Edit Automation' : 'Add Automation',
       content,
+      submitOnEnter: true,
       actions: [
-        { label: 'Cancel' },
+        { label: 'Cancel', kind: 'ghost' },
         {
           label: id ? 'Save Changes' : 'Add Automation',
           kind: 'primary',
@@ -175,7 +179,16 @@ function init(root) {
             const action = actionOf(content.querySelector('#am-action').value);
             const body = { event: event.key, action: action.key };
             if (event.option) body[event.option.key] = typed[event.option.key] ?? event.option.fallback;
-            if (action.input) body[action.input] = typed[action.input];
+            if (action.input) {
+              const field = content.querySelector('#am-text');
+              const what = action.input === 'command' ? 'the command to run' : 'the message to send';
+              fieldError(field, field.value.trim() ? '' : `Type ${what}.`);
+              if (!field.value.trim()) {
+                field.focus();
+                return false;
+              }
+              body[action.input] = typed[action.input];
+            }
             const error = at('error');
             error.hidden = true;
             try {
@@ -251,23 +264,25 @@ function init(root) {
         <label class="label" for="am-player">Player to test it with</label>
         <input class="input" id="am-player" list="am-players" autocomplete="off" spellcheck="false" maxlength="17"
           placeholder="Steve" value="${esc(form.players[0] || '')}">
-        <datalist id="am-players">${form.players.map((p) => `<option value="${esc(p)}"></option>`).join('')}</datalist>
-        <p class="help text-danger" role="alert" hidden>Type a player name: up to 16 letters, digits, and underscores.</p>`;
+        <datalist id="am-players">${form.players.map((p) => `<option value="${esc(p)}"></option>`).join('')}</datalist>`;
       let picked = null;
       openModal({
         title: 'Test Automation',
         content,
         size: 'sm',
+        submitOnEnter: true,
         onClose: () => resolve(picked),
         actions: [
-          { label: 'Cancel' },
+          { label: 'Cancel', kind: 'ghost' },
           {
             label: 'Next',
             kind: 'primary',
             onClick: () => {
-              const name = content.querySelector('input').value.trim();
+              const field = content.querySelector('input');
+              const name = field.value.trim();
               if (!PLAYER_NAME_RE.test(name)) {
-                content.querySelector('[role="alert"]').hidden = false;
+                fieldError(field, 'Type a player name: up to 16 letters, digits, and underscores.');
+                field.focus();
                 return false;
               }
               picked = name;

@@ -455,6 +455,9 @@ async function listContent(serverId) {
   return items.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** Of what listContent() gave: the mods Update All updates, which is what the page names before it. */
+const waitingUpdates = (items) => items.filter((m) => m.updateAvailable && m.source === 'overlay' && !m.missing);
+
 /** The setting that keeps single mods of this server's pack out, or null when its installer has none. */
 function excludeVariable(server) {
   if (server.type === 'AUTO_CURSEFORGE') return 'CF_EXCLUDE_MODS';
@@ -1550,6 +1553,7 @@ module.exports = {
   setIgnoredUpdate,
   setUpdatePinned,
   applyOverlayUpdate,
+  waitingUpdates,
   resolveDownload,
   buildRef,
   swapOverlayBuild,

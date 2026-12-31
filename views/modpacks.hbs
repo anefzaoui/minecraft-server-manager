@@ -2,18 +2,14 @@
 
 <div id="modpacks-page">
   <div class="mb-4 flex flex-col sm:flex-row sm:items-center sm:flex-wrap gap-2">
-    <input class="input min-w-0 sm:max-w-md sm:flex-1" id="packs-q" placeholder="Search modpacks, e.g. Simply Optimized, All the Mods…" autocomplete="off">
+    <input class="input min-w-0 sm:max-w-md sm:flex-1" type="text" enterkeyhint="search" id="packs-q" placeholder="Search modpacks, such as All the Mods…" aria-label="Search modpacks" autocomplete="off">
     <div class="seg" id="packs-platforms" role="group" aria-label="Search platform">
       <button type="button" class="seg-btn" aria-pressed="true" data-platform="modrinth">Modrinth</button>
       <button type="button" class="seg-btn" aria-pressed="false" data-platform="curseforge">CurseForge</button>
     </div>
-    <div class="flex flex-wrap gap-2 sm:ml-auto">
-      {{! Honest label + weight: this button focuses the search field, it doesn't install anything. }}
-      <button class="btn" id="packs-install-btn">{{{icon 'search' 'size-4'}}} Search Packs</button>
-      {{#if (eq user.role 'admin')}}
-        <a href="/settings" class="btn">{{{icon 'key' 'size-4'}}} API Keys</a>
-      {{/if}}
-    </div>
+    {{#if (eq user.role 'admin')}}
+      <a href="/settings" class="btn btn-ghost btn-sm self-start sm:ml-auto sm:self-auto">{{{icon 'key' 'size-4'}}} API Keys</a>
+    {{/if}}
   </div>
 
   <div class="hidden" id="packs-results-wrap">
@@ -29,16 +25,21 @@
 
   {{! Same column count as search results - the same card width jumped between
       the two sections at xl. }}
+  <div data-cards data-cards-noun="modpack|modpacks">
+  {{#if (gt packServers.length 7)}}
+    {{#> cards-bar many='installed modpacks' sorted=true}}<option value="">Default Order</option><option value="name">Name</option><option value="server">Server</option><option value="update:desc">Updates First</option>{{/cards-bar}}
+  {{/if}}
   <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3" id="packs-installed">
     {{#each packServers}}
       <div class="card cursor-pointer p-4 transition hover:border-line-strong hover:shadow-raised" style="border-top: 3px solid {{accent}}"
+           data-card data-search="{{pack.name}} {{name}} {{platformName pack.platform}}" data-sort-name="{{pack.name}}" data-sort-server="{{name}}" data-sort-update="{{#if updateAvailable}}1{{else}}0{{/if}}"
            data-pack-card data-server-id="{{id}}" data-server-name="{{name}}"
            data-pack-name="{{pack.name}}" data-current="{{pack.version}}" data-latest="{{pack.latest}}"
            {{#if pack.latestVersionId}}data-version-id="{{pack.latestVersionId}}"{{/if}}>
         <div class="flex items-center gap-3">
           <img src="{{iconSrc this.icon}}" alt="" class="size-10 shrink-0 rounded-md" style="background: {{accent}}" data-fallback-icon="/icons/servers/grass.svg">
           <div class="min-w-0 flex-1">
-            <div class="truncate font-semibold" title="{{pack.name}}">{{pack.name}}</div>
+            <button type="button" class="block max-w-full truncate text-left font-semibold hover:underline" title="{{pack.name}}" data-pack-details>{{pack.name}}</button>
             <div class="text-xs text-ink-faint">{{platformName pack.platform}} · on <a href="/servers/{{id}}" class="text-link hover:underline">{{name}}</a></div>
             <div class="truncate text-xs text-ink-soft" title="{{pack.version}}">Version {{pack.version}}</div>
           </div>
@@ -57,6 +58,7 @@
         </div>
       </div>
     {{/each}}
+  </div>
   </div>
 
   {{! Below the installed packs on purpose: it arrives after the page and must not push them down. }}
