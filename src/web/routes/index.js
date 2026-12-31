@@ -960,7 +960,7 @@ router.get(
         context.playersData = context.players.map((p) =>
           Object.fromEntries(Object.entries(p).filter(([, v]) => v !== null && v !== false))
         );
-        context.bannedIps = playersService.listBannedIps(row.id);
+        context.bannedIps = perms.players ? playersService.listBannedIps(row.id) : [];
         context.whitelistEnforced = playersService.getWhitelistEnforced(row.id);
       } catch (err) {
         pageDegraded('server-players-tab', err);

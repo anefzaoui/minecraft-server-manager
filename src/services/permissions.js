@@ -366,17 +366,28 @@ function canOnAnyServer(user, cap) {
  * @returns {Set<string>}
  */
 function visibleServerIds(user) {
+  return serverIdsWith(user, 'view');
+}
+
+/**
+ * Ids of every server where the user has a capability, as visibleServerIds() says it for `view`.
+ * @param {{ id: string, role: string } | null | undefined} user
+ * @param {Capability} cap
+ * @returns {Set<string>}
+ */
+function serverIdsWith(user, cap) {
   const all = new Set(db.all('SELECT id FROM servers').map((r) => r.id));
   if (!user) return new Set();
   if (user.role === 'admin') return all;
   const rows = db.all('SELECT server_id, perms FROM user_server_permissions WHERE user_id = ?', user.id);
-  const defaultSees = roleDefault(user).includes('view');
-  if (rows.length === 0) return defaultSees ? all : new Set();
+  const byDefault = roleDefault(user).includes(cap);
+  if (rows.length === 0) return byDefault ? all : new Set();
   const overridden = new Map(rows.map((r) => [r.server_id, parseStored(r.perms) || []]));
   const out = new Set();
   for (const id of all) {
     const grant = overridden.get(id);
-    if (grant === undefined ? defaultSees : grant.length > 0) out.add(id);
+    // Any grant includes view.
+    if (grant === undefined ? byDefault : cap === 'view' ? grant.length > 0 : grant.includes(cap)) out.add(id);
   }
   return out;
 }
@@ -501,6 +512,21 @@ function hiddenEventTypes(user) {
   return user && user.role === 'admin' ? [] : [...ADMIN_EVENT_TYPES];
 }
 
+/** Event types that name a player's address: for whoever manages the players of that server. */
+const PLAYER_ADDRESS_EVENT_TYPES = ['player-ban-ip', 'player-pardon-ip'];
+
+/**
+ * True when the user may read a history entry; the listings say the same in SQL
+ * (events.addUserScope).
+ * @param {{ id: string, role: string } | null | undefined} user
+ * @param {{ type: string, server_id: string | null }} event
+ */
+function canReadEvent(user, event) {
+  if (hiddenEventTypes(user).includes(event.type)) return false;
+  if (!event.server_id) return true;
+  return can(user, event.server_id, PLAYER_ADDRESS_EVENT_TYPES.includes(event.type) ? 'players' : 'view');
+}
+
 /**
  * Settings of a server that are an admin's to read and to change, by their names in
  * the settings API. Nobody else gets them, wherever a server or its history is shown.
@@ -542,10 +568,13 @@ module.exports = {
   effective,
   can,
   visibleServerIds,
+  serverIdsWith,
   filterVisible,
   listMatrix,
   setGrant,
   hiddenEventTypes,
+  PLAYER_ADDRESS_EVENT_TYPES,
+  canReadEvent,
   ADMIN_SETTINGS,
   eventDetailsFor,
   hidesAnyServer,
