@@ -1,4 +1,4 @@
-<div class="grid gap-4 lg:grid-cols-2" data-settings-server="{{server.id}}" data-settings-icon="{{server.icon}}" data-settings-accent="{{server.accent}}" data-settings-tags="{{jsonAttr server.tags}}" data-settings-env="{{settingsEnv}}" data-settings-docker-name="{{server.containerName}}" data-settings-docker-network="{{server.networkName}}" data-settings-docker-ports="{{jsonAttr server.extraPorts}}" data-settings-docker-binds="{{jsonAttr server.extraBinds}}">
+<div class="grid gap-4 lg:grid-cols-2" data-settings-server="{{server.id}}" data-settings-icon="{{server.icon}}" data-settings-accent="{{server.accent}}" data-settings-tags="{{jsonAttr server.tags}}" data-settings-env="{{settingsEnv}}" data-settings-docker-name="{{server.containerName}}" data-settings-docker-network="{{server.networkName}}" data-settings-docker-ports="{{jsonAttr server.extraPorts}}" data-settings-docker-binds="{{jsonAttr server.extraBinds}}" data-settings-mod-ports="{{jsonAttr modPorts}}">
   <div class="space-y-4">
     <div class="card p-4">
       <h3 class="mb-4 font-semibold">Identity</h3>
@@ -82,7 +82,7 @@
         along with the tab-wide Save. It applies at once: a running server is
         restarted on the new port, a stopped one gets a new container on it. }}
     {{#if perms.settings}}
-    <div class="card scroll-mt-20 p-4" id="port" data-port-card data-port-current="{{server.ports.game}}"{{#if (or (eq server.status 'running') (eq server.status 'starting') (eq server.status 'unhealthy') (eq server.status 'stalled'))}} data-port-running{{/if}}>
+    <div class="card scroll-mt-20 p-4" id="port" data-port-card="game" data-port-current="{{server.ports.game}}"{{#if (or (eq server.status 'running') (eq server.status 'starting') (eq server.status 'unhealthy') (eq server.status 'stalled'))}} data-port-running{{/if}}>
       <h3 class="mb-4 font-semibold">Game Port</h3>
       <div class="space-y-3">
         <div>
@@ -99,6 +99,26 @@
         </div>
         <div class="flex justify-end">
           <button type="button" class="btn btn-primary" id="st-port-save">{{{icon 'save' 'size-4'}}} Save Port</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card scroll-mt-20 p-4" id="bedrock-port" data-port-card="bedrock" data-port-current="{{server.ports.bedrock}}"{{#if (or (eq server.status 'running') (eq server.status 'starting') (eq server.status 'unhealthy') (eq server.status 'stalled'))}} data-port-running{{/if}}>
+      <h3 class="mb-4 font-semibold">Bedrock Port</h3>
+      <div class="space-y-3">
+        <p class="text-sm text-ink-soft">{{#if server.ports.bedrock}}Players on phones, consoles, and Windows join this server on this port, through Geyser.{{else}}Lets players on phones, consoles, and Windows join this Java server. It needs Geyser, a plugin for Paper or a mod for Fabric and NeoForge, which you add on the Mods tab.{{/if}}</p>
+        <div>
+          <label class="label" for="st-bedrock-port">Port Bedrock players connect to</label>
+          <div class="flex flex-wrap items-center gap-2">
+            <input class="input w-32 font-mono" id="st-bedrock-port" value="{{server.ports.bedrock}}" placeholder="None" inputmode="numeric" autocomplete="off" aria-describedby="st-bedrock-port-help st-bedrock-port-applies">
+            <button type="button" class="btn" id="st-bedrock-port-next">{{{icon 'sparkles' 'size-4'}}} Use Next Free Port</button>
+          </div>
+          <p class="help" id="st-bedrock-port-help" aria-live="polite">Open for TCP and UDP, and Geyser needs both: forward both on your router. The panel tells Geyser which port to use, so you don't set it in Geyser's config.</p>
+          <p class="help" id="st-bedrock-port-applies">Saving applies it right away: a running server restarts.</p>
+        </div>
+        <div class="flex flex-wrap justify-end gap-2">
+          {{#if server.ports.bedrock}}<button type="button" class="btn btn-ghost" id="st-bedrock-port-remove">{{{icon 'trash-2' 'size-4'}}} Remove Port</button>{{/if}}
+          <button type="button" class="btn btn-primary" id="st-bedrock-port-save">{{{icon 'save' 'size-4'}}} Save Bedrock Port</button>
         </div>
       </div>
     </div>
@@ -197,8 +217,9 @@
             <span class="text-sm font-semibold">Extra port mappings</span>
             <button type="button" class="btn btn-sm" id="st-docker-port-add">{{{icon 'plus' 'size-3.5'}}} Add Port</button>
           </div>
+          <div class="mb-2 space-y-2 empty:hidden" id="st-docker-port-offers"></div>
           <div class="space-y-2" id="st-docker-ports"></div>
-          <p class="help">For example, UDP 19132 for Bedrock or Geyser, or TCP 8100 for BlueMap.</p>
+          <p class="help">For mods and plugins that need a port of their own. The first number is the port players use on this machine, the second is the port the mod listens on. They are usually the same. Your router has to forward it too, with the same protocol. For Bedrock players, use the Bedrock Port card instead.</p>
         </div>
 
         <div>

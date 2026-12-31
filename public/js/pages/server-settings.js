@@ -36,15 +36,19 @@ function init(serverId) {
     extraPorts: JSON.parse(root.dataset.settingsDockerPorts || '[]'),
     extraBinds: JSON.parse(root.dataset.settingsDockerBinds || '[]'),
   };
-  const dockerSettings = initDockerSettings({
-    name: 'st-docker-name',
-    network: 'st-docker-network',
-    ports: 'st-docker-ports',
-    binds: 'st-docker-binds',
-    portAdd: 'st-docker-port-add',
-    bindAdd: 'st-docker-bind-add',
-    previewBtn: 'st-docker-preview',
-  });
+  const dockerSettings = initDockerSettings(
+    {
+      name: 'st-docker-name',
+      network: 'st-docker-network',
+      ports: 'st-docker-ports',
+      portOffers: 'st-docker-port-offers',
+      binds: 'st-docker-binds',
+      portAdd: 'st-docker-port-add',
+      bindAdd: 'st-docker-bind-add',
+      previewBtn: 'st-docker-preview',
+    },
+    { needed: JSON.parse(root.dataset.settingsModPorts || '[]') }
+  );
   dockerSettings.seed(initialDocker);
   // A port on both TCP and UDP shows as one row, so compare with what the rows read as.
   const shownPorts = dockerSettings.collectOverrides({ forUpdate: true }).extraPorts;
@@ -263,20 +267,56 @@ function init(serverId) {
   cmemEl?.addEventListener('input', updateHeadroom);
   updateHeadroom();
 
-  // -------------------------------------------------------------- game port
+  // ------------------------------------------------- game port, Bedrock port
+  const portCards = {
+    game: {
+      field: 'st-port',
+      url: 'port',
+      suggested: (data) => data.ports.game,
+      free: (data) => `Port ${data.port} is free. RCON will use ${data.rcon}.`,
+      range: 'a game port',
+      taken: (data) => `Port ${data.port} or its RCON port ${data.rcon} is already in use. Pick another.`,
+      next: (port, data) => `Port ${port} is free. RCON will use ${data.ports.rcon}. Save to switch.`,
+      confirm: (port) => `Restart now to move players to port ${port}?`,
+      rejoin: 'can rejoin on the new port',
+      changed: (port) => `Port changed to ${port}.`,
+      still: (current) => `The server is still on port ${current}.`,
+    },
+    bedrock: {
+      field: 'st-bedrock-port',
+      url: 'bedrock-port',
+      suggested: (data) => data.port,
+      free: (data) => `Port ${data.port} is free on TCP and UDP.`,
+      range: 'a Bedrock port',
+      taken: (data) =>
+        ({
+          reserved: `The server uses port ${data.port} for something else. Pick another.`,
+          extra: `Port ${data.port} is already in one of this server's extra port rows. Change that row first, or pick another.`,
+        })[data.reason] || `Port ${data.port} is already in use on TCP or UDP. Pick another.`,
+      next: (port) => `Port ${port} is free on TCP and UDP. Save to use it.`,
+      confirm: (port) =>
+        port === null ? 'Restart now to remove the Bedrock port?' : `Restart now to open Bedrock port ${port}?`,
+      rejoin: 'can rejoin',
+      changed: (port) => (port === null ? 'Bedrock port removed.' : `Bedrock port ${port} is set.`),
+      still: (current) =>
+        current === null ? 'The server still has no Bedrock port.' : `The Bedrock port is still ${current}.`,
+    },
+  };
+  for (const card of root.querySelectorAll('[data-port-card]')) initPortCard(card, portCards[card.dataset.portCard]);
+
   // Self-contained (own check, "next free" and Save), and kept out of the
   // tab-wide dirty tracking. A change applies at once: a running server is
   // restarted on the new port (asked first), a stopped one gets a new
   // container on it.
-  const portCard = root.querySelector('[data-port-card]');
-  if (portCard) initPortCard(portCard);
-
-  function initPortCard(card) {
-    const input = document.getElementById('st-port');
-    const help = document.getElementById('st-port-help');
-    const nextBtn = document.getElementById('st-port-next');
-    const saveBtn = document.getElementById('st-port-save');
-    const current = Number(card.dataset.portCurrent); // live: what players reach now
+  function initPortCard(card, words) {
+    const input = document.getElementById(words.field);
+    const help = document.getElementById(`${words.field}-help`);
+    const nextBtn = document.getElementById(`${words.field}-next`);
+    const saveBtn = document.getElementById(`${words.field}-save`);
+    const removeBtn = document.getElementById(`${words.field}-remove`);
+    const api = `/api/servers/${serverId}/${words.url}`;
+    const shown = card.dataset.portCurrent;
+    const current = shown ? Number(shown) : null; // live: what players reach now, null for none
     const running = 'portRunning' in card.dataset; // as the page saw it; the API checks Docker
     const defaultHelp = help.textContent;
     const setHelp = (text, cls = '') => {
@@ -286,12 +326,13 @@ function init(serverId) {
     let leaving = false; // a save is reloading the page: don't warn
     for (const type of ['input', 'change']) card.addEventListener(type, (e) => e.stopPropagation());
     window.addEventListener('beforeunload', (e) => {
-      if (!leaving && input.value.trim() !== String(current)) e.preventDefault();
+      if (!leaving && input.value.trim() !== shown) e.preventDefault();
     });
     const reload = (delayMs = 900) => {
       leaving = true;
       setTimeout(() => location.reload(), delayMs);
     };
+    const typed = () => (input.value.trim() === '' ? NaN : Number(input.value));
 
     // A check answers only if nothing newer (more typing, Next Free, a save)
     // has spoken since it started - a late one must not overwrite a save's
@@ -314,17 +355,18 @@ function init(serverId) {
     });
     async function check() {
       const seq = checkSeq;
-      const port = Number(input.value);
-      if (port === current) return setHelp(defaultHelp);
+      const port = typed();
+      if (input.value.trim() === shown) return setHelp(defaultHelp);
       if (!Number.isInteger(port)) return setHelp('Enter a whole number.', 'text-danger');
       try {
-        const res = await fetch(`/api/servers/${serverId}/port/check?port=${port}`);
+        const res = await fetch(`${api}/check?port=${port}`);
         const data = await res.json();
         if (seq !== checkSeq) return; // superseded - stale
         if (!res.ok || !data.ok) throw new Error(data.error);
-        if (data.free) setHelp(`Port ${port} is free. RCON will use ${data.rcon}.`, 'text-ok');
-        else if (data.reason === 'range') setHelp(`Pick a game port from ${data.min} to ${data.max}.`, 'text-danger');
-        else setHelp(`Port ${port} or its RCON port ${data.rcon} is already in use. Pick another.`, 'text-danger');
+        if (data.free) setHelp(words.free(data), 'text-ok');
+        else if (data.reason === 'range')
+          setHelp(`Pick ${words.range} from ${data.min} to ${data.max}.`, 'text-danger');
+        else setHelp(words.taken(data), 'text-danger');
       } catch {
         if (seq !== checkSeq) return;
         setHelp('Could not check the port right now.', 'text-ink-faint');
@@ -334,17 +376,17 @@ function init(serverId) {
     nextBtn.addEventListener('click', async () => {
       const restore = setBusy(nextBtn, 'Finding…');
       try {
-        const res = await fetch(`/api/servers/${serverId}/port/suggest`);
+        const res = await fetch(`${api}/suggest`);
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.ok) {
           toast(data.error || friendlyError(res, { action: 'find a free port' }), { kind: 'error', timeout: 8000 });
           return;
         }
         cancelChecks();
-        const next = data.ports.game;
+        const next = words.suggested(data);
         input.value = String(next);
         if (next === current) setHelp(`This server already uses the lowest free port, ${current}.`, 'text-ok');
-        else setHelp(`Port ${next} is free. RCON will use ${data.ports.rcon}. Save to switch.`, 'text-ok');
+        else setHelp(words.next(next, data), 'text-ok');
       } catch {
         toast(friendlyError(null, { action: 'find a free port' }), { kind: 'error' });
       } finally {
@@ -352,22 +394,35 @@ function init(serverId) {
       }
     });
 
-    saveBtn.addEventListener('click', () => save(Number(input.value)));
+    saveBtn.addEventListener('click', () => save(typed()));
+    removeBtn?.addEventListener('click', () => remove());
+
+    async function remove() {
+      if (!running) {
+        const { confirmDialog } = await import('../lib/confirm.js');
+        const sure = await confirmDialog({
+          title: `Remove Bedrock port ${current}?`,
+          message: 'Bedrock players can no longer join this server. You can add a port again at any time.',
+          confirmLabel: 'Remove Port',
+        });
+        if (!sure) return;
+      }
+      await save(null);
+    }
 
     /** Ask before a restart; false when the person says no. */
     async function confirmRestart(port) {
       const { confirmDialog } = await import('../lib/confirm.js');
       return confirmDialog({
-        title: `Restart now to move players to port ${port}?`,
-        message:
-          'The world is saved first. Anyone online is disconnected and can rejoin on the new port once the server is back up, usually within a minute.',
+        title: words.confirm(port),
+        message: `The world is saved first. Anyone online is disconnected and ${words.rejoin} once the server is back up, usually within a minute.${port === null ? ' Bedrock players can no longer join.' : ''}`,
         confirmLabel: 'Restart Now',
       });
     }
 
     async function putPort(port, restart) {
       try {
-        const res = await fetch(`/api/servers/${serverId}/port`, {
+        const res = await fetch(api, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ port, restart }),
@@ -382,13 +437,14 @@ function init(serverId) {
     // the person agreed (the API insists on `restart: true` for a server Docker
     // reports running, so a page that thought it stopped asks then). If the
     // restart can't bind the new port, the API puts it back on the old one.
+    // `null` takes the port away.
     async function save(port) {
       cancelChecks();
       if (port === current) {
         toast(`The server already uses port ${port}.`, { kind: 'info' });
         return;
       }
-      if (!Number.isInteger(port)) {
+      if (port !== null && !Number.isInteger(port)) {
         setHelp('Enter a whole number.', 'text-danger');
         return;
       }
@@ -397,28 +453,33 @@ function init(serverId) {
         if (!(await confirmRestart(port))) return;
         restart = true;
       }
-      const restore = setBusy(saveBtn, restart ? 'Restarting on the new port…' : 'Saving…');
-      nextBtn.disabled = true;
+      const busyBtn = port === null ? removeBtn : saveBtn;
+      const others = [nextBtn, saveBtn, removeBtn].filter((b) => b && b !== busyBtn);
+      const lock = (on) => {
+        for (const b of others) b.disabled = on;
+      };
+      const restore = setBusy(busyBtn, restart ? 'Restarting…' : 'Saving…');
+      lock(true);
       let { res, data } = await putPort(port, restart);
       if (res && res.status === 409 && data.code === 'NEEDS_CONFIRM') {
         // It is running after all: ask, then go again.
         restore();
         if (!(await confirmRestart(port))) {
-          nextBtn.disabled = false;
+          lock(false);
           return;
         }
-        setBusy(saveBtn, 'Restarting on the new port…');
+        setBusy(busyBtn, 'Restarting…');
         ({ res, data } = await putPort(port, true));
       }
       if (res && res.ok && data.ok) {
-        toast(data.restarted ? `Restarted on port ${port}.` : `Port changed to ${port}. The server stays stopped.`);
+        toast(`${words.changed(port)} ${data.restarted ? 'The server restarted.' : 'The server stays stopped.'}`);
         reload();
         return;
       }
       // Nothing changed: the server is still on its old port (the API puts it back
       // if the restart failed). Stay on the page so the reason stays readable.
       restore();
-      nextBtn.disabled = false;
+      lock(false);
       if (!res || !('ok' in data)) {
         // No answer from the panel itself (a proxy timing out on this long
         // request, say): the change may still have gone through, so show where
@@ -440,7 +501,7 @@ function init(serverId) {
       setHelp(
         data.code === 'PENDING_CHANGES'
           ? 'Use Apply Changes at the top of the page first, then save the port again.'
-          : `The server is still on port ${current}.`,
+          : words.still(current),
         'text-warn'
       );
     }

@@ -532,9 +532,14 @@ router.get(
     };
 
     if (tab === 'overview') {
-      const { connectAddresses } = require('../../utils/hostAddresses');
+      const { connectAddresses, hostOf } = require('../../utils/hostAddresses');
       const own = connectAddresses(row.port_game, { seenAs: req.hostname }).map((entry) => entry.address);
       context.addresses = [...own, `localhost:${row.port_game}`];
+      // Bedrock asks for the address and the port in two fields.
+      context.bedrock = row.port_bedrock && {
+        host: hostOf(context.addresses[0]),
+        port: row.port_bedrock,
+      };
       context.javaFix = perms.settings ? require('../../updates/checker').pendingJavaFix(row.id) : null;
     } else if (tab === 'chat') {
       const live = require('../../services/liveCache').get(row.id);
@@ -757,6 +762,12 @@ router.get(
       // port (API create only) goes back to game + offset on a move.
       context.rconOffset = require('../../config').ports.rconOffset;
       context.portRconCustom = row.port_rcon !== row.port_game + context.rconOffset;
+      // Extra ports are an admin's to add, so only they get the offers.
+      if (req.user.role === 'admin') {
+        context.modPorts = await require('../../services/modPorts')
+          .neededPorts(row)
+          .catch((err) => (pageDegraded('settings-mod-ports', err), []));
+      }
 
       // Every catalog field configurable at creation, minus what's covered
       // elsewhere on this tab: identity/flavor/resources (their own cards

@@ -23,6 +23,15 @@
           {{/if}}
           <button class="btn" data-copy-from="#ov-address">{{{icon 'copy' 'size-4'}}} Copy Address</button>
         </div>
+        {{#if bedrock}}
+          <div class="mt-3" id="ov-bedrock">
+            <span class="label">Bedrock players <span class="text-xs font-normal text-ink-faint">(phones, consoles, and Windows, through Geyser)</span></span>
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+              {{#if bedrock.host}}<span class="min-w-0 break-all">Address <code class="code-inline" id="ov-bedrock-host">{{bedrock.host}}</code></span>{{/if}}
+              <span>Port <code class="code-inline" id="ov-bedrock-port">{{bedrock.port}}</code></span>
+            </div>
+          </div>
+        {{/if}}
         <p class="help">Playing from the internet? Set up port forwarding or grab the full invite from the Invites tab (under Settings).</p>
       </div>
     {{/if}}
@@ -35,6 +44,7 @@
       <div><dt class="text-xs text-ink-faint">Start on Boot</dt><dd class="font-medium">{{#if server.autoStart}}Yes{{else}}No{{/if}}</dd></div>
       <div><dt class="text-xs text-ink-faint">Restart After a Crash</dt><dd class="font-medium">{{#if server.autoRestart}}Yes{{else}}No{{/if}}</dd></div>
       <div><dt class="text-xs text-ink-faint">Game Port</dt><dd class="font-medium">{{server.ports.game}}{{#if perms.settings}} <a class="ml-1 text-xs font-normal text-link hover:underline" href="/servers/{{server.id}}/settings#port">Change</a>{{/if}}</dd></div>
+      {{#if server.ports.bedrock}}<div><dt class="text-xs text-ink-faint">Bedrock Port</dt><dd class="font-medium">{{server.ports.bedrock}}{{#if perms.settings}} <a class="ml-1 text-xs font-normal text-link hover:underline" href="/servers/{{server.id}}/settings#bedrock-port">Change</a>{{/if}}</dd></div>{{/if}}
       <div><dt class="text-xs text-ink-faint">RCON Port</dt><dd class="font-medium">{{server.ports.rcon}}</dd></div>
     </dl>
     {{#if server.pack}}

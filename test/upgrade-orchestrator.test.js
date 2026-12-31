@@ -338,6 +338,26 @@ test('auto-upgrade skips (with an event) a cross-Minecraft-version update', asyn
   assert.equal(events('srv_au_mc', 'update-applied').length, 0);
 });
 
+test('an update that would lose the Bedrock port on TCP stops nothing, and an automatic one says why', async (t) => {
+  reset();
+  const ports = require('../src/services/ports');
+  t.mock.method(ports, 'probe', async (port, protocol) => !(port === 19133 && protocol === 'tcp'));
+  seed('srv_au_bed', { policy: 'auto', status: 'running' });
+  db.run("UPDATE servers SET port_bedrock = 19133 WHERE id = 'srv_au_bed'");
+  inspectQueue = [{ exists: true, status: 'running', health: 'healthy', hostPorts: ['19133/udp'] }];
+  await assert.rejects(upgradePack('srv_au_bed', { actor: 'tester' }), { code: 'BEDROCK_PORT_BUSY' });
+  await assert.rejects(rollbackPack('srv_au_bed', { actor: 'tester' }));
+  assert.deepEqual(calls, []);
+  assert.equal(upgradeStatus('srv_au_bed'), null);
+
+  seedCheck('srv_au_bed', '200');
+  await runAutoUpgrades();
+  const [event] = events('srv_au_bed', 'auto-update-skipped');
+  assert.match(event.summary, /skipped\. Bedrock port 19133 has to be open on TCP/);
+  assert.equal(events('srv_au_bed', 'update-applied').length, 0);
+  db.run("DELETE FROM servers WHERE id = 'srv_au_bed'");
+});
+
 test('auto-upgrade rolls back automatically after a failed boot', async () => {
   reset({ versionId: '400', versionName: 'v400' });
   seed('srv_au_rb', { policy: 'auto', prev: '90' });

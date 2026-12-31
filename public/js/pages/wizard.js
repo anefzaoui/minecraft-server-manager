@@ -194,6 +194,7 @@ function init() {
   const packPicker = initPackPicker();
   const zipPicker = initZipUpload();
   initPortCheck();
+  initPortCheck({ bedrock: true });
   refreshPanels();
 
   // Deep link from the pack browser / details modal:
@@ -249,9 +250,32 @@ function init() {
 
   const portInput = document.getElementById('wz-port');
   let portTouched = false;
-  portInput.addEventListener('input', () => {
-    portTouched = true;
+  // Use Next Free Port fires this too, for the check: that is a suggestion again, not a choice.
+  portInput.addEventListener('input', (e) => {
+    portTouched = e.isTrusted;
   });
+  const bedrockOn = document.getElementById('wz-bedrock');
+  const bedrockInput = document.getElementById('wz-bedrock-port');
+  let bedrockTouched = false;
+  bedrockInput.addEventListener('input', (e) => {
+    bedrockTouched = e.isTrusted;
+  });
+  bedrockOn.addEventListener('change', () => {
+    document.getElementById('wz-bedrock-fields').classList.toggle('hidden', !bedrockOn.checked);
+    if (bedrockOn.checked && !bedrockInput.value) document.getElementById('wz-bedrock-port-next').click();
+  });
+
+  /**
+   * Only ports the person set: the panel picks one otherwise, and may move to
+   * the next free one if it is busy when the server first starts.
+   */
+  function chosenPorts() {
+    const own = (input, touched) => chosenPort({ value: input.value, suggested: input.defaultValue, touched });
+    return {
+      portGame: own(portInput, portTouched),
+      ...(bedrockOn.checked ? { withBedrock: true, portBedrock: own(bedrockInput, bedrockTouched) } : {}),
+    };
+  }
 
   function resources() {
     const heapMb = Number(document.getElementById('wz-ram').value);
@@ -262,13 +286,7 @@ function init() {
       // Blank = "use the admin-configured default", not a hard 0 (which means
       // quota off) - an empty field must never silently flip the quota off.
       diskQuotaGb: quotaRaw === '' ? undefined : Number(quotaRaw),
-      // Only a port the person set: the panel picks one otherwise, and may move
-      // to the next free one if it is busy when the server first starts.
-      portGame: chosenPort({
-        value: portInput.value,
-        suggested: portInput.defaultValue,
-        touched: portTouched,
-      }),
+      ...chosenPorts(),
     };
   }
 
@@ -289,7 +307,8 @@ function init() {
       mcVersion: document.getElementById('wz-version')?.value,
       heapMb: r.heapMb,
       containerMemoryMb: r.containerMemoryMb,
-      portGame: Number(portInput.value) || undefined, // the preview names the suggested port
+      portGame: Number(portInput.value) || undefined, // the preview names the suggested ports
+      ...(bedrockOn.checked ? { withBedrock: true, portBedrock: Number(bedrockInput.value) || undefined } : {}),
       env: collectSimpleEnv(),
       ...collectDockerOverrides(),
     };
@@ -362,6 +381,7 @@ function init() {
             ...(document.getElementById('wz-desc').value.trim()
               ? { description: document.getElementById('wz-desc').value.trim() }
               : {}),
+            ...chosenPorts(),
             ...collectDockerOverrides(),
           },
         }),
@@ -505,6 +525,7 @@ function init() {
       mcVersion = solverState.pick.mcVersion;
       mods = solverState.mods; // [{platform, ref}] — latest matching build of each
     } else {
+      await browser.depsReady(); // creating mid-check would leave the libraries out
       const state = browser.getState();
       loader = state.loader;
       mcVersion = state.mc;
@@ -608,11 +629,13 @@ function init() {
   }
 }
 
-// ---- Live game-port validation ----------------------------------------------
+// ---- Live port validation ---------------------------------------------------
 
-function initPortCheck() {
-  const input = document.getElementById('wz-port');
-  const help = document.getElementById('wz-port-help');
+/** The game port's field, or with `bedrock` the Bedrock port's. */
+function initPortCheck({ bedrock = false } = {}) {
+  const field = bedrock ? 'wz-bedrock-port' : 'wz-port';
+  const input = document.getElementById(field);
+  const help = document.getElementById(`${field}-help`);
   if (!input || !help) return;
   const setHelp = (text, cls) => {
     help.textContent = text;
@@ -623,15 +646,15 @@ function initPortCheck() {
     clearTimeout(timer);
     timer = setTimeout(check, 400);
   });
-  const next = document.getElementById('wz-port-next');
+  const next = document.getElementById(`${field}-next`);
   next?.addEventListener('click', async () => {
     const restore = setBusy(next);
     try {
-      const res = await fetch('/api/ports/suggest');
+      const res = await fetch(`/api/ports/suggest?bedrock=${bedrock}`);
       const data = await res.json();
       if (!res.ok || !data.ok) throw new Error();
       // The suggestion again: the server may take a later one if this gets busy.
-      input.value = input.defaultValue = String(data.ports.game);
+      input.value = input.defaultValue = String(bedrock ? data.ports.bedrock : data.ports.game);
       input.dispatchEvent(new Event('input', { bubbles: true }));
     } catch {
       setHelp('Could not look for a free port right now.', 'text-danger');
@@ -646,11 +669,13 @@ function initPortCheck() {
       return;
     }
     try {
-      const res = await fetch(`/api/ports/check?port=${port}`);
+      const res = await fetch(`/api/ports/check?port=${port}&bedrock=${bedrock}`);
       const data = await res.json();
       if (!res.ok || !data.ok) throw new Error(data.error || 'The port check could not be completed.');
       if (Number(input.value) !== port) return; // user kept typing - stale
-      if (data.free) setHelp(`Port ${port} is free. RCON will use ${port + 1000}.`, 'text-ok');
+      if (data.free && bedrock) {
+        setHelp(`Port ${port} is free on TCP and UDP. Geyser needs both: forward both on your router.`, 'text-ok');
+      } else if (data.free) setHelp(`Port ${port} is free. RCON will use ${port + 1000}.`, 'text-ok');
       else setHelp(`Port ${port} is already in use. Pick another.`, 'text-danger');
     } catch {
       setHelp('Could not check the port right now.', 'text-ink-faint');
@@ -666,7 +691,12 @@ function initPortCheck() {
 function initModBrowser() {
   const panel = document.getElementById('wz-mods-browse');
   if (!panel)
-    return { getState: () => ({ loader: '', mc: '', loaderVersion: '', mods: [] }), clear() {}, count: () => 0 };
+    return {
+      getState: () => ({ loader: '', mc: '', loaderVersion: '', mods: [] }),
+      depsReady: async () => {},
+      clear() {},
+      count: () => 0,
+    };
 
   const mcSel = document.getElementById('wz-mods-mc');
   const loaderVerSel = document.getElementById('wz-mods-loaderver');
@@ -918,12 +948,30 @@ function initModBrowser() {
   }
 
   let depTimer;
+  let depRun = null; // the newest check, waiting or under way
   function resolveDeps() {
     clearTimeout(depTimer);
-    depTimer = setTimeout(doResolveDeps, 300);
+    depRun = null;
+    depTimer = setTimeout(startResolveDeps, 300);
   }
 
-  async function doResolveDeps() {
+  function startResolveDeps() {
+    depTimer = null;
+    const run = doResolveDeps(() => depRun === run);
+    depRun = run;
+    return run;
+  }
+
+  /** Settles once the dependencies of the current choice are known. */
+  async function depsReady() {
+    if (depTimer) {
+      clearTimeout(depTimer);
+      startResolveDeps();
+    }
+    await depRun;
+  }
+
+  async function doResolveDeps(isCurrent) {
     const selection = [...picked.values()].map((m) => ({ platform: m.platform, ref: m.ref, versionId: m.versionId }));
     if (!selection.length) {
       deps.clear();
@@ -938,6 +986,7 @@ function initModBrowser() {
         body: JSON.stringify({ loader, mc: mc(), selection }),
       });
       const data = await res.json();
+      if (!isCurrent()) return; // the choice changed meanwhile; its own check answers
       if (!res.ok || !data.ok) throw new Error(data.error || friendlyError(res, { action: 'resolve dependencies' }));
       // Rebuild the dependency set from the fresh closure so removing a mod also
       // removes its now-orphaned deps; keep a user's version pick where the dep
@@ -961,7 +1010,7 @@ function initModBrowser() {
       }
       renderSelected();
     } catch (err) {
-      if (depHintEl) {
+      if (depHintEl && isCurrent()) {
         depHintEl.classList.add('text-danger'); // a failure in faint gray read as a status note
         depHintEl.textContent = err.message || 'The dependency check could not be completed.';
       }
@@ -1050,6 +1099,7 @@ function initModBrowser() {
   return {
     count: () => picked.size + deps.size,
     clear: () => clearSelection(true),
+    depsReady,
     getState: () => ({
       loader,
       mc: mc(),

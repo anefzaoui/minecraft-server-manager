@@ -9,5 +9,7 @@
 // status })` / `err.status = 4xx` pattern used by services and route guards.
 interface Error {
   status?: number;
+  /** Set by httpError(): the message is written for people, so a 5xx answer shows it. */
+  expose?: boolean;
   code?: string;
 }

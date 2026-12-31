@@ -7,23 +7,27 @@ import { toast } from './toast.js';
 import { openModal } from './modal.js';
 import { enhanceSelect } from './select.js';
 import { joinPortRows, splitPortRow } from './portRows.js';
+import { missingPorts, portRowHint, rowMeantFor } from './portHints.js';
 
 const REMOVE_ICON_SVG =
   '<svg class="icon size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
 
 /**
- * @param {object} ids - element ids: name, network, ports, binds, portAdd, bindAdd, previewBtn
+ * @param {object} ids - element ids: name, network, ports, binds, portAdd, bindAdd, previewBtn,
+ *   and portOffers (optional): where to offer the ports of installed mods
+ * @param {{ needed?: import('./portHints.js').NeededPort[] }} [opts] - the ports installed mods need
  *
  * The card these ids live in is admin-only markup - for other roles every
  * element is absent (and the endpoints 403), so all DOM access and the
  * networks fetch degrade to no-ops rather than assuming the elements exist.
  */
-export function initDockerSettings(ids) {
+export function initDockerSettings(ids, { needed = [] } = {}) {
   const nameInput = document.getElementById(ids.name);
   const networkInput = document.getElementById(ids.network);
   const networkList = networkInput?.list; // the <datalist> its `list` attribute names
   const portsWrap = document.getElementById(ids.ports);
   const bindsWrap = document.getElementById(ids.binds);
+  const offersWrap = document.getElementById(ids.portOffers);
 
   // The network is free text with a datalist of existing networks for
   // autocomplete: a brand-new name is valid (createContainer creates bridge
@@ -51,15 +55,81 @@ export function initDockerSettings(ids) {
       <input class="input w-28 font-mono" type="number" min="1" max="65535" placeholder="Container port" data-port-container>
       <select class="input w-32" data-port-proto><option value="tcp">TCP</option><option value="udp">UDP</option><option value="both">TCP + UDP</option></select>
       <input class="input min-w-32 flex-1" placeholder="Label (optional)" data-port-label>
-      <button type="button" class="icon-btn shrink-0 hover:text-danger" aria-label="Remove port mapping">${REMOVE_ICON_SVG}</button>`;
+      <button type="button" class="icon-btn shrink-0 hover:text-danger" aria-label="Remove port mapping">${REMOVE_ICON_SVG}</button>
+      <p class="help mt-0 hidden w-full" data-port-hint aria-live="polite"></p>`;
     row.querySelector('[data-port-host]').value = value.hostPort || '';
     row.querySelector('[data-port-container]').value = value.containerPort || '';
     row.querySelector('[data-port-proto]').value = value.protocol || 'tcp';
     row.querySelector('[data-port-label]').value = value.label || '';
-    row.querySelector('button').addEventListener('click', () => row.remove());
+    row.querySelector('button').addEventListener('click', () => {
+      row.remove();
+      refreshPortHints();
+    });
     portsWrap.appendChild(row);
     enhanceSelect(row.querySelector('[data-port-proto]'));
+    return row;
   }
+
+  const portRows = () => [...(portsWrap?.querySelectorAll('[data-port-row]') || [])];
+  const readPortRow = (row) => ({
+    hostPort: Number(row.querySelector('[data-port-host]').value),
+    containerPort: Number(row.querySelector('[data-port-container]').value),
+    protocol: row.querySelector('[data-port-proto]').value,
+  });
+
+  /** Bring every row's hint, and the offers for installed mods, in line with what the rows say now. */
+  function refreshPortHints() {
+    for (const row of portRows()) {
+      const hint = portRowHint(readPortRow(row), needed);
+      const el = row.querySelector('[data-port-hint]');
+      const text = hint ? hint.text : '';
+      if (el.textContent !== text) el.textContent = text; // said once, not on every key
+      el.className = `help mt-0 w-full ${hint ? (hint.warn ? 'text-warn' : '') : 'hidden'}`;
+    }
+    if (!offersWrap) return;
+    offersWrap.replaceChildren(...missingPorts(portRows().map(readPortRow), needed).map(offerFor));
+  }
+
+  /** A mod's missing port, as a notice with the button that adds it. */
+  function offerFor(need) {
+    const port = `${need.hostPort} (${need.protocol.toUpperCase()})`;
+    const notice = document.createElement('div');
+    notice.className = `notice ${need.taken ? 'notice-warn' : 'notice-info'} flex-wrap items-center text-xs`;
+    const text = document.createElement('div');
+    text.className = 'min-w-48 flex-1';
+    notice.append(text);
+    if (need.taken) {
+      text.textContent = `${need.name} needs port ${port}, but that port is already in use on this machine. Give the mod another port in ${need.config || 'its config file'}, restart the server, and come back here.`;
+      return notice;
+    }
+    text.textContent = `${need.name} is installed and needs port ${port}. No row leads players to it yet.`;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn btn-sm shrink-0';
+    button.textContent = `Add Port ${port}`;
+    button.addEventListener('click', () => {
+      addNeededPort(need);
+      toast(`Port ${port} is filled in for ${need.name}. Save to use it.`);
+    });
+    notice.append(button);
+    return notice;
+  }
+
+  /** Put a mod's port in the row that was meant for it, or in a new one. */
+  function addNeededPort(need) {
+    const rows = portRows();
+    const at = rowMeantFor(rows.map(readPortRow), need);
+    const old = rows[at];
+    const label = old?.querySelector('[data-port-label]').value.trim() || need.name;
+    const value = { hostPort: need.hostPort, containerPort: need.containerPort, protocol: need.protocol, label };
+    const row = addPortRow(value);
+    if (old) old.replaceWith(row);
+    const input = row.querySelector('[data-port-host]');
+    input.dispatchEvent(new Event('input', { bubbles: true })); // unsaved changes, and the hints
+    input.focus();
+  }
+
+  for (const type of ['input', 'change']) portsWrap?.addEventListener(type, refreshPortHints);
 
   function addBindRow(value = {}) {
     const row = document.createElement('div');
@@ -104,11 +174,9 @@ export function initDockerSettings(ids) {
 
   function readPortRows() {
     if (!portsWrap) return [];
-    return [...portsWrap.querySelectorAll('[data-port-row]')]
+    return portRows()
       .map((row) => ({
-        hostPort: Number(row.querySelector('[data-port-host]').value),
-        containerPort: Number(row.querySelector('[data-port-container]').value),
-        protocol: row.querySelector('[data-port-proto]').value,
+        ...readPortRow(row),
         label: row.querySelector('[data-port-label]').value.trim() || undefined,
       }))
       .filter((p) => p.hostPort && p.containerPort)
@@ -132,6 +200,7 @@ export function initDockerSettings(ids) {
     if (portsWrap) {
       portsWrap.innerHTML = '';
       joinPortRows(extraPorts).forEach((row) => addPortRow(row));
+      refreshPortHints();
     }
     if (bindsWrap) {
       bindsWrap.innerHTML = '';

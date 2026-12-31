@@ -86,6 +86,10 @@ These don't need a reviewer's eye; the review judges whether what was written is
   name or ports.
   - [ ] It goes through dockerode, never the `docker` CLI, and touches only containers labelled
         with this server's `msm.id`.
+        Three exceptions, each in one file under `src/docker/`: an admin's Docker import reads, stops and
+        starts the container they picked (it never removes, renames or writes to it), the panel updates
+        its own container, and a helper container of the panel holds a sleeping server's port. The panel
+        finds its own container by asking Docker, never by name alone.
   - [ ] Paths handed to Docker go through `src/docker/hostPath.js`, so it also works with the panel
         in a container (`DATA_DIR_HOST`).
   - [ ] Extra binds, networks, ports and container names stay admin-only, and a custom name can't

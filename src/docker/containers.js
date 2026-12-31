@@ -10,12 +10,13 @@ const { toHostPath } = require('./hostPath');
 const { ensureNetwork } = require('./networks');
 const db = require('../db');
 const config = require('../config');
+const { bedrockContainerPort } = require('../utils/bedrockPort');
+const httpError = require('../utils/httpError');
 const logger = require('../logger')(path.basename(__filename));
 
 const LABEL = 'msm.id';
 const GAME_PORT = '25565';
 const RCON_PORT = '25575';
-const BEDROCK_PORT = '19132';
 
 function containerName(serverId) {
   return `msm-${serverId}`;
@@ -50,10 +51,12 @@ function serverBinds(hostDataDir, extraBinds, podman) {
 }
 
 /**
- * Host port bindings for a server container. The player-facing ports (game TCP+UDP, Bedrock UDP,
- * and extra ports marked `public` - the ones an admin added) are published on `gameBindHost` when
+ * Host port bindings for a server container. The player-facing ports (game and Bedrock, both
+ * TCP+UDP, and extra ports marked `public` - the ones an admin added) are published on `gameBindHost` when
  * one is set (GAME_BIND_HOST); RCON and BlueMap's port never are, so they keep the daemon's default
  * address. Without a HostIp, Docker uses the daemon default: 0.0.0.0, or "ip" from daemon.json.
+ * An extra port on the Bedrock port's own number is left out: that port already covers it, and Docker
+ * refuses to start a container that claims one host port twice.
  * @param {{game: number, rcon: number, bedrock?: number|null}} ports
  * @param {Array<{container: string, host: number, public?: boolean}>} [extraPorts]
  * @param {string} [gameBindHost]
@@ -65,15 +68,26 @@ function portBindings(ports, extraPorts = [], gameBindHost = config.ports.gameBi
   /** @type {Record<string, Array<{HostIp?: string, HostPort: string}>>} */
   const bindings = {
     [`${GAME_PORT}/tcp`]: player(ports.game),
-    [`${GAME_PORT}/udp`]: player(ports.game),
+    [`${GAME_PORT}/udp`]: player(ports.game), // query protocol shares the game port
     [`${RCON_PORT}/tcp`]: [{ HostPort: String(ports.rcon) }],
   };
-  if (ports.bedrock) bindings[`${BEDROCK_PORT}/udp`] = player(ports.bedrock);
+  const bedrockKeys = ports.bedrock ? bedrockPortKeys(ports.bedrock) : [];
+  for (const key of bedrockKeys) bindings[key] = player(ports.bedrock);
   // BlueMap's web server + user-defined extras - [{container: '8100/tcp', host: 8123, public?: true}]
   for (const extra of extraPorts || []) {
-    bindings[extra.container] = extra.public ? player(extra.host) : [{ HostPort: String(extra.host) }];
+    if (ports.bedrock && extra.host === ports.bedrock) continue;
+    const binding = extra.public ? player(extra.host) : [{ HostPort: String(extra.host) }];
+    // A second host port that leads to where Geyser listens is added, never put in its place.
+    bindings[extra.container] = bedrockKeys.includes(extra.container)
+      ? [...bindings[extra.container], ...binding]
+      : binding;
   }
   return bindings;
+}
+
+/** The container-side keys of a Bedrock port: players find the server over TCP and play over UDP. */
+function bedrockPortKeys(hostPort) {
+  return ['tcp', 'udp'].map((protocol) => `${bedrockContainerPort(hostPort)}/${protocol}`);
 }
 
 /**
@@ -92,14 +106,8 @@ function portBindings(ports, extraPorts = [], gameBindHost = config.ports.gameBi
 async function createContainer(spec) {
   const docker = connect.getDocker();
   const podman = await connect.isPodmanDaemon();
-  const exposed = {
-    [`${GAME_PORT}/tcp`]: {},
-    [`${GAME_PORT}/udp`]: {}, // query protocol shares the game port
-    [`${RCON_PORT}/tcp`]: {},
-  };
-  if (spec.ports.bedrock) exposed[`${BEDROCK_PORT}/udp`] = {};
-  for (const extra of spec.extraPorts || []) exposed[extra.container] = {};
   const bindings = portBindings(spec.ports, spec.extraPorts);
+  const exposed = Object.fromEntries(Object.keys(bindings).map((key) => [key, {}]));
 
   const memoryBytes = Math.round(spec.resources.memoryMb * 1024 * 1024);
   const swapBytes = memoryBytes + Math.round((spec.resources.swapMb || 0) * 1024 * 1024);
@@ -228,6 +236,13 @@ async function nameTakenByOther(name, serverId) {
 }
 
 /** Inspect → panel status. Returns { status, health, exitCode, startedAt, pid }. */
+/** What a container was built to publish on this machine, as "port/protocol". */
+function publishedOn(info) {
+  return Object.entries((info.HostConfig && info.HostConfig.PortBindings) || {}).flatMap(([key, binds]) =>
+    (binds || []).flatMap(hostPortsOf).map((port) => `${port}/${key.split('/')[1]}`)
+  );
+}
+
 async function inspectStatus(serverId) {
   try {
     const info = await getContainer(serverId).inspect();
@@ -247,12 +262,14 @@ async function inspectStatus(serverId) {
       exists: true,
       status,
       health,
+      neverRan: s.Status === 'created',
       exitCode: s.Running ? null : s.ExitCode,
       startedAt: s.Running ? s.StartedAt : null,
       finishedAt: s.FinishedAt,
       oomKilled: Boolean(s.OOMKilled),
       containerId: info.Id,
       imageId: info.Image,
+      hostPorts: publishedOn(info),
     };
   } catch (err) {
     if (err.statusCode === 404) return { exists: false, status: 'stopped' };
@@ -389,9 +406,8 @@ async function execRaw(serverId, cmd, { timeoutMs = 15000, wantExitCode = false 
     stream.on('end', () => finish(resolve, Buffer.concat(chunks).toString('utf8')));
     stream.on('error', (err) => finish(reject, err));
   });
-  // The inspect is a second daemon round trip, opted into by the one caller
-  // that reads the code - everyone else skips both its cost and its failure
-  // modes. It must never hang past the timeout contract above, and it must
+  // The inspect is a second daemon round trip, opted into by the callers that
+  // read the code - everyone else skips both its cost and its failure modes. It must never hang past the timeout contract above, and it must
   // never fail a command whose output was already captured: the exit code is
   // best-effort, and null means "unknown" (callers already treat non-zero and
   // unknown the same, as "not a confirmed success").
@@ -410,9 +426,18 @@ async function execRaw(serverId, cmd, { timeoutMs = 15000, wantExitCode = false 
   return { stdout, exitCode };
 }
 
-/** Run a command via docker exec and capture its output (used for rcon-cli). */
+/**
+ * Run a command via docker exec and capture its output. An rcon-cli that could
+ * not reach the server prints that and exits non-zero while the exec itself
+ * succeeds: that is a failure here, or a backup would believe it paused saves.
+ * An unknown exit code is no proof of one, so the output is returned.
+ */
 async function execCapture(serverId, cmd, opts = {}) {
-  const { stdout } = await execRaw(serverId, cmd, opts);
+  const isRcon = cmd[0] === 'rcon-cli';
+  const { stdout, exitCode } = await execRaw(serverId, cmd, { ...opts, wantExitCode: isRcon });
+  if (isRcon && exitCode) {
+    throw httpError(503, "The server's console did not answer. If it is still starting, try again in a moment.");
+  }
   return stdout;
 }
 
@@ -421,8 +446,7 @@ async function execCapture(serverId, cmd, opts = {}) {
  * tell "ran successfully but printed something unexpected" apart from "the
  * command itself failed" (e.g. rcon-cli exits non-zero and prints a connection
  * error to stderr when RCON isn't listening yet - docker exec itself still
- * succeeds since the container process is running, so execCapture alone can't
- * distinguish that from a genuine, parseable response). The code is best-effort:
+ * succeeds since the container process is running). The code is best-effort:
  * `exitCode` is null when the daemon didn't answer the inspect in time, which
  * callers must treat as "not a confirmed success", never as an error.
  */
@@ -562,6 +586,16 @@ async function publishedHostPorts({ exceptServerId, deadlineMs = 2500 } = {}) {
   }
 }
 
+/**
+ * Whether a running container publishes this port on TCP. False when Docker
+ * doesn't answer in time: the caller's own probe still counts.
+ * @param {number} port
+ */
+async function tcpPortPublished(port, deadlineMs = 2500) {
+  const list = await within(connect.getDocker().listContainers(), deadlineMs, []);
+  return list.some((c) => (c.Ports || []).some((p) => p.PublicPort === port && p.Type === 'tcp'));
+}
+
 async function collectPublishedPorts(docker, { exceptServerId, deadline, abortSignal }) {
   const list = await within(docker.listContainers({ all: true, abortSignal }), deadline - Date.now(), null);
   if (!list) throw new Error('Docker did not list its containers in time.');
@@ -594,6 +628,7 @@ module.exports = {
   bindString,
   serverBinds,
   publishedHostPorts,
+  tcpPortPublished,
   portBindings,
   containerName,
   containerRef,

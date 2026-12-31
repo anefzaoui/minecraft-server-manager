@@ -290,6 +290,85 @@ test('diagnoseFatal recognises each known startup failure and only scans the new
   assert.equal(watcher.diagnoseFatal(old), null, 'a match older than the scan window is ignored');
 });
 
+// What a Fabric 1.21.8 server printed with a mod that only works in the player's game.
+const CLIENT_MOD = `[00:11:40] [main/ERROR]: Failed to start the minecraft server
+java.lang.RuntimeException: Could not execute entrypoint stage 'main' due to errors, provided by 'graph_waypoints' at 'com.example.graphcommands.GraphCommandsMod'!
+Caused by: java.lang.NoClassDefFoundError: net/minecraft/class_437
+Caused by: java.lang.ClassNotFoundException: net.minecraft.class_437
+2026-12-31T00:11:41.080+0100\tINFO\tmc-server-runner\tDone`;
+
+// Fabric's own words for a mod that needs another one.
+const MISSING_DEPENDENCY = `[00:51:02] [main/ERROR]: Incompatible mods found!
+net.fabricmc.loader.impl.FormattedException: Some of your mods are incompatible with the game or each other!
+A potential solution has been determined, this may resolve your problem:
+\t - Install fabric-api, any version.
+More details:
+\t - Mod 'Cicada' (cicada) 0.13.0 requires any version of fabric-api, which is missing!`;
+
+test('diagnoseFatal names the mod that keeps a Fabric server from starting', () => {
+  const client = watcher.diagnoseFatal(CLIENT_MOD);
+  assert.equal(client.key, 'mod-client-only');
+  assert.match(client.summary, /"graph_waypoints" only works in the player's game/);
+  const failed = watcher.diagnoseFatal(CLIENT_MOD.replaceAll('class_437', 'class_9999'));
+  assert.equal(failed.key, 'mod-failed');
+  assert.match(failed.summary, /"graph_waypoints" failed/);
+  const missing = watcher.diagnoseFatal(MISSING_DEPENDENCY);
+  assert.equal(missing.key, 'mod-missing-dependency');
+  assert.match(missing.summary, /needs fabric-api, which isn't installed/);
+  assert.equal(watcher.diagnoseFatal('Incompatible mods found!\nsomething new').key, 'mod-conflict');
+});
+
+test('a start that failed with exit code 0 says why and is not tried again', async () => {
+  const id = seed({ status: 'starting' });
+  logText = CLIENT_MOD;
+  await watcher.handleEvent(evt(id, 'die', { exitCode: '0' }));
+  await settle();
+  assert.equal(status(id), 'crashed');
+  assert.match(events(id, 'crashed')[0].summary, /graph_waypoints/);
+  assert.equal(events(id, 'stopped').length, 0);
+  assert.deepEqual(started, [], 'the same mod would stop it again');
+
+  // An error nobody knows yet: said plainly, and tried again like any crash.
+  const other = seed({ status: 'starting' });
+  logText = '[00:11:40] [main/ERROR]: Failed to start the minecraft server\nsomething new';
+  inspectResult = { exists: true, status: 'stopped', exitCode: 0 }; // what Docker calls it
+  await watcher.handleEvent(evt(other, 'die', { exitCode: '0' }));
+  await settle();
+  assert.match(events(other, 'crashed')[0].summary, /couldn't start/);
+  assert.equal(started.length, 1);
+});
+
+test('exit code 0 stays a normal stop while running, when asked for, and without an error in the log', async () => {
+  for (const [from, log] of [
+    ['running', CLIENT_MOD],
+    ['starting', 'Stopping the server'],
+    // It was up, and Docker's health check just hadn't said so yet.
+    ['starting', '[00:11:40] [Server thread/INFO]: Done (9.1s)! For help, type "help"\nAddress already in use'],
+  ]) {
+    const id = seed({ status: from });
+    logText = log;
+    await watcher.handleEvent(evt(id, 'die', { exitCode: '0' }));
+    assert.equal(status(id), 'stopped');
+    assert.equal(events(id, 'crashed').length, 0);
+  }
+});
+
+test('nobody can type a crash reason into the chat, and a running server is not blamed on old mod warnings', () => {
+  const said = (text) =>
+    `[00:11:40] [Server thread/INFO]: <Steve> ${text}\n[00:11:41 INFO]: [Not Secure] <Steve> ${text}`;
+  assert.equal(watcher.diagnoseFatal(said("Mod 'Lithium' (a) 1 requires evil.example/x.jar, which is missing!")), null);
+  assert.equal(watcher.diagnoseFatal(said('java.lang.OutOfMemoryError')), null);
+  assert.equal(watcher.diagnoseFatal(`Incompatible mods found!\n[00:11:40 INFO]: Done (9.1s)! For help`), null);
+});
+
+test('the mod that failed is judged by its own error, not by another warning in the log', () => {
+  const log = `[main/WARN]: Error loading class: net/minecraft/client/Minecraft (java.lang.ClassNotFoundException: net/minecraft/client/Minecraft)
+[main/ERROR]: Failed to start the minecraft server
+java.lang.RuntimeException: Could not execute entrypoint stage 'main' due to errors, provided by 'economy' at 'x.Y'!
+Caused by: java.lang.IllegalStateException: bad config`;
+  assert.equal(watcher.diagnoseFatal(log).key, 'mod-failed');
+});
+
 // ---- stream handling (runs last: the watcher holds one module-level stream) ----
 
 test('startWatcher subscribes to managed container events only, parses lines split across chunks, and drops junk', async () => {

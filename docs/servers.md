@@ -67,7 +67,7 @@ The **World Controls** rail rides along on every tab: the in-game clock, weather
 
 **Settings → Configuration** is the full configuration surface: name, description, MOTD, icon, color and tags, resources, the game port, update policy, start on panel boot and auto-restart on crash, every environment variable the server image supports, the advanced Docker settings, and blueprint export, clone, rebuild, and delete. Changes that only take effect once the server is rebuilt are saved right away and wait: an **Apply Changes** button appears in the server's header, and they are also applied the next time the server starts.
 
-**Auto-restart on crash** starts a crashed server again, waiting longer between each try (5, 10, then 20 seconds) and stopping after 3 tries within 10 minutes. It skips crashes the panel recognizes as a setup problem (the EULA, the wrong Java, a world from a newer version, a port in use, out of memory, a missing CurseForge key), because those need a fix first. If another action is busy with the server (a backup, a restore, a port change), it waits for up to 30 minutes, and it gives up as soon as someone stops or starts the server themselves.
+**Auto-restart on crash** starts a crashed server again, waiting longer between each try (5, 10, then 20 seconds) and stopping after 3 tries within 10 minutes. It skips crashes the panel recognizes as a setup problem (the EULA, the wrong Java, a world from a newer version, a port in use, out of memory, a missing CurseForge key, a mod that keeps the server from starting), because those need a fix first. If another action is busy with the server (a backup, a restore, a port change), it waits for up to 30 minutes, and it gives up as soon as someone stops or starts the server themselves.
 
 Direct setting changes always stick across restarts. A PvP or difficulty change made with the **World Controls** rail, a whitelist toggle on the **Players** tab, or a `server.properties` edit in the **Files** editor removes the matching environment variable (if one was set) and marks the server to be rebuilt, so the on-disk value wins instead of being re-asserted by the container image on the next start.
 
@@ -113,3 +113,27 @@ Everything here is on **Monitoring → Crashes**. Marking and deleting need the 
 - **Export All** downloads every report of the server as one zip.
 - **File Gone** means the report's file was removed outside the panel, for example by a restore. What the panel noted about the crash stays on the list until you clear it.
 - A crash that comes in while the page is open is never marked or deleted by **Mark All Read** or **All Reports**: they stop at the newest report you were shown.
+
+## Extra ports
+
+Some mods and plugins talk to players on a port of their own, next to the game port. Voice chat is the usual one. Admins add such a port under **Settings → Configuration → Advanced Docker Settings → Extra port mappings**, or in the wizard. Each row has two numbers and a protocol:
+
+- **The first number** is the port on this machine, the one players use.
+- **The second number** is the port the mod or plugin listens on, from its own config file.
+- **TCP or UDP** is up to the mod, and its documentation says which. Voice is UDP, web pages and maps are TCP. Pick both only when the mod asks for both.
+
+Use the same number twice unless you have a reason not to. Many mods tell players their own number, so a different first number leads players to a closed port. The panel points out rows whose numbers differ, in case two digits were swapped. That's a hint and never stops you from saving.
+
+| For                                 | Port              | Protocol    |
+| ----------------------------------- | ----------------- | ----------- |
+| Simple Voice Chat                   | 24454             | UDP         |
+| Bedrock players, through Geyser     | Not an extra port | TCP and UDP |
+| The panel's [live map](live-map.md) | Not an extra port | TCP         |
+
+- **Simple Voice Chat:** when it's on the server, on its own or as part of a modpack, the panel offers its port with one button. It reads the port from the mod's own config, and offers nothing when the mod shares the game port (`port=-1`) or a row already leads to it.
+- **Bedrock players** have [their own card and page](bedrock-players.md).
+- **The live map** sets up its port itself.
+
+Click **Save Changes**, then **Apply Changes**: ports only open once the server is rebuilt.
+
+**Players outside your home** also need the port forwarded on your router, to this machine, with the same protocol as the row. A UDP port forwarded as TCP doesn't work. If a firewall runs on this machine, allow the port there too.

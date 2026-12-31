@@ -13,6 +13,7 @@ const wizardRecipes = require('./wizardRecipes');
 const httpError = require('../utils/httpError');
 const { PLAYER_NAME_RE } = require('../utils/playerName');
 const logger = require('../logger')(path.basename(__filename));
+const { serializeError } = require('../utils/logSanitize');
 
 const DEFAULT_PROMPT =
   'You are an ancient, playful wizard who lives inside this Minecraft world. ' +
@@ -268,7 +269,8 @@ async function fetchJson(url, options = {}) {
     });
   } catch (err) {
     if (err && err.status) throw err;
-    throw httpError(502, `Could not reach the LLM server: ${err.message}`);
+    logger.debug('The LLM server could not be reached.', { err: serializeError(err, { includeStack: false }) });
+    throw httpError(502, 'Could not reach the LLM server. Check its address and that it is running, then try again.');
   }
   const body = await readJsonCapped(res);
   if (!res.ok) {

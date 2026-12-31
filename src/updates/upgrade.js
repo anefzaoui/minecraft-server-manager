@@ -70,6 +70,8 @@ async function upgradePack(
 
   logger.info('Started a pack version change.', { serverId, actor, pack: pack.project_name || pack.project_ref });
   try {
+    // It stops the server itself, so the rebuild's own check would come too late.
+    await serversService.assertCanRebuild(serverId);
     step('resolving');
     // Thread the pin's own channel through: without this, an explicit versionId-less
     // upgrade on a beta-pinned GTNH server silently resolves to the newest STABLE
@@ -249,6 +251,16 @@ async function runAutoUpgrades({ actor = 'scheduler' } = {}) {
         });
         continue;
       }
+      if (err.code === 'BEDROCK_PORT_BUSY') {
+        results.skipped += 1;
+        recordEvent({
+          serverId: server.id,
+          actor,
+          type: 'auto-update-skipped',
+          summary: `Auto-update to ${check.latest_name || check.latest_version} skipped. ${err.message}`,
+        });
+        continue;
+      }
       results.failed += 1;
       logger.warn('An automatic pack upgrade failed.', {
         serverId: server.id,
@@ -296,6 +308,7 @@ async function rollbackPack(serverId, { backupId, actor = 'system' } = {}) {
   activeUpgrades.set(serverId, { step: 'rolling-back', startedAt: Date.now() });
   logger.info('Started a pack rollback.', { serverId, actor, toVersion: pack.previous_version_name, backupId });
   try {
+    await serversService.assertCanRebuild(serverId);
     await serversService.stopServer(serverId, { actor }).catch((err) => {
       logger.debug('A stop before rollback failed; continuing.', {
         serverId,

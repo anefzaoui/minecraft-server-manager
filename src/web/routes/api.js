@@ -29,6 +29,7 @@ const dockerNetworks = require('../../docker/networks');
 const dockerSpec = require('../../services/dockerSpec');
 const consoleCommands = require('../../services/consoleCommands');
 const { dockerOverridesSchema, requireAdminForOverrides } = require('./dockerOverridesSchema');
+const { newServerPortsSchema, newServerPorts } = require('./newServerPorts');
 const crypto = require('node:crypto');
 const { matchesImageType, imageDimensions } = require('../../utils/sniffImage');
 const { sanitizeSvg } = require('../../utils/svgSanitize');
@@ -93,10 +94,8 @@ const createSchema = z
     mcVersion: z.string().trim().max(32).optional(),
     javaTag: z.string().max(16).optional(),
     env: z.record(z.string(), z.string()).optional(),
-    portGame: z.coerce.number().int().min(1024).max(65535).optional(),
     portRcon: z.coerce.number().int().min(1024).max(65535).optional(),
-    portBedrock: z.coerce.number().int().min(1024).max(65535).optional(),
-    withBedrock: z.coerce.boolean().optional(),
+    ...newServerPortsSchema,
     heapMb: z.coerce.number().int().min(512).max(262144).optional(),
     containerMemoryMb: z.coerce.number().int().min(1024).max(524288).optional(),
     cpus: optNum0(128),
@@ -171,7 +170,7 @@ for (const action of Object.keys(POWER_TITLES)) {
     requireCap('power'),
     asyncHandler(async (req, res, next) => {
       const actor = req.user.username;
-      const name = servers.getServer(req.params.id).display_name;
+      const name = requireServer(req.params.id).display_name;
       await tasks.track(`${POWER_TITLES[action]} ${name}…`, { serverId: req.params.id, actor }, () =>
         servers[`${action}Server`](req.params.id, { actor })
       );
@@ -203,7 +202,7 @@ router.patch(
           extraPorts: changes.extraPorts ?? before.extraPorts,
           extraBinds: changes.extraBinds ?? before.extraBinds,
         },
-        { previousExtraPorts: before.extraPorts }
+        { previousExtraPorts: before.extraPorts, bedrockPort: before.port_bedrock }
       );
     }
     const { server, needsRecreate, clearedPins } = servers.updateServer(req.params.id, changes, {
@@ -239,7 +238,7 @@ router.post(
           extraPorts: changes.extraPorts ?? before.extraPorts,
           extraBinds: changes.extraBinds ?? before.extraBinds,
         },
-        { previousExtraPorts: before.extraPorts }
+        { previousExtraPorts: before.extraPorts, bedrockPort: before.port_bedrock }
       );
     }
     const preview = servers.summarizeServerChanges(req.params.id, changes);
@@ -267,10 +266,8 @@ const previewSchema = z.object({
   containerMemoryMb: z.coerce.number().int().min(1024).max(524288).optional(),
   containerSwapMb: z.coerce.number().int().min(0).optional(),
   cpus: optNum0(128),
-  portGame: z.coerce.number().int().min(1024).max(65535).optional(),
   portRcon: z.coerce.number().int().min(1024).max(65535).optional(),
-  portBedrock: z.coerce.number().int().min(1024).max(65535).optional(),
-  withBedrock: z.coerce.boolean().optional(),
+  ...newServerPortsSchema,
   ...dockerOverridesSchema,
 });
 
@@ -504,27 +501,66 @@ router.get(
   })
 );
 
+// The person agreed to restart a running server.
+const restartFlag = z
+  .preprocess(
+    (v) => (v === 'true' ? true : v === 'false' ? false : v),
+    z.boolean({ message: 'Send restart as true or false.' })
+  )
+  .optional();
+
 router.put(
   '/servers/:id/port',
   requireCap('settings'),
   asyncHandler(async (req, res, next) => {
     // Range is the service's call (it differs by role and names the range in
     // its message); this only rejects a non-number.
-    const { port, restart } = z
-      .object({
-        port: z.coerce.number().int(),
-        restart: z
-          .preprocess(
-            (v) => (v === 'true' ? true : v === 'false' ? false : v),
-            z.boolean({ message: 'Send restart as true or false.' })
-          )
-          .optional(),
-      })
-      .parse(req.body);
+    const { port, restart } = z.object({ port: z.coerce.number().int(), restart: restartFlag }).parse(req.body);
     const { server, changed, restarted } = await servers.changeGamePort(req.params.id, port, {
       actor: req.user.username,
       isAdmin: req.user.role === 'admin',
-      restart: restart === true, // the person agreed to restart a running server
+      restart: restart === true,
+    });
+    res.json({ ok: true, changed, restarted, server: publicServer(server) });
+  })
+);
+
+// The same for the port Bedrock players use (Geyser). A server can have none:
+// `port: null` takes it away.
+router.get(
+  '/servers/:id/bedrock-port/check',
+  requireCap('settings'),
+  asyncHandler(async (req, res, next) => {
+    const port = Number(req.query.port);
+    if (!Number.isInteger(port)) return res.status(400).json({ ok: false, error: 'A port number is required.' });
+    const result = await ports.checkBedrockPort(port, {
+      exceptServerId: req.params.id,
+      isAdmin: req.user.role === 'admin',
+    });
+    res.json({ ok: true, ...result });
+  })
+);
+
+router.get(
+  '/servers/:id/bedrock-port/suggest',
+  requireCap('settings'),
+  asyncHandler(async (req, res, next) => {
+    const port = await ports.suggestBedrockPort(req.params.id, { isAdmin: req.user.role === 'admin' });
+    res.json({ ok: true, port });
+  })
+);
+
+router.put(
+  '/servers/:id/bedrock-port',
+  requireCap('settings'),
+  asyncHandler(async (req, res, next) => {
+    const { port, restart } = z
+      .object({ port: z.union([z.null(), z.coerce.number().int()]), restart: restartFlag })
+      .parse(req.body);
+    const { server, changed, restarted } = await servers.changeBedrockPort(req.params.id, port, {
+      actor: req.user.username,
+      isAdmin: req.user.role === 'admin',
+      restart: restart === true,
     });
     res.json({ ok: true, changed, restarted, server: publicServer(server) });
   })
@@ -550,7 +586,13 @@ router.get(
   asyncHandler(async (req, res, next) => {
     const port = Number(req.query.port);
     if (!Number.isInteger(port)) return res.status(400).json({ ok: false, error: 'A port number is required.' });
-    res.json({ ok: true, port, free: await ports.isPortFree(port) });
+    // Both are published on TCP and UDP. A Bedrock port has a few numbers of its
+    // own that can't work, free or not.
+    const free =
+      req.query.bedrock === 'true'
+        ? (await ports.checkBedrockPort(port, { isAdmin: true })).free
+        : await ports.isPortFree(port, { protocols: ports.BOTH });
+    res.json({ ok: true, port, free });
   })
 );
 
@@ -1226,7 +1268,7 @@ const fromPackSchema = z
     heapMb: z.coerce.number().int().min(512).max(262144).optional(),
     containerMemoryMb: z.coerce.number().int().min(1024).max(524288).optional(),
     diskQuotaGb: optNum0(16384),
-    portGame: z.coerce.number().int().min(1024).max(65535).optional(),
+    ...newServerPortsSchema,
     env: z.record(z.string(), z.string()).optional(),
     ...dockerOverridesSchema,
   })
@@ -1261,7 +1303,7 @@ router.post(
           heapMb: input.heapMb,
           containerMemoryMb: input.containerMemoryMb,
           diskQuotaGb: input.diskQuotaGb,
-          portGame: input.portGame,
+          ...newServerPorts(input),
           containerName: input.containerName,
           networkName: input.networkName,
           extraPorts: input.extraPorts,
@@ -2058,6 +2100,7 @@ router.post(
         // while the JVM is actually writing region files.
         let wasRunning = false;
         if (autoStopStart && (await worldShrink.isLive(server.id))) {
+          await servers.assertCanStartAgain(server.id);
           wasRunning = true;
           t.step('Stopping the server…');
           await servers.stopServer(server.id, { actor });
@@ -3226,7 +3269,7 @@ router.post(
               versionId: z.string().trim().min(1).max(60),
             })
           )
-          .max(50),
+          .max(100), // as many as /servers/from-mods takes
       })
       .parse(req.body);
     res.json({ ok: true, ...(await modBrowser.resolveDependencies({ loader, mc, selection })) });
@@ -3260,7 +3303,7 @@ const fromModsSchema = z
     heapMb: z.coerce.number().int().min(512).max(262144).optional(),
     containerMemoryMb: z.coerce.number().int().min(1024).max(524288).optional(),
     diskQuotaGb: optNum0(16384),
-    portGame: z.coerce.number().int().min(1024).max(65535).optional(),
+    ...newServerPortsSchema,
     env: z.record(z.string(), z.string()).optional(),
     ...dockerOverridesSchema,
   })
@@ -3296,7 +3339,7 @@ router.post(
           heapMb: input.heapMb,
           containerMemoryMb: input.containerMemoryMb,
           diskQuotaGb: input.diskQuotaGb,
-          portGame: input.portGame,
+          ...newServerPorts(input),
           containerName: input.containerName,
           networkName: input.networkName,
           extraPorts: input.extraPorts,
@@ -3398,7 +3441,7 @@ const fromZipSchema = z
     heapMb: z.coerce.number().int().min(512).max(262144).optional(),
     containerMemoryMb: z.coerce.number().int().min(1024).max(524288).optional(),
     diskQuotaGb: optNum0(16384),
-    portGame: z.coerce.number().int().min(1024).max(65535).optional(),
+    ...newServerPortsSchema,
     env: z.record(z.string(), z.string()).optional(),
     ...dockerOverridesSchema,
   })
@@ -3485,7 +3528,7 @@ router.post(
             heapMb: input.heapMb,
             containerMemoryMb: input.containerMemoryMb,
             diskQuotaGb: input.diskQuotaGb,
-            portGame: input.portGame,
+            ...newServerPorts(input),
             containerName: input.containerName,
             networkName: input.networkName,
             extraPorts: input.extraPorts,
