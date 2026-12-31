@@ -57,6 +57,20 @@ test('a live tap records join/chat/leave lines, splitting across chunk boundarie
   assert.ok(s.ended_at);
 });
 
+test('the second line Paper writes for a login is not a second join, whatever came in between', async () => {
+  const at = (s, text) => `2026-03-15T12:30:${s}.000Z [12:30:${s} INFO]: ${text}\n`;
+  stream.write(at('01', 'Robin joined the game'));
+  stream.write(at('02', '<Robin> hi'));
+  stream.write(at('12', 'Robin[/172.18.0.1:5050] logged in with entity id 7 at ([world]1.0, 2.0, 3.0)'));
+  stream.write(at('40', 'Robin left the game'));
+  await tick();
+  const rows = db.all("SELECT type FROM player_events WHERE player = 'Robin' ORDER BY id");
+  assert.deepEqual(
+    rows.map((r) => r.type),
+    ['join', 'chat', 'leave']
+  );
+});
+
 test('stream end drops the tap and closes open sessions', async () => {
   stream.write('2026-03-15T13:00:00.000Z [13:00:00] [Server thread/INFO]: Alex joined the game\n');
   await tick();

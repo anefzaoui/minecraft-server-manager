@@ -21,9 +21,11 @@ const syncThrottle = makeFailureThrottle();
 // unrecorded for the duration of the stall (see liveCache.js's sync()).
 const RUNNING = new Set(['running', 'starting', 'unhealthy', 'stalled']);
 const DEDUPE_WINDOW_MS = 5000; // paired lines (logged-in/joined, lost-connection/left)
+const SECOND_JOIN_LINE_MS = 60_000; // a slow machine takes its time between the two
 
 const taps = new Map(); // serverId -> { stop }
 let pollTimer = null;
+let live = false;
 
 // Docker prepends this RFC3339(Nano) receive time to each line when
 // `timestamps: true` - the authoritative event time, independent of the
@@ -88,6 +90,15 @@ function closeAllSessions(serverId, ts = new Date().toISOString()) {
  * @returns {boolean} true when a row was inserted
  */
 function insertEvent(serverId, evt, ts, raw, { sessions = true } = {}) {
+  if (evt.dedupe && evt.type === 'join') {
+    // Paper says "logged in" a moment after "joined the game", and the player may have done something in between.
+    const last = db.get(
+      "SELECT ts, type FROM player_events WHERE server_id = ? AND player = ? AND type IN ('join', 'leave') ORDER BY id DESC LIMIT 1",
+      serverId,
+      evt.player
+    );
+    if (last?.type === 'join' && Math.abs(Date.parse(ts) - Date.parse(last.ts)) <= SECOND_JOIN_LINE_MS) return false;
+  }
   if (evt.type === 'join' || evt.type === 'leave') {
     const prev = db.get(
       'SELECT ts, type, target FROM player_events WHERE server_id = ? AND player = ? ORDER BY id DESC LIMIT 1',
@@ -253,7 +264,7 @@ async function syncTaps() {
  * next sync, so whoever joins in the first minute isn't missed.
  */
 async function serverStarted(serverId) {
-  if (!pollTimer) return;
+  if (!live) return;
   const old = taps.get(serverId);
   if (old) {
     // The run before ended; its stream just hasn't said so yet.
@@ -275,12 +286,14 @@ async function startIngest() {
     syncThrottle.fail(logger.warn, 'An analytics tap sync failed.', {
       err: serializeError(err, { includeStack: false }),
     });
+  live = true;
   await syncTaps().catch(onSyncFailed);
   pollTimer = setInterval(() => syncTaps().catch(onSyncFailed), 60_000);
   if (pollTimer.unref) pollTimer.unref();
 }
 
 function stopIngest() {
+  live = false;
   if (pollTimer) clearInterval(pollTimer);
   pollTimer = null;
   // Don't rely solely on each stream's end/close firing cleanup: stop the raw
