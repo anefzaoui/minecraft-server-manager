@@ -1911,6 +1911,7 @@ async function refreshStatusesInner({ boot }) {
     try {
       const info = await containers.inspectStatus(server.id);
       let status = info.exists ? info.status : 'stopped';
+      if (['running', 'starting', 'unhealthy'].includes(status)) await wake.foundRunning(server);
       // Docker reports a container healthy only once `mc-health` passes, but it
       // sits in `starting` for the whole (long) StartPeriod before then and a
       // missing/lagging probe would leave it there. When the panel still thinks
