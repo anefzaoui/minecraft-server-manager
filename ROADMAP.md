@@ -78,6 +78,7 @@ request for it is reviewed, verified on a real panel and merged.
   server's first minute
 - ✅ The file manager can download, move, copy and delete several files and folders at once
 - ✅ The panel saves a snapshot of its own database before every upgrade, and the docs explain how to go back
+- ✅ A server that can't start says why and names the mod at fault, instead of looking like a normal stop
 
 ## Released
 

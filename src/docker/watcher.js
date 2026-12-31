@@ -10,6 +10,7 @@ const { LABEL, inspectStatus } = require('./containers');
 const { fetchLogs } = require('./logs');
 const { recordEvent, lifecycleActionSince } = require('../events');
 const db = require('../db');
+const { classify } = require('../analytics/logClassifier');
 const logger = require('../logger')(path.basename(__filename));
 const { serializeError } = require('../utils/logSanitize');
 
@@ -200,7 +201,19 @@ async function handleEvent(evt) {
   // an intended stop. If a stop/restart was requested, treat it as intentional.
   const killedBySignal = exitCode === 137;
 
-  if (cleanExit || (killedBySignal && stopRequested)) {
+  // Fabric, Quilt and some server software print why they can't start and then
+  // leave with code 0. Nobody asked for that stop, and the owner needs the reason.
+  const gaveUp =
+    exitCode === 0 && !stopRequested && ['starting', 'stalled'].includes(server.status)
+      ? await startFailure(server)
+      : null;
+  if (gaveUp) {
+    // Somebody may have started it again while its log was read.
+    const now = db.get('SELECT last_started_at FROM servers WHERE id = ?', serverId);
+    if (!now || now.last_started_at !== server.last_started_at) return;
+  }
+
+  if (!gaveUp && (cleanExit || (killedBySignal && stopRequested))) {
     db.run("UPDATE servers SET status = 'stopped' WHERE id = ?", serverId);
     if (!stopRequested) {
       recordEvent({ serverId, type: 'stopped', summary: `Server stopped (exit code ${exitCode}).` });
@@ -212,7 +225,7 @@ async function handleEvent(evt) {
   // is a crash and must be recorded as one (a config error surfacing right
   // after a restart is exactly the case an operator needs to see).
   db.run("UPDATE servers SET status = 'crashed' WHERE id = ?", serverId);
-  const excerpt = await fetchLogs(serverId, { tail: 300 }).catch(() => '');
+  const excerpt = gaveUp || (await logsOfThisRun(server));
 
   // Config errors never fix themselves - diagnose them so the crash event
   // says WHAT to do, and skip auto-restarts that would just burn cycles.
@@ -227,7 +240,9 @@ async function handleEvent(evt) {
     type: 'crashed',
     summary: diagnosis
       ? `Server crashed: ${diagnosis.summary}`
-      : `Server crashed (exit code ${exitCode})${stopRequested ? ' while a stop or restart was in progress' : ''}.`,
+      : gaveUp
+        ? "The server couldn't start. The reason is in its log, near the end."
+        : `Server crashed (exit code ${exitCode})${stopRequested ? ' while a stop or restart was in progress' : ''}.`,
     details: {
       exitCode,
       duringStopWindow: Boolean(stopRequested),
@@ -239,6 +254,30 @@ async function handleEvent(evt) {
   if (!armedRestart) return; // config error / stop window / SIGKILL / no auto_restart
 
   armRestart(serverId);
+}
+
+/** The end of the log since the server's last start, so an older run's error isn't read as this one's. */
+function logsOfThisRun(server) {
+  const started = Date.parse(`${String(server.last_started_at || '').replace(' ', 'T')}Z`);
+  const since = Number.isFinite(started) ? Math.floor(started / 1000) - 5 : undefined;
+  return fetchLogs(server.id, { tail: 300, since }).catch(() => '');
+}
+
+const WAS_UP = /Done \(/;
+
+/** A log without what players said and did in it: nobody can type a crash reason into the chat. */
+function serverLines(text) {
+  return text
+    .split(/\r?\n/)
+    .filter((line) => !classify(line))
+    .join('\n');
+}
+
+/** The log of a start that failed, or null when the server simply stopped. */
+async function startFailure(server) {
+  const log = await logsOfThisRun(server);
+  if (WAS_UP.test(serverLines(log))) return null; // it was up, so this was a stop
+  return /Failed to start the minecraft server|Incompatible mods found!/i.test(log) || diagnoseFatal(log) ? log : null;
 }
 
 /** Count restart-arming crashes for `serverId` inside the crash-loop window,
@@ -335,7 +374,13 @@ async function restartAfterCrash(
     // crashed to Docker, so only the history says someone stopped it).
     if (!stillWantsAutoRestart(serverId, calledAt)) return false;
     const info = await inspectStatus(serverId);
-    if (!(info.exists && info.status === 'crashed')) return false;
+    // Docker calls a start that failed with exit code 0 "stopped"; the panel's own row knows better.
+    const down =
+      info.status === 'crashed' ||
+      (info.status === 'stopped' &&
+        !info.neverRan &&
+        db.get('SELECT status FROM servers WHERE id = ?', serverId)?.status === 'crashed');
+    if (!(info.exists && down)) return false;
     try {
       // Go through the guarded lifecycle (not startContainer directly) so this
       // can't race a user start/recreate/delete and so pending config changes
@@ -389,7 +434,7 @@ function diagnoseFatal(logText) {
   // Bound the scanned text to the newest tail - these are startup-fatal errors,
   // so scanning the whole (potentially large) excerpt up to 6 times is wasted
   // work that only grows with uptime.
-  const scan = logText.length > DIAG_MAX_CHARS ? logText.slice(-DIAG_MAX_CHARS) : logText;
+  const scan = serverLines(logText.length > DIAG_MAX_CHARS ? logText.slice(-DIAG_MAX_CHARS) : logText);
   const KNOWN = [
     {
       key: 'cf-api-key',
@@ -428,7 +473,40 @@ function diagnoseFatal(logText) {
     },
   ];
   for (const k of KNOWN) if (k.re.test(scan)) return k;
-  return null;
+  // Mods keep a server from starting. Once it was up, their old warnings explain nothing.
+  return WAS_UP.test(scan) ? null : diagnoseMods(scan);
+}
+
+/** What Fabric and Quilt say when a mod keeps the server from starting, in words that name the mod. */
+function diagnoseMods(scan) {
+  const missing = scan.match(/Mod '([^'\n]{1,80})' \([^)\n]*\) \S+ requires ([^\n]{1,160}?), which is missing!/);
+  if (missing) {
+    const what = missing[2].replace(/^(?:any version|version \S+(?: or later)?) of /, '').replace(/^mod /, '');
+    return {
+      key: 'mod-missing-dependency',
+      summary: `The mod ${missing[1]} needs ${what}, which isn't installed. Add it on the Mods tab, or remove ${missing[1]}.`,
+    };
+  }
+  if (/Incompatible mods found!|Some of your mods are incompatible/i.test(scan)) {
+    return {
+      key: 'mod-conflict',
+      summary:
+        "Some mods don't fit together, or don't fit this Minecraft version. The log names them near its end. Update or remove them on the Mods tab.",
+    };
+  }
+  const broken = scan.match(/due to errors, provided by '([^'\n]{1,80})'/);
+  if (!broken) return null;
+  // Classes only the game has: class_437 is its screen class in Fabric's own names.
+  const wantsGame =
+    /(?:NoClassDefFoundError|ClassNotFoundException): (?:net[./]minecraft[./](?:class_(?:437|310)\b|client[./])|com[./]mojang[./]blaze3d)|in environment type SERVER/.test(
+      scan.slice(broken.index)
+    );
+  return {
+    key: wantsGame ? 'mod-client-only' : 'mod-failed',
+    summary: wantsGame
+      ? `The mod "${broken[1]}" only works in the player's game and keeps the server from starting. Remove or disable it on the Mods tab.`
+      : `The mod "${broken[1]}" failed and keeps the server from starting. Update, disable or remove it on the Mods tab.`,
+  };
 }
 
 module.exports = { startWatcher, handleEvent, diagnoseFatal, inCrashLoopBackoff, restartAfterCrash };

@@ -991,13 +991,16 @@ async function removeContent(serverId, file, { actor = 'system' } = {}) {
   if (managedByPack) throw httpError(409, 'Pack-managed content is excluded, not deleted. Use Disable instead.');
   const dirRel = locateContentDir(server, row, file);
   let freed = 0;
+  let found = false;
   for (const candidate of [file, `${file}.disabled`]) {
     const abs = dataPath('servers', serverId, dirRel, candidate);
     if (fs.existsSync(abs)) {
+      found = true;
       freed = (await fsp.stat(abs)).size;
       await fsp.rm(abs);
     }
   }
+  if (!row && !found) throw httpError(404, "That file isn't on this server any more.");
   if (row) db.run('DELETE FROM server_content WHERE id = ?', row.id);
   recordEvent({
     serverId,

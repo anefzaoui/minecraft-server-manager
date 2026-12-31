@@ -125,7 +125,7 @@ with those four facts gets answered in one reply; without them it takes five.
 Crashes are detected from the container's own exit, so a server that dies at three in the morning is
 recorded with its log excerpt rather than found the next day. The usual suspects on this page (the
 EULA, the wrong Java, a world from a newer version, a port already in use, Java running out of
-memory) are recognized in that log and named in the history entry with what to do about them, and
+memory, a mod that needs another one or only works in the player's game) are recognized in that log and named in the history entry with what to do about them, and
 auto-restart leaves those alone, since restarting will not fix them. Crash reports are parsed on
 arrival: the exception is highlighted, the stack is collapsible, and mods that appear in the trace
 are listed as suspects.

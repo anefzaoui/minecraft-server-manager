@@ -1421,6 +1421,21 @@ async function refreshStatuses({ boot = false } = {}) {
 // round-trips without exhausting sockets.
 const STATUS_REFRESH_CONCURRENCY = 8;
 
+/** Whether the history says how this container's last run ended. False for a new container or an end nobody saw. */
+function endWasJudged(serverId, info) {
+  const ended = info.exists && !info.neverRan ? Date.parse(info.finishedAt) : NaN;
+  if (!Number.isFinite(ended)) return false;
+  // Docker's clock and the panel's can be a little apart.
+  const from = new Date(ended - 30_000).toISOString().slice(0, 19).replace('T', ' ');
+  return Boolean(
+    db.get(
+      `SELECT 1 AS x FROM events WHERE server_id = ? AND type IN ('crashed', 'stopped', 'killed') AND created_at >= ? LIMIT 1`,
+      serverId,
+      from
+    )
+  );
+}
+
 async function refreshStatusesInner({ boot }) {
   const all = listServers();
   let failed = 0;
@@ -1496,6 +1511,13 @@ async function refreshStatusesInner({ boot }) {
           type: 'offline-after-restart',
           summary: `Server was ${server.status} before the panel restarted and is now ${status}. It was not auto-started; start it from the panel when ready.`,
         });
+      }
+
+      // How a run ended was judged when it ended. The exit code alone can't tell a
+      // start that failed (often 0) or a stop that was asked for (143, 137).
+      const over = ['stopped', 'crashed'];
+      if (over.includes(server.status) && over.includes(status) && endWasJudged(server.id, info)) {
+        status = server.status;
       }
 
       if (status !== server.status) db.run('UPDATE servers SET status = ? WHERE id = ?', status, server.id);
