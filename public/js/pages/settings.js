@@ -164,15 +164,15 @@ function init() {
       }
       <fieldset><legend class="label">What It Can Do</legend>
         <div class="space-y-2 text-sm">
-          <label class="flex items-center gap-2"><input type="radio" name="at-power" value="read" ${power ? '' : 'checked'}> Read Only</label>
-          <label class="flex items-center gap-2"><input type="radio" name="at-power" value="power" ${power ? 'checked' : ''}> Read, Start, Stop, and Restart</label>
+          <label class="flex items-center gap-2"><input type="radio" class="msm-radio" name="at-power" value="read" ${power ? '' : 'checked'}> Read Only</label>
+          <label class="flex items-center gap-2"><input type="radio" class="msm-radio" name="at-power" value="power" ${power ? 'checked' : ''}> Read, Start, Stop, and Restart</label>
         </div>
         <p class="notice notice-warn mt-2" id="at-power-note">Anyone holding this key can take the servers below down. It never covers servers you create later.</p>
       </fieldset>
       <fieldset><legend class="label">Which Servers</legend>
         <div class="space-y-2 text-sm" id="at-scope-choice">
-          <label class="flex items-center gap-2"><input type="radio" name="at-scope" value="all" ${all ? 'checked' : ''}> Every Server, Including New Ones</label>
-          <label class="flex items-center gap-2"><input type="radio" name="at-scope" value="some" ${all ? '' : 'checked'}> Only the Ones I Pick</label>
+          <label class="flex items-center gap-2"><input type="radio" class="msm-radio" name="at-scope" value="all" ${all ? 'checked' : ''}> Every Server, Including New Ones</label>
+          <label class="flex items-center gap-2"><input type="radio" class="msm-radio" name="at-scope" value="some" ${all ? '' : 'checked'}> Only the Ones I Pick</label>
         </div>
         <div class="mt-2 max-h-48 space-y-2 overflow-y-auto rounded-md border border-line bg-inset p-3 text-sm" id="at-servers" tabindex="-1">
           ${

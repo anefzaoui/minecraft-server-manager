@@ -1,4 +1,4 @@
-{{> page-header heading="SCHEDULES" sub="When something happens on a server, the panel does something for you. One automation can be for one server, for several, or for all of them."}}
+{{> page-header heading="AUTOMATIONS" sub="When something happens on a server, the panel does something for you. One automation can be for one server, for several, or for all of them."}}
 {{> schedule-tabs on='automations'}}
 
 <div data-automations-root>
@@ -13,7 +13,7 @@
         <th data-col="servers" data-filter="choice">Servers</th>
         <th data-col="last" data-type="date" data-first="desc">Last Run</th>
         <th data-col="on" data-filter="choice">On</th>
-        <th data-col="actions" data-type="none" class="text-right">Actions</th>
+        {{#if hasActions}}<th data-col="actions" data-type="none" class="text-right">Actions</th>{{/if}}
       </tr></thead>
       <tbody>
         {{#each automations}}
@@ -56,13 +56,13 @@
             {{else}}
               <td data-th="On" data-text="Off"><span class="text-ink-faint">No server yet</span></td>
             {{/with}}{{/if}}
-            <td data-th="" class="text-right"><div class="flex flex-wrap gap-1 sm:inline-flex sm:flex-nowrap">
+            {{#if ../hasActions}}<td data-th="" class="text-right"><div class="flex flex-wrap gap-1 sm:inline-flex sm:flex-nowrap">
               {{#if canSwitch}}<button type="button" class="btn btn-ghost btn-sm" data-am-test data-tip="Do it once now." aria-label="Test: {{sentence}}">{{{icon 'play' 'size-3.5'}}}</button>{{/if}}
               {{#if canEdit}}
                 <button type="button" class="btn btn-ghost btn-sm" data-am-edit data-tip="Edit this automation." aria-label="Edit: {{sentence}}">{{{icon 'pencil' 'size-3.5'}}}</button>
                 <button type="button" class="btn btn-ghost btn-sm text-danger" data-am-delete data-tip="Delete this automation." aria-label="Delete: {{sentence}}">{{{icon 'trash-2' 'size-3.5'}}}</button>
               {{/if}}
-            </div></td>
+            </div></td>{{/if}}
           </tr>
         {{/each}}
       </tbody>

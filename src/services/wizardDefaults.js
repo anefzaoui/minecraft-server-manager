@@ -161,7 +161,7 @@ function assertHeapFits(/** @type {number} */ heapMb, /** @type {Record<string, 
   if (Number(values.INIT_MEMORY) > heapMb) {
     throw httpError(
       400,
-      `The default starting heap (${values.INIT_MEMORY} MB) can't be larger than the default Java heap (${heapMb} MB). Change one of the two.`
+      `The default memory at the start (${values.INIT_MEMORY} MB) can't be larger than the default memory for Minecraft (${heapMb} MB). Change one of the two.`
     );
   }
 }

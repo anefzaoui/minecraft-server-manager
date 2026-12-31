@@ -1,5 +1,5 @@
 {{! The world library as a table. Params: list, here (on a server's Worlds tab: install into
-    that server, and manage the library on its own page). Behavior: public/js/pages/worlds.js
+    that server, and manage the library on its own page), noActions (nothing to press there). Behavior: public/js/pages/worlds.js
     and worlds-tab.js. }}
 <div class="card overflow-x-auto">
   <table class="table-base table-stack" id="worlds-table" data-table="{{#if here}}server-library{{else}}worlds{{/if}}" data-table-noun="world|worlds">
@@ -10,7 +10,7 @@
       <th data-col="version" data-type="version">Version</th>
       <th data-col="size" data-type="size" data-first="desc" class="text-right">Size</th>
       <th data-col="saved" data-type="date" data-first="desc" data-sort="desc"{{#if here}} data-hidden{{/if}} class="text-right">Saved</th>
-      <th data-col="actions" data-type="none" class="text-right">Actions</th>
+      {{#unless noActions}}<th data-col="actions" data-type="none" class="text-right">Actions</th>{{/unless}}
     </tr></thead>
     <tbody>
       {{#each list}}
@@ -22,7 +22,7 @@
           <td data-th="Version" data-value="{{mcVersion}}" class="whitespace-nowrap text-xs text-ink-soft">{{#if mcVersion}}{{mcVersion}}{{else}}<span class="text-ink-faint">Unknown</span>{{/if}}</td>
           <td data-th="Size" data-value="{{size}}" class="whitespace-nowrap text-right text-ink-faint">{{bytes size}}</td>
           <td data-th="Saved" class="whitespace-nowrap text-right text-ink-faint" data-ts="{{created}}">{{created}}</td>
-          <td data-th="" class="text-right"><div class="flex flex-wrap gap-1 sm:inline-flex sm:flex-nowrap">
+          {{#unless ../noActions}}<td data-th="" class="text-right"><div class="flex flex-wrap gap-1 sm:inline-flex sm:flex-nowrap">
             {{#if ../here}}
               {{#if @root.perms.content}}<button class="btn btn-ghost btn-sm whitespace-nowrap" data-lib-install data-tip="Install into this server, replacing the current world or alongside it." aria-label="Install {{name}} here">{{{icon 'import' 'size-3.5'}}} Install Here</button>{{/if}}
             {{else}}
@@ -33,7 +33,7 @@
               <button class="btn btn-ghost btn-sm text-danger" data-world-delete data-tip="Delete this world ({{bytes size}} freed)." aria-label="Delete {{name}}">{{{icon 'trash-2' 'size-3.5'}}}</button>
               {{/if}}
             {{/if}}
-          </div></td>
+          </div></td>{{/unless}}
         </tr>
       {{/each}}
     </tbody>

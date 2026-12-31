@@ -43,12 +43,12 @@
           {{! A line of its own on phones, so long words have room to wrap. }}
           <td data-th="" data-main class="sm:w-full">
             <div class="flex w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-              <span class="min-w-0 [overflow-wrap:anywhere]">{{summary}}</span>
+              <span class="min-w-0 [overflow-wrap:anywhere]">{{text}}</span>
               {{#if hasLog}}<button class="btn btn-ghost btn-sm sm:-my-1" data-event-excerpt data-event-id="{{id}}" data-event-type="{{eventLabel type}}">{{{icon 'file-text' 'size-3.5'}}} View Captured Log</button>{{/if}}
             </div>
           </td>
           <td data-th="Server" class="text-xs sm:min-w-36">{{#if serverId}}<a href="/servers/{{serverId}}" class="text-link [overflow-wrap:anywhere] hover:underline">{{server}}</a>{{else}}<span class="text-ink-faint">{{server}}</span>{{/if}}</td>
-          <td data-th="Who" class="text-xs text-ink-faint sm:whitespace-nowrap">{{actor}}</td>
+          <td data-th="Who" class="text-xs text-ink-faint sm:whitespace-nowrap">{{who}}</td>
         </tr>
       {{/each}}
     </tbody>

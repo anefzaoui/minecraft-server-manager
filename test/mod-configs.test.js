@@ -27,6 +27,7 @@ test.before(async () => {
   await app.start();
   adminCookie = await app.adminCookie();
   app.seedServer(SID);
+  db.run("UPDATE servers SET type = 'FABRIC' WHERE id = ?", SID);
   absoluteFile = path.join(config.dataDir, 'servers', SID, configFile);
   fs.mkdirSync(path.dirname(absoluteFile), { recursive: true });
   fs.writeFileSync(absoluteFile, '[general]\nenabled = true\n');
@@ -94,6 +95,53 @@ test('unchanged mod jars are not read again during later Configs listings', asyn
     assert.equal(jarReads, 0);
   } finally {
     fsp.readFile = originalReadFile;
+  }
+});
+
+test('a plugin server shows the files right in the folders of its plugins, under each plugin', async () => {
+  const id = 'srv_plugin_configs';
+  app.seedServer(id);
+  db.run("UPDATE servers SET type = 'PAPER' WHERE id = ?", id);
+  const write = (rel, text) => {
+    const abs = path.join(config.dataDir, 'servers', id, rel);
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    fs.writeFileSync(abs, text);
+  };
+  write('plugins/Homes/config.yml', 'max: 3\n');
+  write('plugins/Homes/homes-extra.yml', 'on: true\n');
+  write('plugins/Homes/userdata/steve.yml', 'home: 1\n');
+  write('plugins/Metrics/config.yml', 'enabled: true\n');
+  write('config/paper-global.yml', 'a: 1\n');
+  write('mods/left-over.toml', 'a = 1\n');
+  mods.listContent = async () => [
+    { kind: 'plugin', file: 'Homes-2.1.jar', name: 'Homes', enabled: true, version: '2.1' },
+    { kind: 'plugin', file: 'HomesExtra.jar', name: 'Homes Extra', enabled: true, version: '1.0' },
+  ];
+  try {
+    const listing = await modConfigs.list(id);
+    assert.deepEqual(
+      listing.groups.map((g) => [g.name, g.files.map((f) => f.path)]),
+      [
+        ['Homes', ['plugins/Homes/config.yml', 'plugins/Homes/homes-extra.yml']],
+        ['Homes Extra', []],
+      ]
+    );
+    assert.deepEqual(
+      listing.unassigned.map((f) => f.path),
+      ['config/paper-global.yml', 'plugins/Metrics/config.yml']
+    );
+    assert.equal((await modConfigs.read(id, 'plugins/Homes/config.yml')).content, 'max: 3\n');
+    await assert.rejects(modConfigs.read(id, 'plugins/Homes/userdata/steve.yml'), /not found/);
+
+    const page = await app.req('GET', `/servers/${id}/configs`, {
+      cookie: adminCookie,
+      headers: { Accept: 'text/html' },
+    });
+    assert.match(page.text, /Plugin Configs/);
+    assert.match(page.text, /Plugins Without a Config File/);
+    assert.doesNotMatch(page.text, /Mod Configs|No Mods/);
+  } finally {
+    mods.listContent = fixtureListContent;
   }
 });
 

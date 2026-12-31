@@ -197,7 +197,7 @@ const CAPABILITY_INFO = {
     help: 'Browse, edit, upload, and download server files, archived logs, and log bundles; export blueprints.',
     covers: [
       'Open the Files tab: browse, read, edit, upload, rename, and delete anything in the server folder, server.properties included.',
-      'Open the Configs tab to edit detected mod configs, and give a changed pack file back to the modpack.',
+      'Open the Configs tab to edit the config files of mods and plugins, and give a changed pack file back to the modpack.',
       'Download archived and game logs and the log bundle; export the history as a file.',
       'Mark crash reports as read, share them, and delete them.',
       'Export this server as a blueprint.',
@@ -221,11 +221,11 @@ const CAPABILITY_INFO = {
   },
   settings: {
     label: 'Settings',
-    help: 'Change server settings, properties, integrations, icon, and upgrade versions.',
+    help: 'Change server settings, properties, integrations, icon, and versions.',
     covers: [
       'Save the Configuration tab: name, description, tags, memory, CPU, quota, update policy, environment, and server.properties.',
       'Change the game port players connect to, and the port Bedrock players use.',
-      'Upgrade the Minecraft version or the container image, change the mod loader version, set the icon and the console label, turn the live map on or off.',
+      'Update the Minecraft version or the server image, change the mod loader version, set the icon and the console label, turn the live map on or off.',
       'Configure Discord, the public status page, the public map link, and invites.',
     ],
     excludes:

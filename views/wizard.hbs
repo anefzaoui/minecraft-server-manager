@@ -1,9 +1,9 @@
 <div class="mx-auto max-w-3xl" id="wizard" data-suggested-port="{{suggestedPort}}">
-  {{> page-header heading="CREATE SERVER" sub="One click to a running server in Simple mode, or every setting the server image supports in Advanced."}}
+  {{> page-header heading="CREATE SERVER" sub="Give it a name, pick what it runs, and press Create. Everything else has a value already, and you can change it later."}}
 
   <div class="mb-4 flex flex-col sm:flex-row sm:items-center gap-2">
     <div class="seg grid w-full grid-cols-2 sm:inline-flex sm:w-auto" id="wz-source-tabs" role="tablist" aria-label="Server source">
-      <button class="seg-btn justify-center" type="button" role="tab" aria-selected="true" data-source="vanilla">Vanilla</button>
+      <button class="seg-btn justify-center" type="button" role="tab" aria-selected="true" data-source="vanilla">Vanilla or Plugins</button>
       <button class="seg-btn justify-center" type="button" role="tab" aria-selected="false" data-source="mods">From Mods</button>
       <button class="seg-btn justify-center" type="button" role="tab" aria-selected="false" data-source="modpack">From Modpack</button>
       <button class="seg-btn justify-center" type="button" role="tab" aria-selected="false" data-source="blueprint">From Blueprint</button>
@@ -34,15 +34,16 @@
       <p class="help mb-4">Pick a loader and version, then search {{#if curseforgeEnabled}}Modrinth and CurseForge{{else}}Modrinth{{/if}} for mods. Required dependencies are added automatically for you to review.</p>
 
       <span class="label" id="wz-loaders-label">Mod loader</span>
+      <p class="help mt-0 mb-2">All of these run mods, and players need the same mods. Pick the one your mods are made for.</p>
       {{! .tile carries hover + focus ring + aria-pressed selection for every
           state - the initially-selected tile used to lose its hover affordance
           after deselection, and keyboard focus was invisible on all of them. }}
-      <div class="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-5" id="wz-loaders" role="group" aria-labelledby="wz-loaders-label">
-        <button type="button" data-loader="fabric" class="tile p-3" aria-pressed="true">{{{icon 'layers' 'size-5'}}}<span class="text-xs font-semibold">Fabric</span></button>
-        <button type="button" data-loader="forge" class="tile p-3" aria-pressed="false">{{{icon 'hammer' 'size-5'}}}<span class="text-xs font-semibold">Forge</span></button>
-        <button type="button" data-loader="neoforge" class="tile p-3" aria-pressed="false">{{{icon 'flame' 'size-5'}}}<span class="text-xs font-semibold">NeoForge</span></button>
-        <button type="button" data-loader="quilt" class="tile p-3" aria-pressed="false">{{{icon 'grid-2x2' 'size-5'}}}<span class="text-xs font-semibold">Quilt</span></button>
-        <button type="button" data-loader="cleanroom" class="tile col-span-2 p-3 sm:col-span-1" aria-pressed="false">{{{icon 'sparkles' 'size-5'}}}<span class="text-xs font-semibold">Cleanroom</span></button>
+      <div class="mb-4 grid grid-cols-2 gap-x-2 gap-y-3 sm:grid-cols-5" id="wz-loaders" role="group" aria-labelledby="wz-loaders-label">
+        <div><button type="button" data-loader="fabric" class="tile w-full p-3" aria-describedby="wz-about-fabric" aria-pressed="true">{{{icon 'layers' 'size-5'}}}<span class="text-xs font-semibold">Fabric</span></button><p class="help" id="wz-about-fabric">Light, and quick to follow new Minecraft versions.</p></div>
+        <div><button type="button" data-loader="forge" class="tile w-full p-3" aria-describedby="wz-about-forge" aria-pressed="false">{{{icon 'hammer' 'size-5'}}}<span class="text-xs font-semibold">Forge</span></button><p class="help" id="wz-about-forge">The oldest, with the most mods for older versions.</p></div>
+        <div><button type="button" data-loader="neoforge" class="tile w-full p-3" aria-describedby="wz-about-neoforge" aria-pressed="false">{{{icon 'flame' 'size-5'}}}<span class="text-xs font-semibold">NeoForge</span></button><p class="help" id="wz-about-neoforge">What most Forge mods moved to for newer versions.</p></div>
+        <div><button type="button" data-loader="quilt" class="tile w-full p-3" aria-describedby="wz-about-quilt" aria-pressed="false">{{{icon 'grid-2x2' 'size-5'}}}<span class="text-xs font-semibold">Quilt</span></button><p class="help" id="wz-about-quilt">Close to Fabric, and runs most of its mods.</p></div>
+        <div><button type="button" data-loader="cleanroom" class="tile w-full p-3" aria-describedby="wz-about-cleanroom" aria-pressed="false">{{{icon 'sparkles' 'size-5'}}}<span class="text-xs font-semibold">Cleanroom</span></button><p class="help" id="wz-about-cleanroom">Forge mods for 1.12.2, on current Java.</p></div>
       </div>
       <p class="notice mb-4 hidden text-xs" id="wz-cleanroom-note">Cleanroom runs Forge mods for Minecraft 1.12.2 on current Java. Fugue and Scalar, two mods it needs for many older mods, are installed with it.</p>
 
@@ -149,7 +150,7 @@
             <span class="text-xs font-normal text-ink-faint">(always pinned)</span></label>
           <select class="input" id="wz-pack-version" data-label="Pack version"></select>
           <label class="mt-2 hidden items-center gap-2 text-xs text-ink-faint" id="wz-gtnh-beta-row">
-            <input type="checkbox" id="wz-gtnh-beta" />
+            <input type="checkbox" class="msm-check" id="wz-gtnh-beta" />
             Include Beta Releases
           </label>
         </div>
@@ -219,11 +220,19 @@
 
   <div class="card mt-4 p-5" id="wz-card-flavor">
     <h3 class="mb-4 font-semibold">Server Type &amp; Version</h3>
-    <p class="help mb-3">Vanilla and plugin servers. Want mods? Use the <b>From Mods</b> tab. That's where the mod loaders (Fabric, Forge, NeoForge, Quilt, Cleanroom) live.</p>
-    <div class="mb-4 grid grid-cols-3 gap-2" id="wz-flavors" role="group" aria-label="Server type">
-      <button type="button" data-type="VANILLA" data-mc-latest="{{latestRelease}}" class="tile p-3" aria-pressed="{{eq cards.TYPE 'VANILLA'}}">{{{icon 'box' 'size-5'}}}<span class="text-xs font-semibold">Vanilla</span></button>
-      <button type="button" data-type="PAPER" data-mc-latest="{{#if paperLatestRelease}}{{paperLatestRelease}}{{else}}{{latestRelease}}{{/if}}" class="tile p-3" aria-pressed="{{eq cards.TYPE 'PAPER'}}">{{{icon 'scroll-text' 'size-5'}}}<span class="text-xs font-semibold">Paper</span></button>
-      <button type="button" data-type="PURPUR" data-mc-latest="{{#if purpurLatestRelease}}{{purpurLatestRelease}}{{else}}{{latestRelease}}{{/if}}" class="tile p-3" aria-pressed="{{eq cards.TYPE 'PURPUR'}}">{{{icon 'gem' 'size-5'}}}<span class="text-xs font-semibold">Purpur</span></button>
+    <p class="help mb-3">For mods, use the <b>From Mods</b> tab above.</p>
+    <div class="mb-4 grid gap-x-2 gap-y-3 sm:grid-cols-3" id="wz-flavors" role="group" aria-label="Server type">
+      <div>
+      <span class="label">No Plugins</span>
+      <div><button type="button" data-type="VANILLA" data-mc-latest="{{latestRelease}}" class="tile w-full p-3" aria-describedby="wz-about-vanilla" aria-pressed="{{eq cards.TYPE 'VANILLA'}}">{{{icon 'box' 'size-5'}}}<span class="text-xs font-semibold">Vanilla</span></button><p class="help" id="wz-about-vanilla">Minecraft as Mojang makes it. No plugins, no mods.</p></div>
+      </div>
+      <div class="sm:col-span-2">
+      <span class="label">Plugins</span>
+      <div class="grid grid-cols-2 gap-2">
+      <div><button type="button" data-type="PAPER" data-mc-latest="{{#if paperLatestRelease}}{{paperLatestRelease}}{{else}}{{latestRelease}}{{/if}}" class="tile w-full p-3" aria-describedby="wz-about-paper" aria-pressed="{{eq cards.TYPE 'PAPER'}}">{{{icon 'scroll-text' 'size-5'}}}<span class="text-xs font-semibold">Paper</span></button><p class="help" id="wz-about-paper">Fast, runs plugins. Players join with the normal game.</p></div>
+      <div><button type="button" data-type="PURPUR" data-mc-latest="{{#if purpurLatestRelease}}{{purpurLatestRelease}}{{else}}{{latestRelease}}{{/if}}" class="tile w-full p-3" aria-describedby="wz-about-purpur" aria-pressed="{{eq cards.TYPE 'PURPUR'}}">{{{icon 'gem' 'size-5'}}}<span class="text-xs font-semibold">Purpur</span></button><p class="help" id="wz-about-purpur">Paper with many more settings. Runs the same plugins.</p></div>
+      </div>
+      </div>
     </div>
     <div class="grid gap-4 sm:grid-cols-2">
       <div>
@@ -270,21 +279,22 @@
       </div>
     </div>
     <div class="mt-4">
-      <label class="label" for="wz-motd">MOTD <span class="text-xs font-normal text-ink-faint">(color codes supported)</span></label>
+      <label class="label" for="wz-motd">Message in the Server List</label>
       <input class="input font-mono" id="wz-motd" value="{{cards.MOTD}}">
       <div class="console mt-2 py-2 text-sm" id="wz-motd-preview"></div>
+      <p class="help">What players read under the server's name. Minecraft calls it the MOTD.</p>
     </div>
   </div>
 
   <div class="card mt-4 p-5" id="wz-card-resources">
     <h3 class="mb-4 font-semibold">Resources</h3>
     <div>
-      <label class="label" for="wz-ram">RAM (Java heap)</label>
+      <label class="label" for="wz-ram">Memory for Minecraft</label>
       <div class="flex items-center gap-3">
         <input type="range" min="1024" max="16384" step="512" value="{{defaults.heapMb}}" class="msm-range flex-1" id="wz-ram" data-out="wz-ram-out" data-unit=" MB">
         <span class="w-24 text-right font-mono text-sm" id="wz-ram-out">{{defaults.heapMb}} MB</span>
       </div>
-      <p class="help">The container's memory limit is set automatically: 50% above the heap, and at least 1 GB above it.</p>
+      <p class="help">2 to 4 GB is enough for a few friends, and modpacks often want 6 GB or more. Java needs some memory beside it, so the server may use up to half as much again, and at least 1 GB more.</p>
     </div>
     <div class="mt-4">
       <label class="label" for="wz-quota">Disk quota</label>
@@ -327,7 +337,7 @@
     <div class="notice notice-info text-xs">
       {{{icon 'info' 'size-3.5 mt-0.5 shrink-0'}}}
       <div>Every environment variable the server image supports, taken straight from its documentation. Leave a field empty to use that variable's default;
-      only values you change are applied. The Simple-mode choices above (version, port, world rules, resources) still apply.</div>
+      only values you change are applied. What you picked above (version, port, world rules, memory) still applies.</div>
     </div>
     {{#each advancedSections}}
       <details class="card group">

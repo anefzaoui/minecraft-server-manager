@@ -69,6 +69,8 @@ function requireAuth(req, res, next) {
   return res.redirect(`/login${path !== '/' ? `?next=${encodeURIComponent(req.originalUrl)}` : ''}`);
 }
 
+const ROLE_LABEL = { admin: 'Admin', operator: 'Operator', viewer: 'Viewer' };
+
 function requireRole(...roles) {
   return (req, res, next) => {
     if (!req.user || !roles.includes(req.user.role)) {
@@ -81,9 +83,12 @@ function requireRole(...roles) {
       // originalUrl, not req.path: inside a mounted router req.path is relative to the mount.
       if (req.originalUrl.startsWith('/api/'))
         return res.status(403).json({ ok: false, error: 'Insufficient permissions' });
-      return res
-        .status(403)
-        .render('error', { title: 'Forbidden', code: 403, message: 'Your role does not allow this.' });
+      const forAdmins = !roles.includes('operator');
+      return res.status(403).render('error', {
+        title: forAdmins ? 'This Page Is for Admins' : 'This Page Is for Operators and Admins',
+        code: 403,
+        message: `Your role is ${ROLE_LABEL[req.user?.role] || 'not one of them'}. Ask an admin of this panel for what you need here. They can also change your role.`,
+      });
     }
     next();
   };

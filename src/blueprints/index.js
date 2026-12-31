@@ -766,10 +766,12 @@ function paperStarterManifest() {
     name: 'Optimized Paper Survival',
     createdAt: new Date().toISOString(),
     panelVersion: PANEL_VERSION,
-    notes: 'Paper with Aikar JVM flags and sensible survival defaults. A fast vanilla-plus base.',
+    notes:
+      'Paper set up against lag, with good defaults for survival. Close to the normal game, and ready for plugins.',
     identity: {
       name: 'Optimized Paper Survival',
-      description: 'Paper with Aikar JVM flags and sensible survival defaults. A fast vanilla-plus base.',
+      description:
+        'Paper set up against lag, with good defaults for survival. Close to the normal game, and ready for plugins.',
       icon: 'grass',
       accent: '#3fa62b',
       tags: ['paper', 'survival', 'optimized'],

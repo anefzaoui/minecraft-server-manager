@@ -35,7 +35,7 @@ function parseMemMb(raw) {
 /**
  * How the JVM will treat its heap, from the server row's env + heap setting.
  * @param {Record<string, string> | null | undefined} env
- * @param {number} heapMb  the panel's "RAM (Java heap)" value
+ * @param {number} heapMb  the panel's "Memory for Minecraft" value
  * @returns {{ heapMb: number, initMb: number, growsOnDemand: boolean, note: string | null }}
  */
 function heapPlan(env, heapMb) {
@@ -46,8 +46,8 @@ function heapPlan(env, heapMb) {
   let note = null;
   if (maxMb > 0) {
     note = growsOnDemand
-      ? `Java starts with ${initMb} MB and grows toward its ${maxMb} MB heap as the world needs it.`
-      : `Java was given the whole ${maxMb} MB heap up front, so memory settles around that figure even when nobody is playing. Set a smaller "Initial heap" in the Resources card on Settings → Configuration to let it grow on demand instead.`;
+      ? `Minecraft starts with ${initMb} MB and takes up to ${maxMb} MB as the world needs it.`
+      : `Minecraft takes all of its ${maxMb} MB when it starts and keeps them, even when nobody is playing. That is normal. To let it grow as needed, set a smaller "Memory at the Start" on Settings → Configuration.`;
   }
   return { heapMb: maxMb, initMb, growsOnDemand, note };
 }

@@ -75,4 +75,35 @@ function eventLabel(type) {
     .join(' ');
 }
 
-module.exports = { eventLabel };
+/** Who did it, for reading: the panel's own names in plain words. Names of people stay as they are. */
+/** @type {Record<string, string>} */
+const ACTORS = {
+  system: 'The panel',
+  watcher: 'The panel',
+  scheduler: 'A schedule',
+  automation: 'An automation',
+  setup: 'The setup',
+};
+
+/** @param {string} actor @returns {string} */
+function actorLabel(actor) {
+  const text = String(actor || '');
+  if (Object.hasOwn(ACTORS, text)) return ACTORS[text];
+  const inGame = /^(chat|wizard):(.+)$/.exec(text);
+  if (inGame) return inGame[1] === 'chat' ? `${inGame[2]}, in chat` : `${inGame[2]}, through the chatbot`;
+  return text;
+}
+
+const SELECTORS = { '@a': 'everyone', '@p': 'the nearest player', '@r': 'a random player', '@s': 'nobody else' };
+
+/**
+ * What happened, for reading. The stored sentence of a chat message has the game's own words in it.
+ * @param {string} type @param {string} summary
+ * @returns {string}
+ */
+function eventText(type, summary) {
+  const chat = type === 'chat-sent' && /^Chat \((?:say|tellraw)\) → (\S+): ([\s\S]*)$/.exec(String(summary));
+  return chat ? `To ${SELECTORS[chat[1]] || chat[1]}: ${chat[2]}` : summary;
+}
+
+module.exports = { eventLabel, actorLabel, eventText };

@@ -130,7 +130,7 @@ async function open(id) {
   $('di-facts').replaceChildren(
     fact('State', c.running ? 'Running' : 'Stopped'),
     fact('Type and version', `${c.typeLabel} ${c.version}`),
-    fact('Memory', `${c.memory.heapMb} MB heap, ${c.memory.containerMemoryMb} MB limit`),
+    fact('Memory', `${c.memory.heapMb} MB for Minecraft, ${c.memory.containerMemoryMb} MB limit`),
     fact('CPU cores', c.memory.cpus ? String(c.memory.cpus) : 'No limit'),
     fact('Files', c.source || 'Not found'),
     fact('Image', c.image),

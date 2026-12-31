@@ -111,7 +111,7 @@ const createSchema = z
   })
   .refine((v) => !v.containerMemoryMb || !v.heapMb || v.containerMemoryMb > v.heapMb, {
     message:
-      'Container memory limit must be higher than the Java heap, or the server will be stopped for running out of memory.',
+      'Container memory limit must be higher than the memory for Minecraft, or the server will be stopped for running out of memory.',
   });
 
 /** What an update check found on these servers. By id: two servers may have one name. */
@@ -160,7 +160,7 @@ const serverPatchSchema = z
     ...dockerOverridesSchema,
   })
   .refine((v) => !v.containerMemoryMb || !v.heapMb || v.containerMemoryMb > v.heapMb, {
-    message: 'Container memory limit must be higher than the Java heap.',
+    message: 'Container memory limit must be higher than the memory for Minecraft.',
   });
 
 // Per-server permissions: resolve once per request, hide unviewable servers,
@@ -1482,7 +1482,7 @@ const fromPackSchema = z
   })
   .refine((v) => !v.containerMemoryMb || !v.heapMb || v.containerMemoryMb > v.heapMb, {
     message:
-      'Container memory limit must be higher than the Java heap, or the server will be stopped for running out of memory.',
+      'Container memory limit must be higher than the memory for Minecraft, or the server will be stopped for running out of memory.',
   });
 
 // One-shot "create server from modpack": resolve (pin) → create (image pull
@@ -3677,7 +3677,7 @@ const fromModsSchema = z
   })
   .refine((v) => !v.containerMemoryMb || !v.heapMb || v.containerMemoryMb > v.heapMb, {
     message:
-      'Container memory limit must be higher than the Java heap, or the server will be stopped for running out of memory.',
+      'Container memory limit must be higher than the memory for Minecraft, or the server will be stopped for running out of memory.',
   });
 
 // One-shot "create server from mods": create (no start) → install each mod
@@ -3834,7 +3834,7 @@ const fromZipSchema = z
   })
   .refine((v) => !v.containerMemoryMb || !v.heapMb || v.containerMemoryMb > v.heapMb, {
     message:
-      'Container memory limit must be higher than the Java heap, or the server will be stopped for running out of memory.',
+      'Container memory limit must be higher than the memory for Minecraft, or the server will be stopped for running out of memory.',
   });
 
 // What detectNativeLoader() may hand the create path: plain version tokens only.
