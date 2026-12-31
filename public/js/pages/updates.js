@@ -8,6 +8,7 @@
 //   Docker image rows (data-image-upgrade): POST /api/servers/:id/image/upgrade.
 //   Standalone MC-version/loader-build rows (data-target-version and/or
 //   data-target-build): POST /api/servers/:id/mcversion/upgrade.
+//   Ticked mods, plugins and packs of files, on several servers: POST /api/updates/apply.
 //   Any row: Ignore / Un-ignore via POST /api/updates/ignore ({subjectType,
 //   serverId, contentId?, ignore}) - an ignored row stays visible but greyed.
 
@@ -17,6 +18,10 @@ import { runTask } from '../lib/progress.js';
 import { request } from '../lib/request.js';
 import { withBusy } from '../lib/loading.js';
 import { offerRollback } from '../lib/packVersion.js';
+import { enhanceTable } from '../lib/dataTable.js';
+import { people, playingNow } from '../lib/playing.js';
+import { createSelection } from '../lib/selection.js';
+import { boxLabel, elsewhereNote } from '../lib/picks.js';
 import { askAboutKeptFiles } from '../lib/keptFiles.js';
 import { upgradeServerImage } from '../lib/imageUpgrade.js';
 import { askRestartWords } from '../lib/restartWords.js';
@@ -80,12 +85,131 @@ document.getElementById('updates-table')?.addEventListener('click', async (e) =>
   }
 });
 
+// ---- Several mods at once ----
+const tableEl = document.getElementById('updates-table');
+const bar = document.getElementById('updates-selection');
+const list = bar && enhanceTable(tableEl);
+const tickable = (rows) => rows.filter((tr) => tr.isConnected && tr.querySelector('[data-update-select]'));
+let elsewhere = 0; // how many of the selected are on other pages of the list
+let asking = false; // a second click must not open a second question
+const selection =
+  bar &&
+  createSelection({
+    table: tableEl,
+    row: '[data-update-row]:has([data-update-select])',
+    box: '[data-update-select]',
+    all: [...document.querySelectorAll('[data-update-select-all]')],
+    listed: () => tickable(list.matching()),
+    shown: () => tickable(list.shown()),
+    onChange: (count, more) => {
+      ({ elsewhere } = more);
+      const everything = bar.querySelector('[data-selection="all"]');
+      // Focus must not vanish with the bar, or with a button of it that goes.
+      const at = document.activeElement;
+      if (everything.contains(at) && !more.offer) bar.querySelector('[data-selection="clear"]').focus();
+      if (!count && bar.contains(at)) {
+        [...document.querySelectorAll('[data-update-select-all]')]
+          .find((el) => el.offsetParent && !el.disabled)
+          ?.focus();
+      }
+      bar.hidden = count === 0;
+      document.getElementById('updates-selection-count').textContent = count
+        ? `${count} selected${elsewhere ? `, ${elsewhere} on other pages` : ''}`
+        : '';
+      document.querySelector('[data-update-select-words]').textContent = boxLabel(
+        tickable(list.matching()).length,
+        tickable(list.shown()).length
+      );
+      everything.hidden = !more.offer;
+      everything.textContent = `Select All ${more.offer}`;
+    },
+  });
+if (selection) {
+  tableEl.addEventListener('msm:table', () => selection.update());
+  bar.addEventListener('click', (e) => {
+    const action = e.target.closest('[data-selection]')?.dataset.selection;
+    if (action === 'clear') selection.set([]);
+    else if (action === 'all') selection.setAll();
+    else if (action === 'update') updateSelected(selection.rows());
+  });
+  document.addEventListener('keydown', (e) => {
+    // Esc belongs to an open dialog, menu or field first.
+    if (e.key !== 'Escape' || e.defaultPrevented || bar.hidden) return;
+    if (document.querySelector('[role="dialog"], [role="menu"]')) return;
+    selection.set([]);
+  });
+}
+
+const some = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** The first few by name, and how many more there are. */
+const firstOf = (names, most = 6) =>
+  names.length > most ? `${names.slice(0, most).join(', ')}, and ${names.length - most} more` : names.join(', ');
+
+async function updateSelected(rows) {
+  const byServer = Map.groupBy(rows, (row) => row.dataset.serverId);
+  const perServer = [...byServer.values()].map((mine) => `${mine[0].dataset.serverName} (${mine.length})`);
+  const { serverName, subject } = rows[0].dataset;
+  if (asking) return;
+  asking = true;
+  const alone = byServer.size === 1;
+  const online = alone ? 0 : await playingNow(...byServer.keys());
+  const restart = alone && (await askRestartWords(rows[0].dataset.serverId, 'once at the end'));
+  asking = false;
+  const ok = await confirmDialog({
+    title: rows.length === 1 ? `Update ${subject}?` : `Update ${rows.length} at once?`,
+    message: alone
+      ? `${rows.length === 1 ? 'It is' : 'They are all'} on ${serverName}. ${restart}`.trim()
+      : `They are on ${byServer.size} servers, which take turns. Each one that is running restarts once, after its last update.` +
+        (online ? ` ${people(online)} They will be disconnected until their server is back.` : ''),
+    detail: [byServer.size > 1 ? `${firstOf(perServer)}.` : '', elsewhereNote(elsewhere)].filter(Boolean).join(' '),
+    confirmLabel: 'Update Selected',
+  });
+  if (!ok) return;
+  let results;
+  try {
+    ({ results } = await runTask({
+      title: `Updating ${some(rows.length, 'item')} on ${some(byServer.size, 'server')}…`,
+      start: async () =>
+        (
+          await postJSON('/api/updates/apply', {
+            servers: [...byServer].map(([serverId, mine]) => ({
+              serverId,
+              contentIds: mine.map((row) => row.dataset.contentId),
+            })),
+          })
+        ).taskId,
+    }));
+  } catch (err) {
+    if (err.dismissed) return; // progress hidden - the task tray takes over
+    toast(err.message || 'The updates could not be completed. Please try again.', { kind: 'error', timeout: 12000 });
+    return;
+  }
+  const updated = results.flatMap((r) => r.updated);
+  const restarted = results.filter((r) => r.restarted).length;
+  const troubles = results.flatMap((r) => [
+    ...r.failed.map((f) => `${f.name} on ${r.server}`),
+    ...(r.error ? [`everything on ${r.server}`] : []),
+  ]);
+  const still = results.filter((r) => r.restartError).map((r) => r.server);
+  const done = new Set(updated.map((u) => u.id));
+  for (const row of rows) if (done.has(row.dataset.contentId)) dropUpdateRow(row);
+  selection.set([]);
+  toast(
+    `Updated ${some(updated.length, 'item')}${restarted ? ` and restarted ${some(restarted, 'server')}` : ''}.` +
+      (troubles.length ? ` Not updated: ${firstOf(troubles)}. Try those one by one to see why.` : '') +
+      (still.length ? ` Restart these yourself, because that did not work: ${firstOf(still)}.` : ''),
+    troubles.length || still.length ? { kind: 'warn', timeout: 15000 } : { kind: 'success', timeout: 6000 }
+  );
+}
+
 // Drop a row once its update has been applied - the entry is no longer pending.
 // When it was the last one, reload so the "everything up to date" empty state
 // renders in place of the now-empty table.
 function dropUpdateRow(row) {
   const tbody = row.closest('tbody');
   row.remove();
+  selection?.update();
   if (tbody && !tbody.querySelector('[data-update-row]')) setTimeout(() => location.reload(), 900);
 }
 
@@ -124,16 +248,16 @@ async function upgradePack(row, { serverId, serverName, subject, current, latest
   }
   if (!kept) return;
   const ok = await confirmDialog({
-    title: `Upgrade ${subject}?`,
+    title: `Update ${subject}?`,
     message: `${serverName} moves from ${current} to ${latest}. The panel takes an automatic backup first, applies the new version, and starts the server back up, watching that it comes back healthy.`,
     detail:
       `Your custom mods are preserved, and you can roll back with one click if it does not come up. The server is briefly offline during the swap. ${kept.note}`.trim(),
-    confirmLabel: 'Upgrade Now',
+    confirmLabel: 'Update Now',
   });
   if (!ok) return;
   try {
     const result = await runTask({
-      title: `Upgrading ${subject} on ${serverName}…`,
+      title: `Updating ${subject} on ${serverName}…`,
       start: async () =>
         (await postJSON(`/api/servers/${serverId}/pack/upgrade`, { versionId, usePackFiles: kept.usePackFiles }))
           .taskId,
@@ -142,11 +266,11 @@ async function upgradePack(row, { serverId, serverName, subject, current, latest
       await offerRollback(serverId, serverName, result.error);
       return;
     }
-    toast(`Upgraded: ${result.from} → ${result.to}.`);
+    toast(`Updated: ${result.from} → ${result.to}.`);
     dropUpdateRow(row);
   } catch (err) {
     if (err.dismissed) return; // progress hidden - the task tray takes over
-    toast(err.message || 'The upgrade could not be completed. Please try again.', { kind: 'error', timeout: 12000 });
+    toast(err.message || 'The update could not be completed. Please try again.', { kind: 'error', timeout: 12000 });
   }
 }
 

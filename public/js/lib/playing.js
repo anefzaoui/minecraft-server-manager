@@ -35,16 +35,21 @@ export function powerQuestion(action, name, online) {
   };
 }
 
-/** What the panel knows of a server right now: its status and players, or null when it can't say. */
-export async function liveNow(serverId) {
+/** What the panel knows of its servers right now, by ID, or null when it can't say. */
+async function allNow() {
   try {
     const res = await fetch('/api/servers/live', { signal: AbortSignal.timeout(3000) });
-    const { servers } = await res.json();
-    return servers[serverId] || null;
+    return (await res.json()).servers;
   } catch {
-    return null; // The question is a courtesy: without an answer the button does what it says.
+    return null; // The question is a courtesy: without a number the button does what it says.
   }
 }
 
-/** How many play on a server right now. 0 when the panel can't say. */
-export const playingNow = async (serverId) => (await liveNow(serverId))?.players?.online || 0;
+/** The same for one server: its status and players. */
+export const liveNow = async (serverId) => (await allNow())?.[serverId] || null;
+
+/** How many play on these servers right now. 0 when it can't say. */
+export async function playingNow(...serverIds) {
+  const servers = (await allNow()) || {};
+  return serverIds.reduce((n, id) => n + (servers[id]?.players?.online || 0), 0);
+}

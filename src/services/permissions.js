@@ -168,6 +168,7 @@ const CAPABILITY_INFO = {
       'WRITES /api/servers/:id/inventory/*',
       'WRITES /api/servers/:id/items/*',
       'POST /api/updates/check (on any server)',
+      'POST /api/updates/apply (each server in it)',
       'POST /api/updates/ignore (this server)',
       'POST /api/worlds/extract (this server as source)',
       'POST /api/worlds/:id/install (this server as target)',
@@ -221,7 +222,7 @@ const CAPABILITY_INFO = {
   },
   settings: {
     label: 'Settings',
-    help: 'Change server settings, properties, integrations, icon, and upgrade versions.',
+    help: 'Change server settings, properties, integrations, icon, and update versions.',
     covers: [
       'Save the Configuration tab: name, description, tags, memory, CPU, quota, update policy, environment, and server.properties.',
       'Change the game port players connect to, and the port Bedrock players use.',
@@ -427,6 +428,9 @@ function listMatrix() {
       .all('SELECT user_id, server_id, perms FROM user_server_permissions')
       .map((r) => [`${r.user_id}|${r.server_id}`, parseStored(r.perms) || []])
   );
+  // The servers where somebody listed has permissions of their own come first, each part by name.
+  const custom = new Set(servers.filter((s) => users.some((u) => grants.has(`${u.id}|${s.id}`))));
+  servers.sort((a, b) => Number(custom.has(b)) - Number(custom.has(a)));
   const cells = users.map((u) => ({
     user: u,
     roleDefault: roleDefault(u),

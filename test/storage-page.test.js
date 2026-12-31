@@ -34,6 +34,30 @@ test('sizes sort by bytes, and a server without a quota has no value to sort by'
   assert.match(html, /data-th="Size" data-value="\d+"/);
 });
 
+test('the quotas start with the fullest server, and those without a quota come last', async () => {
+  const mb = 1024 ** 2;
+  for (const [id, port, quota, used] of [
+    ['srv_sthalf', 25723, 100 * mb, 50 * mb],
+    ['srv_stfull', 25724, 100 * mb, 99 * mb],
+    ['srv_stbig', 25725, 0, 9000 * mb],
+  ]) {
+    app.seedServer(id);
+    db.run(
+      'UPDATE servers SET disk_quota_bytes = ?, port_game = ?, display_name = ? WHERE id = ?',
+      quota,
+      port,
+      id,
+      id
+    );
+    db.run('INSERT INTO storage_index (rel_path, size_bytes, file_count) VALUES (?, ?, 1)', `servers/${id}`, used);
+  }
+  const html = (await app.req('GET', '/storage', { cookie })).text;
+  const table = html.slice(html.indexOf('Server Quotas'), html.indexOf('Largest Files'));
+  const order = [...table.matchAll(/srv_st(half|full|big)(?=<)/g)].map((m) => m[1]);
+  assert.deepEqual(order, ['full', 'half', 'big']);
+  assert.ok(html.indexOf('One-Click Cleanup') < html.indexOf('Server Quotas'), 'below the categories');
+});
+
 test('each scan is a bar as high as its share of the largest one', async () => {
   db.run('DELETE FROM storage_snapshots');
   for (const bytes of [1, 50 * 1024, 100 * 1024]) {

@@ -23,12 +23,17 @@ const TTL_MS = 10 * 60 * 1000; // finished tasks linger for late polls
  * run(title, opts, fn) wraps a promise-returning fn with automatic done/fail.
  * opts.adminOnly: only admins see it in the tray or by id (it has no server whose
  * permissions could decide that).
+ * opts.actorOnly: the same, but whoever started it sees it too.
+ * opts.part: one step of a larger task, which says itself how it all went.
  * track(title, opts, fn) does the same but returns fn's result to an awaiting caller.
  *
  * changesFiles: the task changes the server's files, so nobody may start the server by
  * joining until it is over (services/wake.js).
  */
-function createTask(title, { serverId = null, actor = 'system', changesFiles = false, adminOnly = false } = {}) {
+function createTask(
+  title,
+  { serverId = null, actor = 'system', changesFiles = false, adminOnly = false, actorOnly = false, part = false } = {}
+) {
   panelHold.assertOpen();
   const id = `task_${nanoid(10)}`;
   const task = {
@@ -37,6 +42,8 @@ function createTask(title, { serverId = null, actor = 'system', changesFiles = f
     serverId,
     actor,
     adminOnly,
+    actorOnly,
+    part,
     state: 'running', // running | done | failed
     stepLabel: 'Starting…',
     current: 0,
@@ -142,6 +149,8 @@ function getTask(id) {
     title: t.title,
     serverId: t.serverId,
     ...(t.adminOnly ? { adminOnly: true } : {}),
+    ...(t.actorOnly ? { onlyFor: t.actor } : {}),
+    ...(t.part ? { part: true } : {}),
     state: t.state,
     step: t.stepLabel,
     current: t.current,

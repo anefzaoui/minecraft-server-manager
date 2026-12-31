@@ -100,6 +100,8 @@ A list of a few trusted people, or a role that only they have, is best. If nobod
 may. `@everyone` can't be used. Anyone who can hand out a role you list here can also hand out the
 right to stop the server.
 
+The bot's card on the **Settings** page lists every Minecraft server somebody may use from Discord. **Add Server** there opens the lists of another one.
+
 A change counts from the next command on. The roles are checked again for every command, so somebody
 who loses the role in Discord can no longer use the bot.
 

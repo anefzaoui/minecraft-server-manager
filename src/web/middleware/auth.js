@@ -151,6 +151,11 @@ const BODY_SCOPED = [
   { re: /^\/api\/worlds\/[^/]+\/install\/?$/, id: (req) => req.body && req.body.serverId },
   { re: /^\/api\/blueprints\/export\/?$/, id: (req) => req.body && req.body.serverId },
   { re: /^\/api\/updates\/ignore\/?$/, id: (req) => req.body && req.body.serverId },
+  // For several servers at once: the route checks each of them.
+  {
+    re: /^\/api\/updates\/apply\/?$/,
+    verdict: (req) => (permissions.canOnAnyServer(req.user, 'content') ? 'allow' : 'deny'),
+  },
   // For several servers at once: src/automations checks each of them.
   {
     re: /^\/api\/automations(?:\/|$)/,

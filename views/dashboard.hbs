@@ -25,12 +25,20 @@
   </div>
 </div>
 
+{{! On a phone the servers come before the second row of numbers. }}
+<div class="flex flex-col">
 {{#unless serversOnly}}
-<div class="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 {{#if noServers}}hidden{{/if}}">
+<div class="order-1 mt-6 grid grid-cols-2 gap-3 sm:order-none sm:mt-0 sm:mb-6 lg:grid-cols-4 {{#if noServers}}hidden{{/if}}">
   <div class="card min-w-0 p-4">
-    <div class="flex items-center gap-1 text-xs text-ink-faint">{{{icon 'memory-stick' 'size-3.5'}}} Memory allotted</div>
-    <div class="mt-1 break-words text-2xl font-bold tabular-nums">{{bytes (mul overview.mem.allottedMb 1048576)}}</div>
-    <div class="text-xs text-ink-faint"><span data-overview-mem-used>{{overview.mem.usedMb}}</span> MB in use{{#if overview.mem.allottedMb}} · {{pct overview.mem.usedMb overview.mem.allottedMb}}% used{{/if}}</div>
+    <div class="flex items-center gap-1 text-xs text-ink-faint">{{{icon 'memory-stick' 'size-3.5'}}} Memory in use</div>
+    <div class="mt-1 break-words text-2xl font-bold tabular-nums" data-total-memory>{{bytes (mul overview.mem.usedMb 1048576)}}</div>
+    <div class="text-xs text-ink-faint">of {{bytes (mul overview.mem.allottedMb 1048576)}} allotted to all servers</div>
+  </div>
+
+  <div class="card min-w-0 p-4">
+    <div class="flex items-center gap-1 text-xs text-ink-faint">{{{icon 'cpu' 'size-3.5'}}} CPU in use</div>
+    <div class="mt-1 break-words text-2xl font-bold tabular-nums"><span data-total-cores>{{overview.cpu.cores}}</span><span class="text-base font-medium text-ink-faint"> cores</span></div>
+    <div class="text-xs text-ink-faint">by all running servers together</div>
   </div>
 
   <div class="card min-w-0 p-4">
@@ -39,7 +47,7 @@
     <div class="text-xs text-ink-faint">across all server data folders</div>
   </div>
 
-  <a href="/health" class="card col-span-2 block min-w-0 p-4 sm:col-span-1 transition hover:border-line-strong">
+  <a href="/health" class="card block min-w-0 p-4 transition hover:border-line-strong">
     <div class="flex items-center gap-1 text-xs text-ink-faint">{{{icon 'activity' 'size-3.5'}}} Health · 24h</div>
     <div class="mt-1 break-words text-2xl font-bold tabular-nums {{#if overview.healthTotal}}text-danger{{else}}text-ok{{/if}}">{{overview.healthTotal}}<span class="text-base font-medium text-ink-faint"> alert{{#unless (eq overview.healthTotal 1)}}s{{/unless}}</span></div>
     <div class="text-xs text-ink-faint">{{#if overview.healthTotal}}{{overview.health.crashes}} crash{{#unless (eq overview.health.crashes 1)}}es{{/unless}}, {{overview.health.oom}} out of memory, {{overview.health.autoRestarted}} auto-restart{{#unless (eq overview.health.autoRestarted 1)}}s{{/unless}}{{else}}No crashes, out-of-memory stops, or auto-restarts{{/if}}</div>
@@ -82,16 +90,29 @@
     {{> empty-state iconName='pickaxe' title='No Servers Yet' message='Create your first Minecraft server. Pick a server type and version, or start from a blueprint. You will be playing in minutes.' ctaHref='/servers/new' ctaLabel='Create a Server'}}
   {{/if}}
 {{else}}
-<div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3" id="server-grid">
+<div class="@container grid gap-4 md:grid-cols-2 xl:grid-cols-3 list:grid-cols-1 list:gap-1" id="server-grid">
+  {{! The view this browser chose, known before the cards are drawn (pages/dashboard.js). }}
+  <script nonce="{{cspNonce}}">
+    try {
+      if (localStorage.getItem('msm-dash-view') === 'list') document.currentScript.parentNode.classList.add('view-list');
+    } catch (e) {}
+  </script>
+  {{! The columns of server-card.hbs. For the eye only: a row says them itself. }}
+  <div class="hidden border-l-3 border-transparent text-xs font-medium text-ink-faint list:@2xl:flex" id="server-list-head" aria-hidden="true">
+    <div class="grid min-w-0 flex-1 gap-x-3 pr-2 pl-3 @2xl:grid-cols-[2rem_minmax(0,1fr)_7rem_4rem_9rem_5.5rem] @4xl:grid-cols-[2rem_minmax(0,1fr)_7rem_4rem_9rem_12rem_5.5rem]">
+      <span class="col-span-2">Server</span><span>Status</span><span>Players</span><span>Version</span><span class="hidden @4xl:block">Address</span><span>Last Backup</span>
+    </div>
+    <div class="w-24 shrink-0 @5xl:w-48"></div>
+  </div>
   {{#each cards}}
     {{> server-card}}
   {{/each}}
 
   {{#unless (eq user.role 'viewer')}}
-  <a href="/servers/new" data-create-tile class="grid min-h-44 place-items-center rounded-lg border-2 border-dashed border-line text-ink-faint transition hover:border-grass-600 hover:text-ok">
-    <div class="grid place-items-center text-center">
-      {{{icon 'plus' 'size-8'}}}
-      <div class="mt-2 text-sm font-medium">Create a Server</div>
+  <a href="/servers/new" data-create-tile class="grid min-h-44 place-items-center rounded-lg list:min-h-12 list:rounded-sm border-2 border-dashed border-line text-ink-faint transition hover:border-grass-600 hover:text-ok">
+    <div class="grid place-items-center text-center list:flex list:gap-2">
+      {{{icon 'plus' 'size-8 list:size-4'}}}
+      <div class="mt-2 text-sm font-medium list:mt-0">Create a Server</div>
       {{! label kept in sync with the empty-state CTA, topbar, and setup }} 
     </div>
   </a>
@@ -99,20 +120,7 @@
 </div>
 {{/if}}
 
-{{#if combined.breakdown.length}}
-{{#unless serversOnly}}
-<div class="mt-8" id="combined-overview">
-  <div class="mb-3 flex items-center justify-between">
-    <h2 class="font-semibold">Resource Overview</h2>
-  </div>
-  <div data-combined-root>
-    {{> combined-graphs}}
-  </div>
-</div>
-{{/unless}}
-{{/if}}
-
-<div class="mt-8 {{#if serversOnly}}hidden{{/if}}">
+<div class="order-2 mt-8 sm:order-none {{#if serversOnly}}hidden{{/if}}">
   <div class="mb-3 flex items-center justify-between">
     <h2 class="font-semibold">Recent Activity</h2>
     <a href="/activity" class="text-sm text-link hover:underline">View All →</a>
@@ -133,5 +141,6 @@
       {{/each}}
     </ol>
   </div>
+</div>
 </div>
 <script type="module" src="/js/pages/dashboard.js"></script>

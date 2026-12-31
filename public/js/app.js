@@ -220,7 +220,7 @@ for (const strip of document.querySelectorAll('[data-tab-strip]')) {
       const status = card.querySelector('.status-dot')?.parentElement.textContent || '';
       const text = `${card.dataset.filter || ''} ${status}`.toLowerCase();
       const hide = !words.every((w) => text.includes(w));
-      card.classList.toggle('hidden', hide);
+      card.hidden = hide; // not the class: a row of the list view is `flex`
       if (!hide) shown += 1;
     });
     let empty = grid.querySelector('[data-filter-empty]');
@@ -298,7 +298,8 @@ document.addEventListener('click', async (e) => {
   }
   // Spinner + label on the clicked control; freeze every other lifecycle
   // button for this server so Start/Stop can't be raced.
-  const restore = setBusy(btn, labels[action]);
+  const card = btn.closest('[data-server-card]'); // a row of the list, which has room for the spinner only
+  const restore = setBusy(btn, card ? '' : labels[action]);
   const siblings = [...document.querySelectorAll(`[data-server-action][data-server-id="${id}"]`)].filter(
     (b) => b !== btn
   );
@@ -317,13 +318,13 @@ document.addEventListener('click', async (e) => {
       recreate: 'rebuilt',
     };
     toast(`${name} ${done[action] || 'updated'}.`);
-    setTimeout(() => location.reload(), 800); // spinner stays until the reload lands
-  } else {
-    restore();
-    siblings.forEach((b) => {
-      b.disabled = false;
-    });
+    if (!card) return setTimeout(() => location.reload(), 800); // spinner stays until the reload lands
   }
+  restore();
+  siblings.forEach((b) => {
+    b.disabled = false;
+  });
+  if (card) document.dispatchEvent(new CustomEvent('msm:server-changed', { detail: { btn } }));
 });
 
 async function api(url, method = 'GET', body) {

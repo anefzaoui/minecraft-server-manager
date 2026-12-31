@@ -25,7 +25,7 @@ const { modPolicyOf, MODS_SHOWN_SQL } = require('../../updates/policies');
 const { fetchLogs } = require('../../docker/logs');
 const db = require('../../db');
 const { requireRole } = require('../middleware/auth');
-const { statusRank, startedOrder } = require('../cardOrder');
+const { statusRank, startedOrder, powerOf } = require('../cardOrder');
 const { encodeChoice, choiceList } = require('../../utils/choiceList');
 const permissions = require('../../services/permissions');
 const healthAlerts = require('../../services/healthAlerts');
@@ -46,6 +46,7 @@ function pageDegraded(what, err) {
   });
 }
 
+const { nameParts } = require('../../utils/nameParts');
 const router = express.Router();
 
 const PLAYER_ROWS = 100; // rendered on the players page; the rest goes along as data
@@ -131,6 +132,7 @@ const AUTOMATION_TROUBLE = new Set(['automation-failed', 'automation-off', 'auto
 
 // The table searches and sorts these in the browser; the page says so when there are more.
 const BACKUPS_LISTED = 500;
+const BACKUP_ROWS = 100; // rendered; the others go along as data
 const BACKUP_REASONS = {
   manual: 'Manual',
   scheduled: 'Scheduled',
@@ -177,6 +179,19 @@ function backupVM(b, canManage, hint) {
     note: b.note || '',
     ts: b.created_at,
     canManage: Boolean(canManage),
+  };
+}
+
+/** The rows a page of backups draws, and the ones its script builds as they are asked for. ?all=1 draws them all. */
+function backupRows(list, query) {
+  const drawn = query.all === '1' ? list.length : BACKUP_ROWS;
+  return {
+    backups: list.slice(0, drawn),
+    backupsListed: list.length,
+    backupsRest: list.slice(drawn).map((b) => ({
+      ...Object.fromEntries(Object.entries(b).filter(([, v]) => v)),
+      parts: nameParts(b.file), // where a line of its name may end
+    })),
   };
 }
 
@@ -279,46 +294,6 @@ function placed(servers) {
   }));
 }
 
-// Combined live totals across every running server for the dashboard's
-// "Resource overview" graphs. Fed entirely by the in-memory live cache each
-// serverVM already reads (serverVM.js:118), so nothing here touches Docker.
-// Only servers with actual live stats participate in the resource sums; a
-// server that is "running" in status but hasn't produced a sample yet is
-// listed but contributes zero rather than being falsely included.
-function buildCombinedOverview(servers) {
-  const running = [];
-  for (const s of servers) {
-    if (s.status !== 'running' && s.status !== 'starting' && s.status !== 'unhealthy' && s.status !== 'stalled') {
-      continue;
-    }
-    running.push({
-      id: s.id,
-      name: s.name,
-      accent: s.accent,
-      status: s.status,
-      cpuPct: Math.round((s.stats.cpuPct || 0) * 10) / 10,
-      cpus: s.resources.cpus || 0,
-      memUsedMb: s.stats.memUsedMb || 0,
-      memLimitMb: s.resources.containerMemoryMb || 0,
-      playersOnline: s.players.online || 0,
-      playersMax: s.players.max || 0,
-    });
-  }
-  return {
-    hasLive: running.some((s) => s.cpuPct > 0 || s.memUsedMb > 0 || s.playersOnline > 0),
-    running: running.length,
-    playersOnline: running.reduce((n, s) => n + s.playersOnline, 0),
-    playersMax: running.reduce((n, s) => n + s.playersMax, 0),
-    memoryUsedMb: running.reduce((n, s) => n + s.memUsedMb, 0),
-    memoryLimitMb: running.reduce((n, s) => n + s.memLimitMb, 0),
-    cpuTotal: Math.round(running.reduce((n, s) => n + s.cpuPct, 0)),
-    // Each server's own CPU% is relative to its own core allowance, so the
-    // meaningful total is the sum of the used portions of those allowances.
-    cpuCapacity: running.reduce((n, s) => n + s.cpus * 100, 0),
-    breakdown: running,
-  };
-}
-
 // Dashboard "At a glance" panel: everything below is aggregated from the
 // server VMs already built above (memory, disk, status counts) plus cheap
 // event/SQLite lookups (24h health, update breakdown). No extra Docker calls.
@@ -336,6 +311,7 @@ function buildDashboardOverview(servers, { user, visibleIds }) {
   };
   let memAllottedMb = 0;
   let memUsedMb = 0;
+  let cpuPct = 0; // 100 is one core
   let diskUsedBytes = 0;
   let playersOnline = 0;
   let playersMax = 0;
@@ -343,6 +319,7 @@ function buildDashboardOverview(servers, { user, visibleIds }) {
     byStatus[s.status] = (byStatus[s.status] || 0) + 1;
     memAllottedMb += s.resources.containerMemoryMb || 0;
     memUsedMb += s.stats.memUsedMb || 0;
+    cpuPct += s.stats.cpuPct || 0;
     diskUsedBytes += s.disk.used || 0;
     playersOnline += s.players.online || 0;
     playersMax += s.players.max || 0;
@@ -373,6 +350,7 @@ function buildDashboardOverview(servers, { user, visibleIds }) {
     byStatus,
     trouble,
     mem: { allottedMb: Math.round(memAllottedMb), usedMb: Math.round(memUsedMb) },
+    cpu: { cores: (cpuPct / 100).toFixed(1) },
     disk: { usedBytes: diskUsedBytes },
     players: { online: playersOnline, max: playersMax },
     health,
@@ -422,13 +400,22 @@ async function renderServerList(req, res, next, { page }) {
       .filter(Boolean);
     const sort = DASH_SORTS[req.query.sort] ? String(req.query.sort) : 'status';
     servers.sort(DASH_SORTS[sort]);
+    // The first address on a server's Overview; which host it names is the same for all.
+    const { connectAddresses, hostOf, hostPort } = require('../../utils/hostAddresses');
+    const [best] = connectAddresses(1, { seenAs: req.hostname });
+    const host = best ? hostOf(best.address) : 'localhost';
     const context = {
       title: page === 'servers' ? 'Servers' : 'Dashboard',
       active: page,
       serversOnly: page === 'servers', // hides the stat row + activity feed
       // `at`: the place each order gives a card, so the browser can sort without the page.
       // Not called `servers`: that name is the sidebar's, which keeps its own order.
-      cards: placed(servers),
+      cards: placed(servers).map((s) => ({
+        ...s,
+        address: hostPort(host, s.ports.game),
+        power: powerOf(s.status),
+        canPower: permissions.can(req.user, s.id, 'power'),
+      })),
       sort,
       noServers: servers.length === 0,
       totals: {
@@ -438,7 +425,6 @@ async function renderServerList(req, res, next, { page }) {
         players: servers.reduce((n, s) => n + s.players.online, 0),
         updates: res.locals.updatesCount,
       },
-      combined: buildCombinedOverview(servers),
       activity: [],
     };
     if (page === 'dashboard') {
@@ -1027,9 +1013,10 @@ router.get(
       ]
         .filter(Boolean)
         .join(' ');
-      context.backups = db
+      const list = db
         .all('SELECT * FROM backups WHERE server_id = ? ORDER BY created_at DESC LIMIT ?', row.id, BACKUPS_LISTED)
         .map((b) => backupVM({ ...b, display_name: row.display_name }, perms.backups));
+      Object.assign(context, backupRows(list, req.query));
       const sums = db.get(
         'SELECT COUNT(*) AS n, COALESCE(SUM(size_bytes), 0) AS s FROM backups WHERE server_id = ?',
         row.id
@@ -1108,21 +1095,25 @@ router.get('/health', (req, res) => {
 
 router.get('/updates', (req, res) => {
   const checker = require('../../updates/checker');
+  // Changelog URLs come from remote platform APIs - allow only http(s) so a
+  // hostile response can never plant a javascript: link.
+  const updates = checker
+    .listOutdated()
+    .filter((u) => !u.serverId || res.locals.visibleServerIds.has(u.serverId))
+    .map((u) => ({
+      ...u,
+      // As the routes ask it: ignoring and mods are content, the server's own software is a setting.
+      canIgnore: permissions.can(req.user, u.serverId, 'content'),
+      canUpgrade: permissions.can(req.user, u.serverId, u.versionId || u.contentId ? 'content' : 'settings'),
+      changelog: /^https?:\/\//i.test(u.changelog || '') ? u.changelog : null,
+    }))
+    // The ones that can be updated together. The rest asks its own questions.
+    .map((u) => ({ ...u, tick: Boolean(u.contentId && !u.versionId && u.canUpgrade && !u.ignored) }));
   res.render('updates', {
     title: 'Updates',
     active: 'updates',
-    // Changelog URLs come from remote platform APIs - allow only http(s) so a
-    // hostile response can never plant a javascript: link.
-    updates: checker
-      .listOutdated()
-      .filter((u) => !u.serverId || res.locals.visibleServerIds.has(u.serverId))
-      .map((u) => ({
-        ...u,
-        // As the routes ask it: ignoring and mods are content, the server's own software is a setting.
-        canIgnore: permissions.can(req.user, u.serverId, 'content'),
-        canUpgrade: permissions.can(req.user, u.serverId, u.versionId || u.contentId ? 'content' : 'settings'),
-        changelog: /^https?:\/\//i.test(u.changelog || '') ? u.changelog : null,
-      })),
+    updates,
+    anyTicks: updates.some((u) => u.tick),
     canCheck: req.user.role !== 'viewer' && permissions.canOnAnyServer(req.user, 'content'),
     lastChecked: checker.lastCheckedAt() || null,
     manualServers: db
@@ -1166,7 +1157,7 @@ router.get('/backups', (req, res) => {
   res.render('backups', {
     title: 'Backups',
     active: 'backups',
-    backups,
+    ...backupRows(backups, req.query),
     totals: { count: totals.n, bytes: totals.s },
     panelSnapshots: req.user.role === 'admin' ? { items: require('../../storage/panelSnapshots').list() } : null,
     // Where a deleted server's backup could go.
@@ -1290,6 +1281,10 @@ router.get(
       { key: 'old-crashes', action: `Delete crash reports older than ${DEFAULT_DAYS} days`, days: DEFAULT_DAYS },
     ];
 
+    // Fullest first; without a quota there is nothing to fill.
+    const share = (s) => (s.disk.quota ? s.disk.used / s.disk.quota : -1);
+    const quotas = [...res.locals.servers].sort((a, b) => share(b) - share(a) || byName(a, b));
+
     res.render('storage', {
       title: 'Storage',
       active: 'storage',
@@ -1301,6 +1296,7 @@ router.get(
         categories,
         breakdown,
         cleanup,
+        quotas,
         trend: snapshots.map((s) => ({
           size: s.total_bytes,
           height: Math.max(4, Math.round((s.total_bytes / maxSnap) * 100)),
@@ -1441,6 +1437,7 @@ router.get(
     const settings = require('../../services/settings');
     const publicHost = settings.getPublicHost();
     const allServers = require('../../services/servers').listServers();
+    const botAccess = require('../../integrations/discordBot').listAccess();
     res.render('settings', {
       title: 'Settings',
       active: 'settings',
@@ -1472,7 +1469,9 @@ router.get(
           serverNames: allServers.filter((s) => t.scope.serverIds.includes(s.id)).map((s) => s.display_name),
         })),
       discordBot: require('../../integrations/discordBot').getState(),
-      discordBotAccess: require('../../integrations/discordBot').listAccess(),
+      // Listed: the servers somebody may use from Discord. The rest wait behind Add Server.
+      discordBotAccess: botAccess.filter((s) => s.total),
+      discordBotOthers: botAccess.filter((s) => !s.total).map((s) => ({ id: s.id, name: s.name })),
       serverOptions: allServers.map((s) => ({ id: s.id, name: s.display_name })),
     });
   })
