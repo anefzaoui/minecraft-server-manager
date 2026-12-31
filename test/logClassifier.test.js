@@ -85,3 +85,37 @@ test('classifies join/leave/chat/death for Bedrock (Geyser/Floodgate) names', ()
   assert.equal(isPvp(pvp), true);
   assert.equal(looksLikePlayer('.Steve'), true);
 });
+
+// Lines a Paper 1.21.8 server wrote to its console while a player was on it.
+test('reads the console format of Paper, Purpur and Spigot', () => {
+  const read = (line) => {
+    const e = classify(line);
+    return e && [e.time, e.type, e.player, e.message];
+  };
+  assert.deepEqual(read('[00:34:25 INFO]: Steve_Test joined the game'), ['00:34:25', 'join', 'Steve_Test', '']);
+  assert.deepEqual(read('[00:34:30 INFO]: [Not Secure] <Steve_Test> hello from a player'), [
+    '00:34:30',
+    'chat',
+    'Steve_Test',
+    'hello from a player',
+  ]);
+  assert.deepEqual(read('[00:34:38 INFO]: Steve_Test lost connection: Disconnected'), [
+    '00:34:38',
+    'leave',
+    'Steve_Test',
+    'Disconnected',
+  ]);
+  assert.deepEqual(read('[00:34:42 INFO]: Steve_Test left the game'), ['00:34:42', 'leave', 'Steve_Test', '']);
+  const login = classify(
+    '[00:34:27 INFO]: Steve_Test[/172.17.0.1:50202] logged in with entity id 39 at ([world]-0.5, -60.0, -7.5)'
+  );
+  assert.equal(login.type, 'join');
+  assert.equal(login.target, '172.17.0.1');
+  for (const other of [
+    '[00:33:55 INFO]: UUID of player Steve_Test is 6f5715ad-41c3-3bee-adc8-653d30970306',
+    '[00:33:46 INFO]: Done (607.030s)! For help, type "help"',
+    '[23:48:59 INFO]: [voicechat] Loading server plugin voicechat v2.6.28',
+    '[00:34:30 INFO]: [SomePlugin] Steve_Test joined the game',
+  ])
+    assert.equal(classify(other), null, other);
+});

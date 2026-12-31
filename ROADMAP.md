@@ -74,6 +74,8 @@ request for it is reviewed, verified on a real panel and merged.
   ([#161](https://github.com/anefzaoui/minecraft-server-manager/issues/161))
 - ✅ A whole Modrinth collection installs from its link, with what each mod needs and why some are left out
   ([#131](https://github.com/anefzaoui/minecraft-server-manager/issues/131))
+- ✅ Players on Paper, Purpur and Spigot are recorded (joins, leaves, chat, chat commands), and nobody is missed in a
+  server's first minute
 
 ## Released
 
