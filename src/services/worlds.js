@@ -27,6 +27,7 @@ const { recordEvent } = require('../events');
 const { execCapture, inspectStatus } = require('../docker/containers');
 const { serializeError } = require('../utils/logSanitize');
 const { dirSize } = require('../utils/statSizes');
+const { copyTree, withoutLinks, leftOutNote } = require('../utils/copyTree');
 const indexer = require('../storage/indexer');
 const worldSwap = require('../storage/worldSwap');
 const library = require('./library');
@@ -209,7 +210,7 @@ async function importArchive(
 
   try {
     onProgress({ stage: 'extract' });
-    await extractArchive(uploadPath, tmpDir, originalName);
+    const links = await extractArchive(uploadPath, tmpDir, originalName);
 
     const detected = await detectWorldRoot(tmpDir);
     if (!detected) {
@@ -235,7 +236,7 @@ async function importArchive(
       mcVersion,
       split: detected.split,
     });
-    return row;
+    return { ...row, leftOut: leftOutNote(links) };
   } finally {
     await fsp.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
     await fsp.rm(zipTmp, { force: true }).catch(() => {});
@@ -309,6 +310,7 @@ async function extractFromServerImpl(serverId, { name = '', actor = 'system' } =
   const running = await isRunning(serverId);
   const tmpDir = dataPath('tmp', `world-snap-${nanoid(6)}`);
   const zipTmp = dataPath('tmp', `world-snap-${nanoid(6)}.zip`);
+  const links = [];
   await fsp.mkdir(tmpDir, { recursive: true });
 
   try {
@@ -318,7 +320,7 @@ async function extractFromServerImpl(serverId, { name = '', actor = 'system' } =
       running,
       async () => {
         for (const dim of dims) {
-          await fsp.cp(dim, path.join(tmpDir, path.basename(dim)), { recursive: true });
+          links.push(...(await copyTree(dim, path.join(tmpDir, path.basename(dim)))));
         }
       },
       actor
@@ -344,10 +346,10 @@ async function extractFromServerImpl(serverId, { name = '', actor = 'system' } =
       serverId,
       actor,
       type: 'world-extracted',
-      summary: `World "${level}" saved to library as "${row.name}" (${humanBytes(row.size_bytes)}).`,
+      summary: withNote(`World "${level}" saved to library as "${row.name}" (${humanBytes(row.size_bytes)}).`, links),
       details: { libraryId: row.id, level, sizeBytes: row.size_bytes, running },
     });
-    return row;
+    return { ...row, leftOut: leftOutNote(links) };
   } finally {
     releaseReservation();
     await fsp.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
@@ -603,7 +605,7 @@ async function copyBetweenServersImpl(
     summary: `World copied from ${source.display_name} (${humanBytes(result.sizeBytes)}, ${mode}).`,
     details: { sourceServerId, libraryId: row.id, ...result },
   });
-  return { library: row, ...result };
+  return { library: row, ...result, leftOut: row.leftOut };
 }
 
 // Guarded on the TARGET server for the whole snapshot+install: a concurrent
@@ -633,6 +635,7 @@ async function duplicateWorldImpl(serverId, worldName, { actor = 'system' } = {}
   const active = worldName === activeLevelName(server);
   const running = active && (await isRunning(serverId));
   const releaseReservation = indexer.reserveDiskSpace(sizeBytes);
+  const links = [];
   try {
     await withPausedSaves(
       serverId,
@@ -640,7 +643,7 @@ async function duplicateWorldImpl(serverId, worldName, { actor = 'system' } = {}
       async () => {
         for (const dim of dims) {
           const suffix = path.basename(dim).slice(worldName.length);
-          await fsp.cp(dim, dataPath('servers', serverId, copyName + suffix), { recursive: true });
+          links.push(...(await copyTree(dim, dataPath('servers', serverId, copyName + suffix))));
         }
       },
       actor
@@ -653,11 +656,11 @@ async function duplicateWorldImpl(serverId, worldName, { actor = 'system' } = {}
     serverId,
     actor,
     type: 'world-duplicated',
-    summary: `World "${worldName}" duplicated as "${copyName}" (${humanBytes(sizeBytes)}).`,
+    summary: withNote(`World "${worldName}" duplicated as "${copyName}" (${humanBytes(sizeBytes)}).`, links),
     details: { worldName, copyName, sizeBytes },
   });
   indexer.scheduleScan();
-  return { name: copyName, sizeBytes };
+  return { name: copyName, sizeBytes, leftOut: leftOutNote(links) };
 }
 
 // Guarded so two concurrent duplicates can't both pick the same "-copy" name
@@ -866,20 +869,13 @@ async function prepareWorldDownloadImpl(serverId, worldName, { actor = 'system' 
   const active = worldName === activeLevelName(server);
   const running = active && (await isRunning(serverId));
   const zipAbs = dataPath('tmp', `world-dl-${nanoid(6)}.zip`);
-  await withPausedSaves(
-    serverId,
-    running,
-    async () => {
-      await zipWorld(zipAbs, dims[0], dims.slice(1));
-    },
-    actor
-  );
+  const links = await withPausedSaves(serverId, running, () => zipWorld(zipAbs, dims[0], dims.slice(1)), actor);
   const size = (await fsp.stat(zipAbs)).size;
   recordEvent({
     serverId,
     actor,
     type: 'world-downloaded',
-    summary: `World "${worldName}" downloaded (${humanBytes(size)}).`,
+    summary: withNote(`World "${worldName}" downloaded (${humanBytes(size)}).`, links),
     details: { worldName, sizeBytes: size },
   });
   return {
@@ -1123,7 +1119,16 @@ function readLevelBuffer(levelDatAbs) {
 // ---------------------------------------------------------------------------
 // Archive plumbing
 
-/** Zip a world: root contents at the top level, split dims as sibling dirs. */
+/** A history line, with what was left out behind it. */
+function withNote(summary, links) {
+  return links.length ? `${summary} ${leftOutNote(links)}` : summary;
+}
+
+/**
+ * Zip a world: root contents at the top level, split dims as sibling dirs. Links are left
+ * out: installing the zip would make a small file with the link's text of each. Resolves
+ * to their names.
+ */
 function zipWorld(outFile, rootAbs, dimDirs = []) {
   return new Promise((resolve, reject) => {
     let done = false;
@@ -1133,11 +1138,12 @@ function zipWorld(outFile, rootAbs, dimDirs = []) {
       fsp.rm(outFile, { force: true }).catch(() => {});
       reject(err);
     };
+    const links = [];
     const output = fs.createWriteStream(outFile);
     const archive = new ZipArchive({ zlib: { level: 6 } });
     output.on('close', () => {
       done = true;
-      resolve();
+      resolve(links);
     });
     // 'error' on the write stream (ENOSPC/EACCES on the target) would otherwise
     // leave this promise unsettled forever and, with no listener, surface as an
@@ -1145,13 +1151,16 @@ function zipWorld(outFile, rootAbs, dimDirs = []) {
     output.on('error', fail);
     archive.on('error', fail);
     archive.pipe(output);
-    archive.directory(rootAbs, false);
-    for (const dim of dimDirs) archive.directory(dim, path.basename(dim));
+    archive.directory(rootAbs, false, withoutLinks(links, path.basename(rootAbs)));
+    for (const dim of dimDirs) archive.directory(dim, path.basename(dim), withoutLinks(links, path.basename(dim)));
     archive.finalize();
   });
 }
 
-/** Route an archive to the right extractor by magic bytes (zip/.mcworld, tar, tar.gz). */
+/**
+ * Route an archive to the right extractor by magic bytes (zip/.mcworld, tar, tar.gz).
+ * Resolves to the links that were left out.
+ */
 async function extractArchive(file, destDir, originalName = '') {
   const fd = await fsp.open(file, 'r');
   const head = Buffer.alloc(265);
@@ -1162,7 +1171,11 @@ async function extractArchive(file, destDir, originalName = '') {
   const isGzip = head[0] === 0x1f && head[1] === 0x8b;
   const isTar = head.slice(257, 262).toString('latin1') === 'ustar';
 
-  if (isZip) return extractZip(file, destDir);
+  const links = [];
+  if (isZip) {
+    await extractZip(file, destDir);
+    return links;
+  }
   if (isGzip || isTar || /\.tar$/i.test(originalName)) {
     // Size-check BEFORE extracting, as a separate header-only pass (tar.t
     // reads entry headers, not file content - cheap): a `filter` callback
@@ -1189,11 +1202,15 @@ async function extractArchive(file, destDir, originalName = '') {
     }
     // node-tar sanitizes absolute paths and skips `..` entries by default;
     // this filter is defense in depth and only returns a boolean, never throws.
-    return tar.x({
+    await tar.x({
       file,
       cwd: destDir,
-      filter: (p) => !p.split(/[\\/]/).includes('..'),
+      filter: (p, entry) => {
+        if (entry.type === 'SymbolicLink') links.push(p.replace(/^\.\//, ''));
+        return entry.type !== 'SymbolicLink' && !p.split(/[\\/]/).includes('..');
+      },
     });
+    return links;
   }
   throw httpError(400, `That doesn't look like a zip or tar archive${originalName ? ` (${originalName})` : ''}.`);
 }

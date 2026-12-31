@@ -4,6 +4,7 @@ import { toast } from '../lib/toast.js';
 import { friendlyError } from '../lib/errors.js';
 import { openModal } from '../lib/modal.js';
 import { confirmDialog } from '../lib/confirm.js';
+import { copyDone } from '../lib/leftOut.js';
 import { enhanceAll } from '../lib/select.js';
 import { setBusy } from '../lib/loading.js';
 import { fmtBytes, escapeHtml } from '../lib/format.js';
@@ -116,8 +117,11 @@ export function uploadWorldModal({ onDone } = {}) {
                 data = JSON.parse(xhr.responseText);
               } catch {}
               if (xhr.status < 400 && data.ok) {
-                toast(`World "${data.world.name}" added to the library (${fmtBytes(data.world.size)}).`);
-                if (onDone) onDone(data.world);
+                copyDone(
+                  `World "${data.world.name}" added to the library (${fmtBytes(data.world.size)}).`,
+                  data.leftOut,
+                  () => onDone?.(data.world)
+                );
                 resolve(undefined); // close modal
               } else {
                 busy = false;
@@ -181,8 +185,9 @@ export function extractWorldModal({ serverId = null, onDone } = {}) {
             name: content.querySelector('[data-x-name]').value.trim() || undefined,
           });
           if (!res) return false;
-          toast(`World saved to library: ${res.world.name} (${fmtBytes(res.world.size)}).`);
-          if (onDone) onDone(res.world);
+          copyDone(`World saved to library: ${res.world.name} (${fmtBytes(res.world.size)}).`, res.leftOut, () =>
+            onDone?.(res.world)
+          );
         },
       },
     ],

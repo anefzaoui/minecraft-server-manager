@@ -14,6 +14,7 @@ const httpError = require('../utils/httpError');
 const { recordEvent } = require('../events');
 const { isPanelPath } = require('../storage/panelFiles');
 const { serializeError } = require('../utils/logSanitize');
+const { leftOutNote } = require('../utils/copyTree');
 const logger = require('../logger')(path.basename(__filename));
 const { guardOp } = require('./opLock');
 const files = require('./files');
@@ -152,14 +153,19 @@ const moveMany = locked('move files', async (serverId, paths, dest, { actor = 's
 const copyMany = locked('copy files', async (serverId, paths, dest, { actor = 'system' } = {}) => {
   const to = await destName(serverId, dest);
   let sizeBytes = 0;
+  const links = []; // left out of the copies
   const outcome = await each(serverId, normalize(serverId, paths), async (item) => {
-    const made = await files.copy(serverId, item, dest, { actor, quiet: true, alreadyAdded: sizeBytes });
+    const made = await files.copy(serverId, item, dest, { actor, quiet: true, alreadyAdded: sizeBytes, links });
     sizeBytes += made.sizeBytes;
     return { to: made.path };
   });
   const done = `Copied ${count(outcome.done)} to ${to} (${files.humanBytes(sizeBytes)})`;
-  record(serverId, actor, 'files-copied', done, 'copied', outcome, { to, sizeBytes });
-  return outcome;
+  record(serverId, actor, 'files-copied', done, 'copied', outcome, {
+    to,
+    sizeBytes,
+    ...(links.length ? { linksLeftOut: links.length } : {}),
+  });
+  return { ...outcome, leftOut: leftOutNote(links) };
 });
 
 // ---- Download as one zip ----------------------------------------------------

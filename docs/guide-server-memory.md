@@ -31,7 +31,9 @@ process simply vanishes mid-sentence. People usually blame a mod.
 A safe rule: **heap plus 25 percent, and at least one spare gigabyte.** An 8 GB heap wants a 10 GB
 machine. The spare gigabyte matters most for small servers, because the overhead doesn't shrink with
 the heap: fresh Paper 1.21.8 servers without plugins used 0.65 to 0.8 GB beside a 1 GB or 2 GB heap during
-their first start, with and without Aikar's flags.
+their first start, with and without Aikar's flags. Two Fabric 1.21.1 packs needed no more than that: 0.8 GB
+beside a 2 GB heap with 83 mods, and 0.75 GB beside a 4 GB heap with 111. A pack with several hundred mods
+can need up to 2 GB, but it also wants a heap of 4 GB or more, and 50 percent of that is enough.
 
 ## More RAM is not more performance
 

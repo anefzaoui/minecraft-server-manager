@@ -4,6 +4,7 @@ import { toast } from '../lib/toast.js';
 import { friendlyError } from '../lib/errors.js';
 import { openModal } from '../lib/modal.js';
 import { confirmDialog } from '../lib/confirm.js';
+import { copyDone } from '../lib/leftOut.js';
 import { runTask } from '../lib/progress.js';
 import { setBusy, withBusy } from '../lib/loading.js';
 import { escapeHtml } from '../lib/format.js';
@@ -79,8 +80,7 @@ function init(serverId, serverName, serverStatus) {
       if (!ok) return;
       const res = await withBusy(btn, () => postJSON(`${base}/duplicate`, { world }));
       if (res) {
-        toast(`Duplicated as "${res.name}" (${fmtBytes(res.sizeBytes)}).`);
-        reload();
+        copyDone(`Duplicated as "${res.name}" (${fmtBytes(res.sizeBytes)}).`, res.leftOut, reload);
       }
     } else if (e.target.closest('[data-world-copy]')) {
       copyToModal(world);
@@ -172,8 +172,11 @@ function init(serverId, serverName, serverStatus) {
               content.querySelector('[data-c-progress]').classList.add('hidden');
               return false;
             }
-            toast(`World copied and installed as "${done.installedAs}" (${fmtBytes(done.sizeBytes)}).`);
-            reload();
+            copyDone(
+              `World copied and installed as "${done.installedAs}" (${fmtBytes(done.sizeBytes)}).`,
+              done.leftOut,
+              reload
+            );
           },
         },
       ],

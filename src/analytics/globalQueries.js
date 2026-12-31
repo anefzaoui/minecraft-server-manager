@@ -34,9 +34,10 @@ function stop(err) {
   clearTimeout(idleTimer);
   const old = worker;
   worker = null;
-  if (old) old.terminate();
+  const ended = old ? old.terminate() : Promise.resolve(0);
   for (const { reject } of waiting.values()) reject(err);
   waiting.clear();
+  return ended;
 }
 
 function start() {
@@ -91,4 +92,7 @@ function setSmallHistory(sessions = SMALL_HISTORY) {
   limit = sessions;
 }
 
-module.exports = { ask, setSmallHistory };
+/** For tests: ends the worker, which holds the database open. Windows can't delete the test folder before. */
+const stopWorker = () => stop(new Error('The analytics worker was stopped.'));
+
+module.exports = { ask, setSmallHistory, stopWorker };

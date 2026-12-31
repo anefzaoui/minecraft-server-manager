@@ -86,3 +86,9 @@ Every row in the file manager has a checkbox. Tick the files and folders you wan
 Each item is checked by itself. When some can't be done, for example because a file with the same name is already there, the rest still is, and a list says which ones failed and why. After a delete the failed ones stay selected, so you can try them again.
 
 A zip can hold up to 2 GB and 20,000 files; for a whole server, [make a backup](backups.md) instead. Links are left out of a zip. If a file disappears while the zip is being made, as can happen on a running server, the zip contains a `NOT-INCLUDED.txt` that names it.
+
+## Links inside a world or folder
+
+A link (a symlink, or a junction on Windows) points to files somewhere else. Copies leave links out: a duplicated world, a copy to another server, a world saved to the library or uploaded as a `.tar`, a download, a blueprint with its world, and copies in the file manager. A link could lead anywhere on the machine, and two worlds that share the same files would damage each other.
+
+The panel names what it left out when the copy is done, and in the server's history. The original keeps its links. If the copy needs those files, copy them into the original's folder in place of the link first.

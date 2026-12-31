@@ -6,19 +6,26 @@ const getLogger = require('../../logger');
 const { serializeError } = require('../../utils/logSanitize');
 const { captureError } = require('../../instrument');
 
+// Docker daemon connection failures are socket/pipe *connect* errors, or name
+// the docker socket directly. Do NOT match a bare "docker" substring - it also
+// appears in data-dir paths like /home/docker/…, which would mislabel an
+// ordinary filesystem EACCES (e.g. deleting container-owned files) as this.
+/** @param {string} msg */
+function dockerIsAway(msg) {
+  if (/connect (ECONNREFUSED|ENOENT|EACCES|ETIMEDOUT)\b/i.test(msg) || /docker\.sock|docker_engine/i.test(msg))
+    return true;
+  // A socket proxy that is gone takes its name along.
+  const proxy = /^\w+:\/\/([^:/]+)/.exec(process.env.DOCKER_HOST || '')?.[1];
+  return Boolean(proxy) && /^getaddrinfo /.test(msg) && msg.endsWith(` ${proxy}`);
+}
+
 /**
  * Map known infrastructure errors to a user-safe message, or null if the error
  * isn't recognized (callers redact unrecognized 5xx rather than leaking internals).
  */
 function friendlyError(err) {
   const msg = err.message || 'Unexpected error';
-  // Docker daemon connection failures are socket/pipe *connect* errors, or name
-  // the docker socket directly. Do NOT match a bare "docker" substring - it also
-  // appears in data-dir paths like /home/docker/…, which would mislabel an
-  // ordinary filesystem EACCES (e.g. deleting container-owned files) as this.
-  if (/connect (ECONNREFUSED|ENOENT|EACCES|ETIMEDOUT)\b/i.test(msg) || /docker\.sock|docker_engine/i.test(msg)) {
-    return 'Docker is not reachable. Is Docker running?';
-  }
+  if (dockerIsAway(msg)) return 'Docker is not reachable. Is Docker running?';
   if (/port is already allocated/i.test(msg)) return 'That port is already taken by another container.';
   // A host process (not a container) holding the port, as Docker reports it.
   if (/address already in use/i.test(msg)) return 'That port is already in use by another program on this machine.';
@@ -52,7 +59,8 @@ function makeJsonErrorHandler(tag, { fileTooLarge = 'File too large' } = {}) {
       log.debug('Rejected an upload.', { ...reqMeta(), code: err.code });
       return res.status(400).json({ ok: false, error: err.code === 'LIMIT_FILE_SIZE' ? fileTooLarge : err.message });
     }
-    const status = err.status || err.statusCode || 500;
+    // Docker being away is not the panel's fault.
+    const status = err.status || err.statusCode || (dockerIsAway(String(err.message)) ? 503 : 500);
     if (status >= 500) {
       log.error('An API request handler failed.', {
         ...reqMeta(),

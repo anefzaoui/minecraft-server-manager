@@ -8,6 +8,7 @@
 
 const httpError = require('../utils/httpError');
 const { dirSize, STAT_BATCH } = require('../utils/statSizes');
+const { copyTree, leftOutNote } = require('../utils/copyTree');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
@@ -269,7 +270,12 @@ async function move(serverId, relPath, destRel, { actor = 'system', quiet = fals
  * the same action copied before this item: the quota works from the last size scan, which
  * hasn't seen those bytes yet.
  */
-async function copy(serverId, relPath, destRel, { actor = 'system', quiet = false, alreadyAdded = 0 } = {}) {
+async function copy(
+  serverId,
+  relPath,
+  destRel,
+  { actor = 'system', quiet = false, alreadyAdded = 0, links = [] } = {}
+) {
   const { abs, rel } = resolvePath(serverId, relPath);
   // A copy of panel.db or .session-secret in any folder could be downloaded from there.
   guardProtected(serverId, rel, { whole: true });
@@ -289,24 +295,25 @@ async function copy(serverId, relPath, destRel, { actor = 'system', quiet = fals
   guardProtected(serverId, dest.rel ? `${dest.rel}/${path.basename(abs)}` : path.basename(abs));
   if (fs.existsSync(target)) throw httpError(409, `"${path.basename(abs)}" already exists in the destination.`);
   try {
-    await fsp.cp(abs, target, { recursive: true });
+    links.push(...(await copyTree(abs, target)));
   } catch (err) {
     // Half a folder under the full name would pass for a copy that worked.
     await fsp.rm(target, { recursive: true, force: true }).catch(() => {});
     throw err;
   }
   const toRel = dest.rel ? `${dest.rel}/${path.basename(abs)}` : path.basename(abs);
+  const leftOut = leftOutNote(links);
   if (!quiet) {
     recordEvent({
       serverId: serverId || null,
       actor,
       type: 'file-copied',
-      summary: `Copied: ${rel} → ${toRel} (${humanBytes(bytes)}).`,
+      summary: `Copied: ${rel} → ${toRel} (${humanBytes(bytes)}).${leftOut ? ` ${leftOut}` : ''}`,
       details: { from: rel, to: toRel, sizeBytes: bytes },
     });
   }
   indexer.scheduleScan();
-  return { path: toRel, sizeBytes: bytes };
+  return { path: toRel, sizeBytes: bytes, leftOut };
 }
 
 /** Delete a file or folder (recursive). Returns freed bytes. */
