@@ -41,7 +41,7 @@ test('paper builds hit Fill v3 with a User-Agent and keep newest-first order', a
   assert.equal(envKey, 'PAPER_BUILD');
   assert.match(requested[0].url, /^https:\/\/fill\.papermc\.io\/v3\/projects\/paper\/versions\/26\.2\/builds$/);
   assert.ok(requested[0].headers['User-Agent'], 'Fill requires a descriptive User-Agent');
-  // [0] is the "Latest (recommended)" no-pin sentinel; then stable channels newest-first.
+  // [0] is the "Latest (Recommended)" no-pin sentinel; then stable channels newest-first.
   assert.deepEqual(
     builds.slice(1).map((b) => b.version),
     ['11', '10']

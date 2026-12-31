@@ -573,7 +573,7 @@ function init(root) {
     }
     playerSel.innerHTML = '';
     if (!players.length) {
-      playerSel.innerHTML = '<option value="">No Player Data yet</option>';
+      playerSel.innerHTML = '<option value="">No Player Data Yet</option>';
       el('inv-empty').classList.remove('hidden');
       el('inv-view').classList.add('hidden');
       playerSel.dispatchEvent(new Event('change', { bubbles: true }));

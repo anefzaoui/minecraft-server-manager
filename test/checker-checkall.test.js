@@ -352,7 +352,7 @@ test('an ignored Minecraft version offer stays out of findings', async () => {
 
 test('a pinned loader build older than the newest is offered; unpinned or current is not', async () => {
   const id = server({ env: { FABRIC_LOADER_VERSION: '0.15.0' } });
-  builds = [{ label: 'Latest (recommended)' }, { version: '0.16.9', label: '0.16.9' }, { version: '0.15.0' }];
+  builds = [{ label: 'Latest (Recommended)' }, { version: '0.16.9', label: '0.16.9' }, { version: '0.15.0' }];
   const findings = await checker.checkAll();
   assert.deepEqual(
     findings.filter((f) => f.kind === 'loader_build').map((f) => [f.current, f.latest]),

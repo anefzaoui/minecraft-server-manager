@@ -376,11 +376,14 @@ without JavaScript it stays the full table.
   or `none` for buttons), and if needed `data-filter`, `data-quick`, `data-first="desc"`,
   `data-sort`, `data-locked`, `data-hidden`.
 - Each `<td>` whose text isn't its value: `data-value` to sort by (bytes, a number), `data-text` for
-  its words, `data-values="A|B"` when it holds several. Dates read `data-ts` by themselves. The words
+  its words, `data-values="A|B"` when it holds several. Names
+  people choose may hold a `|`: write such a list with the `choiceList` helper in a view and
+  `joinChoices()` (`tableModel.js`) in the browser. Dates read `data-ts` by themselves. The words
   on a button are never data.
 - `data-rank` on a `<tr>` keeps groups together whatever the sort (folders before files), `data-pin`
   marks a row that isn't data and stays on top (".."), and a tick box in a sortable `<th>` carries
-  `data-th-tool`. `.table-lines` beside `.table-stack` makes two lines of a row on a phone.
+  `data-th-tool`. `.table-lines` beside `.table-stack` makes two lines of a row on a phone;
+  `.table-feed` puts the cell marked `data-main` first and the others on one quiet line below it.
 - The search bar appears from 8 rows on; `data-table-bar="none"` keeps it off a short, fixed list.
 - Page buttons go into the table's bar from a `<div class="hidden" data-table-tools="backups">`, and
   any button with `data-table-csv="backups"` saves the listed rows.
@@ -398,7 +401,7 @@ without JavaScript it stays the full table.
   list without JavaScript. One menu serves every row: it gets an `msm:menu` event as it opens.
 - The layout is kept per table in this browser. What is saved there is checked on every load.
 - A list the server pages adds `data-table-server="search"` with `data-total`, `data-page`, and
-  `data-size`, and `data-server-sort` or `data-server-filter` (with `data-choices="a|b"`) on the
+  `data-size`, and `data-server-sort` or `data-server-filter` (with `data-choices` from `choiceList`) on the
   columns it can do. Changes then go to the address:
   `?q=fox&sort=-when,name&page=2&size=50&f.type=start|stop&f.size=10MB..2GB&f.name=~fox`. The route
   must check every part against its own list of columns.

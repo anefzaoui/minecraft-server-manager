@@ -157,10 +157,16 @@ function status() {
       ended: stateFile.hasEnded(state),
       rescue: rescueCommand(state),
     },
-    result: settings.get(LAST_RESULT),
+    result: lastResult(),
   };
 }
-const lastResult = () => settings.get(LAST_RESULT);
+/** How the last update went, as long as the panel still runs the version that speaks of. */
+function lastResult() {
+  const result = settings.get(LAST_RESULT);
+  if (!result || CURRENT === (result.worked ? result.to : result.from)) return result;
+  settings.remove(LAST_RESULT); // another version was installed since, by hand or otherwise
+  return null;
+}
 const dismissResult = () => settings.remove(LAST_RESULT);
 
 // ---- Starting one -----------------------------------------------------------
@@ -199,9 +205,10 @@ async function start({ version, snapshot = null }, { actor }) {
   if (stateFile.read()) throw httpError(409, 'The panel is already being updated.');
 
   const back = chosen.action === 'back';
-  // The title says it to everybody who sees the tasks, so it holds nothing private.
+  // The title says it to everybody who sees the tasks, so it holds nothing private. The task
+  // ends when the panel is about to restart, so it doesn't speak of the whole update.
   return tasks.run(
-    back ? `Going back to panel version ${version}…` : `Updating the panel to version ${version}…`,
+    back ? `Preparing to go back to version ${version}…` : `Preparing the update to version ${version}…`,
     { actor },
     (task) => prepare(task, { version, back, snapshot, isNewest: index === 0, actor })
   );

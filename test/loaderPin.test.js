@@ -423,7 +423,7 @@ test('the Versions tab shows the card with a picker to someone who can change se
   assert.match(r.text, /data-loader-pinned="47\.4\.10"/);
   assert.match(r.text, /Forge 47\.4\.10/);
   assert.match(r.text, /id="loader-select"/);
-  assert.match(r.text, /Default \(recommended\)/);
+  assert.match(r.text, /Default \(Recommended\)/);
   assert.doesNotMatch(r.text, /notice-warn[^]*?modpack was built for/, 'no pack warning on a plain server');
 });
 

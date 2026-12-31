@@ -287,7 +287,7 @@ function applyLiveData(data) {
     const card = grid.querySelector(`a[href="/servers/${id}"]`);
     if (!card) continue;
     if (live.status) applyStatus(card, live.status);
-    if (live.rank != null && placeOf.has(card)) placeOf.get(card).status = live.rank;
+    if (live.at && placeOf.has(card)) Object.assign(placeOf.get(card), live.at);
     const cells = card.querySelectorAll('.grid.grid-cols-3 > div');
     if (cells.length !== 3) continue;
     const [playersCell, cpuCell, memCell] = [...cells].map((c) => c.children[1]);

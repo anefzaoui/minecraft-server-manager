@@ -85,8 +85,8 @@ test('Forge lists every build for the Minecraft version, newest first, with the 
     'numeric order (47.4.26 above 47.4.5), other Minecraft versions left out'
   );
   const byVersion = Object.fromEntries(builds.map((b) => [b.version, b]));
-  assert.equal(byVersion['47.4.26'].label, '47.4.26 (latest)');
-  assert.equal(byVersion['47.4.10'].label, '47.4.10 (recommended)');
+  assert.equal(byVersion['47.4.26'].label, '47.4.26 (Latest)');
+  assert.equal(byVersion['47.4.10'].label, '47.4.10 (Recommended)');
   assert.equal(byVersion['47.4.10'].recommended, true);
   assert.equal(byVersion['47.4.15'].label, '47.4.15');
   assert.equal(byVersion['47.4.15'].recommended, undefined);

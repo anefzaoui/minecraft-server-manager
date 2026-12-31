@@ -13,8 +13,8 @@ The **Schedules** page automates recurring tasks: every hour, day, week, or mont
 - **Backups**: regular snapshots (tagged `scheduled` on the [Backups](backups.md) page). A backup schedule can also shrink the world after each backup ([shrinking a world](world-shrink.md)). Every new server gets a daily backup schedule automatically.
 - **Commands**: run any server command on a schedule.
 - **Update checks**: periodically refresh what's out of date. The scheduled check is also what applies updates for servers set to Auto-Update, for the [modpack](modpacks.md#update-policy) or for [mods and plugins](updates.md#automatic-updates-for-mods-and-plugins).
-- **Back up all servers**: one schedule that backs up every server in turn, skipping stopped servers that are already backed up.
-- **Restart all running servers**: one schedule that restarts every running server in turn. Servers that are still starting up or stopped are left alone.
+- **Back Up All Servers**: one schedule that backs up every server in turn, skipping stopped servers that are already backed up.
+- **Restart All Running Servers**: one schedule that restarts every running server in turn. Servers that are still starting up or stopped are left alone.
 
 Each schedule targets a specific server (or the panel globally), has its own **How Often** (pick **Custom** to write a cron expression), and can be enabled or disabled without deleting it. The editor previews the next run times, all times follow the panel's time zone (set in **Settings**), and the table shows each schedule's next and last run. Search it, sort it, and filter it by server or task. Every firing is recorded as a history event, and so is a failed run.
 

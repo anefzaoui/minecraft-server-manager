@@ -1149,6 +1149,33 @@
     .table-lines td[data-th=''].text-right {
       @apply ml-auto pt-0;
     }
+    /* .table-feed beside .table-stack: the cell marked data-main, and below it the
+       others on one quiet line that shortens what is too long. For what happened
+       (Activity), where the sentence is what people look for. */
+    .table-feed tbody tr {
+      @apply grid items-baseline gap-x-2 gap-y-1 py-2;
+      grid-template-columns: repeat(3, auto) minmax(0, 1fr);
+    }
+    .table-feed td {
+      @apply row-start-2 block truncate p-0 text-xs text-ink-faint;
+    }
+    /* The time is never cut, and the kind of event, which the sentence tells too,
+       stands last and gets what is left. No width of its own: the sentence must not push the line apart. */
+    .table-feed td:has(> [data-ts-short]) {
+      @apply overflow-visible;
+    }
+    .table-feed td:has(> .badge) {
+      @apply order-1;
+    }
+    .table-feed td::before {
+      content: none;
+    }
+    .table-feed td[data-main] {
+      @apply col-span-full row-start-1 w-0 min-w-full overflow-visible whitespace-normal p-0 text-sm text-ink;
+    }
+    .table-feed .badge {
+      @apply inline bg-transparent p-0 text-xs font-normal normal-case tracking-normal text-inherit;
+    }
   }
 
   /* ---- Data table (public/js/lib/dataTable.js) ----
@@ -1708,6 +1735,16 @@
     background-image:
       linear-gradient(to bottom, rgb(63 166 43 / 0.08), transparent 60%),
       repeating-linear-gradient(90deg, rgb(255 255 255 / 0.015) 0 8px, transparent 8px 16px);
+  }
+}
+
+/* On a phone a dialog is a sheet with its buttons at the bottom, where the toasts
+   are too: while one is open they go to the top. Outside the layers, so it wins
+   over the utilities on #toasts. */
+@media (width < 40rem) {
+  body:has(.modal-backdrop:not([data-leaving])) #toasts {
+    top: calc(0.5rem + env(safe-area-inset-top));
+    bottom: auto;
   }
 }
 

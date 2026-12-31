@@ -20,7 +20,7 @@ const mojang = require('./mojang');
 
 const TTL_MS = 6 * 60 * 60 * 1000;
 const MAX_BUILDS = 40; // keep the dropdown sane; the picker also takes a typed build
-const LATEST = { version: '', label: 'Latest (recommended)' };
+const LATEST = { version: '', label: 'Latest (Recommended)' };
 // Registries don't all list builds in order (Forge's maven metadata doesn't), and
 // a plain string sort puts 47.4.5 above 47.4.26. Numeric collation compares the
 // digit runs as numbers. A pre-release sorts below its own release, as in
@@ -216,8 +216,8 @@ async function forgeBuilds(mc) {
     versions = [...new Set([latest, recommended].filter(Boolean))];
   }
   return versions.map((v) => {
-    if (v === recommended) return { version: v, label: `${v} (recommended)`, recommended: true };
-    if (v === latest) return { version: v, label: `${v} (latest)` };
+    if (v === recommended) return { version: v, label: `${v} (Recommended)`, recommended: true };
+    if (v === latest) return { version: v, label: `${v} (Latest)` };
     return { version: v, label: v };
   });
 }

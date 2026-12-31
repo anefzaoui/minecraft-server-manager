@@ -27,7 +27,7 @@
       </template>
     </div>
   {{/if}}
-  <table class="table-base table-stack" data-table="activity" data-table-noun="event|events" data-table-server="search" data-total="{{total}}" data-page="{{page}}" data-size="{{size}}">
+  <table class="table-base table-stack table-feed" data-table="activity" data-table-noun="event|events" data-table-server="search" data-total="{{total}}" data-page="{{page}}" data-size="{{size}}">
     <thead><tr>
       <th data-col="when" data-type="date" data-first="desc" data-sort="desc" data-server-sort data-server-filter>When</th>
       <th data-col="type" data-filter="choice" data-server-sort data-server-filter data-choices="{{typeChoices}}">Type</th>
@@ -38,10 +38,10 @@
     <tbody>
       {{#each events}}
         <tr>
-          <td data-th="When" class="whitespace-nowrap text-xs text-ink-faint" data-ts="{{ts}}">{{ts}}</td>
+          <td data-th="When" class="whitespace-nowrap text-xs text-ink-faint"><span class="max-sm:hidden" data-ts="{{ts}}">{{ts}}</span><span class="sm:hidden" data-ts-short="{{ts}}">{{ts}}</span></td>
           <td data-th="Type"><span class="badge">{{eventLabel type}}</span></td>
           {{! A line of its own on phones, so long words have room to wrap. }}
-          <td data-th="" class="sm:w-full">
+          <td data-th="" data-main class="sm:w-full">
             <div class="flex w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
               <span class="min-w-0 [overflow-wrap:anywhere]">{{summary}}</span>
               {{#if hasLog}}<button class="btn btn-ghost btn-sm sm:-my-1" data-event-excerpt data-event-id="{{id}}" data-event-type="{{eventLabel type}}">{{{icon 'file-text' 'size-3.5'}}} View Captured Log</button>{{/if}}

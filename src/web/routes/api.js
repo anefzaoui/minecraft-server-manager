@@ -30,7 +30,7 @@ const dockerSpec = require('../../services/dockerSpec');
 const consoleCommands = require('../../services/consoleCommands');
 const { dockerOverridesSchema, requireAdminForOverrides } = require('./dockerOverridesSchema');
 const { newServerPortsSchema, newServerPorts } = require('./newServerPorts');
-const statusRank = require('../statusRank');
+const { statusRank, startedOrder } = require('../cardOrder');
 const crypto = require('node:crypto');
 const { matchesImageType, imageDimensions } = require('../../utils/sniffImage');
 const { sanitizeSvg } = require('../../utils/svgSanitize');
@@ -400,14 +400,14 @@ router.get('/servers/live', (req, res) => {
   const out = {};
   const rows = permissions.filterVisible(
     req.user,
-    db.all('SELECT id, status FROM servers WHERE deleted_at IS NULL'),
+    db.all('SELECT id, status, last_started_at FROM servers WHERE deleted_at IS NULL'),
     permissions.visibleServerIds(req.user)
   );
   for (const row of rows) {
     const e = all[row.id] || {};
     out[row.id] = {
       status: row.status,
-      rank: statusRank(row.status),
+      at: { status: statusRank(row.status), started: startedOrder(row.last_started_at) }, // its place on the dashboard
       cpuPct: e.stats ? e.stats.cpuPct : null,
       memUsedMb: e.stats ? Math.round(e.stats.memUsedBytes / 1024 / 1024) : null,
       players: e.players ? { online: e.players.online, max: e.players.max, names: e.players.names } : null,
