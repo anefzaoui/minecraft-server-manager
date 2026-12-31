@@ -1,5 +1,6 @@
 // Custom select. Replaces EVERY native <select> with a styled trigger button
-// that opens a searchable modal picker - consistent across OSes and themes.
+// that opens a list under it (a sheet on phones) - consistent across OSes and
+// themes, with a search box when the list is long.
 //
 // The native <select> stays in the DOM (hidden) as the source of truth: forms
 // submit it, scripts can read .value, and `change` events fire normally.
@@ -8,9 +9,12 @@
 // Options can carry data-desc="secondary line" and data-icon="/path.svg".
 
 import { openModal } from './modal.js';
+import { openPopover } from './popover.js';
 import { escapeHtml } from './format.js';
+import { iconSvg } from './icons.js';
 
-const SEARCH_THRESHOLD = 6; // show the search box for lists this long or more
+const SEARCH_THRESHOLD = 8; // show the search box for lists this long or more
+const phone = window.matchMedia('(width < 40rem)');
 
 function optionData(select) {
   return [...select.options].map((o, index) => ({
@@ -28,136 +32,209 @@ function buildTrigger(select, label) {
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = (select.className || 'input') + ' msm-select flex items-center gap-2 text-left';
-  btn.setAttribute('aria-haspopup', 'dialog');
+  btn.setAttribute('aria-haspopup', 'listbox');
   btn.setAttribute('aria-expanded', 'false');
-  // Give the trigger an accessible name (the field label) so a screen reader
-  // announces "Difficulty, …" rather than just the current value.
-  if (label) btn.setAttribute('aria-label', label);
+  btn.dataset.fieldLabel = label || '';
   syncTrigger(select, btn);
   return btn;
 }
 
 function syncTrigger(select, btn) {
   const current = select.options[select.selectedIndex];
+  const text = current ? current.textContent.trim() : '';
   btn.innerHTML = `
-    <span class="min-w-0 flex-1 truncate">${current ? escapeHtml(current.textContent.trim()) : '<span class="text-ink-faint">Select…</span>'}</span>
-    <svg class="icon size-3.5 shrink-0 text-ink-faint" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`;
+    <span class="min-w-0 flex-1 truncate">${current ? escapeHtml(text) : '<span class="text-ink-faint">Select…</span>'}</span>
+    ${iconSvg('chevronDown', 'msm-select-arrow size-3.5 shrink-0 text-ink-faint')}`;
+  // The field's label AND its value, so a screen reader announces "Difficulty: Hard".
+  const { fieldLabel } = btn.dataset;
+  if (fieldLabel) btn.setAttribute('aria-label', text ? `${fieldLabel}: ${text}` : fieldLabel);
 }
+
+const nameOf = (select) =>
+  select.dataset.label || select.getAttribute('aria-label') || labelFor(select) || 'Select an Option';
+
+function setValue(select, btn, opt) {
+  if (select.selectedIndex === opt.index) return;
+  select.selectedIndex = opt.index;
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+  syncTrigger(select, btn);
+}
+
+let listIds = 0;
 
 function openPicker(select, btn) {
   const options = optionData(select);
-  const label = select.dataset.label || select.getAttribute('aria-label') || labelFor(select) || 'Select an Option';
+  const label = nameOf(select);
 
   const content = document.createElement('div');
-  content.className = 'space-y-2';
+  content.className = 'picker flex min-h-0 flex-col';
 
   let search = null;
   if (options.length >= SEARCH_THRESHOLD) {
     search = document.createElement('input');
-    search.className = 'input';
+    search.className = 'input mb-1.5 shrink-0';
     search.placeholder = 'Search…';
     search.autocomplete = 'off';
+    search.spellcheck = false;
+    search.setAttribute('role', 'combobox');
+    search.setAttribute('aria-expanded', 'true');
+    search.setAttribute('aria-label', `Search: ${label}`);
     content.appendChild(search);
   }
 
   const list = document.createElement('div');
-  list.className = 'max-h-80 overflow-y-auto -mx-1 px-1';
+  listIds += 1;
+  list.id = `msm-list-${listIds}`;
+  list.className = 'picker-list min-h-0 overflow-y-auto';
   list.setAttribute('role', 'listbox');
   list.setAttribute('aria-label', label);
+  list.tabIndex = -1;
   content.appendChild(list);
+  search?.setAttribute('aria-controls', list.id);
+  const keyTarget = search || list; // what has the focus and points at the active option
 
-  let modal;
+  let surface; // the popover or the sheet
   let activeIdx = -1;
   let visible = [];
 
   function choose(opt) {
-    select.value = opt.value;
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-    syncTrigger(select, btn);
-    modal.close();
-    btn.focus();
+    if (opt.disabled) return;
+    surface.close();
+    setValue(select, btn, opt);
   }
 
   function render(filter = '') {
     const q = filter.trim().toLowerCase();
     visible = options.filter((o) => !q || o.label.toLowerCase().includes(q) || o.desc.toLowerCase().includes(q));
-    activeIdx = Math.max(
-      0,
-      visible.findIndex((o) => o.value === select.value)
-    );
+    const chosen = visible.findIndex((o) => o.index === select.selectedIndex);
+    activeIdx = !q && chosen !== -1 ? chosen : visible.findIndex((o) => !o.disabled);
     list.innerHTML = '';
     let lastGroup = null;
 
     if (!visible.length) {
-      list.innerHTML = '<div class="p-4 text-center text-sm text-ink-faint">No matches.</div>';
+      list.innerHTML = '<div class="p-4 text-center text-sm text-ink-faint" role="presentation">No matches.</div>';
+      keyTarget.removeAttribute('aria-activedescendant');
       return;
     }
+    const rows = document.createDocumentFragment();
     for (const [i, opt] of visible.entries()) {
       if (opt.group && opt.group !== lastGroup) {
         lastGroup = opt.group;
         const g = document.createElement('div');
-        g.className = 'px-2 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-ink-faint';
+        g.className = 'eyebrow px-2 pb-1 pt-3';
         g.textContent = opt.group;
-        list.appendChild(g);
+        rows.appendChild(g);
       }
-      const row = document.createElement('button');
-      row.type = 'button';
-      row.disabled = opt.disabled;
+      const picked = opt.index === select.selectedIndex;
+      const row = document.createElement('div');
       row.dataset.i = i;
-      row.id = `msm-opt-${i}`;
-      row.className =
-        'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-sm transition ' +
-        'hover:bg-inset disabled:opacity-40 aria-selected:bg-grass-600/15 aria-selected:text-ok';
+      row.id = `${list.id}-${i}`;
+      row.className = 'picker-row';
       row.setAttribute('role', 'option');
-      if (opt.value === select.value) row.setAttribute('aria-selected', 'true');
+      row.setAttribute('aria-selected', String(picked));
+      if (opt.disabled) row.setAttribute('aria-disabled', 'true');
       row.innerHTML = `
         ${opt.icon ? `<img src="${escapeHtml(opt.icon)}" alt="" class="size-6 rounded">` : ''}
         <span class="min-w-0 flex-1">
           <span class="block truncate">${escapeHtml(opt.label)}</span>
           ${opt.desc ? `<span class="block truncate text-xs text-ink-faint">${escapeHtml(opt.desc)}</span>` : ''}
         </span>
-        ${opt.value === select.value ? '<svg class="icon size-4 shrink-0 text-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>' : ''}`;
-      row.addEventListener('click', () => choose(opt));
-      list.appendChild(row);
+        ${picked ? iconSvg('check', 'size-4 shrink-0 text-ok') : ''}`;
+      rows.appendChild(row);
     }
+    list.appendChild(rows);
     highlight();
   }
 
-  function highlight() {
-    list.querySelectorAll('[data-i]').forEach((el) => {
-      el.classList.toggle('bg-inset', Number(el.dataset.i) === activeIdx);
-    });
+  function highlight({ scroll = true } = {}) {
+    list.querySelector('[data-active]')?.removeAttribute('data-active');
     const el = list.querySelector(`[data-i="${activeIdx}"]`);
-    if (el) {
-      el.scrollIntoView({ block: 'nearest' });
-      // Announce the highlighted option to assistive tech during arrow nav.
-      list.setAttribute('aria-activedescendant', el.id);
-    }
+    if (!el) return;
+    el.dataset.active = '';
+    if (scroll) el.scrollIntoView({ block: 'nearest' });
+    keyTarget.setAttribute('aria-activedescendant', el.id); // announced during arrow navigation
   }
 
+  /** The next option that can be picked, `step` rows on; it stops at the ends. */
+  function move(step) {
+    let i = Math.max(0, Math.min(visible.length - 1, activeIdx + step));
+    const dir = Math.sign(step);
+    while (visible[i]?.disabled) i += dir;
+    if (visible[i]) activeIdx = i;
+    highlight();
+  }
+
+  const type = typeahead();
   function onKeydown(e) {
-    if (e.key === 'ArrowDown') {
-      activeIdx = Math.min(activeIdx + 1, visible.length - 1);
-      highlight();
-      e.preventDefault();
-    } else if (e.key === 'ArrowUp') {
-      activeIdx = Math.max(activeIdx - 1, 0);
-      highlight();
-      e.preventDefault();
-    } else if (e.key === 'Enter') {
+    const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[e.key];
+    if (step) move(step);
+    else if (e.key === 'Home' && !search) move(-visible.length);
+    else if (e.key === 'End' && !search) move(visible.length);
+    else if (e.key === 'Enter' || (e.key === ' ' && !search)) {
       if (visible[activeIdx]) choose(visible[activeIdx]);
-      e.preventDefault();
-    }
+    } else if (!search && type.wants(e)) {
+      const hit = type.find(e, visible, activeIdx);
+      if (hit !== -1) {
+        activeIdx = hit;
+        highlight();
+      }
+    } else return;
+    e.preventDefault();
   }
 
-  // onClose covers EVERY dismissal path (Esc, backdrop, X) - without it the
-  // trigger stayed stuck announcing aria-expanded="true".
-  modal = openModal({ title: label, content, size: 'sm', onClose: () => btn.setAttribute('aria-expanded', 'false') });
-  btn.setAttribute('aria-expanded', 'true');
-  modal.el.addEventListener('keydown', onKeydown);
-  if (search) search.addEventListener('input', () => render(search.value));
+  const row = (e) => e.target.closest('[data-i]');
+  list.addEventListener('click', (e) => row(e) && choose(visible[Number(row(e).dataset.i)]));
+  list.addEventListener('pointermove', (e) => {
+    const at = e.pointerType === 'mouse' && row(e);
+    if (!at || at.dataset.active !== undefined || at.hasAttribute('aria-disabled')) return;
+    activeIdx = Number(at.dataset.i);
+    highlight({ scroll: false });
+  });
+  content.addEventListener('keydown', onKeydown);
+  search?.addEventListener('input', () => {
+    render(search.value);
+    surface.place?.();
+  });
+
   render();
-  if (search) search.focus();
+  const onClose = () => btn.setAttribute('aria-expanded', 'false');
+  if (phone.matches) {
+    surface = openModal({ title: label, content, size: 'sm', onClose });
+    surface.body.classList.add('picker-sheet');
+    btn.setAttribute('aria-expanded', 'true');
+  } else {
+    surface = openPopover(btn, {
+      content,
+      className: 'picker-popover p-1.5',
+      role: 'presentation',
+      matchWidth: true,
+      tabCloses: true,
+      onClose,
+    });
+  }
+  // On a touch screen the keyboard would cover the list it searches: tap the box for it.
+  const touch = window.matchMedia('(pointer: coarse)').matches;
+  (touch ? list : keyTarget).focus({ preventScroll: true });
+  highlight();
+}
+
+/** Typing letters goes to the option that starts with them, as in a native select. */
+function typeahead() {
+  let text = '';
+  let at = 0;
+  return {
+    wants: (e) => e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey,
+    find(e, options, from) {
+      text = e.timeStamp - at < 700 ? text + e.key.toLowerCase() : e.key.toLowerCase();
+      at = e.timeStamp;
+      const start = text.length > 1 ? Math.max(from, 0) : from + 1;
+      for (let n = 0; n < options.length; n++) {
+        const i = (start + n) % options.length;
+        if (!options[i].disabled && options[i].label.toLowerCase().startsWith(text)) return i;
+      }
+      return -1;
+    },
+  };
 }
 
 function labelFor(select) {
@@ -176,13 +253,22 @@ export function enhanceSelect(select) {
   // silently lose every selection past the first. Leave those native.
   if (select.multiple) return;
   select.dataset.enhanced = '1';
-  const label = select.dataset.label || select.getAttribute('aria-label') || labelFor(select) || 'Select an Option';
-  const btn = buildTrigger(select, label);
+  const btn = buildTrigger(select, nameOf(select));
   select.classList.add('hidden');
   select.setAttribute('tabindex', '-1');
   select.setAttribute('aria-hidden', 'true');
   select.after(btn);
-  btn.addEventListener('click', () => openPicker(select, btn));
+  btn.addEventListener('click', () => btn.getAttribute('aria-expanded') !== 'true' && openPicker(select, btn));
+  const type = typeahead();
+  btn.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') openPicker(select, btn);
+    else if (type.wants(e)) {
+      const options = optionData(select);
+      const hit = type.find(e, options, select.selectedIndex);
+      if (hit !== -1) setValue(select, btn, options[hit]);
+    } else return;
+    e.preventDefault();
+  });
   select.addEventListener('change', () => syncTrigger(select, btn));
   // The hidden native select is the source of truth for disabled too: scripts
   // set select.disabled and the visible trigger must follow, or an "in-flight"
@@ -205,3 +291,9 @@ export function syncSelectTrigger(select) {
   const btn = select.nextElementSibling;
   if (btn && btn.classList.contains('msm-select')) syncTrigger(select, btn);
 }
+
+// A click on the label goes to the picker, as it would with a native select.
+document.addEventListener('click', (e) => {
+  const field = e.target.closest('label')?.control;
+  if (field?.dataset.enhanced && !field.nextElementSibling?.contains(e.target)) field.nextElementSibling.focus();
+});

@@ -58,6 +58,7 @@ function fetchSkinImage(serverId, uuid) {
 
 export function renderPlayerHead(img, uuid, { serverId } = {}) {
   if (!img || !uuid || !serverId) return;
+  img.hidden = true; // a picture without a face would cover the initial under it
   const key = `${serverId}:${uuid}`;
 
   pooled(key, () => fetchSkinImage(serverId, uuid))
@@ -75,6 +76,7 @@ export function renderPlayerHead(img, uuid, { serverId } = {}) {
         ctx.drawImage(image, 40, 8, size, size, 0, 0, size * scale, size * scale);
         img.src = canvas.toDataURL('image/png');
         img.classList.add('player-head');
+        img.hidden = false;
       } catch {
         /* canvas may be unavailable - keep the placeholder */
       }

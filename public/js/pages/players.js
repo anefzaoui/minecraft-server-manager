@@ -9,7 +9,9 @@ import { withBusy } from '../lib/loading.js';
 import { PLAYER_NAME_RE } from '../lib/playerName.js';
 import { escapeHtml as esc } from '../lib/format.js';
 import { renderPlayerHead } from '../lib/playerHead.js';
-import { timeAgo } from '../lib/datetime.js';
+import { fieldError, showErrors } from '../lib/forms.js';
+import { formatDateTime, timeAgo } from '../lib/datetime.js';
+import { enhanceTable } from '../lib/dataTable.js';
 
 const root = document.querySelector('[data-players-root]');
 if (root) init(root);
@@ -18,22 +20,27 @@ function init(root) {
   const serverId = root.dataset.serverId;
   const running = root.dataset.running === '1';
 
-  const skinImgs = Array.from(root.querySelectorAll('[data-skin-uuid]'));
-  if (skinImgs.length) {
+  // Heads are fetched for the rows on screen, so a list of thousands asks for one page of them.
+  const table = document.getElementById('players-table');
+  function drawHeads() {
+    const heads = enhanceTable(table)
+      .shown()
+      .map((row) => row.querySelector('[data-skin-uuid]:not([data-drawn])'))
+      .filter(Boolean);
+    if (!heads.length) return;
     // Prefetch skins server-side in parallel (Mojang session + texture), so
     // the individual head <img> requests hit the warm cache instead of each
     // serializing an upstream round trip. Fire-and-forget; heads render from
     // the same-origin proxy either way.
-    const base = `/api/servers/${serverId}/players/skin-prefetch`;
-    const uuids = [...new Set(skinImgs.map((img) => img.dataset.skinUuid))];
-    fetch(base, {
+    fetch(`/api/servers/${serverId}/players/skin-prefetch`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ uuids }),
+      body: JSON.stringify({ uuids: [...new Set(heads.map((img) => img.dataset.skinUuid))] }),
     }).catch(() => {});
-  }
-  for (const img of skinImgs) {
-    renderPlayerHead(img, img.dataset.skinUuid, { serverId });
+    for (const img of heads) {
+      img.dataset.drawn = '';
+      renderPlayerHead(img, img.dataset.skinUuid, { serverId });
+    }
   }
   let players = [];
   try {
@@ -41,6 +48,7 @@ function init(root) {
   } catch {
     /* island missing - actions still work */
   }
+  document.getElementById('banip-player-list')?.append(...players.map((p) => new Option('', p.name)));
 
   async function api(path, body) {
     const res = await fetch(`/api/servers/${serverId}/players${path}`, {
@@ -73,49 +81,126 @@ function init(root) {
   const rowFor = (name) => root.querySelector(`[data-player-row][data-name="${CSS.escape(name)}"]`);
   const enforcedNow = () => document.getElementById('players-wl-enforce')?.checked === true;
 
-  /** Rebuild a row's Status cell from its data attrs: online / banned / whitelisted / joined. */
+  const node = (tag, className, text) => {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    if (text !== undefined) el.textContent = text;
+    return el;
+  };
+
+  /** Rebuild a row's Status cell from its data attrs, as views/partials/server/player-row.hbs draws it. */
   function renderStatus(row) {
     const cell = row.querySelector('[data-player-status]');
     if (!cell) return;
     const d = row.dataset;
-    cell.innerHTML = '';
-    const append = (node) => cell.appendChild(node);
-
-    const label = (text, cls, dot, pulse = false) => {
-      const span = document.createElement('span');
-      span.className = `flex items-center gap-1.5 text-xs font-medium ${cls}`;
-      const dotEl = document.createElement('span');
-      dotEl.className = `status-dot ${dot}${pulse ? ' relative pulse' : ''}`;
-      span.append(dotEl, document.createTextNode(text));
-      return span;
-    };
-
-    if (d.online === '1') {
-      append(label('Online', 'text-ok', 'bg-grass-500', true));
-    } else if (d.banned === '1') {
-      append(label('Banned', 'text-danger', 'bg-redstone-500'));
-    } else if (d.whitelisted === '1') {
-      append(label('Whitelisted', 'text-ok', 'bg-grass-700'));
-    } else {
-      append(label('Offline', 'text-ink-soft', 'bg-stone-500'));
-      const hint = document.createElement('div');
-      hint.className = 'mt-0.5 text-[11px] leading-tight ' + (enforcedNow() ? 'text-warn' : 'text-ink-faint');
-      if (enforcedNow()) {
-        hint.dataset.tip =
-          'Whitelist enforcement is on. This player has never been whitelisted, so they will be turned away when they try to join.';
-        hint.textContent = 'Not whitelisted, join blocked';
-      } else {
-        hint.textContent = 'Not whitelisted';
-      }
-      append(hint);
+    const online = d.online === '1';
+    const line = node('span', `flex items-center gap-1.5 text-xs font-medium ${online ? 'text-ok' : 'text-ink-soft'}`);
+    line.append(node('span', `status-dot ${online ? 'relative bg-grass-500 pulse' : 'bg-stone-500'}`));
+    line.append(online ? 'Online' : 'Offline');
+    cell.replaceChildren(line);
+    if (!online && enforcedNow() && d.whitelisted !== '1' && d.banned !== '1') {
+      const hint = node('div', 'mt-0.5 text-[11px] leading-tight text-warn', 'Not whitelisted, join blocked');
+      hint.dataset.tip =
+        'Whitelist enforcement is on. This player has never been whitelisted, so they will be turned away when they try to join.';
+      cell.append(hint);
     }
-    if (d.lastSeen) {
-      const seen = document.createElement('div');
-      seen.className = 'mt-0.5 text-[11px] leading-tight text-ink-faint';
-      seen.dataset.tip = 'The last time this server looked this player up, usually when they joined.';
-      seen.textContent = `Last seen ${timeAgo(d.lastSeen) || d.lastSeen}`;
-      append(seen);
+    // What the table sorts, filters and counts by; the view renders the same values.
+    cell.dataset.value = online ? '0' : '1';
+    cell.dataset.text = online ? 'Online' : 'Offline';
+    row.querySelector('[data-player-roles]').dataset.values = rolesOf({
+      whitelisted: d.whitelisted === '1',
+      op: d.op === '1',
+      banned: d.banned === '1',
+    });
+  }
+
+  const rolesOf = (p) =>
+    [p.whitelisted && 'Whitelisted', p.op && 'Operator', p.banned && 'Banned'].filter(Boolean).join('|');
+
+  /** What the Details cell says about a ban. */
+  function banLines({ banReason, banDate, banSource, banExpires }) {
+    const reason = banReason || 'No reason recorded';
+    const lines = [node('div', 'line-clamp-2 text-danger [overflow-wrap:anywhere] sm:max-w-56', reason)];
+    lines[0].title = reason;
+    if (banDate) {
+      const when = node('span', '', timeAgo(banDate));
+      when.title = formatDateTime(banDate);
+      const line = node('div', 'mt-0.5');
+      line.append(when, banSource ? ` · ${banSource}` : '');
+      lines.push(line);
     }
+    if (banExpires) lines.push(node('div', 'mt-0.5 text-warn', `Until ${formatDateTime(banExpires)}`));
+    return lines;
+  }
+
+  function drawRoles(row, { whitelisted, op, opLevel, banned }) {
+    setChip(row, 'whitelist', whitelisted, {
+      tip: whitelisted ? 'Remove this player from the whitelist.' : 'Add this player to the whitelist.',
+    });
+    setChip(row, 'op', op, {
+      label: op && opLevel ? `Op L${opLevel}` : 'Op',
+      tip: op ? 'Remove operator status from this player.' : 'Make this player an operator (level 4).',
+    });
+    setChip(row, 'ban', banned, {
+      label: banned ? 'Banned' : 'Ban',
+      tip: banned ? 'Pardon this player.' : 'Ban this player.',
+    });
+  }
+
+  // ----------------------------- rows the page sent as data, not as markup
+  /** What the table needs to sort, filter and search a player whose row isn't drawn yet. */
+  const cellsOf = (p) => ({
+    name: { value: p.name, text: p.name, search: `${p.uuid || ''}${p.bedrock ? ' Bedrock' : ''}` },
+    status: { value: p.online ? '0' : '1', text: p.online ? 'Online' : 'Offline' },
+    seen: { value: p.lastSeen || '', shown: p.lastSeen ? timeAgo(p.lastSeen) : '-' },
+    roles: { values: rolesOf(p) },
+    details: {
+      value: p.banned
+        ? banLines(p)
+            .map((line) => line.textContent)
+            .join(' ')
+        : '-',
+    },
+  });
+
+  function buildRow(p) {
+    const row = document.getElementById('player-row').content.firstElementChild.cloneNode(true);
+    const has = { bedrock: p.bedrock, java: !p.bedrock, uuid: p.uuid, online: p.online };
+    for (const part of row.querySelectorAll('[data-if]')) if (!has[part.dataset.if]) part.remove();
+    const flag = (on) => (on ? '1' : '0');
+    Object.assign(row.dataset, {
+      name: p.name,
+      uuid: p.uuid || '',
+      online: flag(p.online),
+      whitelisted: flag(p.whitelisted),
+      op: flag(p.op),
+      opLevel: p.opLevel || '',
+      banned: flag(p.banned),
+      lastSeen: p.lastSeen || '',
+    });
+    for (const el of row.querySelectorAll('[data-name]')) el.dataset.name = p.name;
+    const { name } = cellsOf(p);
+    Object.assign(row.cells[0].dataset, name);
+    const link = row.querySelector('a');
+    link.href = `/servers/${serverId}/players/${encodeURIComponent(p.name)}`;
+    link.dataset.tip = `Open ${p.name}'s page: roles, teleport, and inventory.`;
+    row.querySelector('[data-row-name]').textContent = p.name;
+    const initial = row.querySelector('[data-if="java"]');
+    if (initial) initial.textContent = p.name[0];
+    if (p.uuid) {
+      row.querySelector('[data-row-uuid]').textContent = p.uuid;
+      row.querySelector('[data-skin-uuid]').dataset.skinUuid = p.uuid;
+    }
+    if (p.lastSeen) {
+      const seen = node('span', '', timeAgo(p.lastSeen));
+      seen.dataset.tsAgo = p.lastSeen;
+      seen.title = formatDateTime(p.lastSeen);
+      row.querySelector('[data-row-seen]').replaceChildren(seen);
+    }
+    drawRoles(row, p);
+    if (p.banned) row.querySelector('[data-ban-details]').replaceChildren(...banLines(p));
+    renderStatus(row);
+    return row;
   }
 
   /** Resync every row's status after whitelist enforcement flips. */
@@ -137,78 +222,50 @@ function init(root) {
   function patchRow(name, changes, message) {
     const row = rowFor(name);
     if (!row) return refresh(message); // filtered island drift - re-render is the safe refresh
-    if ('whitelisted' in changes) {
-      row.dataset.whitelisted = changes.whitelisted ? '1' : '0';
-      setChip(row, 'whitelist', changes.whitelisted, {
-        tip: changes.whitelisted ? 'Remove from whitelist' : 'Add to Whitelist',
-      });
+    for (const key of ['whitelisted', 'op', 'banned']) {
+      if (key in changes) row.dataset[key] = changes[key] ? '1' : '0';
     }
-    if ('op' in changes) {
-      row.dataset.op = changes.op ? '1' : '0';
-      setChip(row, 'op', changes.op, {
-        label: changes.op && changes.opLevel ? `Op L${changes.opLevel}` : 'Op',
-        tip: changes.op ? 'Remove operator status' : 'Make Operator (Level 4)',
-      });
-    }
+    const is = (key) => row.dataset[key] === '1';
+    drawRoles(row, {
+      whitelisted: is('whitelisted'),
+      op: is('op'),
+      opLevel: 'op' in changes ? changes.opLevel : row.dataset.opLevel,
+      banned: is('banned'),
+    });
+    if ('op' in changes) row.dataset.opLevel = changes.opLevel || '';
     if ('banned' in changes) {
-      row.dataset.banned = changes.banned ? '1' : '0';
-      setChip(row, 'ban', changes.banned, {
-        label: changes.banned ? 'Banned' : 'Ban',
-        tip: changes.banned ? 'Pardon This Player' : 'Ban This Player',
-      });
-      const details = row.querySelector('[data-ban-details]');
-      if (details) {
-        if (changes.banned) {
-          const reason = changes.banReason || 'No reason recorded';
-          details.innerHTML = '';
-          const div = document.createElement('div');
-          div.className = 'max-w-56 truncate text-danger';
-          div.textContent = reason;
-          div.title = reason;
-          details.appendChild(div);
-          if (changes.banExpires) {
-            const exp = document.createElement('div');
-            exp.className = 'mt-0.5 text-warn';
-            exp.textContent = `expires ${changes.banExpires}`;
-            details.appendChild(exp);
-          }
-        } else {
-          details.textContent = '-';
-        }
-      }
+      row.querySelector('[data-ban-details]')?.replaceChildren(...(changes.banned ? banLines(changes) : ['-']));
     }
     if ('online' in changes && !changes.online) {
       row.dataset.online = '0';
       row.querySelector('[data-act="kick"]')?.remove();
     }
     renderStatus(row); // online / banned / whitelisted / joined (join-blocked when enforced)
-    applyFilter(); // the row may enter/leave the active filter
     if (message) toast(message);
   }
 
-  // ------------------------------------------------------------------ filter
-  const search = document.getElementById('players-search');
-  const filter = document.getElementById('players-filter');
-  const noMatch = document.getElementById('players-no-match');
-
-  function applyFilter() {
-    const q = (search?.value || '').trim().toLowerCase();
-    const mode = filter?.value || 'all';
-    let visible = 0;
-    for (const row of root.querySelectorAll('[data-player-row]')) {
-      const d = row.dataset;
-      let show = !q || d.name.toLowerCase().includes(q);
-      if (show && mode === 'online') show = d.online === '1';
-      if (show && mode === 'whitelisted') show = d.whitelisted === '1';
-      if (show && mode === 'ops') show = d.op === '1';
-      if (show && mode === 'banned') show = d.banned === '1';
-      row.classList.toggle('hidden', !show);
-      if (show) visible += 1;
-    }
-    if (noMatch) noMatch.classList.toggle('hidden', visible > 0 || !root.querySelector('[data-player-row]'));
+  // -------------------------------------------------------------- the table
+  if (table) {
+    const drawn = table.tBodies[0].rows.length;
+    enhanceTable(table, { items: players.slice(drawn), cells: cellsOf, build: buildRow });
+    drawHeads();
+    let settle;
+    table.addEventListener('msm:table', () => {
+      clearTimeout(settle); // not one round of heads per letter of a search
+      settle = setTimeout(drawHeads, 200);
+    });
+    // One menu for every row: put in whose it is, and take away what doesn't apply.
+    table.addEventListener('msm:menu', (e) => {
+      const { name, uuid, online } = e.target.closest('[data-player-row]').dataset;
+      for (const item of e.detail.menu.querySelectorAll('[data-act]')) {
+        item.dataset.name = name;
+        if (item.dataset.act === 'copy-uuid') item.dataset.uuid = uuid;
+        if (item.dataset.act === 'copy-uuid' ? !uuid : item.dataset.act === 'delete-player' && online === '1') {
+          item.remove();
+        }
+      }
+    });
   }
-  if (search) search.addEventListener('input', applyFilter);
-  if (filter) filter.addEventListener('change', applyFilter);
 
   // --------------------------------------------------- whitelist enforcement
   const enforce = document.getElementById('players-wl-enforce');
@@ -238,25 +295,22 @@ function init(root) {
       const on = toggle.dataset.on !== '1';
       const role = toggle.dataset.roleToggle;
       try {
+        // The row is patched once the chip has its own content back, not while it shows a spinner.
         if (role === 'whitelist') {
-          await withBusy(toggle, async () => {
-            await api('/whitelist', { name, on });
-            patchRow(
-              name,
-              { whitelisted: on },
-              `${name} ${on ? 'added to the whitelist' : 'removed from the whitelist'}.`
-            );
-          });
+          await withBusy(toggle, () => api('/whitelist', { name, on }));
+          patchRow(
+            name,
+            { whitelisted: on },
+            `${name} ${on ? 'added to the whitelist' : 'removed from the whitelist'}.`
+          );
         } else if (role === 'op') {
-          await withBusy(toggle, async () => {
-            const { result } = await api('/op', { name, on });
-            if (result.note) toast(result.note, { kind: 'info', timeout: 8000 });
-            patchRow(
-              name,
-              { op: on, opLevel: result.opLevel },
-              `${name} ${on ? 'is now an operator' : 'is no longer an operator'}.`
-            );
-          });
+          const { result } = await withBusy(toggle, () => api('/op', { name, on }));
+          if (result.note) toast(result.note, { kind: 'info', timeout: 8000 });
+          patchRow(
+            name,
+            { op: on, opLevel: result.opLevel },
+            `${name} ${on ? 'is now an operator' : 'is no longer an operator'}.`
+          );
         } else if (role === 'ban') {
           if (on) banModal(name);
           else if (
@@ -266,10 +320,8 @@ function init(root) {
               confirmLabel: 'Pardon',
             })
           ) {
-            await withBusy(toggle, async () => {
-              await api('/pardon', { name });
-              patchRow(name, { banned: false }, `${name} pardoned.`);
-            });
+            await withBusy(toggle, () => api('/pardon', { name }));
+            patchRow(name, { banned: false }, `${name} pardoned.`);
           }
         }
       } catch (err) {
@@ -303,7 +355,6 @@ function init(root) {
             throw new Error(data.error || friendlyError(res, { action: 'delete that player' }));
           const row = rowFor(name);
           row?.remove();
-          applyFilter();
           if (!root.querySelector('[data-player-row]')) location.reload();
           toast(`${name} deleted.`);
         } catch (err) {
@@ -356,6 +407,7 @@ function init(root) {
       openModal({
         title: 'Add Player',
         content,
+        submitOnEnter: true,
         actions: [
           { label: 'Cancel', kind: 'ghost' },
           {
@@ -366,14 +418,12 @@ function init(root) {
               const name = body.querySelector('[data-f="name"]').value.trim();
               const wl = body.querySelector('[data-f="whitelist"]').checked;
               const op = body.querySelector('[data-f="op"]').checked;
-              if (!PLAYER_NAME_RE.test(name)) {
-                toast('Enter a valid player name.', { kind: 'error' });
-                return false;
-              }
-              if (!wl && !op) {
-                toast('Pick at least one role to grant.', { kind: 'error' });
-                return false;
-              }
+              const wrong = {
+                name: PLAYER_NAME_RE.test(name) ? '' : 'Enter a valid player name.',
+                op: wl || op ? '' : 'Pick at least one role to grant.',
+              };
+              showErrors(body, wrong);
+              if (wrong.name || wrong.op) return false;
               try {
                 if (wl) await api('/whitelist', { name, on: true });
                 if (op) await api('/op', { name, on: true });
@@ -461,8 +511,8 @@ function init(root) {
               });
               patchRow(
                 name,
-                { banned: true, banReason: reason, banExpires: result.banExpires },
-                `${name} banned${result.banExpires ? ` until ${result.banExpires}` : ''}.`
+                { banned: true, banReason: reason, banDate: new Date().toISOString(), banExpires: result.banExpires },
+                `${name} banned${result.banExpires ? ` until ${formatDateTime(result.banExpires)}` : ''}.`
               );
             } catch (err) {
               fail(err);
@@ -724,7 +774,7 @@ function init(root) {
             let payload;
             if (mode === 'coords') {
               if ([f('x'), f('z')].some((v) => v.trim() === '')) {
-                toast('Enter X and Z. Y is optional; leave it empty to land on the surface.', { kind: 'error' });
+                showErrors(body, { x: f('x').trim() ? '' : 'Enter X.', z: f('z').trim() ? '' : 'Enter Z.' });
                 return false;
               }
               payload = { mode, player: name, x: Number(f('x')), z: Number(f('z')) };
@@ -732,7 +782,7 @@ function init(root) {
               if (f('dimension')) payload.dimension = f('dimension');
             } else if (mode === 'biome') {
               if (!f('biome')) {
-                toast('Pick a biome.', { kind: 'error' });
+                showErrors(body, { biome: 'Pick a biome.' });
                 return false;
               }
               payload = { mode, player: name, biome: f('biome') };
@@ -746,7 +796,7 @@ function init(root) {
               };
             } else if (mode === 'structure') {
               if (!f('structure')) {
-                toast('Pick a structure.', { kind: 'error' });
+                showErrors(body, { structure: 'Pick a structure.' });
                 return false;
               }
               payload = {
@@ -758,7 +808,7 @@ function init(root) {
               };
             } else {
               if (!f('target')) {
-                toast('No target player available.', { kind: 'error' });
+                showErrors(body, { target: 'No target player available.' });
                 return false;
               }
               payload = { mode, player: name, target: f('target') };
@@ -863,13 +913,15 @@ function init(root) {
       ['Player', 'text-xs text-ink-soft', player || '-'],
       ['Reason', 'text-xs text-ink-soft', reason || '-'],
       ['Date', 'text-xs text-ink-faint', 'just now'],
-      ['Expires', 'text-xs text-ink-faint', expires && expires !== 'forever' ? expires : 'Permanent'],
+      ['Expires', 'text-xs text-ink-faint', expires && expires !== 'forever' ? formatDateTime(expires) : 'Permanent'],
     ];
     for (const [th, cls, text] of cells) {
       const td = document.createElement('td');
       td.className = cls;
       td.dataset.th = th;
       td.textContent = text;
+      if (th === 'Date') td.dataset.value = new Date().toISOString();
+      if (th === 'Expires' && expires && expires !== 'forever') td.dataset.ts = expires;
       tr.appendChild(td);
     }
     const actions = document.createElement('td');
@@ -890,7 +942,7 @@ function init(root) {
     const player = banIpPlayer.value.trim();
     const duration = banIpDuration.value;
     if (!ip) {
-      toast('Enter an IP address.', { kind: 'error' });
+      fieldError(banIpIp, 'Enter an IP address.');
       banIpIp.focus();
       return;
     }

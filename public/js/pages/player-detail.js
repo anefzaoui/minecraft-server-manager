@@ -6,6 +6,7 @@ import { openModal } from '../lib/modal.js';
 import { confirmDialog } from '../lib/confirm.js';
 import { withBusy } from '../lib/loading.js';
 import { escapeHtml } from '../lib/format.js';
+import { formatDateTime } from '../lib/datetime.js';
 
 const root = document.querySelector('[data-player-detail]');
 if (root) init(root);
@@ -82,7 +83,7 @@ function init(root) {
     banner.className = 'notice notice-danger mt-3 text-xs';
     const text = document.createElement('div');
     text.innerHTML = '<b class="text-danger">Banned:</b> ';
-    text.append(`${reason || 'No reason recorded'}${expires ? ` · expires ${expires}` : ''}.`);
+    text.append(`${reason || 'No reason recorded'}${expires ? ` · until ${formatDateTime(expires)}` : ''}.`);
     banner.innerHTML =
       '<svg class="icon size-4 mt-0.5 shrink-0 text-danger" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></svg>';
     banner.appendChild(text);
@@ -203,7 +204,7 @@ function init(root) {
               });
               setChip('ban', true, 'Banned');
               setBanBanner(reason, result.banExpires);
-              toast(`${name} banned${result.banExpires ? ` until ${result.banExpires}` : ''}.`);
+              toast(`${name} banned${result.banExpires ? ` until ${formatDateTime(result.banExpires)}` : ''}.`);
             } catch (err) {
               fail(err);
               return false;

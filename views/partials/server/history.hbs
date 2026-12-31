@@ -1,42 +1,56 @@
 <div data-history-server="{{server.id}}" class="contents">
 {{#if events.length}}
-<div class="mb-4 flex flex-col sm:flex-row sm:items-center sm:flex-wrap gap-2">
-  <input class="input sm:max-w-xs" id="hist-search" placeholder="Search events…">
-  <select class="input w-auto" id="hist-type" data-label="Filter by type"><option value="">All Types</option></select>
-  <select class="input w-auto" id="hist-actor" data-label="Filter by actor"><option value="">All Actors</option></select>
-  <button class="btn btn-sm ml-auto" data-menu="hist-export-menu">{{{icon 'download' 'size-3.5'}}} Export</button>
-  <template id="hist-export-menu">
-    <a href="/api/servers/{{server.id}}/events/export?format=json" target="_blank" rel="noopener">{{{icon 'file-text' 'size-3.5'}}} Export as JSON</a>
-    <a href="/api/servers/{{server.id}}/events/export?format=csv" target="_blank" rel="noopener">{{{icon 'download' 'size-3.5'}}} Export as CSV</a>
-  </template>
+<div class="card overflow-x-auto">
+  <div class="hidden" data-table-tools="history">
+    <button class="btn btn-sm" data-menu="hist-export-menu">{{{icon 'download' 'size-3.5'}}} Export</button>
+    <template id="hist-export-menu">
+      <button type="button" data-table-csv="history">{{{icon 'download' 'size-3.5'}}} Listed Events as CSV</button>
+      {{! The same permission the export route asks for. }}
+      {{#if perms.files}}
+        <a href="/api/servers/{{server.id}}/events/export?format=csv" target="_blank" rel="noopener">{{{icon 'download' 'size-3.5'}}} All Events as CSV</a>
+        <a href="/api/servers/{{server.id}}/events/export?format=json" target="_blank" rel="noopener">{{{icon 'file-text' 'size-3.5'}}} All Events as JSON</a>
+      {{/if}}
+    </template>
+  </div>
+  <table class="table-base table-stack" data-table="history" data-table-noun="event|events" data-table-export="none">
+    <thead><tr>
+      <th data-col="when" data-type="date" data-first="desc" data-sort="desc">When</th>
+      <th data-col="type" data-filter="choice">Type</th>
+      <th data-col="what" data-filter="text" data-locked>What Happened</th>
+      <th data-col="who" data-filter="choice">Who</th>
+    </tr></thead>
+    <tbody>
+      {{#each events}}
+        <tr data-event-row>
+          <td data-th="When" class="whitespace-nowrap text-xs text-ink-faint" data-ts="{{ts}}">{{ts}}</td>
+          {{! The type as it is stored and exported still finds the event. }}
+          <td data-th="Type" data-search="{{type}}"><span class="badge">{{eventLabel type}}</span></td>
+          {{! A line of its own on phones, so long words have room to wrap. }}
+          <td data-th="" class="sm:w-full">
+            <div class="w-full min-w-0">
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span class="min-w-0 [overflow-wrap:anywhere]">{{summary}}</span>
+                {{#if hasLog}}
+                  <button class="btn btn-ghost btn-sm sm:-my-1" data-event-log data-event-id="{{id}}">{{{icon 'file-text' 'size-3.5'}}} View Captured Log</button>
+                {{/if}}
+              </div>
+              {{#if diff}}
+                {{! break-all: unbroken values (paths, JVM flag strings) must wrap, not push past the card. }}
+                <div class="mt-2 break-all rounded bg-raised p-2 font-mono text-xs">
+                  {{#each diff}}<div><span class="text-ink-faint">{{@key}}:</span> <span class="text-danger line-through">{{this.[0]}}</span> → <span class="text-ok">{{this.[1]}}</span></div>{{/each}}
+                </div>
+              {{/if}}
+            </div>
+          </td>
+          <td data-th="Who" class="whitespace-nowrap text-xs text-ink-faint">{{actor}}</td>
+        </tr>
+      {{/each}}
+    </tbody>
+  </table>
 </div>
+{{#if eventsCut}}
+  <p class="mt-3 text-xs text-ink-faint">Showing the newest {{events.length}} events.{{#if perms.files}} Export can save all of them.{{/if}}</p>
 {{/if}}
-
-{{#if events.length}}
-<div class="card">
-  <ol class="divide-y divide-line" id="hist-events">
-    {{#each events}}
-      <li class="p-3" data-event-row data-type="{{eventLabel type}}" data-actor="{{actor}}">
-        <div class="flex flex-wrap items-center gap-2 text-sm">
-          <span class="badge">{{eventLabel type}}</span>
-          {{! Phones: a line of its own under the badge and time, so long words have room to wrap. }}
-          <span class="order-last min-w-0 basis-full [overflow-wrap:anywhere] sm:order-none sm:flex-1">{{summary}}</span>
-          <span class="text-xs text-ink-faint">{{actor}} · <span data-ts="{{ts}}">{{ts}}</span></span>
-        </div>
-        {{#if diff}}
-          {{! break-all: unbroken values (paths, JVM flag strings) must wrap, not push past the card. }}
-          <div class="mt-2 break-all rounded bg-raised p-2 font-mono text-xs">
-            {{#each diff}}<div><span class="text-ink-faint">{{@key}}:</span> <span class="text-danger line-through">{{this.[0]}}</span> → <span class="text-ok">{{this.[1]}}</span></div>{{/each}}
-          </div>
-        {{/if}}
-        {{#if hasLog}}
-          <button class="btn btn-ghost btn-sm mt-1.5" data-event-log data-event-id="{{id}}">{{{icon 'file-text' 'size-3.5'}}} View Captured Log</button>
-        {{/if}}
-      </li>
-    {{/each}}
-  </ol>
-  <div class="hidden p-8 text-center text-sm text-ink-faint" id="hist-no-match">No events match these filters.</div>
-</div>
 {{else}}
   {{> empty-state iconName='history' title='No Events Recorded Yet' message='Everything that happens to this server (starts, stops, setting changes, backups, and crashes) is logged here, with who did it and when.'}}
 {{/if}}

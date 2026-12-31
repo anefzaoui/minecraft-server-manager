@@ -7,6 +7,8 @@ import { toast } from '../lib/toast.js';
 import { friendlyError } from '../lib/errors.js';
 import { withBusy } from '../lib/loading.js';
 import { confirmDialog } from '../lib/confirm.js';
+import { enhanceTable } from '../lib/dataTable.js';
+import { createPicks } from '../lib/picks.js';
 
 const root = document.querySelector('[data-crashes-server]');
 const base = root && `/api/servers/${root.dataset.crashesServer}/crashes`;
@@ -37,13 +39,14 @@ function init() {
   // "click" also covers the keyboard and the label; a tick the browser puts back has none.
   root.addEventListener('click', (e) => {
     if (e.target.matches('[data-crash-pick-all]')) {
-      for (const box of boxes()) pick(box, e.target.checked);
+      for (const box of listed()) pick(box, e.target.checked);
     } else if (e.target.matches('[data-crash-pick]')) {
       pick(e.target, e.target.checked);
     } else return;
     syncPicked();
   });
   syncPicked();
+  list?.addEventListener('msm:table', syncPicked);
   // Runs after a browser has put its remembered ticks back, and on Back and Forward.
   window.addEventListener('pageshow', (e) => {
     if (e.persisted) picked.clear();
@@ -101,6 +104,8 @@ function showRead(rows, { unread, alerts }) {
     const status = row.querySelector('[data-crash-status]');
     status.textContent = 'Read';
     status.classList.remove('badge-danger');
+    const cell = status.closest('td');
+    if (cell) cell.dataset.values = cell.dataset.values.replace('Unread', 'Read');
     row.querySelector('[data-crash-action="read"]')?.remove();
   }
   for (const el of document.querySelectorAll('[data-crash-badge]')) {
@@ -159,31 +164,41 @@ async function readText(crash) {
 
 // ---- Deleting ---------------------------------------------------------------
 
-// The picked reports (id -> file name), filled only by the person's own clicks. A
-// browser puts ticks back by position after a reload, so with a new crash on top a
-// tick can land on another report: the boxes only show this list, never decide it.
-const picked = new Map();
+// The picked reports, filled only by the person's own clicks. A browser puts
+// ticks back by position after a reload, so with a new crash on top a tick can
+// land on another report: the boxes only show this list, never decide it.
+const picked = createPicks();
 const boxes = () => [...root.querySelectorAll('[data-crash-pick]')];
+const list = root && root.querySelector('table[data-table]');
+const table = list && enhanceTable(list);
+/** What "Select All" and "Delete Selected" work on: the reports the search and filters leave, on every page of the table. */
+const listed = () =>
+  table
+    ? table
+        .matching()
+        .map((tr) => tr.querySelector('[data-crash-pick]'))
+        .filter(Boolean)
+    : boxes();
 const rowOf = (box) => box.closest('[data-crash-row]').dataset;
 
 function pick(box, on) {
   const { crashId, crashFile } = rowOf(box);
-  if (on) picked.set(crashId, crashFile);
-  else picked.delete(crashId);
+  picked.set(crashId, crashFile, on);
 }
+const pickedNow = () => picked.among(listed().map((box) => rowOf(box).crashId));
 
 const reports = (n) => `${n} crash ${n === 1 ? 'report' : 'reports'}`;
 
 function syncPicked() {
-  const n = picked.size;
+  const { chosen, all, some } = pickedNow();
   const button = root.querySelector('[data-crash-delete-picked]');
   if (!button) return;
-  button.classList.toggle('hidden', !n);
-  button.querySelector('[data-picked-count]').textContent = n;
+  button.classList.toggle('hidden', !chosen.length);
+  button.querySelector('[data-picked-count]').textContent = chosen.length;
   for (const box of boxes()) box.checked = picked.has(rowOf(box).crashId);
-  const all = root.querySelector('[data-crash-pick-all]');
-  all.checked = n > 0 && n === boxes().length;
-  all.indeterminate = n > 0 && !all.checked;
+  const pickAll = root.querySelector('[data-crash-pick-all]');
+  pickAll.checked = all;
+  pickAll.indeterminate = some;
 }
 
 /** Ask, delete, and show the page as it is now (without a ?report= that may be gone). */
@@ -220,8 +235,9 @@ function deleteOne(crash, { gone }) {
 }
 
 function deletePicked() {
-  const ids = [...picked.keys()];
-  const files = [...picked.values()];
+  const { chosen } = pickedNow();
+  const ids = chosen.map(([id]) => id);
+  const files = chosen.map(([, file]) => file);
   const more = files.length - NAMED_FILES;
   return confirmAndDelete({
     title: `Delete ${reports(ids.length)}?`,

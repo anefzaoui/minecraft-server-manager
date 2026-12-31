@@ -316,3 +316,53 @@ and `public/dist/` are gitignored build artifacts; the Dockerfile build stage ru
 `services/versionChange.js` holds the rules for a move: which servers have no version of their own, that a world never goes to an older version (`force` doesn't override that), what LATEST installs right now, and what the picker lists. `services/versionUpgrade.js` applies it, and the settings form asks the same rules. All of them go through `wouldInstall`, which answers for a whole server row (the setting, a leftover `VERSION`, a channel, a NeoForge build), because any of those can decide the version. `servers.js` asks `holdForWorld` before every start. A version is compared by name or id (`compareMc`), and `null` means nobody can tell: never treat it as the same. `loaderVersions.mcBuildState` tells a finished build from an early one and from none; when a registry doesn't answer, the version is treated as unknown and never refused for it.
 
 Cleanroom's first start waits for an answer in the console. `services/cleanroom.js` writes the setting that skips the question before the container is created and before each start. The Java flag that answers every Forge question isn't used, because it would also accept a world with missing blocks.
+
+## Interface toolkit
+
+Hand-written browser modules in `public/js/lib/`, no outside library. `app.js` loads what every page
+needs; the data table and the lightbox load only where a page has one. Modules without a DOM
+(`tableModel`, `formRules`, `placement`, `lightboxMath`, `picks`) hold the decisions and are tested in
+Node (`test/ui-*.test.js`).
+
+**Data table** (`dataTable.js`). Mark a server-rendered `.table-base.table-stack` with `data-table`;
+without JavaScript it stays the full table.
+
+`<table class="table-base table-stack" data-table="backups" data-table-noun="backup|backups">`
+
+- Each `<th>`: `data-col` (a stable name), `data-type` (`text`, `number`, `size`, `date`, `version`,
+  or `none` for buttons), and if needed `data-filter`, `data-quick`, `data-first="desc"`,
+  `data-sort`, `data-locked`, `data-hidden`.
+- Each `<td>` whose text isn't its value: `data-value` to sort by (bytes, a number), `data-text` for
+  its words, `data-values="A|B"` when it holds several. Dates read `data-ts` by themselves. The words
+  on a button are never data.
+- Page buttons go into the table's bar from a `<div class="hidden" data-table-tools="backups">`, and
+  any button with `data-table-csv="backups"` saves the listed rows.
+- Rows may be added, changed and removed at any time. A script asks `enhanceTable(el)` for the
+  controller: "Select All" and what is done to the picked rows must use `matching()` (with
+  `createPicks()` from `picks.js`), so nothing happens to a row a filter hides.
+- A list that can reach thousands of rows: the server renders the first ones and sends the rest as
+  JSON, and `enhanceTable(el, { items, cells, build })` builds a row when it first comes on screen.
+  Players does this: `player-row.hbs` is the one row for both, and `?all=1` is the way to the whole
+  list without JavaScript. One menu serves every row: it gets an `msm:menu` event as it opens.
+- The layout is kept per table in this browser. What is saved there is checked on every load.
+- A list the server pages adds `data-table-server="search"` with `data-total`, `data-page`, and
+  `data-size`, and `data-server-sort` or `data-server-filter` (with `data-choices="a|b"`) on the
+  columns it can do. Changes then go to the address:
+  `?q=fox&sort=-when,name&page=2&size=50&f.type=start|stop&f.size=10MB..2GB&f.name=~fox`. The route
+  must check every part against its own list of columns.
+
+**Forms** (`forms.js`) work by themselves: a sentence beside the field that is wrong, focus on the
+first one, no second submit, a show button on passwords, growing text areas, and dropped files.
+`data-stepper` gives a number field minus and plus buttons, and `input[list]` gets the panel's own
+suggestions (`combobox.js`). Scripts use `fieldError(field, text)`, `showErrors(root, errors)`,
+`checkFields(root, { editedOnly })`, and `trackUnsaved(root, { onSave })`. A toast is for what
+happened, never for what is wrong with a field.
+
+**What opens over the page**: `openModal`, `confirmDialog`, `openPopover`, menus (`data-menu`),
+selects, tooltips (`data-tip`), toasts, and the lightbox (`data-lightbox="group"`, `data-caption`).
+They share one stack in `overlay.js`: Esc and an outside click close the top one, the focus stays
+inside and goes back after, and the page can't scroll below. Use `pushLayer` for anything new.
+
+**Motion**: the `--motion-*` and `--ease-*` tokens in `input.css`. Animate only transform and
+opacity. CSS animations go quiet under reduced motion by themselves; a script asks `reducedMotion()`.
+To open or close a section use `reveal(el, show)`.

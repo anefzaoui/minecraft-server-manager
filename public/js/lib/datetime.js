@@ -9,14 +9,14 @@ function cfg() {
 }
 
 // Accept Date | epoch ms (number or data-attribute string) | ISO string |
-// SQLite 'YYYY-MM-DD HH:MM:SS' (UTC).
+// SQLite 'YYYY-MM-DD HH:MM:SS' (UTC) | the server files' 'YYYY-MM-DD HH:MM:SS +0000'.
 function toDate(v) {
   if (v instanceof Date) return v;
   if (typeof v === 'number') return new Date(v);
   if (typeof v === 'string') {
     if (/^\d{10,}$/.test(v)) return new Date(Number(v)); // epoch ms via dataset
-    const s = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(v) ? v.replace(' ', 'T') + 'Z' : v;
-    return new Date(s);
+    const m = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})(?: ([+-]\d{2}):?(\d{2}))?$/.exec(v);
+    return new Date(m ? `${m[1]}T${m[2]}${m[3] ? `${m[3]}:${m[4]}` : 'Z'}` : v);
   }
   return new Date(NaN);
 }
