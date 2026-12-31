@@ -529,6 +529,10 @@ test('a backup that hangs hands on its turn, one that gets on keeps it, and the 
   const { HOLD_MAX_SILENCE_MS } = require('../src/services/opLock');
   const [D, E] = [newServer('Delta'), newServer('Echo')];
   const id = make({ event: 'server-stop', action: 'backup' }, ALL);
+  // The clock stands still, so a slow computer doesn't use up the last second before the limit.
+  let ahead = 0;
+  const start = Date.now();
+  t.mock.method(Date, 'now', () => start + ahead);
   const { names, made, settled, end } = await backupsUnderWay(t, [A, B, C, D, E]);
   assert.deepEqual(names(), [A, B]);
   const waits = () => seen('admin', id).servers.flatMap((s) => (s.waiting ? [s.serverId] : []));
@@ -537,9 +541,6 @@ test('a backup that hangs hands on its turn, one that gets on keeps it, and the 
   assert.match(await page('/schedules/automations'), /Waiting for other backups on 3 of its servers…/);
   assert.match(await page(`/servers/${C}/automations`), /Waiting for other backups…/);
 
-  let ahead = 0;
-  const real = Date.now;
-  t.mock.method(Date, 'now', () => real() + ahead);
   ahead = HOLD_MAX_SILENCE_MS - 1000;
   made[0].task.progress(1, 2);
   await engine.tick(30_000);
