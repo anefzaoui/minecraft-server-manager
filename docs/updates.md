@@ -72,7 +72,7 @@ Updates are never silent. When you choose to upgrade a pack (or [switch it to an
 3. Rebuilds the server, re-resolving the Java runtime if needed.
 4. Monitors the first boot, with a per-platform time budget.
 
-If it doesn't come up healthy, you roll back to the pre-update backup. A stable-tracking server is never offered a beta, and the changelog link points at the real per-version diff where the source provides one. A failed update is also sent to Discord if [notifications](integrations.md#discord-notifications) are set up.
+If it doesn't come up healthy, you roll back to the pre-update backup. An update never goes back to an older version by itself: when a pack's site takes down the version you run, the older one that is left is not offered as an update. A stable-tracking server is never offered a beta, and the changelog link points at the real per-version diff where the source provides one. A failed update is also sent to Discord if [notifications](integrations.md#discord-notifications) are set up.
 
 ## Servers that follow the newest version
 
@@ -110,7 +110,7 @@ Some updates always wait for you. The **Mods** tab lists them under **Not Update
 
 - A build that needs another mod which isn't on the server.
 - Mods from **GitHub** and **SpigotMC**, and builds on **Hangar** without a version, because nothing says which Minecraft version they are for. CurseForge files whose author only allows downloads by hand wait too.
-- A mod whose installed build is no longer on its site, so the panel can't tell which one is newer.
+- A mod whose installed build is no longer on its site, so the panel can't tell what the new one needs.
 - **Datapacks and resource packs**. A broken one doesn't stop a server from starting, so the panel could not notice.
 
 A build that isn't made for your Minecraft version, your loader or your server software (one for Folia only, on a Paper server) isn't offered at all, and neither is one older than what you have. A beta or alpha is only offered while you run one yourself. This goes for the badge as well as for automatic updates.

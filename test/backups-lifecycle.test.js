@@ -195,18 +195,14 @@ test('a mod updated since the backup is listed as the build that came back with 
   await backups.restoreBackup(id, b.id, { skipSafety: true, followFiles: false });
   assert.deepEqual(rows(), ['map-3.jar 3 1 map3', 'new-3.jar 3 1 new3', 'off-3.jar 3 1 off3'], 'left to the caller');
   await backups.restoreBackup(id, b.id, { skipSafety: true });
-  assert.deepEqual(rows(), ['map-1.jar 1 1 map1', 'new-3.jar 3 1 new3', 'off-1.jar 1 0 off1']);
+  assert.deepEqual(rows(), ['map-1.jar 1 1 map1', 'off-1.jar 1 0 off1'], 'new was not there yet');
   assert.equal(db.get("SELECT previous_library_id AS p FROM server_content WHERE id = 'c_map'").p, null);
 
-  // So putting missing files back, as a pack update does, adds no second build of it.
+  // So putting missing files back, as a pack update does, adds no second build and no mod from later.
   fs.mkdirSync(dataPath('library/plugins'), { recursive: true });
   fs.writeFileSync(dataPath('library/plugins/new-3.jar'), 'NEW');
   await require('../src/services/mods').reapplyOverlay(id);
-  assert.deepEqual(fs.readdirSync(dataPath('servers', id, 'plugins')).sort(), [
-    'map-1.jar',
-    'new-3.jar',
-    'off-1.jar.disabled',
-  ]);
+  assert.deepEqual(fs.readdirSync(dataPath('servers', id, 'plugins')).sort(), ['map-1.jar', 'off-1.jar.disabled']);
 });
 
 test('skipSafety restores without making a pre-restore backup', async () => {

@@ -842,14 +842,16 @@ test('builds that may not go in by themselves', async (t) => {
       ],
       'needs-mod',
     ],
-    ['one whose installed build is unknown to the site', [build('X9', '1.1', 9)], 'installed-gone'],
+    ['one whose installed build is unknown to the site', [build('X9', '1.1', 9)], 'installed-gone', '2026-01-06'],
+    ['one from before the installed build, which the site took down', [build('X9', '1.1', 9)], null, '2026-01-12'],
   ];
-  for (const [what, builds, state] of cases) {
+  for (const [what, builds, state, downloaded] of cases) {
     await t.test(what, async () => {
       db.run('DELETE FROM server_content');
       db.run('DELETE FROM library_files');
       db.run('DELETE FROM update_checks');
       seedMod('X', { builds });
+      if (downloaded) db.run('UPDATE library_files SET created_at = ?', `${downloaded} 12:00:00`);
       assert.equal((await runAutoContentUpdates()).applied, 0);
       assert.deepEqual(world.calls, []);
       assert.equal(rowOf('X').auto_state, state);
