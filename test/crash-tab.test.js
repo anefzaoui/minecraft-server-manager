@@ -346,3 +346,16 @@ test('two scans at once index a report once', async () => {
   assert.deepEqual(one, two);
   assert.equal(db.get("SELECT COUNT(*) AS n FROM events WHERE type = 'crash-report'").n, 1);
 });
+
+test('a link among the reports is left out, and the real ones are still found', async () => {
+  const target = dataPath('servers', B);
+  fs.mkdirSync(path.dirname(fileOf(A, 'x.txt')), { recursive: true });
+  // A folder junction: the kind of link Windows makes without special rights.
+  fs.symlinkSync(target, fileOf(A, 'a-link.txt'), 'junction');
+  fs.writeFileSync(fileOf(A, 'crash-real.txt'), 'Description: real\n\njava.lang.Boom: x\n');
+  try {
+    assert.equal((await crashes.scanServer(A)).length, 1);
+  } finally {
+    fs.unlinkSync(fileOf(A, 'a-link.txt'));
+  }
+});

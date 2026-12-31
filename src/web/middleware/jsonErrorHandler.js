@@ -78,7 +78,8 @@ function makeJsonErrorHandler(tag, { fileTooLarge = 'File too large' } = {}) {
     const code = status < 500 && CLIENT_CODES.has(err.code) ? err.code : undefined;
     const friendly = friendlyError(err);
     if (friendly) return res.status(status).json({ ok: false, error: friendly, code });
-    if (status >= 500)
+    // Only httpError() sets `expose`: a sentence of ours, never a system error's text.
+    if (status >= 500 && err.expose !== true)
       return res
         .status(status)
         .json({ ok: false, error: 'Something went wrong on the server. Check the panel logs for details.' });

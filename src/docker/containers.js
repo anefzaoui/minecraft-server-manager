@@ -11,6 +11,7 @@ const { ensureNetwork } = require('./networks');
 const db = require('../db');
 const config = require('../config');
 const { bedrockContainerPort } = require('../utils/bedrockPort');
+const httpError = require('../utils/httpError');
 const logger = require('../logger')(path.basename(__filename));
 
 const LABEL = 'msm.id';
@@ -405,9 +406,8 @@ async function execRaw(serverId, cmd, { timeoutMs = 15000, wantExitCode = false 
     stream.on('end', () => finish(resolve, Buffer.concat(chunks).toString('utf8')));
     stream.on('error', (err) => finish(reject, err));
   });
-  // The inspect is a second daemon round trip, opted into by the one caller
-  // that reads the code - everyone else skips both its cost and its failure
-  // modes. It must never hang past the timeout contract above, and it must
+  // The inspect is a second daemon round trip, opted into by the callers that
+  // read the code - everyone else skips both its cost and its failure modes. It must never hang past the timeout contract above, and it must
   // never fail a command whose output was already captured: the exit code is
   // best-effort, and null means "unknown" (callers already treat non-zero and
   // unknown the same, as "not a confirmed success").
@@ -426,9 +426,18 @@ async function execRaw(serverId, cmd, { timeoutMs = 15000, wantExitCode = false 
   return { stdout, exitCode };
 }
 
-/** Run a command via docker exec and capture its output (used for rcon-cli). */
+/**
+ * Run a command via docker exec and capture its output. An rcon-cli that could
+ * not reach the server prints that and exits non-zero while the exec itself
+ * succeeds: that is a failure here, or a backup would believe it paused saves.
+ * An unknown exit code is no proof of one, so the output is returned.
+ */
 async function execCapture(serverId, cmd, opts = {}) {
-  const { stdout } = await execRaw(serverId, cmd, opts);
+  const isRcon = cmd[0] === 'rcon-cli';
+  const { stdout, exitCode } = await execRaw(serverId, cmd, { ...opts, wantExitCode: isRcon });
+  if (isRcon && exitCode) {
+    throw httpError(503, "The server's console did not answer. If it is still starting, try again in a moment.");
+  }
   return stdout;
 }
 
@@ -437,8 +446,7 @@ async function execCapture(serverId, cmd, opts = {}) {
  * tell "ran successfully but printed something unexpected" apart from "the
  * command itself failed" (e.g. rcon-cli exits non-zero and prints a connection
  * error to stderr when RCON isn't listening yet - docker exec itself still
- * succeeds since the container process is running, so execCapture alone can't
- * distinguish that from a genuine, parseable response). The code is best-effort:
+ * succeeds since the container process is running). The code is best-effort:
  * `exitCode` is null when the daemon didn't answer the inspect in time, which
  * callers must treat as "not a confirmed success", never as an error.
  */

@@ -5,6 +5,7 @@
 // otherwise every route that runs an rcon-cli command hangs with it.
 
 require('./helpers/env');
+const { EventEmitter } = require('node:events');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 require('../src/db/migrate').migrate(); // containerRef() reads the servers table
@@ -16,6 +17,15 @@ connect.getDocker = () => ({
   getContainer: () => ({
     exec: async () => {
       if (mode === 'hang-exec') return new Promise(() => {});
+      if (mode.startsWith('exit-')) {
+        const stream = new EventEmitter();
+        stream.destroy = () => {};
+        const inspect =
+          mode === 'exit-unknown'
+            ? async () => Promise.reject(new Error('gone'))
+            : async () => ({ ExitCode: Number(mode.slice(5)) });
+        return { start: async () => (setImmediate(() => stream.emit('end')), stream), inspect };
+      }
       return { start: async () => new Promise(() => {}), inspect: async () => ({ ExitCode: 0 }) };
     },
   }),
@@ -38,4 +48,22 @@ test('a daemon that never starts the exec stream times out', async () => {
     /timed out/
   );
   assert.ok(Date.now() - t0 < 2000, 'gave up promptly');
+});
+
+test('a console command that never reached the server is a failure, in words', async () => {
+  mode = 'exit-1';
+  await assert.rejects(() => containers.execCapture('srv_x', ['rcon-cli', 'save-off']), {
+    status: 503,
+    message: "The server's console did not answer. If it is still starting, try again in a moment.",
+  });
+  // The exit code of any other program is its caller's business.
+  assert.equal(await containers.execCapture('srv_x', ['cat', '/data/x']), '');
+  assert.equal((await containers.execCaptureChecked('srv_x', ['rcon-cli', 'list'])).exitCode, 1);
+});
+
+test('a command that ran, or whose exit code is unknown, gives its output', async () => {
+  for (const known of ['exit-0', 'exit-unknown']) {
+    mode = known;
+    assert.equal(await containers.execCapture('srv_x', ['rcon-cli', 'list']), '');
+  }
 });

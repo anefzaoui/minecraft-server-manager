@@ -170,7 +170,7 @@ for (const action of Object.keys(POWER_TITLES)) {
     requireCap('power'),
     asyncHandler(async (req, res, next) => {
       const actor = req.user.username;
-      const name = servers.getServer(req.params.id).display_name;
+      const name = requireServer(req.params.id).display_name;
       await tasks.track(`${POWER_TITLES[action]} ${name}…`, { serverId: req.params.id, actor }, () =>
         servers[`${action}Server`](req.params.id, { actor })
       );
@@ -3249,7 +3249,7 @@ router.post(
               versionId: z.string().trim().min(1).max(60),
             })
           )
-          .max(50),
+          .max(100), // as many as /servers/from-mods takes
       })
       .parse(req.body);
     res.json({ ok: true, ...(await modBrowser.resolveDependencies({ loader, mc, selection })) });
