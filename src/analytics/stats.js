@@ -216,7 +216,6 @@ function startStatsIngest({ intervalMs = 5 * 60 * 1000 } = {}) {
         if (!RUNNING.has(server.status)) continue;
         try {
           await ingestStats(server.id);
-          require('./sessionStats').attributeSessionStats(server.id);
         } catch (err) {
           logger.warn('Stat ingestion for a server failed.', {
             serverId: server.id,

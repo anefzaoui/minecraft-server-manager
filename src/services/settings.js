@@ -180,28 +180,48 @@ function setPublicApiEnabled(on) {
 }
 
 // ---------------------------------------------------------------------------
-// Analytics: how long chat/death/advancement/command events are kept. Player
-// stats and play time are never pruned by this.
+// Analytics: how long chat/death/advancement/command events and closed play
+// sessions are kept. Both default to 90 days so an upgrade never silently
+// changes retention until an admin picks a longer window.
 
 const EVENT_RETENTION_KEY = 'analytics.eventRetentionDays';
-const EVENT_RETENTION_CHOICES = [30, 90, 365, 'forever'];
-const EVENT_RETENTION_DEFAULT = 90;
+const SESSION_RETENTION_KEY = 'analytics.sessionRetentionDays';
+const ANALYTICS_RETENTION_CHOICES = [30, 90, 365, 'forever'];
+const ANALYTICS_RETENTION_DEFAULT = 90;
+
+function readRetention(key) {
+  const v = get(key, ANALYTICS_RETENTION_DEFAULT);
+  if (v === 'forever') return null;
+  return ANALYTICS_RETENTION_CHOICES.includes(v) ? v : ANALYTICS_RETENTION_DEFAULT;
+}
+
+function writeRetention(key, value) {
+  const v = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+  if (!ANALYTICS_RETENTION_CHOICES.includes(v)) {
+    throw httpError(400, 'Choose 30 days, 90 days, 1 year, or forever.');
+  }
+  set(key, v);
+  return readRetention(key);
+}
 
 /** Days to keep player events, or null for Forever. */
 function getEventRetentionDays() {
-  const v = get(EVENT_RETENTION_KEY, EVENT_RETENTION_DEFAULT);
-  if (v === 'forever') return null;
-  return EVENT_RETENTION_CHOICES.includes(v) ? v : EVENT_RETENTION_DEFAULT;
+  return readRetention(EVENT_RETENTION_KEY);
 }
 
 /** Store the event retention (30, 90, 365 or 'forever'). Returns the days or null. */
 function setEventRetentionDays(value) {
-  const v = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
-  if (!EVENT_RETENTION_CHOICES.includes(v)) {
-    throw httpError(400, 'Choose 30 days, 90 days, 1 year, or forever.');
-  }
-  set(EVENT_RETENTION_KEY, v);
-  return getEventRetentionDays();
+  return writeRetention(EVENT_RETENTION_KEY, value);
+}
+
+/** Days to keep closed play sessions, or null for Forever. */
+function getSessionRetentionDays() {
+  return readRetention(SESSION_RETENTION_KEY);
+}
+
+/** Store the play-session retention (30, 90, 365 or 'forever'). Returns the days or null. */
+function setSessionRetentionDays(value) {
+  return writeRetention(SESSION_RETENTION_KEY, value);
 }
 
 /** A BCP-47 locale for date/number formatting, from host language + chosen country. */
@@ -311,6 +331,8 @@ module.exports = {
   normalizeHost,
   getEventRetentionDays,
   setEventRetentionDays,
+  getSessionRetentionDays,
+  setSessionRetentionDays,
   isPublicApiEnabled,
   setPublicApiEnabled,
   getTimezone,

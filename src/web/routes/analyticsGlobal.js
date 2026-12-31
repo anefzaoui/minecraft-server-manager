@@ -59,6 +59,10 @@ const keyParam = z
     message: 'Use a player UUID or name:<player name>.',
   });
 
+router.get('/overview', (req, res) => {
+  res.json({ ok: true, ...analytics.overview(req.user, onlineQuery.parse(req.query)) });
+});
+
 router.get('/summary', (req, res) => {
   res.json({ ok: true, summary: analytics.summary(req.user, summaryQuery.parse(req.query)) });
 });
@@ -74,11 +78,6 @@ router.get('/servers', (req, res) => {
 router.get('/servers/:id', (req, res) => {
   const { range } = rangeQuery.parse(req.query);
   res.json({ ok: true, ...analytics.serverDetail(req.user, idParam.parse(req.params.id), { range }) });
-});
-
-router.get('/servers/:id/performance', (req, res) => {
-  const { range } = rangeQuery.parse(req.query);
-  res.json({ ok: true, ...analytics.performance(req.user, idParam.parse(req.params.id), { range }) });
 });
 
 router.get('/players', (req, res) => {

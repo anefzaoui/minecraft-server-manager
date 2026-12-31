@@ -73,14 +73,10 @@ function seedStats(id) {
     id
   );
   db.run("INSERT INTO player_stat_snapshots (server_id, uuid, name, stats_json) VALUES (?, 'u1', 'Old', '{}')", id);
-  db.run(
-    "INSERT INTO player_daily (server_id, player_key, player_name, day, play_seconds, sessions) VALUES (?, 'name:old', 'Old', '2026-01-01', 3600, 1)",
-    id
-  );
 }
 const count = (table, col, id) => db.get(`SELECT COUNT(*) n FROM ${table} WHERE ${col} = ?`, id).n;
 
-test('deleteServer with keepPlayerStats keeps stats, labels the server and records who can view it', async (t) => {
+test('deleteServer with keepPlayerStats keeps stats, marks stats_kept, and logs it in history', async (t) => {
   t.mock.method(containers, 'stopContainer', async () => {});
   t.mock.method(containers, 'removeContainer', async () => {});
   const id = seedServer('srv_delstats');
@@ -95,7 +91,6 @@ test('deleteServer with keepPlayerStats keeps stats, labels the server and recor
   assert.equal(count('player_events', 'server_id', id), 0);
   assert.equal(count('player_sessions', 'server_id', id), 2);
   assert.equal(count('player_stat_snapshots', 'server_id', id), 1);
-  assert.ok(count('player_daily', 'server_id', id) >= 1);
   assert.equal(
     count('player_sessions', 'server_id', id) -
       db.get('SELECT COUNT(*) n FROM player_sessions WHERE server_id = ? AND ended_at IS NOT NULL', id).n,
@@ -103,15 +98,16 @@ test('deleteServer with keepPlayerStats keeps stats, labels the server and recor
     'open sessions are closed'
   );
 
-  const label = db.get('SELECT * FROM deleted_servers WHERE id = ?', id);
-  assert.equal(label.display_name, 'Test Server');
-  assert.equal(label.type, 'PAPER');
-  assert.equal(label.icon, 'grass');
-  assert.ok(label.accent && label.mc_version && label.created_at && label.deleted_at);
-  assert.equal(label.deleted_by, 'tester');
+  const row = db.get('SELECT deleted_at, stats_kept FROM servers WHERE id = ?', id);
+  assert.ok(row.deleted_at);
+  assert.equal(row.stats_kept, 1);
 
-  const viewers = db.all('SELECT user_id FROM deleted_server_viewers WHERE server_id = ?', id).map((r) => r.user_id);
-  assert.deepEqual(viewers, ['u_ks_viewer']);
+  const ev = db.get("SELECT summary FROM events WHERE server_id = ? AND type = 'deleted'", id);
+  assert.match(ev.summary, /player stats kept/);
+
+  const perms = require('../src/services/permissions');
+  assert.equal(perms.visibleServerIds({ id: 'u_ks_viewer', role: 'viewer' }).has(id), true);
+  assert.equal(perms.visibleServerIds({ id: 'u_ks_hidden', role: 'viewer' }).has(id), false);
 });
 
 test('deleteServer without keepPlayerStats purges every stat table', async (t) => {
@@ -120,10 +116,10 @@ test('deleteServer without keepPlayerStats purges every stat table', async (t) =
   const id = seedServer('srv_delnostats');
   seedStats(id);
   await servers.deleteServer(id);
-  for (const table of ['player_events', 'player_sessions', 'player_stat_snapshots', 'player_daily']) {
+  for (const table of ['player_events', 'player_sessions', 'player_stat_snapshots']) {
     assert.equal(count(table, 'server_id', id), 0, table);
   }
-  assert.equal(count('deleted_servers', 'id', id), 0);
+  assert.equal(db.get('SELECT stats_kept FROM servers WHERE id = ?', id).stats_kept, 0);
 });
 
 test('purgeDeletedServerStats removes kept stats and 404s for an unknown id', async (t) => {
@@ -133,10 +129,10 @@ test('purgeDeletedServerStats removes kept stats and 404s for an unknown id', as
   seedStats(id);
   await servers.deleteServer(id, { keepPlayerStats: true });
   servers.purgeDeletedServerStats(id, { actor: 'tester' });
-  for (const table of ['player_sessions', 'player_stat_snapshots', 'player_daily', 'deleted_server_viewers']) {
+  for (const table of ['player_sessions', 'player_stat_snapshots']) {
     assert.equal(count(table, 'server_id', id), 0, table);
   }
-  assert.equal(count('deleted_servers', 'id', id), 0);
+  assert.equal(db.get('SELECT stats_kept FROM servers WHERE id = ?', id).stats_kept, 0);
   const ev = db.get("SELECT summary FROM events WHERE server_id = ? AND summary LIKE 'Kept player stats%'", id);
   assert.equal(ev.summary, 'Kept player stats removed for Test Server.');
   assert.throws(() => servers.purgeDeletedServerStats('srv_nope'), { status: 404 });

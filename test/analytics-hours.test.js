@@ -34,15 +34,14 @@ test.before(async () => {
   await app.start();
   admin = await app.adminCookie();
   app.seedServer(S);
-  db.run(
-    "INSERT INTO deleted_servers (id, display_name, icon, accent, type, mc_version, deleted_at) VALUES (?, 'Gone', 'grass', '#3fa62b', 'PAPER', '1.21', '2026-01-01T00:00:00.000Z')",
-    GONE
-  );
+  app.seedServer(GONE);
   await require('../src/services/auth').createUser(
     { username: 'hr_viewer', password: 'passw0rd-12345', role: 'viewer' },
     { actor: 'test' }
   );
   viewer = db.get("SELECT id, role FROM users WHERE username = 'hr_viewer'");
+  require('../src/services/permissions').setGrant(viewer.id, GONE, [], { actor: 'test' });
+  db.run("UPDATE servers SET deleted_at = '2026-01-01 00:00:00', stats_kept = 1 WHERE id = ?", GONE);
 });
 test.after(async () => {
   settings.setTimezone('auto');
@@ -54,11 +53,11 @@ test.beforeEach(() => {
 
 test('makeLocalizer maps UTC to local weekday and hour across DST and half-hour zones', () => {
   const ny = analytics.makeLocalizer('America/New_York');
-  assert.deepEqual(ny(z('2026-03-08T06:59:59Z')), { day: 6, hour: 1 }); // Sun 01:59 EST
-  assert.deepEqual(ny(z('2026-03-08T07:00:00Z')), { day: 6, hour: 3 }); // Sun 03:00 EDT
+  assert.deepEqual(ny(z('2026-03-08T06:59:59Z')), { day: 6, hour: 1, dayKey: '2026-03-08' }); // Sun 01:59 EST
+  assert.deepEqual(ny(z('2026-03-08T07:00:00Z')), { day: 6, hour: 3, dayKey: '2026-03-08' }); // Sun 03:00 EDT
   const kol = analytics.makeLocalizer('Asia/Kolkata');
-  assert.deepEqual(kol(z('2026-01-05T18:15:00Z')), { day: 0, hour: 23 }); // Mon 23:45
-  assert.deepEqual(kol(z('2026-01-05T18:30:00Z')), { day: 1, hour: 0 }); // Tue 00:00
+  assert.deepEqual(kol(z('2026-01-05T18:15:00Z')), { day: 0, hour: 23, dayKey: '2026-01-05' }); // Mon 23:45
+  assert.deepEqual(kol(z('2026-01-05T18:30:00Z')), { day: 1, hour: 0, dayKey: '2026-01-06' }); // Tue 00:00
 });
 
 test('slotSecondsFor splits an interval across midnight and clips the ends', () => {

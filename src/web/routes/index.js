@@ -1255,6 +1255,7 @@ router.get(
       defaults: settings.getDefaults(),
       defaultsBase: config.defaults,
       eventRetentionDays: settings.getEventRetentionDays() ?? 'forever',
+      sessionRetentionDays: settings.getSessionRetentionDays() ?? 'forever',
       retention: backupRetention.globalConfig(),
       retentionDefaults: backupRetention.DEFAULTS,
       publicApiEnabled: settings.isPublicApiEnabled(),

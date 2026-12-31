@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
 const app = require('./helpers/app');
 const db = require('../src/db');
 const analytics = require('../src/analytics/global');
-const rollup = require('../src/analytics/rollup');
+const settings = require('../src/services/settings');
 
 const U1 = '069a79f4-44e9-4726-a5be-fca90e38aaf5'; // Alice, later renamed Alicia
 const U2 = '11111111-2222-3333-4444-555555555555'; // Carol (deleted server only)
@@ -30,15 +30,16 @@ async function login(username, role) {
 }
 const get = (cookie, path) => app.req('GET', `/api/analytics${path}`, { cookie });
 
-function seedServer(id, name, n, deletedAt = null) {
+function seedServer(id, name, n, deletedAt = null, statsKept = 0) {
   db.run(
-    `INSERT INTO servers (id, display_name, type, port_game, port_rcon, rcon_password_cipher, heap_mb, container_memory_mb, deleted_at)
-     VALUES (?, ?, 'PAPER', ?, ?, 'x', 1024, 1536, ?)`,
+    `INSERT INTO servers (id, display_name, type, port_game, port_rcon, rcon_password_cipher, heap_mb, container_memory_mb, deleted_at, stats_kept)
+     VALUES (?, ?, 'PAPER', ?, ?, 'x', 1024, 1536, ?, ?)`,
     id,
     name,
     29500 + n * 2,
     29501 + n * 2,
-    deletedAt
+    deletedAt,
+    statsKept
   );
 }
 function sess(server, player, uuid, start, end) {
@@ -57,24 +58,20 @@ test.before(async () => {
   await app.adminCookie().then((c) => (admin = c));
   seedServer(A, 'Alpha', 1);
   seedServer(B, 'Beta', 2);
-  seedServer(D, 'Gamma', 3, '2026-01-01 00:00:00');
-  db.run(
-    "INSERT INTO deleted_servers (id, display_name, icon, accent, type, mc_version, deleted_at) VALUES (?, 'Gamma', 'grass', '#3fa62b', 'PAPER', '1.21', '2026-01-01T00:00:00.000Z')",
-    D
-  );
+  seedServer(D, 'Gamma', 3);
   granted = await login('ga_granted', 'viewer');
   other = await login('ga_other', 'viewer');
   const perms = require('../src/services/permissions');
   perms.setGrant(granted.id, A, ['view'], { actor: 'test' });
   perms.setGrant(granted.id, B, [], { actor: 'test' });
-  db.run('INSERT INTO deleted_server_viewers (server_id, user_id) VALUES (?, ?)', D, granted.id);
+  perms.setGrant(other.id, D, [], { actor: 'test' });
+  db.run("UPDATE servers SET deleted_at = '2026-01-01 00:00:00', stats_kept = 1 WHERE id = ?", D);
 
   sess(A, 'Alice', U1, iso(10), iso(9));
   sess(A, 'Alicia', U1, iso(3), iso(2)); // renamed, same uuid
   sess(A, 'Bob', null, iso(3.5), iso(2.5)); // overlaps Alicia
   sess(B, 'Alice', U1, iso(6), iso(5));
   sess(D, 'Carol', U2, iso(4), iso(3)); // ends exactly when Alicia starts
-  rollup.rebuildDaily();
 });
 test.after(async () => {
   await app.stop();
@@ -116,6 +113,18 @@ test('summary totals agree between session-sourced (7d) and daily-sourced (30d) 
   const live = (await get(admin, '/summary?range=7d')).json.summary;
   assert.equal(live.playSeconds, 4 * 3600);
   assert.equal(live.uniquePlayers, 2);
+});
+
+test('overview endpoint returns summary, online, hours, servers, and topPlayers in one call', async () => {
+  const r = (await get(admin, '/overview?deleted=1&range=7d')).json;
+  assert.equal(r.ok, true);
+  assert.equal(r.summary.playSeconds, 5 * 3600);
+  assert.equal(r.summary.uniquePlayers, 3);
+  assert.equal(r.summary.peakOnline, 2);
+  assert.equal(r.online.series.length, 1);
+  assert.equal(r.hours.cells.length, 7);
+  assert.equal(r.servers.length, 3);
+  assert.equal(r.topPlayers[0].key, U1);
 });
 
 test('online series reports the concurrent peak, combined or split per server', async () => {
@@ -266,28 +275,20 @@ test('chooseBucketMs follows the range and caps the bucket count', () => {
   assert.ok((3000 * day) / analytics.chooseBucketMs('all', 3000 * day) <= 1000);
 });
 
-test('gameplay totals and per-session stats appear in player and server detail', async () => {
-  db.run(
-    "UPDATE player_sessions SET stats_state = 'ok', stats_json = ? WHERE server_id = ? AND player = 'Alice'",
-    '{"deaths":2}',
-    A
-  );
-  db.run(
-    "UPDATE player_sessions SET stats_state = 'ok', stats_json = ? WHERE server_id = ? AND player = 'Alicia'",
-    '{"deaths":1,"jumps":10}',
-    A
-  );
-  rollup.rebuildDaily();
-  for (const range of ['7d', '30d']) {
-    const r = (await get(admin, `/players/${U1}?range=${range}`)).json;
-    assert.deepEqual(r.gameplay, { deaths: 3, jumps: 10 }, range);
-    assert.deepEqual(r.servers.find((s) => s.id === A).gameplay, { deaths: 3, jumps: 10 }, range);
-    assert.deepEqual(r.servers.find((s) => s.id === B).gameplay, {}, range);
-    const rec = r.recentSessions.find((s) => s.serverId === A && s.stats && s.stats.jumps);
-    assert.equal(rec.statsState, 'ok');
-    assert.ok(r.recentSessions.some((s) => s.stats === null && s.statsState === null));
-    const sd = (await get(admin, `/servers/${A}?range=${range}`)).json;
-    assert.deepEqual(sd.players.find((p) => p.key === U1).gameplay, { deaths: 3, jumps: 10 }, range);
-    assert.deepEqual(sd.players.find((p) => p.name === 'Bob').gameplay, {}, range);
+test('daily play time uses the panel time zone (New York evening lands on its local day)', async () => {
+  settings.setTimezone('America/New_York');
+  try {
+    // 2026-01-10 22:00 EST = 2026-01-11 03:00 UTC (next UTC day, same NY day).
+    const nySrv = 'srv_ga_ny';
+    seedServer(nySrv, 'NY Test', 4);
+    sess(nySrv, 'NightOwl', null, '2026-01-11T03:00:00.000Z', '2026-01-11T04:00:00.000Z');
+    const detail = (await get(admin, `/servers/${nySrv}?range=all`)).json;
+    assert.deepEqual(detail.daily, [{ day: '2026-01-10', playSeconds: 3600 }]);
+    // 90d online bucket start aligns to local midnight (05:00Z in EST), not 00:00Z.
+    const online = (await get(admin, `/online?range=90d&servers=${nySrv}`)).json;
+    assert.equal(online.bucketMs, 86_400_000);
+    assert.match(online.buckets[0], /T0[45]:00:00\.000Z$/);
+  } finally {
+    settings.setTimezone('auto');
   }
 });

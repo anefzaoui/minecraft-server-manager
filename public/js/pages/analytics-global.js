@@ -35,58 +35,6 @@ const relTime = (iso) => (iso ? timeTag(iso, timeAgo(iso), formatDateTime(iso)) 
 const absTime = (iso) => (iso ? timeTag(iso, formatDateTime(iso), timeAgo(iso)) : 'Never');
 const seenTime = (iso, online) => (online ? 'Online now' : relTime(iso));
 
-// ---- Gameplay stats (keys from analytics/stats.js curate(); units mirror analytics.js) ----
-const STAT_LABELS = {
-  blocksMinedTotal: 'Blocks Mined',
-  distanceCm: 'Distance',
-  mobKills: 'Mobs Killed',
-  deaths: 'Deaths',
-  diamondsMined: 'Diamonds Mined',
-  playerKills: 'Players Killed',
-  damageDealt: 'Damage Dealt',
-  damageTaken: 'Damage Taken',
-  jumps: 'Jumps',
-};
-const STAT_ORDER = Object.keys(STAT_LABELS);
-const compactFmt = () => new Intl.NumberFormat(panelLocale(), { notation: 'compact', maximumFractionDigits: 1 });
-const compact = (n) => compactFmt().format(Number(n || 0));
-
-function fmtDistance(cm) {
-  return cm >= 100_000 ? `${(cm / 100_000).toFixed(1)} km` : `${Math.round(cm / 100)} m`;
-}
-
-/** A stat value with its unit, e.g. "4.1 km" or "1.2K". Damage is stored in tenths of a heart. */
-function fmtStat(key, v) {
-  if (key === 'distanceCm') return fmtDistance(v);
-  if (key === 'damageDealt' || key === 'damageTaken') return `${compact(v / 10)} hearts`;
-  return compact(v);
-}
-
-const STAT_PHRASES = {
-  deaths: (v) => `${compact(v)} ${v === 1 ? 'death' : 'deaths'}`,
-  mobKills: (v) => `${compact(v)} mobs killed`,
-  playerKills: (v) => `${compact(v)} players killed`,
-  blocksMinedTotal: (v) => `${compact(v)} blocks mined`,
-  diamondsMined: (v) => `${compact(v)} diamonds mined`,
-  distanceCm: (v) => fmtDistance(v),
-  damageDealt: (v) => `${compact(v / 10)} hearts dealt`,
-  damageTaken: (v) => `${compact(v / 10)} hearts taken`,
-  jumps: (v) => `${compact(v)} jumps`,
-};
-
-/** Up to `max` non-zero stats as a middle-dot separated line, most meaningful first. */
-function statLine(stats, max, order = STAT_ORDER) {
-  if (!stats) return '';
-  return order
-    .filter((k) => Number(stats[k]) > 0)
-    .slice(0, max)
-    .map((k) => STAT_PHRASES[k](Number(stats[k])))
-    .join(' · ');
-}
-
-const gbFmt = (bytes) => `${(bytes / 1024 ** 3).toFixed(1)} GB`;
-const tpsClass = (v) => (v < 15 ? 'text-danger' : v < 18 ? 'text-warn' : '');
-
 // ---- Activity heatmap (weekday x hour), shared by Overview, server and player views ----
 const HEAT_LEVELS = ['bg-ok/10', 'bg-ok/25', 'bg-ok/40', 'bg-ok/60', 'bg-ok/90'];
 const panelLocale = () => (window.MSM && window.MSM.locale) || undefined;
@@ -368,19 +316,13 @@ function init(el) {
       $('ag-heat').innerHTML = '';
       return;
     }
-    const [sum, online, srv, top, hours] = await Promise.all([
-      api('/summary'),
-      api('/online', { split: $('ag-split').checked ? '1' : '' }),
-      api('/servers', { sort: 'playtime' }),
-      api('/players', { sort: 'playtime', limit: 10 }),
-      api('/hours'),
-    ]);
-    if (stale('overview', t)) return;
-    if (sum) renderTiles(sum.summary);
-    if (online) renderOnline(online);
-    if (srv) renderBars(srv.servers);
-    if (top) renderTop(top.rows);
-    if (hours) renderHeatmap($('ag-heat'), hours, { mode: 'server' });
+    const data = await api('/overview', { split: $('ag-split').checked ? '1' : '' });
+    if (stale('overview', t) || !data) return;
+    renderTiles(data.summary);
+    renderOnline(data.online);
+    renderBars(data.servers);
+    renderTop(data.topPlayers);
+    renderHeatmap($('ag-heat'), data.hours, { mode: 'server' });
   }
 
   function renderTiles(s) {
@@ -490,18 +432,18 @@ function init(el) {
     const t = fresh('servers');
     const body = $('ag-servers-body');
     if (noneSelected()) {
-      body.innerHTML = emptyRow(6, 'Select at least one server.');
+      body.innerHTML = emptyRow(5, 'Select at least one server.');
       return;
     }
-    body.innerHTML = emptyRow(6, 'Loading…');
+    body.innerHTML = emptyRow(5, 'Loading…');
     const data = await api('/servers', { sort: state.ssort });
     if (stale('servers', t)) return;
     if (!data) {
-      body.innerHTML = emptyRow(6, 'Could not load servers.');
+      body.innerHTML = emptyRow(5, 'Could not load servers.');
       return;
     }
     if (!data.servers.length) {
-      body.innerHTML = emptyRow(6, 'No servers match these filters.');
+      body.innerHTML = emptyRow(5, 'No servers match these filters.');
       return;
     }
     body.innerHTML = data.servers
@@ -512,7 +454,6 @@ function init(el) {
         <td class="text-right tabular-nums" data-th="Players">${num(s.players)}</td>
         <td class="text-right tabular-nums" data-th="Play Time">${esc(fmtDuration(s.playSeconds))}</td>
         <td class="text-right tabular-nums" data-th="Peak Online">${num(s.peakOnline)}</td>
-        <td class="text-right tabular-nums ${s.tpsAvg == null ? '' : tpsClass(s.tpsAvg)}" data-th="Avg TPS">${s.tpsAvg == null ? '' : esc(String(s.tpsAvg))}</td>
         <td class="text-right" data-th="Last Active">${seenTime(s.lastActive, s.online)}</td></tr>`
       )
       .join('');
@@ -524,7 +465,7 @@ function init(el) {
     $(list).hidden = on;
     $(detail).hidden = !on;
     if (!on) {
-      const canvases = which === 'server' ? ['ag-s-daily', 'ag-perf-tps', 'ag-perf-mem'] : ['ag-p-daily'];
+      const canvases = which === 'server' ? ['ag-s-daily'] : ['ag-p-daily'];
       for (const id of canvases) {
         charts[id]?.destroy();
         delete charts[id];
@@ -567,13 +508,7 @@ function init(el) {
           <p class="hidden p-6 text-center text-sm text-ink-faint" id="ag-s-daily-empty">No play time recorded in this range.</p>
         </div>
       </div>
-      ${heatCard('ag-s-heat', 'When Players Are Online')}
-      ${s.deleted ? '' : perfCard()}`;
-    if (!s.deleted) {
-      api(`/servers/${encodeURIComponent(s.id)}/performance`).then((perf) => {
-        if (!stale('server-detail', t)) renderPerformance(perf);
-      });
-    }
+      ${heatCard('ag-s-heat', 'When Players Are Online')}`;
     api('/hours', { servers: s.id, deleted: '1' }).then((h) => {
       if (!stale('server-detail', t) && h) renderHeatmap($('ag-s-heat'), h, { mode: 'server' });
     });
@@ -584,7 +519,7 @@ function init(el) {
             (
               p
             ) => `<li><a class="flex items-center gap-3 p-3 text-sm hover:bg-inset" href="#" data-open-player="${esc(p.key)}">
-              ${playerCell(p, live, statLine(p.gameplay, 3))}
+              ${playerCell(p, live)}
               <span class="ml-auto shrink-0 text-right tabular-nums text-ink-faint">${esc(fmtDuration(p.playSeconds))}<span class="block text-xs">${seenTime(p.lastSeen, p.online)}</span></span></a></li>`
           )
           .join('')
@@ -609,121 +544,6 @@ function init(el) {
       });
     }
     $('ag-remove-stats')?.addEventListener('click', (e) => removeStats(s, e.currentTarget));
-  }
-
-  const perfCard = () => `<div class="card" id="ag-perf">
-      <div class="border-b border-line p-3"><h3 class="font-semibold">Performance</h3></div>
-      <div class="p-3">
-        <div class="mb-3 flex flex-wrap gap-1" id="ag-perf-chips"></div>
-        <p class="py-4 text-center text-sm text-ink-faint" id="ag-perf-state">Loading…</p>
-        <div id="ag-perf-charts" hidden class="space-y-4">
-          <div class="relative h-64"><canvas id="ag-perf-tps" role="img" aria-label="Server TPS and players online over time"></canvas></div>
-          <div class="relative h-40"><canvas id="ag-perf-mem" role="img" aria-label="Memory used over time"></canvas></div>
-        </div>
-      </div>
-    </div>`;
-
-  function renderPerformance(perf) {
-    const state = $('ag-perf-state');
-    if (!state) return;
-    const hasData = perf && perf.points.some((x) => x.tpsAvg != null || x.playersAvg != null || x.memAvg != null);
-    $('ag-perf-charts').hidden = !hasData;
-    $('ag-perf-chips').innerHTML = '';
-    for (const id of ['ag-perf-tps', 'ag-perf-mem']) {
-      charts[id]?.destroy();
-      delete charts[id];
-    }
-    if (!hasData) {
-      state.hidden = false;
-      state.textContent = perf
-        ? 'No performance samples in this range. Samples are recorded every minute while the server runs.'
-        : 'Could not load performance data.';
-      return;
-    }
-    state.hidden = true;
-    const sm = perf.summary;
-    const chips = [];
-    if (sm.tpsAvg != null) chips.push(`Avg TPS ${sm.tpsAvg}`);
-    if (sm.tpsMin != null) chips.push(`Lowest TPS ${sm.tpsMin}`);
-    if (sm.playersMax != null) chips.push(`Peak Players ${sm.playersMax}`);
-    if (sm.memMax != null) chips.push(`Peak Memory ${gbFmt(sm.memMax)}`);
-    $('ag-perf-chips').innerHTML = chips.map((c) => `<span class="chip">${esc(c)}</span>`).join('');
-
-    const daily = perf.bucketMs >= 86_400_000;
-    const labels = perf.points.map((x) =>
-      daily ? formatDateTime(x.t, { timeStyle: undefined }) : formatDateTime(x.t, { dateStyle: 'short' })
-    );
-    const pts = perf.points;
-    const line = (label, data, color, extra = {}) => ({
-      label,
-      data,
-      borderColor: color,
-      backgroundColor: color,
-      spanGaps: false,
-      pointRadius: 0,
-      borderWidth: 2,
-      tension: 0.2,
-      ...extra,
-    });
-    drawChart('ag-perf-tps', {
-      type: 'line',
-      legend: true,
-      y: { min: 0, max: 20, ticks: { color: colors.tick, precision: 0 } },
-      y1: true,
-      data: {
-        labels,
-        datasets: [
-          line(
-            'TPS',
-            pts.map((x) => x.tpsAvg),
-            colors.palette[0],
-            { yAxisID: 'y' }
-          ),
-          line(
-            'Target TPS',
-            pts.map(() => 20),
-            colors.tick,
-            { yAxisID: 'y', borderDash: [4, 4], borderWidth: 1 }
-          ),
-          line(
-            'Players',
-            pts.map((x) => x.playersAvg),
-            colors.palette[1],
-            { yAxisID: 'y1' }
-          ),
-          line(
-            'Peak Players',
-            pts.map((x) => x.playersMax),
-            `${colors.palette[1]}66`,
-            { yAxisID: 'y1', borderWidth: 1 }
-          ),
-        ],
-      },
-    });
-    const gb = (v) => (v == null ? null : Math.round((v / 1024 ** 3) * 100) / 100);
-    drawChart('ag-perf-mem', {
-      type: 'line',
-      legend: true,
-      yTick: (v) => `${v} GB`,
-      tooltip: { label: (c) => `${c.dataset.label}: ${c.parsed.y} GB` },
-      data: {
-        labels,
-        datasets: [
-          line(
-            'Memory Used',
-            pts.map((x) => gb(x.memAvg)),
-            colors.palette[2],
-            { fill: true, backgroundColor: `${colors.palette[2]}33` }
-          ),
-          line(
-            'Memory Limit',
-            pts.map((x) => gb(x.memLimit)),
-            colors.tick,
-            { borderDash: [4, 4], borderWidth: 1 }
-          ),
-        ],
-      },
-    });
   }
 
   async function removeStats(s, btn) {
@@ -813,26 +633,6 @@ function init(el) {
     paintHeads(body);
   }
 
-  function gameplayTiles(g) {
-    const keys = STAT_ORDER.filter((k) => Number((g || {})[k]) > 0).slice(0, 6);
-    if (!keys.length) return '';
-    return `<div><h3 class="mb-2 font-semibold">Gameplay</h3>
-      <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">${keys
-        .map(
-          (k) =>
-            `<div class="card p-3"><div class="eyebrow">${esc(STAT_LABELS[k])}</div><div class="mt-1 text-xl font-semibold tabular-nums">${esc(fmtStat(k, Number(g[k])))}</div></div>`
-        )
-        .join('')}</div></div>`;
-  }
-
-  /** Per-session summary line, or '' when nothing should show. */
-  function sessionStats(s) {
-    if (s.statsState === 'unavailable') return '';
-    if (s.stats) return statLine(s.stats, 4, ['deaths', 'blocksMinedTotal', 'mobKills', 'distanceCm', 'diamondsMined']);
-    const ended = s.endedAt ? Date.parse(s.endedAt) : NaN;
-    return Date.now() - ended < 2 * 3_600_000 ? 'Stats pending.' : '';
-  }
-
   async function loadPlayerDetail() {
     showDetail('player', true);
     const box = $('ag-player-detail');
@@ -849,10 +649,9 @@ function init(el) {
     box.innerHTML = `
       <div>${backLink('player', 'Back to Players')}</div>
       <div class="card flex items-center gap-3 p-3 text-lg font-semibold">${playerCell(p, live && live.id)}</div>
-      ${gameplayTiles(data.gameplay)}
       <div class="card overflow-x-auto">
         <table class="table-base table-stack">
-          <thead><tr><th data-th="Server">Server</th><th class="text-right" data-th="Play Time">Play Time</th><th class="text-right" data-th="Sessions">Sessions</th><th class="text-right" data-th="Deaths">Deaths</th><th class="text-right" data-th="Blocks Mined">Blocks Mined</th><th class="text-right" data-th="First Seen">First Seen</th><th class="text-right" data-th="Last Seen">Last Seen</th></tr></thead>
+          <thead><tr><th data-th="Server">Server</th><th class="text-right" data-th="Play Time">Play Time</th><th class="text-right" data-th="Sessions">Sessions</th><th class="text-right" data-th="First Seen">First Seen</th><th class="text-right" data-th="Last Seen">Last Seen</th></tr></thead>
           <tbody>${
             data.servers.length
               ? data.servers
@@ -861,13 +660,11 @@ function init(el) {
               <td data-th="Server"><span class="flex items-center gap-2"><span class="truncate">${esc(s.name)}</span>${s.deleted ? '<span class="badge">Deleted</span>' : ''}</span></td>
               <td class="text-right tabular-nums" data-th="Play Time">${esc(fmtDuration(s.playSeconds))}</td>
               <td class="text-right tabular-nums" data-th="Sessions">${num(s.sessions)}</td>
-              <td class="text-right tabular-nums" data-th="Deaths">${compact((s.gameplay || {}).deaths)}</td>
-              <td class="text-right tabular-nums" data-th="Blocks Mined">${compact((s.gameplay || {}).blocksMinedTotal)}</td>
               <td class="text-right" data-th="First Seen">${absTime(s.firstSeen)}</td>
               <td class="text-right" data-th="Last Seen">${seenTime(s.lastSeen, s.online)}</td></tr>`
                   )
                   .join('')
-              : emptyRow(7, 'No play time recorded in this range.')
+              : emptyRow(5, 'No play time recorded in this range.')
           }</tbody>
         </table>
       </div>
@@ -911,9 +708,8 @@ function init(el) {
       ? data.recentSessions
           .map((s) => {
             const secs = s.endedAt ? (new Date(s.endedAt) - new Date(s.startedAt)) / 1000 : null;
-            const line = sessionStats(s);
             return `<li class="flex flex-wrap items-center gap-2 p-3 text-sm">
-              <span class="min-w-0 flex-1"><span class="block truncate">${esc(s.serverName)}</span>${line ? `<span class="block truncate text-xs text-ink-faint">${esc(line)}</span>` : ''}</span>
+              <span class="min-w-0 flex-1 truncate">${esc(s.serverName)}</span>
               <span class="text-ink-faint">${absTime(s.startedAt)}</span>
               <span class="w-20 shrink-0 text-right tabular-nums">${s.endedAt ? esc(fmtDuration(secs)) : '<span class="badge badge-ok">Online</span>'}</span></li>`;
           })

@@ -371,11 +371,32 @@ async function backfillFromLogs(serverId, { tail = 5000 } = {}) {
   return { inserted };
 }
 
-/** Prune old timeline rows. Sessions are kept: they feed the daily rollup. */
-function pruneOlderThan(days) {
-  const cutoff = new Date(Date.now() - days * 86_400_000).toISOString();
-  const events = Number(db.run('DELETE FROM player_events WHERE ts < ?', cutoff).changes);
-  return { events };
+/**
+ * Prune old timeline events and closed sessions. Pass `null` for either window
+ * to keep that tier forever. Sessions of deleted servers whose stats were
+ * explicitly kept (`stats_kept = 1`) are never pruned.
+ * @param {number | null} eventDays
+ * @param {number | null} [sessionDays]
+ */
+function pruneOlderThan(eventDays, sessionDays = eventDays) {
+  let events = 0;
+  if (eventDays !== null && eventDays !== undefined) {
+    const cutoff = new Date(Date.now() - eventDays * 86_400_000).toISOString();
+    events = Number(db.run('DELETE FROM player_events WHERE ts < ?', cutoff).changes);
+  }
+  let sessions = 0;
+  if (sessionDays !== null && sessionDays !== undefined) {
+    const cutoff = new Date(Date.now() - sessionDays * 86_400_000).toISOString();
+    sessions = Number(
+      db.run(
+        `DELETE FROM player_sessions
+          WHERE ended_at IS NOT NULL AND ended_at < ?
+            AND server_id NOT IN (SELECT id FROM servers WHERE deleted_at IS NOT NULL AND stats_kept = 1)`,
+        cutoff
+      ).changes
+    );
+  }
+  return { events, sessions };
 }
 
 module.exports = {

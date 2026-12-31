@@ -89,10 +89,14 @@ function init() {
   }
 
   document.getElementById('set-event-retention-save')?.addEventListener('click', async (e) => {
-    const sel = document.getElementById('set-event-retention');
+    const evSel = document.getElementById('set-event-retention');
+    const sessSel = document.getElementById('set-session-retention');
+    const parse = (el) => (el.value === 'forever' ? 'forever' : Number(el.value));
     await withBusy(e.currentTarget, 'Saving…', async () => {
-      const value = sel.value === 'forever' ? 'forever' : Number(sel.value);
-      const res = await post('/api/settings/analytics', { eventRetentionDays: value });
+      const res = await post('/api/settings/analytics', {
+        eventRetentionDays: parse(evSel),
+        sessionRetentionDays: parse(sessSel),
+      });
       if (res) toast('Analytics settings saved.');
     });
   });

@@ -197,10 +197,10 @@ function startBackgroundServices(httpServer) {
   require('./services/inventory').startSnapshotWatcher();
   require('./services/wizard').startOutreachWatcher();
 
-  // Daily maintenance: prune old analytics timeline rows, thin old stat snapshots
-  // and prune the chatbot's outreach log so the DB doesn't grow without bound over
-  // months of uptime. Runs shortly after boot, then every 24h. Sessions are kept.
-  // Outreach rows older than this many days are pruned.
+  // Daily maintenance: prune old analytics timeline rows and closed sessions
+  // according to the panel's Analytics retention settings, thin old stat
+  // snapshots, and prune the chatbot's outreach log so the DB doesn't grow
+  // without bound over months of uptime. Runs shortly after boot, then every 24h.
   const OUTREACH_RETENTION_DAYS = 90;
   // Event history retention: previously events pruned ONLY when an admin hit
   // POST /api/events/prune by hand, so the scheduler/watcher/lowdash writes the
@@ -215,17 +215,21 @@ function startBackgroundServices(httpServer) {
   const API_CACHE_RETENTION_DAYS = 30;
   async function runMaintenance() {
     try {
-      const retentionDays = require('./services/settings').getEventRetentionDays(); // null = Forever
-      const r = retentionDays === null ? { events: 0 } : require('./analytics/ingest').pruneOlderThan(retentionDays);
-      const thinned = require('./analytics/stats').thinStatSnapshots(retentionDays ?? 90);
+      const settingsService = require('./services/settings');
+      const eventDays = settingsService.getEventRetentionDays(); // null = Forever
+      const sessionDays = settingsService.getSessionRetentionDays(); // null = Forever
+      const r = require('./analytics/ingest').pruneOlderThan(eventDays, sessionDays);
+      const thinned = require('./analytics/stats').thinStatSnapshots(sessionDays ?? 90);
       const wizard = require('./services/wizard');
       wizard.pruneTranscripts();
       wizard.pruneOutreach(OUTREACH_RETENTION_DAYS);
-      if (r.events || thinned) {
+      if (r.events || r.sessions || thinned) {
         logger.info('Pruned old analytics rows.', {
           events: r.events,
+          sessions: r.sessions,
           snapshotsThinned: thinned,
-          olderThanDays: retentionDays,
+          eventRetentionDays: eventDays,
+          sessionRetentionDays: sessionDays,
         });
       }
     } catch (err) {
@@ -324,9 +328,19 @@ function startBackgroundServices(httpServer) {
       .startIngest()
       .catch((err) => logger.error('Starting analytics ingest failed.', { err: serializeError(err) }));
     require('./analytics/stats').startStatsIngest({});
-    require('./analytics/rollup').startRollup();
-    require('./analytics/samples').startSampler();
-    require('./analytics/samples').startSampleRollup();
+    (async () => {
+      const { resolveSessionUuids } = require('./analytics/identity');
+      for (const s of require('./services/servers').listServers()) {
+        try {
+          await resolveSessionUuids(s.id);
+        } catch (err) {
+          logger.warn('Filling player UUIDs on existing sessions failed.', {
+            serverId: s.id,
+            err: serializeError(err, { includeStack: false }),
+          });
+        }
+      }
+    })();
     require('./services/liveCache').startLiveCache({});
     // Honor "start on panel boot", and recover servers that crashed while the
     // panel was down: the live docker-events watcher never saw that 'die', so

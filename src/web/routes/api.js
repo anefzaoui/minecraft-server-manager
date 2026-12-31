@@ -765,22 +765,41 @@ router.post(
   })
 );
 
-// ---- Analytics: how long player events are kept ----
+// ---- Analytics: how long server events and closed play sessions are kept ----
 router.post(
   '/settings/analytics',
   requireRoleKeys('admin'),
-  asyncHandler((req, res, next) => {
-    const { eventRetentionDays } = z
-      .object({ eventRetentionDays: z.union([z.literal(30), z.literal(90), z.literal(365), z.literal('forever')]) })
+  asyncHandler((req, res) => {
+    const retentionChoice = z.union([z.literal(30), z.literal(90), z.literal(365), z.literal('forever')]);
+    const body = z
+      .object({
+        eventRetentionDays: retentionChoice.optional(),
+        sessionRetentionDays: retentionChoice.optional(),
+      })
+      .refine((v) => v.eventRetentionDays !== undefined || v.sessionRetentionDays !== undefined, {
+        message: 'Choose a retention period to update.',
+      })
       .parse(req.body);
-    const days = settingsService.setEventRetentionDays(eventRetentionDays);
+    const eventDays =
+      body.eventRetentionDays !== undefined
+        ? settingsService.setEventRetentionDays(body.eventRetentionDays)
+        : settingsService.getEventRetentionDays();
+    const sessionDays =
+      body.sessionRetentionDays !== undefined
+        ? settingsService.setSessionRetentionDays(body.sessionRetentionDays)
+        : settingsService.getSessionRetentionDays();
+    const fmt = (d) => (d === null ? 'forever' : `${d} days`);
     eventsService.recordEvent({
       actor: req.user.username,
       type: 'config-changed',
-      summary: days === null ? 'Server events are now kept forever.' : `Server events are now kept for ${days} days.`,
+      summary: `Analytics retention updated: server events ${fmt(eventDays)}, play sessions ${fmt(sessionDays)}.`,
     });
-    logger.info('Changed the event retention.', { days, actor: req.user.username });
-    res.json({ ok: true, eventRetentionDays: days === null ? 'forever' : days });
+    logger.info('Changed the analytics retention.', { eventDays, sessionDays, actor: req.user.username });
+    res.json({
+      ok: true,
+      eventRetentionDays: eventDays === null ? 'forever' : eventDays,
+      sessionRetentionDays: sessionDays === null ? 'forever' : sessionDays,
+    });
   })
 );
 

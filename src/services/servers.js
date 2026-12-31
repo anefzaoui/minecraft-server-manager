@@ -1552,17 +1552,9 @@ async function deleteServerImpl(
   // are already gone - a zombie. Either everything is removed or nothing is.
   const contentIds = db.all('SELECT id FROM server_content WHERE server_id = ?', id).map((r) => r.id);
   const deletedAt = new Date().toISOString();
-  /** @type {string[]} */
-  let viewerIds = [];
   if (keepPlayerStats) {
     // Container is gone: no leave lines will arrive, so end open sessions now.
     require('../analytics/ingest').closeAllSessions(id, deletedAt);
-    // Admins always see everything, so only record the other users who could view it.
-    const permissions = require('./permissions');
-    viewerIds = db
-      .all("SELECT id, role FROM users WHERE role != 'admin'")
-      .filter((u) => permissions.effective(u, id).includes('view'))
-      .map((u) => u.id);
   }
   db.transaction(() => {
     db.run("DELETE FROM update_checks WHERE subject_type = 'pack' AND subject_id = ?", id);
@@ -1573,32 +1565,8 @@ async function deleteServerImpl(
     db.run('DELETE FROM server_packs WHERE server_id = ?', id);
     db.run('DELETE FROM integrations WHERE server_id = ?', id);
     db.run('DELETE FROM player_events WHERE server_id = ?', id);
-    // Samples are server data, not player analytics: they go even when stats are kept.
-    db.run('DELETE FROM server_samples WHERE server_id = ?', id);
-    db.run('DELETE FROM server_samples_hourly WHERE server_id = ?', id);
-    db.run('DELETE FROM deleted_server_viewers WHERE server_id = ?', id);
-    db.run('DELETE FROM deleted_servers WHERE id = ?', id);
-    if (keepPlayerStats) {
-      db.run(
-        `INSERT OR REPLACE INTO deleted_servers
-           (id, display_name, icon, accent, type, mc_version, created_at, deleted_at, deleted_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        id,
-        server.display_name,
-        server.icon,
-        server.accent,
-        server.type,
-        server.mc_version,
-        server.created_at,
-        deletedAt,
-        actor
-      );
-      for (const userId of viewerIds) {
-        db.run('INSERT OR IGNORE INTO deleted_server_viewers (server_id, user_id) VALUES (?, ?)', id, userId);
-      }
-    } else {
+    if (!keepPlayerStats) {
       db.run('DELETE FROM player_sessions WHERE server_id = ?', id);
-      db.run('DELETE FROM player_daily WHERE server_id = ?', id);
       db.run('DELETE FROM player_stat_snapshots WHERE server_id = ?', id);
     }
     db.run('DELETE FROM crash_reports WHERE server_id = ?', id);
@@ -1612,33 +1580,24 @@ async function deleteServerImpl(
       `servers/${id}`,
       `servers/${require('../events').escapeLike(id)}/%`
     );
-    // Keep the soft-deleted server row itself (history retains context).
-    db.run("UPDATE servers SET deleted_at = datetime('now'), status = 'stopped' WHERE id = ?", id);
+    // Keep the soft-deleted server row itself (history and kept stats reuse its
+    // label and per-server permissions).
+    db.run(
+      "UPDATE servers SET deleted_at = datetime('now'), status = 'stopped', stats_kept = ? WHERE id = ?",
+      keepPlayerStats ? 1 : 0,
+      id
+    );
   });
-  if (keepPlayerStats) {
-    // Reflect the sessions just closed; a failure must not fail the delete.
-    try {
-      require('../analytics/rollup').rebuildDaily({ fromDay: deletedAt.slice(0, 10), serverIds: [id] });
-    } catch (err) {
-      logger.warn('Refreshing the daily rollup after a delete failed.', {
-        serverId: id,
-        err: serializeError(err, { includeStack: false }),
-      });
-    }
-  }
+  const keptParts = [];
+  if (keepPlayerStats) keptParts.push('player stats kept');
+  if (keepWorld && keepBackups) keptParts.push('files and backups kept on disk');
+  else if (keepWorld) keptParts.push('files kept on disk');
+  else if (keepBackups) keptParts.push('backups kept');
   recordEvent({
     serverId: id,
     actor,
     type: 'deleted',
-    summary: `Server deleted: ${server.display_name}${
-      keepWorld
-        ? keepBackups
-          ? ' (files and backups kept on disk)'
-          : ' (files kept on disk)'
-        : keepBackups
-          ? ' (backups kept)'
-          : ''
-    }.`,
+    summary: `Server deleted: ${server.display_name}${keptParts.length ? ` (${keptParts.join(', ')})` : ''}.`,
     details: { keepWorld, keepBackups, keepPlayerStats, freedBytes },
   });
   logger.info('Deleted a server.', { serverId: id, actor, keepWorld, keepBackups, keepPlayerStats, freedBytes });
@@ -1648,22 +1607,21 @@ async function deleteServerImpl(
 const deleteServer = guardOp('delete', deleteServerImpl);
 
 /**
- * Remove the player stats kept from a deleted server (sessions, snapshots, daily
- * rollup, viewer list and label). 404 when nothing was kept for that id.
+ * Remove the player stats kept from a deleted server (sessions and stat
+ * snapshots) and clear `stats_kept`. 404 when nothing was kept for that id.
  * @param {string} id
  * @param {{ actor?: string }} [opts]
  */
 function purgeDeletedServerStats(id, { actor = 'system' } = {}) {
-  const kept = db.get('SELECT id, display_name FROM deleted_servers WHERE id = ?', id);
+  const kept = db.get(
+    'SELECT id, display_name FROM servers WHERE id = ? AND deleted_at IS NOT NULL AND stats_kept = 1',
+    id
+  );
   if (!kept) throw httpError(404, 'No kept player stats were found for that server.');
   db.transaction(() => {
     db.run('DELETE FROM player_sessions WHERE server_id = ?', id);
     db.run('DELETE FROM player_stat_snapshots WHERE server_id = ?', id);
-    db.run('DELETE FROM player_daily WHERE server_id = ?', id);
-    db.run('DELETE FROM server_samples WHERE server_id = ?', id);
-    db.run('DELETE FROM server_samples_hourly WHERE server_id = ?', id);
-    db.run('DELETE FROM deleted_server_viewers WHERE server_id = ?', id);
-    db.run('DELETE FROM deleted_servers WHERE id = ?', id);
+    db.run('UPDATE servers SET stats_kept = 0 WHERE id = ?', id);
   });
   recordEvent({
     serverId: id,

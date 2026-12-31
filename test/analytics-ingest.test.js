@@ -47,20 +47,34 @@ test('closeAllSessions closes every open session for a server', () => {
   assert.equal(all.length, 2);
 });
 
-test('pruneOlderThan removes old events but keeps every session', () => {
+test('pruneOlderThan removes old events and closed sessions while keeping open and kept-deleted sessions', () => {
   const id = app.seedServer('ig_prune');
+  const keptId = app.seedServer('ig_prune_kept');
+  db.run("UPDATE servers SET deleted_at = '2026-01-01 00:00:00', stats_kept = 1 WHERE id = ?", keptId);
   const old = '2020-01-01T00:00:00.000Z';
   const fresh = new Date().toISOString();
   db.run('INSERT INTO player_events (server_id, ts, type, player) VALUES (?, ?, ?, ?)', id, old, 'join', 'A');
   db.run('INSERT INTO player_events (server_id, ts, type, player) VALUES (?, ?, ?, ?)', id, fresh, 'join', 'B');
   db.run("INSERT INTO player_sessions (server_id, player, started_at, ended_at) VALUES (?, 'C', ?, ?)", id, old, old);
   db.run("INSERT INTO player_sessions (server_id, player, started_at) VALUES (?, 'D', ?)", id, fresh);
+  db.run(
+    "INSERT INTO player_sessions (server_id, player, started_at, ended_at) VALUES (?, 'E', ?, ?)",
+    keptId,
+    old,
+    old
+  );
 
-  const res = ingest.pruneOlderThan(30);
-  assert.equal(res.events, 1); // only the old event removed
-
-  assert.equal(db.get('SELECT COUNT(*) n FROM player_events WHERE server_id = ?', id).n, 1);
-  // Sessions are never pruned: they feed the daily rollup.
-  assert.equal(db.get("SELECT COUNT(*) n FROM player_sessions WHERE server_id = ? AND player = 'D'", id).n, 1);
+  // Passing null for sessionDays keeps all sessions while pruning old events.
+  const evOnly = ingest.pruneOlderThan(30, null);
+  assert.equal(evOnly.events, 1);
+  assert.equal(evOnly.sessions, 0);
   assert.equal(db.get("SELECT COUNT(*) n FROM player_sessions WHERE server_id = ? AND player = 'C'", id).n, 1);
+
+  // Passing 30 for sessionDays prunes old closed sessions on live servers, but keeps open and stats_kept sessions.
+  const both = ingest.pruneOlderThan(30, 30);
+  assert.equal(both.sessions, 1);
+  assert.equal(db.get('SELECT COUNT(*) n FROM player_events WHERE server_id = ?', id).n, 1);
+  assert.equal(db.get("SELECT COUNT(*) n FROM player_sessions WHERE server_id = ? AND player = 'C'", id).n, 0);
+  assert.equal(db.get("SELECT COUNT(*) n FROM player_sessions WHERE server_id = ? AND player = 'D'", id).n, 1);
+  assert.equal(db.get("SELECT COUNT(*) n FROM player_sessions WHERE server_id = ? AND player = 'E'", keptId).n, 1);
 });
