@@ -41,6 +41,8 @@ Anything slow shows up in the **Background Tasks** menu in the top bar (the chec
 
 **Health** in the sidebar lists what went wrong in the last 24 hours on the servers you can see: crashes, stops for running out of memory, and automatic restarts. A crash shows its reason, the suspected mods, a link to its [crash report](servers.md#crash-reports--mclogs-analysis), and whether the panel will start the server again. The number next to **Health** in the sidebar is how many alerts you haven't dismissed.
 
+![The Health page](images/health.png)
+
 **Dismiss** and **Dismiss All** hide alerts for you only. Everything stays in each server's history.
 
 ## Finding your way in long lists

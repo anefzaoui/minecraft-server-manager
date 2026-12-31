@@ -79,6 +79,8 @@ Backups you kept from a **deleted server** stay on the **Backups** page. **Resto
 
 Server backups only cover each server's own folder. The panel's own database (`panel.db`, holding users, roles, 2FA secrets, schedules, pack pins, and history) has its own snapshots, described in [the next section](#going-back-to-an-older-panel-version):
 
+![Panel snapshots on the Backups page](images/panel-snapshots.png)
+
 - `VACUUM INTO` writes a consistent, defragmented copy to `backups/_panel/` in the data folder every day, and before an upgrade. Each copy is checked before it counts.
 - On boot the panel runs `PRAGMA integrity_check` and logs loudly if it fails, pointing you at `backups/_panel` for the newest good copy.
 

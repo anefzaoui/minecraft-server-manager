@@ -34,6 +34,10 @@ The **Servers** page lists your whole fleet with status and quick stats.
 
 ![Servers list](images/servers-list.png)
 
+The two buttons at the top right switch between cards and a list with one row for each server.
+
+![The same servers as a list](images/servers-rows.png)
+
 ## A single server
 
 ![Players](images/players.png)
@@ -112,11 +116,15 @@ Leave the files and backups checkboxes off and both stay on disk; backups you ke
 
 ## Analytics across servers
 
+![The Analytics page](images/analytics.png)
+
 The **Analytics** page in the sidebar (also linked from a server's **Players → Stats** tab via **See Across All Servers**) rolls up play sessions across every server your account can see:
 
 - **Overview:** panel-wide play time, unique players, peak online, sessions, busiest server, a **Players Online** chart (combined or split by server), a **When Players Are Online** weekday × hour heatmap in the panel's time zone, **Play Time by Server**, and **Top Players**.
 - **Servers:** sortable breakdown per server. Selecting a server shows its players, daily play time in the panel's time zone, and its activity heatmap.
 - **Players:** sortable, searchable list across servers (grouping renamed online-mode players by UUID) with per-server breakdowns, stacked daily play time, and recent sessions.
+
+![How long analytics are kept](images/settings-analytics.png)
 
 Under **Settings → Analytics**, admins set how long server events (chat, deaths, advancements, commands) and closed play sessions are kept (default **90 Days**, up to **Forever**). After you pick a shorter time, everything older is removed for good within a day. Kept stats from deleted servers stay until an admin removes them.
 
@@ -160,6 +168,8 @@ Click **Save Changes**, then **Apply Changes**: ports only open once the server 
 
 The **Overview** shows the Minecraft version a server is set to and, for a server that follows the newest one, what is really installed: "LATEST (26.3 installed, 26.4.1 available as beta)". **Change Version** next to it moves the server to another version. It needs the **Settings** permission.
 
+![What a change of the Minecraft version means, before it happens](images/change-version.png)
+
 1. Pick a version. The list says which versions only have beta or alpha builds for your server type, and which have no build yet.
 2. The panel checks the move and tells you what it means before anything changes: that the world will be converted, that the build is an early one, and which mods or plugins have no build for that version.
 3. After you confirm, it takes a backup, stops the server, looks at the world once more, then rebuilds the server with the new version. If the world moved on meanwhile, nothing is changed and the server starts again as it was. A running server starts again by itself, a stopped one installs the version at its next start.
@@ -191,6 +201,8 @@ A **server image** update on the Updates page doesn't change the version a serve
 
 An admin can decide what the create wizard starts with: PvP, flight, Aikar's flags, command blocks, the auto-pause times, the time zone, and every other setting it shows. Open **Settings → Defaults for New Servers → More Defaults**.
 
+![Defaults for new servers](images/new-server-defaults.png)
+
 - **Search** finds a setting by its name, its variable, or its description. **Only Changed** shows what differs from the built-in defaults.
 - **Use Built-in** takes one setting back to its built-in default, and **Restore All Built-ins** does that for all of them.
 - Nothing applies until you click **Save Defaults**.
@@ -213,6 +225,8 @@ Everybody who can create a server sees these values, so the panel refuses anythi
 Do you already have a Minecraft server that runs the `itzg/minecraft-server` image, started by hand or with Docker Compose? An admin can copy it into the panel: **Create a Server → Bring it in**. The page lists the containers on this machine that run that image and that the panel did not make.
 
 Pick one to see, before anything happens, what comes along (type, version, memory, CPU limit, ports, settings), what is different in the copy, and what stays behind.
+
+![What comes along when you bring in a server](images/bring-in-a-server.png)
 
 **It's a copy, never a move.** The original container and its files stay exactly as they are. Files are copied from a named volume and from a folder on the machine alike, also when the panel itself runs in a container.
 
@@ -262,6 +276,8 @@ By default Docker puts every server in its standard network, and you don't have 
 ## Sleeping servers
 
 A server that nobody plays on still uses memory. With **Sleep When Empty** on, the panel lets it stop after a while and starts it again when somebody joins. Turn it on in **Settings**, under **Start on Panel Boot**, then click **Save Changes** and **Apply Changes**. How long the server waits is under **Auto-Pause / Auto-Stop**, further down the same page.
+
+![A sleeping server](images/sleeping-server.png)
 
 While it sleeps:
 

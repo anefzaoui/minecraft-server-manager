@@ -9,7 +9,7 @@
 //   emptyPanel  a panel nobody has set up yet
 //   before      what to do on the page before the picture
 
-/* global document, Event, window */
+/* global document, Event, localStorage, window */
 
 import { createRequire } from 'node:module';
 
@@ -65,13 +65,30 @@ export const PICTURES = [
   // ---- The panel's own pages ----
   { files: ['images/dashboard', 'screenshots/01-dashboard'], path: '/' },
   { files: ['images/servers-list'], path: '/servers' },
+  {
+    files: ['images/servers-rows'],
+    path: '/servers',
+    before: async (page) => {
+      await page.click('#view-list');
+      await page.evaluate(() => localStorage.removeItem('msm-dash-view')); // the next pictures show cards again
+    },
+  },
   { files: ['images/modpacks'], path: '/modpacks', wait: 2000 },
   { files: ['images/worlds'], path: '/worlds' },
   { files: ['images/blueprints', 'screenshots/13-blueprints'], path: '/blueprints' },
   { files: ['images/updates'], path: '/updates' },
+  {
+    files: ['images/updates-selected'],
+    path: '/updates',
+    before: async (page) => {
+      for (const box of (await page.locator('[data-update-select]:visible').all()).slice(0, 4)) await box.check();
+      await page.locator('#updates-selection').waitFor();
+    },
+  },
   { files: ['images/backups'], path: '/backups' },
   { files: ['images/panel-snapshots'], path: '/backups', element: '#panel-snapshots' },
   { files: ['images/schedules', 'screenshots/14-schedules'], path: '/schedules' },
+  { files: ['images/automations-page'], path: '/schedules/automations' },
   { files: ['images/storage', 'screenshots/15-storage'], path: '/storage', full: true },
   { files: ['images/activity'], path: '/activity', full: true },
   { files: ['images/analytics'], path: '/analytics', full: true, wait: 1200 },
@@ -105,7 +122,7 @@ export const PICTURES = [
   },
 
   // ---- The panel's settings ----
-  { files: ['images/settings-defaults'], path: '/settings', element: 'section.card:has(h3:text-is("Panel"))' },
+  { files: ['images/settings-defaults'], path: '/settings', element: '#defaults-card' },
   { files: ['images/settings-retention'], path: '/settings', element: '#retention-card' },
   { files: ['images/settings-users'], path: '/settings', element: 'section.card:has(#users-table)' },
   { files: ['images/settings-public-api'], path: '/settings', element: '#api-tokens-card' },
@@ -143,7 +160,7 @@ export const PICTURES = [
     },
   },
   { files: ['images/server-console', 'screenshots/05-console'], path: server('harbor', 'console'), wait: 1200 },
-  { files: ['screenshots/04-chat'], path: server('harbor', 'chat') },
+  { files: ['images/server-chat', 'screenshots/04-chat'], path: server('harbor', 'chat') },
   { files: ['images/chat-commands', 'screenshots/11-chat-commands'], path: server('harbor', 'commands'), full: true },
   { files: ['images/automations'], path: server('harbor', 'automations'), full: true },
   { files: ['images/players'], path: server('harbor', 'players') },
@@ -166,6 +183,17 @@ export const PICTURES = [
     },
   },
   { files: ['images/mods-search-hangar'], path: server('harbor', 'mods'), before: searchHangar },
+  { files: ['images/server-configs'], path: server('fabric', 'configs') },
+  {
+    files: ['images/config-form'],
+    path: server('fabric', 'configs'),
+    before: async (page) => {
+      await page.click('[data-open-mod-config][data-path$="waystones-common.toml"]');
+      const groups = dialog(page).locator('details');
+      await groups.first().waitFor();
+      await groups.evaluateAll((all) => all.forEach((group) => (group.open = true)));
+    },
+  },
   { files: ['images/server-files'], path: server('harbor', 'files'), full: true },
   { files: ['images/public-map'], path: server('harbor', 'map'), element: '#public-map' },
   { files: ['images/sleeping-server'], path: server('molten') },

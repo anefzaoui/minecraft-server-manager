@@ -30,7 +30,11 @@ A scheduled backup or start that finds its server in the middle of another actio
 
 A schedule works by the clock. An **automation** waits for something to happen on a server and then does something for you. For one server, open it, go to **Console**, then **Automations**. For several at once, open **Schedules**, then **Automations**: it lists the automations of all your servers. Pick a ready-made one, change what you like, and save it. It is on right away.
 
+![Automations of every server on the Schedules page](images/automations-page.png)
+
 **Several servers at once.** Choose the servers one by one. An admin can also choose every server, including ones added later. What it waits for and does is the same everywhere. The rest is separate for each server: its switch, its limits, its last run, and the reason when it was turned off. So you can turn it off on one server, and trouble on one server doesn't stop it on another. The button in the **On** column opens the switches. **Turn All Off** and **Turn All On** there also decide how it begins on a server that is added later. With every switch off, it begins turned off. After **Turn All Off**, switching the servers on one by one counts for later ones too, once all of them are on and somebody who may change the automation did the last one. The history of the new server says that it was added, and for whom it acts. When you change which servers it is for, the form says which ones are added or taken off before you save. A server's own **Automations** tab shows these too, marked **Shared**, with the switch for that server. A nearly full disk is told once for each server it is for, so one server is enough for that.
+
+![Automations of a server](images/automations.png)
 
 | When                                        | It can                                                                                        |
 | ------------------------------------------- | --------------------------------------------------------------------------------------------- |

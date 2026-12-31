@@ -61,6 +61,8 @@ The bot lets people you choose start, stop, and restart servers from Discord. It
 notifications above: use one, the other, or both. It is **off** until an admin turns it on, and even
 then nobody can use it until you pick who may.
 
+![The Discord Bot card in Settings](images/settings-discord-bot.png)
+
 | Command    | What it does                                                                         |
 | ---------- | ------------------------------------------------------------------------------------ |
 | `/status`  | Says whether a server is running, how many people play, and how long it has been up. |

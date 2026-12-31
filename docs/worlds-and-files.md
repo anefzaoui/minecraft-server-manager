@@ -67,6 +67,8 @@ A whole zip (`.mrpack` included) can also **create a server**: in the wizard's *
 
 **Add Collection** on the Mods tab takes the link of a **public** [Modrinth](https://modrinth.com) collection (**Add by URL** accepts the same link) and shows what's in it before anything is installed:
 
+![What is in a Modrinth collection](images/mods-collection.png)
+
 - **Ready to Install**: everything with a version for this server's loader and Minecraft version, ticked. Untick what you don't want.
 - **Added Because Others Need Them**: the required dependencies of what is ticked. They are installed along with it.
 - **Can't Be Installed**: the rest, each with its reason, such as no version for this Minecraft version, a different loader, a mod that only runs in the player's game, a shader, or a modpack.
@@ -110,7 +112,11 @@ The **Configs** tab has a search too, for mods or plugins and for files. Those w
 
 ## Changing a mod's config file
 
+![The config files of every mod](images/server-configs.png)
+
 Open a file on the **Configs** tab to change its settings in a form, or press **Raw** to edit the text itself. **Save Changes** replaces only the values you changed. Comments, order, and everything else in the file stay as they are, and saving without a change writes nothing.
+
+![A config file as a form](images/config-form.png)
 
 If the server or somebody else saved the file while you had it open, the panel asks **Save over the newer file?** first. **Save Anyway** replaces their changes with yours. To keep theirs, cancel, close the file, and open it again.
 

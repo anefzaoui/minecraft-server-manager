@@ -283,7 +283,15 @@
       "backups": "Backups with retention classes and in-place restore.",
       "schedules": "Schedules for restarts, backups, and commands, with or without cron.",
       "blueprints": "Blueprints: portable server recipes.",
-      "storage": "Storage analytics and enforced quotas."
+      "storage": "Storage analytics and enforced quotas.",
+      "analytics": "Analytics: playtime, players online, and the busiest hours across every server.",
+      "automations": "Automations: something happens on a server, and the panel reacts.",
+      "crashes": "Crash reports with the likely cause and the suspected mods.",
+      "versions": "Changing the Minecraft version: what it means for the world and the mods, before it happens.",
+      "bringIn": "Bringing in a server that already runs in Docker, with its world and settings.",
+      "updates": "Updates for modpacks, mods, Minecraft versions, and server images on one page, several at once.",
+      "configs": "A mod's config file as a form, with the comments of the file as help.",
+      "chat": "What players say and what the panel sends, in one log."
     }
   },
   "install": {

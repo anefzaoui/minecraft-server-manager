@@ -293,7 +293,48 @@ function consoleLines(server, now) {
   return lines.sort((x, y) => x[0] - y[0]);
 }
 
+// Config files of a few mods and plugins, below config/ or the plugin's own folder. The rest get one with nothing in it.
+/** @type {Record<string, Record<string, string>>} */
+const CONFIG_FILES = {
+  waystones: {
+    'waystones-common.toml': `[general]
+# Where waystones appear in newly made villages.
+# Allowed values: DISABLED, REGULAR, FREQUENT
+villageWaystones = "REGULAR"
+# How many chunks lie between two waystones in the wild. 0 makes none.
+chunksBetweenWildWaystones = 25
+# Dimensions in which wild waystones may appear.
+wildWaystonesDimensions = ["minecraft:overworld", "minecraft:the_nether"]
+
+[restrictions]
+# Players need operator rights to break a waystone somebody else placed.
+protectPlacedWaystones = true
+# Players may name a waystone again after it was placed.
+allowRenaming = true
+
+[travel]
+# The most experience levels a trip may cost.
+maximumLevelCost = 3.0
+# Blocks a player travels for one experience level.
+blocksPerLevel = 1000
+# Seconds until the same player can travel again.
+cooldownInSeconds = 30
+# Animals on a lead come along.
+transportLeashedAnimals = true
+`,
+  },
+  'fabric-api': {},
+  krypton: {},
+  lithium: { 'lithium.properties': 'mixin.ai.pathing=true\nmixin.entity.collisions=true\n' },
+  jade: { 'jade/jade.json': '{}\n', 'jade/plugins.json': '{}\n' },
+  spark: { 'spark/config.json': '{}\n' },
+  essentialsx: { 'config.yml': '{}\n', 'kits.yml': '{}\n', 'worth.yml': '{}\n' },
+  geyser: { 'config.yml': '{}\n' },
+  bluemap: { 'core.conf': 'accept-download: true\n', 'plugin.conf': '{}\n', 'webserver.conf': 'enabled: true\n' },
+};
+
 module.exports = {
+  CONFIG_FILES,
   DAY,
   HOUR,
   MINUTE,

@@ -19,6 +19,8 @@ The panel checks each server's pinned versions against the upstream source and l
 
 Checks run daily on a default [schedule](schedules.md) and on demand with **Check All Now**, for anyone with the Content [permission](users-and-roles.md) on at least one server. To update several mods, plugins, datapacks, or resource packs at once, tick them and press **Update Selected**: the servers take turns, and each one that is running restarts once. Modpacks and server software are updated one by one, because each has its own questions. **Ignore** on a row stops offering that particular version; a newer one is offered again. Update **policy** is per-server: the panel notifies you (the default for new servers), applies pack updates itself, or leaves everything to you; those manual servers are only named above the list, except for a Java security fix ([update policy](modpacks.md#update-policy)).
 
+![Several updates ticked, with Update Selected below](images/updates-selected.png)
+
 ## Minecraft version compatibility
 
 A newer Minecraft version is no use if your mods cannot come with you. Each server has its own **Versions** tab (under Mods) that answers that question:
@@ -83,6 +85,8 @@ To move such a server to a version of your choice, or to a beta, see [Changing t
 ## Automatic updates for mods and plugins
 
 The **Update Policy** card on a server's **Settings → Configuration** tab has a part of its own for the mods and plugins you added: **Manual Only**, **Notify Me** or **Auto-Update**. Until you choose one, mods behave as they always did: quiet when the server's other policy is **Manual Only**, a badge otherwise. Only an **Auto-Update** chosen here ever installs a mod by itself.
+
+![The Update Policy card](images/update-policy.png)
 
 After the scheduled daily check (never after **Check All Now**), and after a pack update if there is one, the panel then:
 

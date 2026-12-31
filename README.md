@@ -288,6 +288,18 @@ pm2 save
     <td><img src="docs/screenshots/13-blueprints.png" alt="Blueprints"><br><sub><b>Blueprints</b>: portable <code>.mcserver.zip</code> recipes; export a server, import it anywhere, get the same server.</sub></td>
     <td><img src="docs/screenshots/16-versions.png" alt="Minecraft version compatibility"><br><sub><b>Version compatibility</b>: which future Minecraft versions your mods actually have builds for, per version, so an update is only ever offered when the mods can follow.</sub></td>
   </tr>
+  <tr>
+    <td><img src="docs/images/analytics.png" alt="Analytics"><br><sub><b>Analytics</b>: playtime, players online, and the busiest hours across every server, with top players and servers.</sub></td>
+    <td><img src="docs/images/automations.png" alt="Automations"><br><sub><b>Automations</b>: when a player joins, everyone has left, or the disk is nearly full, the panel says something, runs a command, backs up, or tells Discord.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/crash-mclogs-card.png" alt="Crash reports"><br><sub><b>Crash reports</b>: the newest one opened up, with its likely cause and the suspected mods.</sub></td>
+    <td><img src="docs/images/change-version.png" alt="Changing the Minecraft version"><br><sub><b>Change the Minecraft version</b>: what it means for the world and the mods, before anything happens.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/config-form.png" alt="A mod's config file as a form"><br><sub><b>Mod configs</b>: a config file as a form, with the comments of the file as help. Only the values you changed are replaced.</sub></td>
+    <td><img src="docs/images/updates-selected.png" alt="Several updates at once"><br><sub><b>Update Selected</b>: tick several mods and update them together, with one restart per server.</sub></td>
+  </tr>
 </table>
 
 ## Why this over Pterodactyl, Crafty Controller, or AMP?

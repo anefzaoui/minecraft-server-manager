@@ -27,6 +27,7 @@ const {
   USERS,
   SERVERS,
   PLAYERS,
+  CONFIG_FILES,
   consoleLines,
 } = require('./sample');
 
@@ -278,9 +279,11 @@ async function install(server, slugs, { kind = 'mod', loaders, by = 'overlay', b
       lib.size_bytes
     );
     if (kind !== 'datapack') {
-      const dir = kind === 'plugin' ? `plugins/${project.title.replace(/[^\w-]/g, '')}` : 'config';
-      const file = kind === 'plugin' ? 'config.yml' : `${slug}.json`;
-      put(`servers/${server.id}/${dir}/${file}`, kind === 'plugin' ? 'enabled: true\n' : '{\n  "enabled": true\n}\n');
+      const own = kind === 'plugin' ? `plugins/${project.title.replace(/[^\w-]/g, '')}` : 'config';
+      const usual = kind === 'plugin' ? { 'config.yml': 'enabled: true\n' } : { [`${slug}.json`]: '{}\n' };
+      for (const [file, text] of Object.entries(CONFIG_FILES[slug] || usual)) {
+        put(`servers/${server.id}/${own}/${file}`, text);
+      }
     }
     db.run(
       `INSERT INTO update_checks (subject_type, subject_id, current_version, latest_version, latest_name, changelog_url, checked_at)
@@ -415,6 +418,11 @@ function sessions() {
       addSession(server, name, from, null);
       addEvent(server, from, 'join', name);
     });
+  }
+  // What the console shows them saying.
+  for (const [at, line] of consoleLines(S.harbor, NOW)) {
+    const said = /<(\S+)> (.+)$/.exec(line);
+    if (said) addEvent(S.harbor, at, 'chat', said[1], said[2]);
   }
   // The timeline lists them in the order they were written down.
   for (const { server, at, type, name, message } of events.sort((a, b) => a.at - b.at)) {
@@ -695,14 +703,16 @@ function habits(owner) {
     );
   }
 
-  const automation = (input, runs, ago, did) => {
-    const made = automations.create(S.harbor.id, input, owner);
+  const automation = (input, runs, ago, did, target = S.harbor.id) => {
+    const made = automations.create(target, input, owner);
+    if (!runs) return;
     db.run(
-      "UPDATE automations SET runs = ?, last_run_at = ?, last_try_at = ?, last_status = 'ok', last_note = ? WHERE id = ?",
+      `UPDATE automation_servers SET runs = ?, last_run_at = ?, last_try_at = ?, last_status = 'ok', last_note = ?
+        WHERE automation_id = ?`,
       runs,
-      sqlTime(NOW - ago),
-      sqlTime(NOW - ago),
-      did ? `It ${did}.` : null,
+      NOW - ago,
+      NOW - ago,
+      `It ${did}.`,
       made.id
     );
   };
@@ -722,9 +732,14 @@ function habits(owner) {
   automation(
     { event: 'disk-low', gb: 20, action: 'notify', text: 'Only {free} left on the disk {server} is on.' },
     0,
-    0
+    0,
+    '',
+    { scope: 'all', serverIds: [] }
   );
-  db.run('UPDATE automations SET last_run_at = NULL, last_try_at = NULL, last_status = NULL WHERE runs = 0');
+  automation({ event: 'server-empty', minutes: 30, action: 'restart' }, 23, 9 * HOUR, 'restarted the server', {
+    scope: 'servers',
+    serverIds: [S.emerald.id, S.redstone.id],
+  });
 }
 
 function connections() {
@@ -933,7 +948,7 @@ function history(crashes, installed, packInfo) {
     success: true,
   });
   event(NOW - 52 * MINUTE, S.harbor, 'alex', 'config-changed', 'Settings changed: view distance 10 to 12.');
-  event(NOW - 26 * MINUTE, S.redstone, 'jamie', 'config-changed', 'Settings changed: MOTD.');
+  event(NOW - 26 * MINUTE, S.redstone, 'jamie', 'config-changed', 'Settings changed: Message in the Server List.');
   event(NOW - 90 * MINUTE, null, 'jamie', 'login', 'jamie signed in.');
   const say = (ago, who, text, mode = 'say', target = '@a') =>
     event(NOW - ago, S.harbor, who, 'chat-sent', `Chat (${mode}) → ${target}: ${text}.`, { mode, target, text });

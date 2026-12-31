@@ -24,6 +24,14 @@ export const DESKTOP = [
   { key: 'schedules', image: pick(desktopFiles, '14-schedules.png') },
   { key: 'blueprints', image: pick(desktopFiles, '13-blueprints.png') },
   { key: 'storage', image: pick(desktopFiles, '15-storage.png') },
+  { key: 'analytics', image: pick(docImages, 'analytics.png') },
+  { key: 'automations', image: pick(docImages, 'automations.png') },
+  { key: 'crashes', image: pick(docImages, 'crash-mclogs-card.png') },
+  { key: 'versions', image: pick(docImages, 'change-version.png') },
+  { key: 'bringIn', image: pick(docImages, 'bring-in-a-server.png') },
+  { key: 'updates', image: pick(docImages, 'updates-selected.png') },
+  { key: 'configs', image: pick(docImages, 'config-form.png') },
+  { key: 'chat', image: pick(docImages, 'server-chat.png') },
 ];
 
 export const MOBILE = [
