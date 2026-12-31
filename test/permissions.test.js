@@ -137,9 +137,10 @@ test('a soft-deleted server stays visible by default and an explicit hide surviv
 
 test('grant-change events are hidden from non-admins', () => {
   assert.deepEqual(permissions.hiddenEventTypes(admin), []);
-  assert.deepEqual(permissions.hiddenEventTypes(operator), ['permissions-changed']);
-  assert.deepEqual(permissions.hiddenEventTypes(viewer), ['permissions-changed']);
-  assert.deepEqual(permissions.hiddenEventTypes(null), ['permissions-changed']);
+  const adminOnly = ['permissions-changed', 'api-token-created', 'api-token-changed', 'discord-bot-access-changed'];
+  assert.deepEqual(permissions.hiddenEventTypes(operator), adminOnly);
+  assert.deepEqual(permissions.hiddenEventTypes(viewer), adminOnly);
+  assert.deepEqual(permissions.hiddenEventTypes(null), adminOnly);
 });
 
 test('deleting a user cascades its grant rows (schema contract from migration 001)', () => {

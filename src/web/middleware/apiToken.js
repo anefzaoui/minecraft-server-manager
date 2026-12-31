@@ -1,6 +1,6 @@
 'use strict';
 
-// Auth for the public read-only API (/api/v1): a Bearer token minted by an
+// Auth for the public API (/api/v1): a Bearer token minted by an
 // admin (services/apiTokens.js). No session, no cookie - this middleware runs
 // BEFORE requireAuth in web/app.js.
 
@@ -31,13 +31,22 @@ function bearerAuth(req, res, next) {
   next();
 }
 
+// The only addresses that take a POST, and they take nothing else. Listed here rather than "any POST", so a
+// route added later by mistake stays unreachable.
+const POWER_PATH = /^\/servers\/[^/]+\/(?:start|stop|restart)\/?$/i;
+
 /**
- * v1 is GET-only; reject everything else with 405 + Allow before any token or
- * DB work runs. Leaves room for write scopes later.
+ * v1 reads, plus the three power actions; reject everything else with 405 +
+ * Allow before any token or DB work runs. Whether the key may use them is
+ * decided by the route.
  */
-function readOnly(req, res, next) {
+function readOrPower(req, res, next) {
+  if (POWER_PATH.test(req.path)) {
+    if (req.method === 'POST') return next();
+    return res.status(405).set('Allow', 'POST').json({ ok: false, error: 'This address only takes POST.' });
+  }
   if (req.method === 'GET' || req.method === 'HEAD') return next();
-  return res.status(405).set('Allow', 'GET').json({ ok: false, error: 'This API is read-only.' });
+  return res.status(405).set('Allow', 'GET').json({ ok: false, error: 'This address can only be read, with GET.' });
 }
 
-module.exports = { bearerAuth, readOnly };
+module.exports = { bearerAuth, readOrPower };

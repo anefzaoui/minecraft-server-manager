@@ -58,10 +58,14 @@ Dependencies flow in one direction:
   `tasks`, …). Routers validate with zod, call a service, and return JSON
   or render a view. Business logic does not belong here. Two routers are mounted in the **public
   zone**, before `requireAuth`: `routes/status.js` (opt-in per-server HTML status pages) and
-  `routes/apiV1.js` (`/api/v1`, a read-only JSON API authenticated by an admin-minted Bearer token
+  `routes/apiV1.js` (`/api/v1`, a JSON API authenticated by an admin-minted Bearer token
   from `services/apiTokens.js`, off unless enabled in Settings; see `docs/public-api.md`). It
   serves server status, per-server players and backup history, and a Prometheus `/metrics` scrape
   target, all from the in-memory live cache and the database (never a Docker call per request).
+  Its only writes are start, stop, and restart, for keys an admin gave that permission on picked
+  servers. They go through `services/outsidePower.js`, the one place with the rules for power
+  actions from outside the panel, which the Discord bot (`integrations/discordBot.js`, over
+  `discordGateway.js` and `discordApi.js`) uses as well.
   Successful responses are cacheable for five seconds (`Cache-Control: private, max-age=5`).
 - **`services/`**: the heart of the app. Each service owns one domain and may depend on
   infrastructure and on other services.
@@ -97,7 +101,9 @@ Cross-cutting:
   (`RATE_LIMIT_AUTH_PER_15MIN`, default 100); `0` disables a limiter. It keys on `req.ip`, so
   `TRUST_PROXY` matters behind a proxy. `/api/v1` has its own limiters: a per-client-IP cap
   (five times the per-token budget) that runs before the token is verified, then a per-token
-  budget (`RATE_LIMIT_PUBLIC_API_PER_MIN`, default 120) keyed on the verified token's id. A
+  budget (`RATE_LIMIT_PUBLIC_API_PER_MIN`, default 120) keyed on the verified token's id. Start, stop
+  and restart asked for from outside (an API key or the Discord bot) have a lower one per actor
+  (`RATE_LIMIT_OUTSIDE_POWER_PER_MIN`, default 10) in `src/services/outsidePower.js`. A
   separate per-account soft counter in
   `src/web/middleware/auth.js` handles the login lockout (per-IP and account-global, decaying).
 - **Authorization**: two layers. The global role (`requireAuth` → `requireRole` / `requireWrite` in
@@ -212,7 +218,8 @@ Cross-cutting:
   retried, and a schedule whose last run is still waiting skips its next firing.
 - **Disk quotas** are enforced by the panel because Docker can't cap bind-mount usage: the indexer
   caches per-directory sizes and disk-growing operations are gated on them.
-- **Secrets** (RCON passwords, API keys, TOTP secrets, the Discord webhook URL) are encrypted at
+- **Secrets** (RCON passwords, API keys, TOTP secrets, the Discord webhook URL, the
+  Discord bot token) are encrypted at
   rest with AES-256-GCM using a dedicated random key at `$DATA_DIR/.secret-key` (mode `0600`,
   auto-generated). It's independent of `SESSION_SECRET`; a `SESSION_SECRET`-derived key is kept as a
   decrypt-only fallback for values written before the dedicated key existed, and
@@ -277,7 +284,7 @@ Cross-cutting:
 8. Install the post-boot runtime guard (catches uncaught faults; `MSM_EXIT_ON_FATAL=1` makes it
    hard-exit for supervised deployments).
 9. Start background services: WS broker, storage indexer, crash + inventory watchers, scheduler,
-   Discord event bridge, chatbot outreach watcher, and the **daily maintenance timer** (prune old
+   Discord event bridge, the Discord bot (when turned on), chatbot outreach watcher, and the **daily maintenance timer** (prune old
    server events and closed play sessions per the configurable retention settings, thin old stat
    snapshots, prune chatbot transcripts, event history (365 days) and API cache rows, then snapshot
    `panel.db`).

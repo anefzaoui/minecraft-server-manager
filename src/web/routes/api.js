@@ -803,8 +803,8 @@ router.post(
   })
 );
 
-// ---- Public read-only API tokens (Settings page) - admin only ----
-// These manage credentials for GET /api/v1 (see routes/apiV1.js). The tokens
+// ---- Public API tokens (Settings page) - admin only ----
+// These manage credentials for /api/v1 (see routes/apiV1.js). The tokens
 // themselves are Bearer-only and never touch a session.
 const apiTokens = require('../../services/apiTokens');
 
@@ -812,24 +812,36 @@ router.get('/api-tokens', requireRoleKeys('admin'), (req, res) => {
   res.json({ ok: true, enabled: settingsService.isPublicApiEnabled(), tokens: apiTokens.listTokens() });
 });
 
+// What a key may do and where. Read-only unless `power` is asked for by name.
+const apiTokenGrantShape = {
+  power: boolish.default(false), // start, stop and restart; needs serverIds (services/apiTokens.js)
+  scopeAll: boolish.default(false),
+  serverIds: z
+    .array(
+      z
+        .string()
+        .trim()
+        .regex(/^srv_[A-Za-z0-9_-]{1,40}$/)
+    )
+    .max(200)
+    .optional(),
+};
+const hasScope = (v) => v.scopeAll || (v.serverIds && v.serverIds.length > 0);
+const SCOPE_MISSING = { message: 'Choose specific servers or grant access to all servers.' };
 const apiTokenCreateSchema = z
   .object({
-    label: z.string().trim().min(1).max(60),
-    scopeAll: boolish.default(false),
-    serverIds: z
-      .array(
-        z
-          .string()
-          .trim()
-          .regex(/^srv_[A-Za-z0-9_-]{1,40}$/)
-      )
-      .max(200)
-      .optional(),
+    label: z
+      .string()
+      .trim()
+      .min(1, 'Give the key a name first.')
+      .max(60, 'Keep the name to 60 characters or fewer.')
+      // The name is the actor in history: one line, nothing that hides or reorders text.
+      .regex(/^[^\p{Cc}\p{Cf}\u2028\u2029]*$/u, 'The name has characters that cannot be shown.'),
+    ...apiTokenGrantShape,
     expiresAt: z.string().datetime().optional(),
   })
-  .refine((v) => v.scopeAll || (v.serverIds && v.serverIds.length > 0), {
-    message: 'Choose specific servers or grant access to all servers.',
-  });
+  .refine(hasScope, SCOPE_MISSING);
+const apiTokenGrantSchema = z.object(apiTokenGrantShape).refine(hasScope, SCOPE_MISSING);
 
 router.post(
   '/api-tokens',
@@ -840,6 +852,7 @@ router.post(
     const created = apiTokens.createToken(
       {
         label: input.label,
+        power: input.power,
         scopeAll: input.scopeAll,
         serverIds: input.scopeAll ? [] : input.serverIds,
         expiresAt: input.expiresAt || null,
@@ -860,6 +873,17 @@ router.post(
     }
     // created.token is the plaintext - returned to the caller exactly once.
     res.status(201).json({ ok: true, token: created, enabled });
+  })
+);
+
+router.put(
+  '/api-tokens/:id/access',
+  requireRoleKeys('admin'),
+  asyncHandler((req, res) => {
+    const input = apiTokenGrantSchema.parse(req.body);
+    if (!input.scopeAll) for (const id of input.serverIds) requireServer(id); // 404 on unknown id
+    const token = apiTokens.updateGrant(req.params.id, input, { actor: req.user.username });
+    res.json({ ok: true, token });
   })
 );
 
@@ -885,6 +909,69 @@ router.post(
     });
     logger.info('Toggled the public API.', { enabled: now, actor: req.user.username });
     res.json({ ok: true, enabled: now });
+  })
+);
+
+// ---- Discord bot (Settings page, and who may use it per server) - admin only ----
+const discordBot = require('../../integrations/discordBot');
+const discordId = z
+  .string()
+  .trim()
+  .regex(/^\d{17,20}$/, 'Every Discord ID is a number of 17 to 20 digits.');
+const discordIdList = z.array(discordId).max(discordBot.MAX_LISTED, discordBot.TOO_MANY_LISTED);
+
+router.get('/settings/discord-bot', requireRoleKeys('admin'), (req, res) => {
+  res.json({ ok: true, bot: discordBot.getState() });
+});
+
+router.post(
+  '/settings/discord-bot',
+  requireRoleKeys('admin'),
+  asyncHandler((req, res) => {
+    const input = z
+      .object({
+        enabled: boolish,
+        guildId: z.literal('').or(discordId),
+        token: z
+          .string()
+          .trim()
+          .max(200, 'That is too long to be a bot token. Copy it again from the Developer Portal.')
+          .optional(),
+      })
+      .parse(req.body);
+    res.json({ ok: true, bot: discordBot.setConfig(input, { actor: req.user.username }) });
+  })
+);
+
+router.post('/settings/discord-bot/reconnect', requireRoleKeys('admin'), (req, res) => {
+  discordBot.start();
+  res.json({ ok: true, bot: discordBot.getState() });
+});
+
+router.delete(
+  '/settings/discord-bot/token',
+  requireRoleKeys('admin'),
+  asyncHandler((req, res) => {
+    res.json({ ok: true, bot: discordBot.removeToken({ actor: req.user.username }) });
+  })
+);
+
+router.get(
+  '/settings/discord-bot/roles',
+  requireRoleKeys('admin'),
+  asyncHandler(async (req, res) => {
+    res.json({ ok: true, roles: await discordBot.listRoles() });
+  })
+);
+
+router.put(
+  '/servers/:id/discord-bot',
+  requireCap('settings'),
+  requireRoleKeys('admin'),
+  asyncHandler((req, res) => {
+    const server = requireServer(req.params.id);
+    const input = z.object({ roleIds: discordIdList, userIds: discordIdList }).parse(req.body);
+    res.json({ ok: true, access: discordBot.setAccess(server.id, input, { actor: req.user.username }) });
   })
 );
 

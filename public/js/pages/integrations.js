@@ -215,6 +215,65 @@ function init() {
     });
   });
 
+  // ---- Discord bot: who may use it on this server (admins only) ----
+  const botRoles = document.getElementById('ig-bot-roles');
+  const botUsers = document.getElementById('ig-bot-users');
+  if (botRoles && botUsers) {
+    const cleanBot = bindDirty('bot', [botRoles, botUsers]);
+    const chips = document.getElementById('ig-bot-role-names');
+    const syncChips = () => {
+      const listed = lineList('ig-bot-roles');
+      for (const chip of chips.children)
+        chip.setAttribute('aria-pressed', String(listed.includes(chip.dataset.roleId)));
+    };
+    botRoles.addEventListener('input', syncChips);
+
+    // The names come from Discord, so they are there only while the bot is
+    // connected. Without them the ids in the box work just the same.
+    fetch('/api/settings/discord-bot/roles')
+      .then((res) => res.json())
+      .then(({ roles = [] }) => {
+        for (const role of roles) {
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = 'chip';
+          chip.dataset.roleId = role.id;
+          chip.textContent = role.name;
+          chip.addEventListener('click', () => {
+            const listed = lineList('ig-bot-roles');
+            const next = listed.includes(role.id) ? listed.filter((id) => id !== role.id) : [...listed, role.id];
+            botRoles.value = next.join('\n');
+            botRoles.dispatchEvent(new Event('change'));
+            syncChips();
+          });
+          chips.append(chip);
+        }
+        chips.classList.toggle('hidden', !roles.length);
+        chips.classList.toggle('flex', roles.length > 0);
+        syncChips();
+      })
+      .catch(() => {});
+
+    document.getElementById('ig-bot-save').addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      const body = { roleIds: lineList('ig-bot-roles'), userIds: lineList('ig-bot-users') };
+      await withBusy(btn, 'Saving…', async () => {
+        const res = await api(`/api/servers/${serverId}/discord-bot`, 'PUT', body);
+        if (!res.ok) return;
+        const { roleIds, userIds } = res.data.access;
+        botRoles.value = roleIds.join('\n');
+        botUsers.value = userIds.join('\n');
+        syncChips();
+        cleanBot();
+        toast(
+          roleIds.length + userIds.length
+            ? 'Saved. It counts from the next command on.'
+            : 'Saved. Nobody can use the bot on this server.'
+        );
+      });
+    });
+  }
+
   // ---- Invite ----
   const addrSelect = document.getElementById('ig-addr');
   const hostInput = document.getElementById('ig-host');

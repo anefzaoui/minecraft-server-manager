@@ -328,6 +328,13 @@ function createApp() {
     }
   });
 
+  // Public API: Bearer-token auth, never a cookie. Mounted BEFORE the session, so
+  // a signed-in browser's cookie can't count for anything here, and before
+  // originGuard: that guard protects cookie sessions and would refuse a script's
+  // POST under COOKIE_SAMESITE=none. Also before `app.use('/api', apiLimiter)`:
+  // the router brings its own per-IP and per-token limiters. Keep this order.
+  app.use('/api/v1', require('./routes/apiV1'));
+
   const session = require('express-session');
   const { SqliteSessionStore } = require('./sessionStore');
   const { requireAuth, originGuard, requireWrite } = require('./middleware/auth');
@@ -358,12 +365,6 @@ function createApp() {
   app.use(['/login', '/login/2fa', '/setup'], authLimiter);
   app.use(require('./routes/auth'));
   app.use('/status', require('./routes/status')); // public, read-only, opt-in per server
-  // Public, read-only API: Bearer-token auth (no cookie), GET-only. Mounted in
-  // the public zone - BEFORE requireAuth (there is no session to load) and
-  // BEFORE `app.use('/api', apiLimiter)` so the panel-wide per-IP limiter does
-  // not also apply here; the router brings its own per-IP and per-token limiters.
-  // originGuard/requireWrite below are GET-only no-ops for it. Keep this order.
-  app.use('/api/v1', require('./routes/apiV1'));
   // Cap /api request volume before any auth/DB work runs on a flood.
   app.use('/api', apiLimiter);
   app.use(requireAuth);

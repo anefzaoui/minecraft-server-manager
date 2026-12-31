@@ -15,6 +15,6 @@ The **Activity** page is the full audit trail: a searchable, chronological recor
 - **Players**: kicks, bans, whitelist and op changes, and player notes.
 - **Configuration**: chat-command changes, user and role changes, per-server permission changes, game port changes, and settings edits.
 
-Each entry records who did it (a username, or the panel/scheduler for automated actions), which server it relates to, and when. The [dashboard](dashboard.md) shows the most recent entries; this page is the complete history. Operators and viewers only see entries for the servers they can view (plus panel-wide ones), and per-server permission changes are shown to admins only. Lifecycle and alert events can also be forwarded to Discord (see [Integrations](integrations.md)).
+Each entry records who did it (a username, the panel/scheduler for automated actions, or the API key or Discord member that asked for a start, stop, or restart), which server it relates to, and when. The [dashboard](dashboard.md) shows the most recent entries; this page is the complete history. Operators and viewers only see entries for the servers they can view (plus panel-wide ones), and changes to who may do what (per-server permissions, what an API key may do, who may use the Discord bot) are shown to admins only. Lifecycle and alert events can also be forwarded to Discord (see [Integrations](integrations.md)).
 
 Because it captures security-relevant events (logins, 2FA changes, role and permission changes), the activity log is also your first stop if something looks off with an account.

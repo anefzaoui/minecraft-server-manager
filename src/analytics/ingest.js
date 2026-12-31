@@ -10,6 +10,7 @@ const db = require('../db');
 const serversService = require('../services/servers');
 const { followLogs, fetchLogs } = require('../docker/logs');
 const { classify } = require('./logClassifier');
+const sessionGaps = require('./sessionGaps');
 const logger = require('../logger')(path.basename(__filename));
 const { serializeError } = require('../utils/logSanitize');
 const { makeFailureThrottle } = require('../logger');
@@ -24,6 +25,7 @@ const DEDUPE_WINDOW_MS = 5000; // paired lines (logged-in/joined, lost-connectio
 const SECOND_JOIN_LINE_MS = 60_000; // a slow machine takes its time between the two
 
 const taps = new Map(); // serverId -> { stop }
+const unasked = new Set(); // read from the middle of a run: who is online must be asked once
 let pollTimer = null;
 let live = false;
 
@@ -272,8 +274,12 @@ async function syncTaps() {
     for (const [id, tap] of taps) {
       if (!running.has(id)) tap.stop(); // stream end handler does the cleanup
     }
+    for (const id of sessionGaps.serversWithOpenSessions()) {
+      if (!taps.has(id)) await closeMissedEnds(id);
+    }
     for (const id of running) {
       if (!taps.has(id)) {
+        unasked.add(id);
         await attach(id).catch((err) =>
           logger.warn('Attaching a log tap failed.', {
             serverId: id,
@@ -282,10 +288,31 @@ async function syncTaps() {
         );
       }
     }
+    for (const id of unasked) {
+      if (!running.has(id)) unasked.delete(id);
+      else if (taps.has(id)) await askWhoIsOnline(id);
+    }
     syncThrottle.ok(logger.info, 'The analytics tap sync recovered.');
   } finally {
     syncing = false;
   }
+}
+
+const gapFailed = (serverId) => (err) =>
+  logger.debug('Play sessions could not be matched with the server yet.', {
+    serverId,
+    err: serializeError(err, { includeStack: false }),
+  });
+
+/** End sessions of runs that ended without the panel seeing it. Tried again at the next sync. */
+async function closeMissedEnds(serverId) {
+  await sessionGaps.closeEndedRuns(serverId).catch(gapFailed(serverId));
+}
+
+/** Asked again at the next sync until the server answers. */
+async function askWhoIsOnline(serverId) {
+  const answered = await sessionGaps.matchOnlinePlayers(serverId).catch(gapFailed(serverId));
+  if (answered) unasked.delete(serverId);
 }
 
 /**
@@ -301,12 +328,14 @@ async function serverStarted(serverId) {
     closeAllSessions(serverId);
     old.stop();
   }
+  unasked.delete(serverId); // read from its first line on, there is nothing to ask
   await attach(serverId).catch((err) =>
     logger.warn('Attaching a log tap failed.', {
       serverId,
       err: serializeError(err, { includeStack: false }),
     })
   );
+  await closeMissedEnds(serverId);
 }
 
 /** Start live ingestion; re-syncs taps every 60 s as servers start/stop. */
