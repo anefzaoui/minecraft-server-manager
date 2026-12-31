@@ -21,7 +21,7 @@ Keep the Bedrock port and the game port different. Geyser can't share the Java p
 
 Geyser is a plugin for **Paper** (and Purpur or Spigot), and a mod for **Fabric** and **NeoForge**. Vanilla and Forge servers can't run it.
 
-Get the newest build from [geysermc.org/download](https://geysermc.org/download), upload it on the server's **Mods** tab, and restart the server. Keep it up to date: Bedrock updates itself on most devices, and an old Geyser turns new game versions away.
+Get the newest build from [geysermc.org/download](https://geysermc.org/download), upload it on the server's **Plugins** or **Mods** tab, and restart the server. Keep it up to date: Bedrock updates itself on most devices, and an old Geyser turns new game versions away.
 
 Geyser supports one Java version at a time, usually the newest. If your server runs an older version, also install [ViaVersion](https://geysermc.org/wiki/geyser/setup/).
 
