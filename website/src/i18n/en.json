@@ -842,7 +842,7 @@
         },
         {
           "q": "A mod update broke the server. Can I go back?",
-          "a": "Yes. Revert the mod from its row on the Mods tab and the previous build comes back from the shared library."
+          "a": "Yes. Open the menu of its row on the Mods tab, choose Revert to the Earlier Build, and the previous build comes back from the shared library."
         }
       ]
     },

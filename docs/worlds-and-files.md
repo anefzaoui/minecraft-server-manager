@@ -8,7 +8,7 @@
 
 The **Worlds** page is the world library: every saved world in one place. **Upload World** takes a `.zip` or `.tar` archive and finds the world inside it automatically, **Save to Library** snapshots a server's live world (it works while the server is running), and each library world can be renamed, downloaded, or installed to any server with **Install to…**. Installing either replaces the server's world (the server must be stopped, and its current world is backed up first) or adds it alongside, to activate later. A compatibility check runs before every install.
 
-A server's own **World → Worlds** tab lists the worlds on that server. From there you can activate another world (with the server stopped), download, duplicate, rename, or [shrink](world-shrink.md) a world, copy it to another server, delete an inactive one, and reset the active world with a new, kept, or custom seed (a safety backup is offered first). The same library sits below, with **Install Here**.
+A server's own **World → Worlds** tab lists the worlds on that server. From there you can activate another world (with the server stopped), download a world, delete an inactive one, and reset the active world with a new, kept, or custom seed (**Take a Safety Backup First** is already ticked). The **⋯** menu of a world has **Duplicate**, **Copy to Another Server…**, **Rename…**, and **[Shrink…](world-shrink.md)**. The same library sits below, with **Install Here**.
 
 ![Worlds](images/worlds.png)
 

@@ -60,10 +60,10 @@ A schedule works by the clock. An **automation** waits for something to happen o
 
 **Who may.** Adding, changing, testing, and deleting an automation takes the **Console** permission on that server. One that makes backups, restarts, or sends Discord messages also takes **Backups**, **Power**, or **Settings**. An automation acts for the person who last saved it or turned it on, and the panel checks their permissions again every time it runs. When they lose one, or their account is deleted, the automation turns itself off and says why. Whoever turns it on again takes it over.
 
-**First join** means that neither the panel's records nor the world hold that player yet. **Clones, blueprints, and restored servers** start without automations, and deleting a server deletes its automations.
+**A Player Joins for the First Time** means that neither the panel's records nor the world hold that player yet. **Clones, blueprints, and restored servers** start without automations, and deleting a server deletes its automations.
 
 ## When the server is asleep
 
 A [sleeping server](servers.md#sleeping-servers) is only empty, so schedules leave it alone where they can. A scheduled restart or command is skipped, and the server's history says so. A backup runs and leaves it asleep, a start starts it, and a stop switches it off, so joining no longer wakes it.
 
-Automations don't wake a server either. Falling asleep counts as **The server stops**, and **Everyone has left** goes on counting its minutes while the server sleeps, so a backup or a Discord message still comes. A restart or a console command is skipped, and the list says so. When a join has started the server, **The server is ready to play** comes as after any start.
+Automations don't wake a server either. Falling asleep counts as **The Server Stops**, and **Everyone Has Left** goes on counting its minutes while the server sleeps, so a backup or a Discord message still comes. A restart or a console command is skipped, and the list says so. When a join has started the server, **The Server Is Ready to Play** comes as after any start.
