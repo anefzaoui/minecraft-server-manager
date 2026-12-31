@@ -80,7 +80,7 @@
           },
           {
             "title": "Guided creation wizard",
-            "body": "Simple or Advanced mode, with every image setting explained in plain English before you pick it. An admin can set a default for each one.",
+            "body": "A name, what it runs, and Create. Advanced Options has every image setting, explained in plain English before you pick it. An admin can set a default for each one.",
             "icon": "wand"
           },
           {
@@ -728,7 +728,7 @@
       "items": [
         {
           "title": "Pick Paper in the Wizard",
-          "body": "Open Create a Server, stay on the Vanilla tab, choose Paper or Purpur, and pick a Minecraft version. A free game port and sensible memory are filled in for you."
+          "body": "Open Create a Server, stay on the Vanilla or Plugins tab, choose Paper or Purpur, and pick a Minecraft version. A free game port and sensible memory are filled in for you."
         },
         {
           "title": "Add Your Plugins",
@@ -883,10 +883,10 @@
       },
       {
         "title": "Memory Sized for Modded",
-        "body": "Each server has two numbers: the Java heap and the container memory limit. Java needs memory beyond the heap, about 1.5 to 2 GB on a large modpack, and a container with no headroom is killed the moment Java reaches for it. The wizard sets the limit 50 percent above the heap and at least 1 GB above it, and the panel refuses a container limit that is not above the heap. A kitchen-sink pack of 150 to 300 mods wants a 6 to 8 GB heap.",
+        "body": "Each server has two numbers: the memory for Minecraft and the container memory limit. Java needs some memory beside the first one, about 1.5 to 2 GB on a large modpack, and a container with no headroom is killed the moment Java reaches for it. The wizard sets the limit 50 percent above the memory for Minecraft and at least 1 GB above it, and the panel refuses a limit that is not above it. A kitchen-sink pack of 150 to 300 mods wants 6 to 8 GB for Minecraft.",
         "points": [
           "A server stopped for running out of memory is recorded as exactly that in its history.",
-          "Set a smaller initial heap to see memory follow real use."
+          "Set a smaller Memory at the Start to see memory follow real use."
         ]
       },
       {
@@ -905,7 +905,7 @@
         },
         {
           "title": "Give It Enough Memory",
-          "body": "Set the Java heap for the size of your mod list. The container limit follows, 50 percent and at least 1 GB above it."
+          "body": "Set the memory for Minecraft for the size of your mod list. The container limit follows, 50 percent and at least 1 GB above it."
         },
         {
           "title": "Add Mods or Import a Zip",
@@ -922,7 +922,7 @@
         },
         {
           "q": "How much memory does a Forge server need?",
-          "a": "A light pack of 40 to 80 mods runs well on a 4 GB heap in a 6 GB container. A pack of 150 to 300 mods wants 6 to 8 GB of heap and about 10 GB for the container."
+          "a": "A light pack of 40 to 80 mods runs well with 4 GB for Minecraft in a 6 GB container. A pack of 150 to 300 mods wants 6 to 8 GB for Minecraft and about 10 GB for the container."
         },
         {
           "q": "Can I pin a specific Forge build?",
@@ -1057,7 +1057,7 @@
         },
         {
           "title": "Pick the Version and Memory",
-          "body": "Choose the exact pack version. Give the Java heap room for the mod count; the container limit follows."
+          "body": "Choose the exact pack version. Give Minecraft enough memory for the mod count; the container limit follows."
         },
         {
           "title": "Create and Watch It Boot",
@@ -1144,7 +1144,7 @@
       },
       {
         "title": "Give It Enough Memory",
-        "body": "Modpacks need far more memory than a vanilla server, and a server has two numbers: the Java heap, and the container limit around it, which must be larger because Java uses memory beyond its heap. A light pack of 40 to 80 mods wants a 4 GB heap in a 6 GB container; a big kitchen-sink pack 6 to 8 GB of heap in 10 GB. The panel tells a server stopped for running out of memory apart from a crash, so you know which setting to change.",
+        "body": "Modpacks need far more memory than a vanilla server, and a server has two numbers: the memory for Minecraft, and the container limit around it, which must be larger because Java needs some memory beside it. A light pack of 40 to 80 mods wants 4 GB for Minecraft in a 6 GB container; a big kitchen-sink pack 6 to 8 GB in 10 GB. The panel tells a server stopped for running out of memory apart from a crash, so you know which setting to change.",
         "points": [
           "Set the memory in the wizard, and change it later in the server's settings.",
           "Leave memory for the operating system and the panel.",
@@ -1198,7 +1198,7 @@
       "items": [
         {
           "q": "How much RAM does a modpack server need?",
-          "a": "About 6 GB for a light pack of 40 to 80 mods and 10 GB for a big pack of 150 to 300, each with a smaller Java heap inside. Expert packs such as GregTech New Horizons want 16 GB. Leave room for the operating system too."
+          "a": "About 6 GB for a light pack of 40 to 80 mods and 10 GB for a big pack of 150 to 300, with a smaller part of it for Minecraft itself. Expert packs such as GregTech New Horizons want 16 GB. Leave room for the operating system too."
         },
         {
           "q": "Do my friends need the same modpack version?",
@@ -1232,7 +1232,7 @@
     "sections": [
       {
         "title": "What You Need",
-        "body": "The panel and its server image are published for arm64, so a 64-bit Raspberry Pi runs them like any other Linux machine. Memory is the limit that matters most: a vanilla or Paper server for up to ten players wants a 2 GB Java heap on a 4 GB machine, and a light modpack wants a 4 GB heap on a 6 GB machine. That puts a 4 GB Pi at the small end and an 8 GB Pi in the comfortable middle.",
+        "body": "The panel and its server image are published for arm64, so a 64-bit Raspberry Pi runs them like any other Linux machine. Memory is the limit that matters most: a vanilla or Paper server for up to ten players wants 2 GB for Minecraft on a 4 GB machine, and a light modpack wants a 4 GB heap on a 6 GB machine. That puts a 4 GB Pi at the small end and an 8 GB Pi in the comfortable middle.",
         "points": [
           "A Raspberry Pi 4 or 5 with 4 GB of memory or more. 8 GB if you want mods.",
           "A 64-bit operating system, such as 64-bit Raspberry Pi OS.",
@@ -1252,7 +1252,7 @@
       },
       {
         "title": "Keep an Eye on It",
-        "body": "The server's Monitoring tab shows ticks per second and milliseconds per tick, so you can see when the Pi is falling behind. The memory meter shows what the container really uses. Java claims its whole heap up front by default; if you would rather see memory follow real use, set a smaller initial heap in the server's Resources card. Daily backups are on from the first day.",
+        "body": "The server's Monitoring tab shows ticks per second and milliseconds per tick, so you can see when the Pi is falling behind. The memory meter shows what the container really uses. Minecraft takes all of its memory at the start by default; if you would rather see memory follow real use, set a smaller Memory at the Start in the server's Resources card. Daily backups are on from the first day.",
         "shot": "overview"
       }
     ],
@@ -1282,7 +1282,7 @@
       "items": [
         {
           "q": "Will a Raspberry Pi 3 work?",
-          "a": "It is not a good fit. A Pi 3 has 1 GB of memory, while even a small vanilla or Paper server wants a 2 GB heap on a 4 GB machine. Use a Pi 4 or 5 with 4 GB or more."
+          "a": "It is not a good fit. A Pi 3 has 1 GB of memory, while even a small vanilla or Paper server wants 2 GB for Minecraft on a 4 GB machine. Use a Pi 4 or 5 with 4 GB or more."
         },
         {
           "q": "Do I need a 64-bit operating system?",
@@ -1290,7 +1290,7 @@
         },
         {
           "q": "Can I run a big modpack on a Pi?",
-          "a": "Large packs want 6 to 8 GB of Java heap and around 10 GB of memory in total, more than any Pi has. Stick to Paper or a light Fabric setup."
+          "a": "Large packs want 6 to 8 GB for Minecraft and around 10 GB of memory in total, more than any Pi has. Stick to Paper or a light Fabric setup."
         },
         {
           "q": "How do players outside my home join?",
@@ -1376,7 +1376,7 @@
       "items": [
         {
           "q": "Can I host on the same PC I play on?",
-          "a": "Yes, as long as it has the memory for both. Give the server its heap plus headroom for Java, and leave enough for the game client. A vanilla server for a few friends wants about 4 GB to itself."
+          "a": "Yes, as long as it has the memory for both. Give the server the memory for Minecraft plus headroom for Java, and leave enough for the game client. A vanilla server for a few friends wants about 4 GB to itself."
         },
         {
           "q": "Why can friends on my Wi-Fi join but friends outside cannot?",
@@ -1504,9 +1504,9 @@
       },
       {
         "title": "Limits So One Server Cannot Starve the Rest",
-        "body": "Each server is its own Docker container with a CPU limit, a Java heap, and a hard memory limit above it. Docker cannot cap the disk use of a folder, so the panel does: every server has a disk quota, and an action that would push a server past it, like installing a mod or uploading a world, is blocked until space is freed. Turn on Stop the Server When Over Quota and a server that grows more than 10 percent past its quota is stopped and noted in its history.",
+        "body": "Each server is its own Docker container with a CPU limit, the memory for Minecraft, and a hard memory limit above it. Docker cannot cap the disk use of a folder, so the panel does: every server has a disk quota, and an action that would push a server past it, like installing a mod or uploading a world, is blocked until space is freed. Turn on Stop the Server When Over Quota and a server that grows more than 10 percent past its quota is stopped and noted in its history.",
         "points": [
-          "Per-server CPU, heap, and memory limit.",
+          "CPU, memory for Minecraft, and memory limit for each server.",
           "Panel-enforced disk quotas.",
           "Defaults for new servers adapt to the machine's memory.",
           "Sleep When Empty stops a server nobody plays on, and wakes it when somebody joins."
@@ -1529,11 +1529,11 @@
       "items": [
         {
           "title": "Add Up the Memory",
-          "body": "Sum each server's Java heap and its headroom, then leave room for the system. Servers that are stopped use no memory, so a weekend pack does not cost anything on weekdays."
+          "body": "Sum each server's memory for Minecraft and its headroom, then leave room for the system. Servers that are stopped use no memory, so a weekend pack does not cost anything on weekdays."
         },
         {
           "title": "Set Sensible Defaults",
-          "body": "An admin sets the heap, disk quota, and CPU limit every new server starts with under Settings, Defaults for New Servers."
+          "body": "An admin sets the memory, disk quota, and CPU limit every new server starts with under Settings, Defaults for New Servers."
         },
         {
           "title": "Open One Port Range",
@@ -1546,7 +1546,7 @@
       "items": [
         {
           "q": "How many servers can one machine run?",
-          "a": "Memory decides it first. Add up each running server's heap and its headroom: a small vanilla or Paper server wants about 4 GB in total, a light modpack about 6 GB. Stopped servers cost nothing."
+          "a": "Memory decides it first. Add up each running server's memory for Minecraft and its headroom: a small vanilla or Paper server wants about 4 GB in total, a light modpack about 6 GB. Stopped servers cost nothing."
         },
         {
           "q": "Can each server have its own admins?",

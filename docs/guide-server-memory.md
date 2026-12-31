@@ -93,12 +93,13 @@ server and is barely noticeable in play.
 ## In Minecraft Server Manager
 
 Each server has two separate fields, **Memory for Minecraft** (the Java heap) and **container memory limit**, precisely because
-they are different questions. The create wizard sets the container limit 50 percent above the heap
-for you, and at least 1 GB above it, and the panel refuses to save a server whose container limit is not above its heap, because
+they are different questions. The create wizard sets the container limit 50 percent above the memory for Minecraft,
+and at least 1 GB above it, and the panel refuses to save a server whose container limit is not above it, because
 that combination ends in exit code 137 rather than an error message.
 
-The memory meter on a server shows what the container is really using, with a note when the heap was
-claimed up front, so a pre-touched heap does not read as a runaway. A server that the kernel killed
+The memory meter on a server shows what the container is really using, with a note when Minecraft
+took all of its memory at the start, so a server that sits at its full size does not read as a runaway. **Memory at the Start**
+in the server's settings makes it begin with less. A server that the kernel killed
 for memory is recorded as exactly that in the history, rather than as a mystery crash.
 
 Related: [creating and managing servers](servers.md),

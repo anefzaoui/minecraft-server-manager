@@ -273,11 +273,11 @@ pm2 save
     <td><img src="docs/screenshots/07-worlds.png" alt="Worlds"><br><sub><b>Worlds</b>: reset/re-roll with a custom or random seed, duplicate, and a shared world library.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/09-settings.png" alt="Settings"><br><sub><b>Settings</b>: the full image env catalog with plain-English help, resource sliders, and a MOTD editor.</sub></td>
+    <td><img src="docs/screenshots/09-settings.png" alt="Settings"><br><sub><b>Settings</b>: the full image env catalog with plain-English help, resource sliders, and an editor for the message in the server list.</sub></td>
     <td><img src="docs/screenshots/08-backups.png" alt="Backups"><br><sub><b>Backups</b>: save-safe archives with retention classes and one-click restore.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/10-history.png" alt="History"><br><sub><b>History</b>: every action is a structured event with its actor and captured log excerpts.</sub></td>
+    <td><img src="docs/screenshots/10-history.png" alt="History"><br><sub><b>History</b>: every action is a structured event that says who did it, with captured log excerpts.</sub></td>
     <td><img src="docs/screenshots/11-chat-commands.png" alt="Custom chat commands"><br><sub><b>Custom chat commands</b>: owner-defined <code>!triggers</code> (RTP, warp, console) with cooldowns &amp; permissions.</sub></td>
   </tr>
   <tr>
@@ -321,8 +321,8 @@ Not affiliated with any of them.
   stops, health-aware status, and crash detection with backoff. **Stop**, **Restart**, and **Rebuild Server** ask first when
   people are playing, and say how many. The game port can be changed later
   ([how](#ports-at-a-glance)).
-- **Guided wizard**: Simple mode (the common knobs) or Advanced mode with every environment variable the image
-  supports, each with plain-English help, plus a raw `KEY=value` escape hatch. Only non-default values are applied, and
+- **Guided wizard**: a name, what the server runs, and **Create**. **Advanced Options** has every environment variable the
+  image supports, each with plain-English help, plus a raw `KEY=value` escape hatch. Only non-default values are applied, and
   only Minecraft versions the server type has a build for are offered. An admin can set a
   [default for every setting](docs/servers.md#defaults-for-every-setting).
 - **Bring in a server**: an admin can copy a container that runs the `itzg/minecraft-server` image into the panel, with its
@@ -443,7 +443,7 @@ Not affiliated with any of them.
   punishes.
 - **Invites**: a paste-ready invite with the address and version, and a client `.mrpack` with the server already in the
   list. On a modpack server the invite names the pack to install instead.
-- **Status page**: an optional public page per server with its status, MOTD, version, uptime, and player count.
+- **Status page**: an optional public page per server with its status, its message in the server list, version, uptime, and player count.
 - **Blueprints (`.mcserver.zip`)**: a portable recipe of a server: configuration without secrets, the pinned pack, custom
   mods with their hashes, chosen config files, and optionally a world. Clone is an export and an import in one step.
 - **Storage & quotas**: use per server, the largest files, orphans, and trends. The panel enforces a disk quota per
@@ -645,7 +645,7 @@ world. Every file operation is contained to this root (path-guard enforced).
 
 ### Two memory limits
 
-- **Java heap** (`MEMORY`): what Minecraft may use.
+- **Memory for Minecraft** (the Java heap, `MEMORY`): what the game itself may use.
 - **Container limit** (Docker `HostConfig.Memory`): the hard cap; hitting it runs the server out of
   memory and stops it.
 
@@ -663,12 +663,12 @@ for three minutes after "Done" (each figure moved by under 50 MB in that time):
 | ------------------------------------------------------------- | ----------- |
 | Default (`MEMORY` only), with or without a flag preset        | ~2.6 GB     |
 | Aikar's flags plus `-XX:-AlwaysPreTouch` in Extra JVM options | ~1.95 GB    |
-| Aikar's flags plus `INIT_MEMORY=512M` ("Initial heap")        | ~1.4 GB     |
+| Aikar's flags plus `INIT_MEMORY=512M` ("Memory at the Start") | ~1.4 GB     |
 | No preset, `INIT_MEMORY=512M`                                 | ~1.25 GB    |
 
 Turning off pre-touch only delays the fill: Java still works through the whole heap over time and
 never hands it back (a Forge 1.20.1 server with a 4 GB heap and no preset read 3.7 GB after a week
-with nobody on). A smaller **Initial heap** (Resources card on Settings → Configuration) is the setting that changes what Java asks for, so that
+with nobody on). A smaller **Memory at the Start** (Resources card on Settings → Configuration) is the setting that changes what Java asks for, so that
 is the lever if you want idle memory to follow real use; the trade-off is that Aikar's flags
 recommend equal heaps for the steadiest tick times. Java also needs memory outside the heap: about
 0.5 GB on vanilla, 0.8 GB on Fabric packs with 80 to 110 mods, 1.5-2 GB on a large modpack, which is what the headroom above is for.

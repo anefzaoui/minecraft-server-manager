@@ -17,7 +17,7 @@ The wizard pre-fills the memory for Minecraft and the disk quota from **Defaults
 You choose:
 
 - A **name** (and an optional description, icon, and accent color). Tags to organize your fleet are added later, on the server's settings.
-- A **server type**: Vanilla, Paper, or Purpur on the **Vanilla** tab. For a modded server, the **From Mods** tab picks the loader (Fabric, Forge, NeoForge, Quilt, or [Cleanroom](#cleanroom-servers)), the Minecraft version, and a loader build (the latest, or a specific one), then lets you search for mods.
+- A **server type**: Vanilla, or Paper or Purpur for plugins, on the **Vanilla or Plugins** tab. A line under each one says what it is for. For a modded server, the **From Mods** tab picks the loader (Fabric, Forge, NeoForge, Quilt, or [Cleanroom](#cleanroom-servers)), the Minecraft version, and a loader build (the latest, or a specific one), then lets you search for mods.
 - A **Minecraft version**: `LATEST`, a snapshot, or a specific version (betas and alphas included).
 - A **game port**: a free one is suggested. If you leave it as suggested and something takes that port before the server first starts, the server moves to the next free one and its history says so. A port you type yourself never changes on its own. The remote console (RCON) uses the port 1000 higher (by default). You can change it later (see [Changing the game port](#changing-the-game-port)).
 - **Resources**: the memory for Minecraft, which is the Java heap (the container memory limit is set 50% above it, and at least 1 GB above it) and a disk quota.

@@ -106,7 +106,7 @@ To add several in one go:
 
 Restart the server once at the end to load them all.
 
-The **Configs** tab has a search too, for mods and for files. Mods that have no config file are listed at the end. A long config file gets its own search for settings.
+The **Configs** tab has a search too, for mods or plugins and for files. Those without a config file are listed at the end. A long config file gets its own search for settings.
 
 ## Changing a mod's config file
 
@@ -114,7 +114,7 @@ Open a file on the **Configs** tab to change its settings in a form, or press **
 
 If the server or somebody else saved the file while you had it open, the panel asks **Save over the newer file?** first. **Save Anyway** replaces their changes with yours. To keep theirs, cancel, close the file, and open it again.
 
-Most mods read their config at the next start, so restart the server afterwards.
+Most mods and plugins read their config at the next start, so restart the server afterwards.
 
 A `.jar` or `.zip` that is damaged or was cut off is refused with its name, and the others of the same upload or zip are added. The panel looks at the list of files at the end of the archive, so this is quick for large files too. Download the refused one again.
 

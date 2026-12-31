@@ -94,7 +94,7 @@ is wrong.
 ## In Minecraft Server Manager
 
 The creation wizard asks what you want to run and picks the Java version from the table above, so the
-mismatch never happens by accident. Vanilla, Paper and Purpur are on its **Vanilla** tab; the
+mismatch never happens by accident. Vanilla, Paper and Purpur are on its **Vanilla or Plugins** tab; the
 **From Mods** tab takes Fabric, Forge, NeoForge, Quilt or
 [Cleanroom](servers.md#cleanroom-servers), with the Minecraft version and a loader build (the latest,
 or one you pin). Installing a pack from CurseForge, Modrinth or GT New Horizons
