@@ -346,11 +346,10 @@ function init() {
   }
 
   function resources() {
-    const heapMb = Number(document.getElementById('wz-ram').value);
     const quotaRaw = document.getElementById('wz-quota').value.trim();
     return {
-      heapMb,
-      containerMemoryMb: Math.round((heapMb * 1.5) / 512) * 512,
+      // The panel works out the container's memory limit from it.
+      heapMb: Number(document.getElementById('wz-ram').value),
       // Blank = "use the admin-configured default", not a hard 0 (which means
       // quota off) - an empty field must never silently flip the quota off.
       diskQuotaGb: quotaRaw === '' ? undefined : Number(quotaRaw),
@@ -374,7 +373,6 @@ function init() {
       type,
       mcVersion: document.getElementById('wz-version')?.value,
       heapMb: r.heapMb,
-      containerMemoryMb: r.containerMemoryMb,
       portGame: Number(portInput.value) || undefined, // the preview names the suggested ports
       ...(bedrockOn.checked ? { withBedrock: true, portBedrock: Number(bedrockInput.value) || undefined } : {}),
       env: collectSimpleEnv(),

@@ -11,6 +11,7 @@ const crypto = require('node:crypto');
 const net = require('node:net');
 
 const { normalizeLogLevel } = require('./logLevel');
+const { containerLimitFor } = require('../utils/memoryRoom');
 
 // A test process (node --test marks each file's process with NODE_TEST_CONTEXT)
 // must never bind to the real data folder: it would write secrets into it, run
@@ -145,8 +146,7 @@ function resolveDefaults() {
   // ~25% of host RAM for the heap, rounded to 512 MB, clamped to [1024, 8192].
   const autoHeap = Math.min(8192, Math.max(1024, Math.round((hostMb * 0.25) / 512) * 512));
   const heapMb = envHeap || autoHeap;
-  // Container limit sits ~50% above the heap (headroom before the OOM killer).
-  const containerMemoryMb = envContainer || Math.round((heapMb * 1.5) / 512) * 512;
+  const containerMemoryMb = envContainer || containerLimitFor(heapMb);
 
   return {
     heapMb,

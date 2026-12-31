@@ -29,7 +29,9 @@ that overhead. In Docker that shows up as exit code 137, and in the logs as noth
 process simply vanishes mid-sentence. People usually blame a mod.
 
 A safe rule: **heap plus 25 percent, and at least one spare gigabyte.** An 8 GB heap wants a 10 GB
-machine.
+machine. The spare gigabyte matters most for small servers, because the overhead doesn't shrink with
+the heap: fresh Paper 1.21.8 servers without plugins used 0.65 to 0.8 GB beside a 1 GB or 2 GB heap during
+their first start, with and without Aikar's flags.
 
 ## More RAM is not more performance
 
@@ -86,7 +88,7 @@ server and is barely noticeable in play.
 
 Each server has two separate fields, **Java heap** and **container memory limit**, precisely because
 they are different questions. The create wizard sets the container limit 50 percent above the heap
-for you, and the panel refuses to save a server whose container limit is not above its heap, because
+for you, and at least 1 GB above it, and the panel refuses to save a server whose container limit is not above its heap, because
 that combination ends in exit code 137 rather than an error message.
 
 The memory meter on a server shows what the container is really using, with a note when the heap was

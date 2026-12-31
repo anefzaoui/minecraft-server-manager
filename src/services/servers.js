@@ -28,6 +28,7 @@ const { withSaveLock } = require('./serverLocks');
 const logger = require('../logger')(path.basename(__filename));
 const { serializeError } = require('../utils/logSanitize');
 const { dirSize } = require('../utils/statSizes');
+const { memoryFor } = require('../utils/memoryRoom');
 const { propEnvMap, envPropMap } = require('../config/field-catalog');
 const cleanroom = require('./cleanroom');
 
@@ -219,11 +220,12 @@ function previewCreateSpec(input) {
   const javaTag = input.javaTag || pickJavaTag(input.mcVersion || 'LATEST', input.type || 'VANILLA');
   const image = images.imageRef(javaTag);
   const defaults = settings.getDefaults();
+  const memory = memoryFor(input, defaults);
   const env = { ...(input.env || {}) };
   env.EULA = 'TRUE';
   env.TYPE = input.type || 'VANILLA';
   if (input.mcVersion && input.mcVersion !== 'LATEST') env.VERSION = input.mcVersion;
-  env.MEMORY = `${input.heapMb ?? defaults.heapMb}M`;
+  env.MEMORY = `${memory.heapMb}M`;
   if (input.portBedrock) env.JVM_DD_OPTS = geyserProperties(env, input.portBedrock);
   env.ENABLE_RCON = 'true';
   env.RCON_PASSWORD = '(generated at creation)';
@@ -232,7 +234,7 @@ function previewCreateSpec(input) {
     network: input.networkName || null,
     image,
     resources: {
-      memoryMb: input.containerMemoryMb ?? defaults.containerMemoryMb,
+      memoryMb: memory.containerMemoryMb,
       swapMb: input.containerSwapMb ?? 0,
       cpus: input.cpus ?? defaults.cpus,
     },
@@ -439,6 +441,7 @@ async function createServerImpl(
 
     const rconPassword = secrets.generatePassword();
     const defaults = settings.getDefaults();
+    const memory = memoryFor(input, defaults);
 
     db.run(
       `INSERT INTO servers (id, display_name, description, icon, accent, tags_json, type, mc_version,
@@ -462,8 +465,8 @@ async function createServerImpl(
       input.portQuery || null,
       picked.bedrock,
       secrets.encrypt(rconPassword),
-      input.heapMb ?? defaults.heapMb,
-      input.containerMemoryMb ?? defaults.containerMemoryMb,
+      memory.heapMb,
+      memory.containerMemoryMb,
       input.containerSwapMb ?? 0,
       input.cpus ?? defaults.cpus,
       (input.diskQuotaGb ?? defaults.diskQuotaGb) * 1024 ** 3,

@@ -264,6 +264,7 @@ function clientLocalization() {
 // without editing .env. "Restore" drops the overrides back to the built-ins.
 
 const config = require('../config');
+const { containerLimitFor } = require('../utils/memoryRoom');
 const DEFAULTS_KEY = 'panel_defaults';
 
 const DEFAULT_FIELDS = ['heapMb', 'containerMemoryMb', 'cpus', 'diskQuotaGb', 'quotaWarnPct', 'quotaCriticalPct'];
@@ -297,7 +298,12 @@ let defaultsCache = null;
 
 /** The effective per-instance defaults: built-in/env base layered with saved overrides. */
 function getDefaults() {
-  if (!defaultsCache) defaultsCache = { ...config.defaults, ...sanitizeDefaults(get(DEFAULTS_KEY, {})) };
+  if (!defaultsCache) {
+    const saved = sanitizeDefaults(get(DEFAULTS_KEY, {}));
+    // A heap saved without a limit gets one that fits it.
+    const limit = saved.heapMb ? { containerMemoryMb: containerLimitFor(saved.heapMb) } : {};
+    defaultsCache = { ...config.defaults, ...limit, ...saved };
+  }
   return { ...defaultsCache };
 }
 

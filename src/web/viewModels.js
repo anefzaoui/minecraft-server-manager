@@ -388,12 +388,14 @@ function packFromRow(pack, check) {
 /** Heap-vs-limit facts for the memory meters. */
 function memoryVM(s) {
   const plan = require('../services/jvm').heapPlan(s.env, s.heap_mb);
+  const { MIN_ROOM_MB } = require('../utils/memoryRoom');
   const limit = Number(s.container_memory_mb) || 0;
   return {
     heapMb: plan.heapMb,
     initMb: plan.initMb,
     growsOnDemand: plan.growsOnDemand,
     note: plan.note,
+    minRoomMb: MIN_ROOM_MB,
     // Where the heap sits on a meter whose full width is the container limit.
     heapPct: limit && plan.heapMb ? Math.min(100, Math.round((plan.heapMb / limit) * 100)) : 0,
   };
