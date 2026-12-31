@@ -33,10 +33,10 @@
     {{#if storage.trend.length}}
       <div class="flex h-24 items-end gap-1">
         {{#each storage.trend}}
-          <div class="flex-1 rounded-t bg-diamond-500/70" style="height: {{this}}%" title="{{this}}% of the largest scan."></div>
+          <div class="flex-1 rounded-t bg-diamond-500/70" style="height: {{height}}%" data-tip="{{bytes size}}."></div>
         {{/each}}
       </div>
-      <p class="help">GB used over the last scans. Snapshots recorded on every scan.</p>
+      <p class="help">The size of the data folder at each of the last {{storage.trend.length}} scans, the newest at the right.</p>
     {{else}}
       <p class="grid h-24 place-items-center text-sm text-ink-faint">No scans recorded yet. Run one to start the trend.</p>
     {{/if}}
@@ -45,16 +45,22 @@
 
 <div class="grid gap-4 lg:grid-cols-2">
   <div class="card">
-    <div class="border-b border-line p-3 font-semibold">By Category</div>
+    <h3 class="border-b border-line px-4 py-3 font-semibold">By Category</h3>
     <div class="overflow-x-auto">
-      <table class="table-base table-stack">
+      <table class="table-base table-stack" data-table="storage-categories" data-table-noun="category|categories" data-table-bar="none">
+        <thead><tr>
+          <th data-col="name" data-locked>Category</th>
+          <th data-col="share" data-type="number" data-first="desc">Share</th>
+          <th data-col="size" data-type="size" data-first="desc" class="text-right">Size</th>
+          <th data-col="actions" data-type="none"><span class="sr-only">Actions</span></th>
+        </tr></thead>
         <tbody>
           {{#each storage.categories}}
             <tr>
-              <td data-th=""><div class="font-medium">{{name}}</div><div class="break-all font-mono text-xs text-ink-faint">{{path}}</div></td>
-              <td data-th="" class="sm:w-40"><div class="meter"><div class="bg-diamond-400" style="width: {{pct size ../storage.totalUsed}}%"></div></div></td>
-              <td data-th="" class="text-ink-faint sm:w-24 sm:text-right">{{bytes size}}</td>
-              <td data-th="" class="sm:w-10 sm:text-right"><a class="btn btn-ghost btn-sm" href="{{link}}" data-tip="Open in the global file manager.">{{{icon 'folder-open' 'size-3.5'}}}</a></td>
+              <td data-th="" data-text="{{name}}" data-search="{{path}}"><div class="min-w-0"><div class="font-medium">{{name}}</div><div class="break-all font-mono text-xs text-ink-faint">{{path}}</div></div></td>
+              <td data-th="Share" data-value="{{pct size ../storage.totalUsed}}" class="sm:w-40"><div class="flex w-36 items-center gap-2"><div class="meter"><div class="bg-diamond-400" style="width: {{pct size ../storage.totalUsed}}%"></div></div><span class="w-9 shrink-0 text-right text-xs tabular-nums text-ink-faint">{{pct size ../storage.totalUsed}}%</span></div></td>
+              <td data-th="Size" data-value="{{size}}" class="whitespace-nowrap text-right text-ink-faint">{{bytes size}}</td>
+              <td data-th="" class="text-right sm:w-10"><a class="btn btn-ghost btn-sm" href="{{link}}" data-tip="Open in the file manager." aria-label="Open {{name}} in the file manager">{{{icon 'folder-open' 'size-3.5'}}}</a></td>
             </tr>
           {{/each}}
         </tbody>
@@ -64,7 +70,7 @@
 
   <div class="space-y-4">
     <div class="card">
-      <div class="border-b border-line p-3 font-semibold">One-Click Cleanup</div>
+      <h3 class="border-b border-line px-4 py-3 font-semibold">One-Click Cleanup</h3>
       <div class="divide-y divide-line">
         {{#each storage.cleanup}}
           <div class="flex items-center gap-3 p-3 text-sm">
@@ -76,32 +82,50 @@
     </div>
 
     <div class="card">
-      <div class="border-b border-line p-3 font-semibold">Quota Status (All Servers)</div>
+      <h3 class="border-b border-line px-4 py-3 font-semibold">Server Quotas</h3>
+      {{#if servers.length}}
       <div class="overflow-x-auto">
-        <table class="table-base table-stack">
+        <table class="table-base table-stack" data-table="storage-quotas" data-table-noun="server|servers">
+          <thead><tr>
+            <th data-col="name" data-locked data-filter="none">Server</th>
+            <th data-col="full" data-type="number" data-first="desc" data-tip="How much of its quota the server uses.">Full</th>
+            <th data-col="used" data-type="size" data-first="desc" class="text-right">Used</th>
+            <th data-col="quota" data-type="size" data-first="desc" class="text-right">Quota</th>
+          </tr></thead>
           <tbody>
             {{#each servers}}
               <tr>
-                <td data-th=""><a class="font-medium text-link hover:underline" href="/servers/{{id}}">{{name}}</a></td>
-                <td data-th="" class="sm:w-40"><div class="meter"><div class="{{meterColor disk.used disk.quota}}" style="width: {{pct disk.used disk.quota}}%"></div></div></td>
-                <td data-th="" class="text-xs text-ink-faint sm:w-32 sm:text-right">{{bytes disk.used}}{{#if disk.quota}} / {{bytes disk.quota}}{{else}} (no quota){{/if}}</td>
+                <td data-th="" data-text="{{name}}"><a class="font-medium text-link [overflow-wrap:anywhere] hover:underline" href="/servers/{{id}}">{{name}}</a></td>
+                {{#if disk.quota}}
+                  <td data-th="Full" data-value="{{pct disk.used disk.quota}}"><div class="flex w-32 items-center gap-2"><div class="meter"><div class="{{meterColor disk.used disk.quota}}" style="width: {{pct disk.used disk.quota}}%"></div></div><span class="w-9 shrink-0 text-right text-xs tabular-nums text-ink-faint">{{pct disk.used disk.quota}}%</span></div></td>
+                {{else}}
+                  <td data-th="Full" data-value="" class="text-ink-faint">-</td>
+                {{/if}}
+                <td data-th="Used" data-value="{{disk.used}}" class="whitespace-nowrap text-right text-ink-faint">{{bytes disk.used}}</td>
+                <td data-th="Quota" data-value="{{#if disk.quota}}{{disk.quota}}{{/if}}" class="whitespace-nowrap text-right text-ink-faint">{{#if disk.quota}}{{bytes disk.quota}}{{else}}None{{/if}}</td>
               </tr>
-            {{else}}
-              <tr><td data-th="" class="p-6 text-center text-ink-faint">No servers yet. Per-server quotas appear here once you create one.</td></tr>
             {{/each}}
           </tbody>
         </table>
       </div>
+      {{else}}
+        <p class="p-6 text-center text-sm text-ink-faint">No servers yet. Per-server quotas appear here once you create one.</p>
+      {{/if}}
     </div>
   </div>
 </div>
 
 <div class="card mt-6">
-  <div class="border-b border-line p-3 font-semibold">Largest Files</div>
+  <h3 class="border-b border-line px-4 py-3 font-semibold">Largest Files</h3>
   <div class="overflow-x-auto">
-    <table class="table-base table-stack">
+    <table class="table-base table-stack" data-table="storage-largest" data-table-noun="file|files">
+      <thead><tr>
+        <th data-col="file" data-locked data-filter="none">File</th>
+        <th data-col="size" data-type="size" data-first="desc" data-sort="desc" class="text-right">Size</th>
+        <th data-col="actions" data-type="none"><span class="sr-only">Actions</span></th>
+      </tr></thead>
       <tbody id="largest-files-body">
-        <tr><td data-th="" class="p-6 text-center text-ink-faint">Finding the largest files…</td></tr>
+        <tr><td data-th="" colspan="3" class="text-ink-faint"><p class="w-full py-4 text-center">Finding the largest files…</p></td></tr>
       </tbody>
     </table>
   </div>

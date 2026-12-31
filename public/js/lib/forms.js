@@ -26,6 +26,7 @@ let ids = 0;
 // ---- Errors beside the field ----------------------------------------------
 
 const messages = new WeakMap(); // field -> its message element
+const setDuring = new WeakMap(); // field -> the event in which a page last said something about it
 
 /** The element that stands for a field on screen (the picker button of a select, the frame of a password field). */
 function faceOf(field) {
@@ -54,6 +55,7 @@ function messagePlace(field) {
 export function fieldError(field, message = '') {
   const face = faceOf(field);
   const old = messages.get(field);
+  setDuring.set(field, window.event);
   if (!message) {
     field.removeAttribute('aria-invalid');
     face.removeAttribute('aria-invalid');
@@ -173,14 +175,18 @@ document.addEventListener(
 );
 
 const edited = new WeakSet();
+/** Check a field that has a message again, unless the page's own listener wrote it for this very event. */
+const recheck = (field, e) => {
+  if (messages.has(field) && setDuring.get(field) !== e) fieldError(field, messageFor(field));
+};
 document.addEventListener('input', (e) => {
   const field = e.target;
   if (!field.matches?.(FIELD)) return;
   edited.add(field);
-  if (messages.has(field)) fieldError(field, messageFor(field));
+  recheck(field, e);
 });
 document.addEventListener('change', (e) => {
-  if (e.target.matches?.(FIELD) && messages.has(e.target)) fieldError(e.target, messageFor(e.target));
+  if (e.target.matches?.(FIELD)) recheck(e.target, e);
 });
 // Someone leaves a field they changed: say what's wrong now, not at the end. An empty one can wait.
 document.addEventListener('focusout', (e) => {

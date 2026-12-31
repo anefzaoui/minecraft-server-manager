@@ -122,6 +122,63 @@ const ADMIN_ONLY_TABS = new Set(['chatbot']);
 // Automation history lines that need a look, on the Automations tab.
 const AUTOMATION_TROUBLE = new Set(['automation-failed', 'automation-off', 'automation-paused']);
 
+// The table searches and sorts these in the browser; the page says so when there are more.
+const BACKUPS_LISTED = 500;
+const BACKUP_REASONS = {
+  manual: 'Manual',
+  scheduled: 'Scheduled',
+  'pre-update': 'Pre-update',
+  'pre-restore': 'Safety',
+};
+
+/**
+ * Tells servers with the same name apart in a list of backups: a deleted one by the day it
+ * was deleted, a live one by its port. Nothing for a name only one server has.
+ */
+function serverHints(rows) {
+  const servers = new Map(rows.map((b) => [b.server_id, b]));
+  const sameName = new Map();
+  for (const b of servers.values()) sameName.set(b.display_name, (sameName.get(b.display_name) || 0) + 1);
+  const when = new Intl.DateTimeFormat('en-US', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: require('../../services/settings').getTimezone(),
+  });
+  return (b) => {
+    if (sameName.get(b.display_name) < 2) return '';
+    return b.deleted_at
+      ? `deleted ${when.format(new Date(`${b.deleted_at.replace(' ', 'T')}Z`))}`
+      : `port ${b.port_game}`;
+  };
+}
+
+/** One row of views/partials/backups/list.hbs, from a backup with its server's name. */
+function backupVM(b, canManage, hint) {
+  return {
+    id: b.id,
+    serverId: b.server_id,
+    server: b.display_name,
+    deleted: Boolean(b.deleted_at),
+    hint: hint || '',
+    // What the Server filter lists: one entry per server.
+    serverLabel: hint || b.deleted_at ? `${b.display_name} (${hint || 'deleted'})` : b.display_name,
+    file: b.filename,
+    size: b.size_bytes,
+    reason: b.reason,
+    // Backups before automatic mod updates have a limit of their own.
+    reasonLabel: b.for_mods ? 'Pre-update (Mods)' : BACKUP_REASONS[b.reason] || b.reason,
+    note: b.note || '',
+    ts: b.created_at,
+    canManage: Boolean(canManage),
+  };
+}
+
+/** The servers whose worlds this person may change: what a world can be installed on or saved from. */
+const worldTargets = (user, servers = []) =>
+  servers
+    .filter((s) => permissions.can(user, s.id, 'content'))
+    .map((s) => ({ id: s.id, name: s.name, flavor: s.flavor, status: s.status }));
+
 /** Build the two-level nav (top groups + contextual sub-nav) for a given active tab. */
 // Sub-nav entries that need a per-server capability beyond `view`.
 const CAP_TABS = { files: 'files', configs: 'files' };
@@ -620,12 +677,9 @@ router.get(
       context.libraryWorlds = worldsService.libraryWorlds({ visibleServerIds: res.locals.visibleServerIds });
       // Copy-to target list, serialized in one piece by the json helper - the
       // view used to hand-assemble this JSON attribute field by field.
-      context.serverOptions = (res.locals.servers || []).map((s) => ({
-        id: s.id,
-        name: s.name,
-        flavor: s.flavor,
-        status: s.status,
-      }));
+      context.serverOptions = worldTargets(req.user, res.locals.servers);
+      // An upload lands in the library, which a read-only account can't change.
+      context.canUploadWorld = req.user.role !== 'viewer';
     } else if (tab === 'files') {
       // File browsing exposes raw server files (names/sizes/types/downloads),
       // so only accounts holding the `files` capability get a listing here -
@@ -934,15 +988,13 @@ router.get(
       };
     } else if (tab === 'backups') {
       context.backups = db
-        .all('SELECT * FROM backups WHERE server_id = ? ORDER BY created_at DESC LIMIT 50', row.id)
-        .map((b) => ({
-          id: b.id,
-          file: b.filename,
-          size: b.size_bytes,
-          reason: b.reason,
-          note: b.note,
-          ts: b.created_at,
-        }));
+        .all('SELECT * FROM backups WHERE server_id = ? ORDER BY created_at DESC LIMIT ?', row.id, BACKUPS_LISTED)
+        .map((b) => backupVM({ ...b, display_name: row.display_name }, perms.backups));
+      const sums = db.get(
+        'SELECT COUNT(*) AS n, COALESCE(SUM(size_bytes), 0) AS s FROM backups WHERE server_id = ?',
+        row.id
+      );
+      context.totals = { count: sums.n, bytes: sums.s };
       const rc = backupRetention.effective(row.id);
       context.retention = {
         keepScheduled: rc.keepScheduled,
@@ -951,6 +1003,7 @@ router.get(
         keepPreRestore: rc.keepPreRestore,
         maxAgeDays: rc.maxAgeDays,
         maxTotalGb: rc.maxTotalGb,
+        keepBeforeMods: require('../../services/backups').KEEP_BEFORE_MODS,
       };
       // Admins edit it here per field: the keys this server sets, and the
       // panel-wide values its blank fields follow.
@@ -987,17 +1040,15 @@ router.get('/modpacks', async (req, res) => {
 });
 
 router.get('/worlds', (req, res) => {
+  const targets = worldTargets(req.user, res.locals.servers);
   res.render('worlds', {
     title: 'Worlds',
     active: 'worlds',
     worlds: require('../../services/worlds').libraryWorlds({ visibleServerIds: res.locals.visibleServerIds }),
-    // Install/extract target list - one json call, not hand-assembled JSON.
-    serverOptions: (res.locals.servers || []).map((s) => ({
-      id: s.id,
-      name: s.name,
-      flavor: s.flavor,
-      status: s.status,
-    })),
+    serverOptions: targets,
+    // By permission, not by role. Without any server yet, the buttons say to create one first.
+    canInstall: targets.length > 0 || (req.user.role !== 'viewer' && !res.locals.servers?.length),
+    canManage: req.user.role !== 'viewer',
   });
 });
 
@@ -1026,6 +1077,9 @@ router.get('/updates', (req, res) => {
       .filter((u) => !u.serverId || res.locals.visibleServerIds.has(u.serverId))
       .map((u) => ({
         ...u,
+        // As the routes ask it: ignoring and mods are content, the server's own software is a setting.
+        canIgnore: permissions.can(req.user, u.serverId, 'content'),
+        canUpgrade: permissions.can(req.user, u.serverId, u.versionId || u.contentId ? 'content' : 'settings'),
         changelog: /^https?:\/\//i.test(u.changelog || '') ? u.changelog : null,
       })),
     lastChecked: checker.lastCheckedAt() || null,
@@ -1051,33 +1105,22 @@ router.get('/updates', (req, res) => {
 });
 
 router.get('/backups', (req, res) => {
-  // Bounded list (newest 200) with a separate totals query. The pre-audit code
-  // rendered every backup row the table held and derived the totals from that
-  // in-memory array - a fleet with months of retention materialized the whole
-  // table on every page load just to show the newest entries.
+  // Bounded list with a separate totals query: a fleet with months of retention
+  // must not put its whole table on every page load.
   const visible = JSON.stringify([...res.locals.visibleServerIds]);
   const totals = db.get(
     `SELECT COUNT(*) AS n, COALESCE(SUM(size_bytes), 0) AS s FROM backups
       WHERE server_id IN (SELECT value FROM json_each(?))`,
     visible
   );
-  const backups = db
-    .all(
-      `SELECT b.*, s.display_name, s.deleted_at FROM backups b JOIN servers s ON s.id = b.server_id
-        WHERE b.server_id IN (SELECT value FROM json_each(?)) ORDER BY b.created_at DESC LIMIT 200`,
-      visible
-    )
-    .map((b) => ({
-      id: b.id,
-      serverId: b.server_id,
-      server: b.display_name,
-      deleted: Boolean(b.deleted_at),
-      file: b.filename,
-      size: b.size_bytes,
-      reason: b.reason,
-      note: b.note,
-      ts: b.created_at,
-    }));
+  const rows = db.all(
+    `SELECT b.*, s.display_name, s.deleted_at, s.port_game FROM backups b JOIN servers s ON s.id = b.server_id
+        WHERE b.server_id IN (SELECT value FROM json_each(?)) ORDER BY b.created_at DESC LIMIT ?`,
+    visible,
+    BACKUPS_LISTED
+  );
+  const hint = serverHints(rows);
+  const backups = rows.map((b) => backupVM(b, permissions.can(req.user, b.server_id, 'backups'), hint(b)));
   res.render('backups', {
     title: 'Backups',
     active: 'backups',
@@ -1179,9 +1222,11 @@ router.get(
         lastScan: indexer.lastScan() || 'not yet',
         categories,
         breakdown,
-        largestFiles: [],
         cleanup,
-        trend: snapshots.map((s) => Math.max(4, Math.round((s.total_bytes / maxSnap) * 100))),
+        trend: snapshots.map((s) => ({
+          size: s.total_bytes,
+          height: Math.max(4, Math.round((s.total_bytes / maxSnap) * 100)),
+        })),
       },
     });
   })
@@ -1290,16 +1335,16 @@ router.get(
     const crumbs = listing.path
       ? listing.path.split('/').map((seg, i, a) => {
           const p = a.slice(0, i + 1).join('/');
-          return { name: seg, path: p, enc: encodeURIComponent(p) };
+          return { name: seg, path: p };
         })
       : [];
     res.render('files-global', {
       title: 'File Manager',
       active: 'storage',
-      files: listing.entries.map((e) => ({ ...e, enc: encodeURIComponent(e.path) })),
+      files: listing.entries,
       filePath: listing.path,
       crumbs,
-      parentEnc: crumbs.length > 1 ? crumbs[crumbs.length - 2].enc : '',
+      parentPath: crumbs.length > 1 ? crumbs[crumbs.length - 2].path : '',
     });
   })
 );

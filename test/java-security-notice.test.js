@@ -47,7 +47,7 @@ test('a server on the manual policy is told, on the Updates page, in the count a
   assert.equal(checker.listOutdated()[0].security, advisory.id);
   assert.match(await overview(), new RegExp(`data-java-fix="${ID}"`));
   const page = (await app.req('GET', '/updates', { cookie, headers: { Accept: 'text/html' } })).text;
-  assert.match(page, /Java security fix/);
+  assert.match(page, /Java Security Fix/);
 });
 
 test('ignoring that update silences it, a newer image brings it back', async () => {

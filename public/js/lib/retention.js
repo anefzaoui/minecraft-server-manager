@@ -5,8 +5,7 @@
 // is deleted before that choice, and Remove Now deletes only what was shown.
 //
 // initRetentionForm(form, { previewUrl, saveUrl, applyUrl, scope, onSaved })
-//   form:  element holding the [data-retention-key] inputs (each with a short
-//          data-name for messages) and a [data-retention-save] button. An input
+//   form:  element holding the [data-retention-key] inputs and a [data-retention-save] button. An input
 //          with data-inherit (a server's own limits) may be left blank: it then
 //          follows the panel-wide value and is sent as null.
 //   scope: 'panel' (default) or 'server', for the dialog's wording.
@@ -16,28 +15,14 @@
 //   currentUrl: optional GET returning { global } for those placeholders.
 
 import { toast } from './toast.js';
-import { friendlyError } from './errors.js';
 import { openModal } from './modal.js';
 import { setBusy } from './loading.js';
 import { fmtBytes } from './format.js';
 import { formatDate } from './datetime.js';
+import { checkFields, fieldError } from './forms.js';
+import { request } from './request.js';
 
-async function postJson(url, body, action) {
-  let res;
-  let data;
-  try {
-    res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify(body),
-    });
-    data = await res.json().catch(() => ({}));
-  } catch {
-    throw new Error(friendlyError(null, { action }));
-  }
-  if (!res.ok || data.ok === false) throw new Error(data.error || friendlyError(res, { action }));
-  return data;
-}
+const postJson = (url, body, action) => request('POST', url, body, action);
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -132,35 +117,30 @@ export function initRetentionForm(
     });
   }
 
-  /** The changed fields, {} when nothing changed, or null (after saying why) when one is invalid. */
+  /** The changed fields, {} when nothing changed, or null (each wrong one says why) when one is invalid. */
   function collect() {
+    if (!checkFields(form, { editedOnly: true })) return null;
     const body = {};
+    let wrong = null;
     for (const el of inputs) {
-      const name = el.dataset.name || 'This value';
-      const min = Number(el.dataset.min);
-      const max = Number(el.dataset.max);
-      const canBlank = 'inherit' in el.dataset;
-      // A typo like "1-" reads as an empty value; it must not pass as "blank".
-      if (el.validity && el.validity.badInput) {
-        toast(`${name} must be a whole number from ${min} to ${max}.`, { kind: 'error', timeout: 8000 });
-        el.focus();
-        return null;
-      }
-      const raw = el.value.trim();
       if (!el.dataset.edited) continue;
-      const key = el.dataset.retentionKey;
+      const raw = el.value.trim();
+      const canBlank = 'inherit' in el.dataset;
       if (raw === '' && canBlank) {
-        body[key] = null; // follow the panel-wide value
+        body[el.dataset.retentionKey] = null; // follow the panel-wide value
         continue;
       }
       const n = Number(raw);
-      if (raw === '' || !Number.isInteger(n) || n < min || n > max) {
-        const blank = canBlank ? ', or blank to use the panel-wide value' : '';
-        toast(`${name} must be a whole number from ${min} to ${max}${blank}.`, { kind: 'error', timeout: 8000 });
-        el.focus();
-        return null;
+      if (raw === '' || !Number.isInteger(n)) {
+        fieldError(el, `Enter a whole number from ${el.min} to ${el.max}.`);
+        wrong ||= el;
+        continue;
       }
-      body[key] = n;
+      body[el.dataset.retentionKey] = n;
+    }
+    if (wrong) {
+      wrong.focus();
+      return null;
     }
     return body;
   }

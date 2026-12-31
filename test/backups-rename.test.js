@@ -200,7 +200,7 @@ test('both backup pages render the rename affordance', async () => {
 
   const server = await app.req('GET', `/servers/${SERVER}/backups`, { cookie: opCookie });
   assert.equal(server.status, 200);
-  assert.match(server.text, /data-backup-rename/);
+  assert.match(server.text, /data-backup-action="rename"/);
 });
 
 test('a note is saved with the name, on its own, and can be cleared', async () => {

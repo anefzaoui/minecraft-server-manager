@@ -593,7 +593,7 @@ function listOutdated() {
         rows.push({
           serverId: server.id,
           server: server.display_name,
-          kind: 'Docker image',
+          kind: 'Docker Image',
           subjectType: 'image',
           subject: c.latest_name,
           current: shortId(c.current_version),
@@ -616,7 +616,7 @@ function listOutdated() {
         rows.push({
           serverId: server.id,
           server: server.display_name,
-          kind: 'Minecraft version',
+          kind: 'Minecraft Version',
           subjectType: 'mc_version',
           subject: 'Minecraft version',
           current: following ? installed : c.current_version,
@@ -636,7 +636,7 @@ function listOutdated() {
           rows.push({
             serverId: server.id,
             server: server.display_name,
-            kind: 'Loader build',
+            kind: 'Loader Build',
             subjectType: 'loader_build',
             subject: `${loader} build`,
             current: c.current_version,

@@ -1,11 +1,13 @@
 // Per-server Worlds tab: snapshot/upload, install from library, and per-world
 // actions (activate, download, duplicate, copy-to, rename, reset, delete).
 import { toast } from '../lib/toast.js';
-import { friendlyError } from '../lib/errors.js';
+import { askText } from '../lib/ask.js';
+import { checkFields, fieldError } from '../lib/forms.js';
 import { openModal } from '../lib/modal.js';
 import { confirmDialog } from '../lib/confirm.js';
 import { copyDone } from '../lib/leftOut.js';
 import { runTask } from '../lib/progress.js';
+import { request } from '../lib/request.js';
 import { setBusy, withBusy } from '../lib/loading.js';
 import { escapeHtml } from '../lib/format.js';
 import {
@@ -35,21 +37,19 @@ function init(serverId, serverName, serverStatus) {
   });
 
   // ---- Library section: install here ----
-  document.querySelectorAll('[data-lib-row]').forEach((row) => {
-    row.querySelector('[data-lib-install]')?.addEventListener('click', () => {
-      installWorldModal(row.dataset.id, row.dataset.name, { serverId, onDone: reload });
-    });
+  document.getElementById('worlds-table')?.addEventListener('click', (e) => {
+    const row = e.target.closest('[data-lib-install]')?.closest('[data-world-row]');
+    if (row) installWorldModal(row.dataset.id, row.dataset.name, { serverId, onDone: reload });
   });
 
-  // ---- Per-world actions ----
-  document.getElementById('server-worlds-table')?.addEventListener('click', async (e) => {
-    const row = e.target.closest('[data-world-row]');
-    if (!row) return;
-    const world = row.dataset.world;
-    const size = row.dataset.size;
+  // ---- Per-world actions, in the row and in its menu (which opens outside the table) ----
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-world-act]');
+    if (!btn) return;
+    const act = btn.dataset.worldAct;
+    const { world, size } = (btn.closest('[data-world-row]') || btn).dataset;
 
-    if (e.target.closest('[data-world-activate]')) {
-      const btn = e.target.closest('[data-world-activate]');
+    if (act === 'activate') {
       const ok = await confirmDialog({
         title: `Activate "${world}"?`,
         message: `The server will load "${world}" on its next start.${isRunning ? ' The server must be stopped first.' : ''}`,
@@ -61,16 +61,14 @@ function init(serverId, serverName, serverStatus) {
         toast(`"${world}" is now the active world. It loads on the next start.`);
         reload();
       }
-    } else if (e.target.closest('[data-world-download]')) {
+    } else if (act === 'download') {
       // Navigation download - no completion event exists, so busy the button
       // for the snapshot-prep window instead of leaving a dead-looking click.
-      const dlBtn = e.target.closest('[data-world-download]');
       toast('Preparing a consistent snapshot. The download starts when it is ready…', { kind: 'info', timeout: 8000 });
-      const restore = setBusy(dlBtn, 'Preparing…');
+      const restore = setBusy(btn);
       setTimeout(restore, 8000);
       location.href = `${base}/${encodeURIComponent(world)}/download`;
-    } else if (e.target.closest('[data-world-duplicate]')) {
-      const btn = e.target.closest('[data-world-duplicate]');
+    } else if (act === 'duplicate') {
       const ok = await confirmDialog({
         title: `Duplicate "${world}"?`,
         message: 'Makes a full copy of this world, including every dimension, on this server.',
@@ -78,20 +76,26 @@ function init(serverId, serverName, serverStatus) {
         confirmLabel: 'Duplicate',
       });
       if (!ok) return;
-      const res = await withBusy(btn, () => postJSON(`${base}/duplicate`, { world }));
-      if (res) {
+      // The menu it was picked from is closed: the button that opens it waits, also until the page reloads.
+      const row = [...document.querySelectorAll('#server-worlds-table [data-world-row]')].find(
+        (r) => r.dataset.world === world
+      );
+      const restore = setBusy(row?.querySelector('[data-menu]'));
+      toast(`Duplicating "${world}"…`, { kind: 'info', timeout: 8000 });
+      const res = await postJSON(`${base}/duplicate`, { world });
+      if (!res) restore();
+      else {
         copyDone(`Duplicated as "${res.name}" (${fmtBytes(res.sizeBytes)}).`, res.leftOut, reload);
       }
-    } else if (e.target.closest('[data-world-copy]')) {
+    } else if (act === 'copy') {
       copyToModal(world);
-    } else if (e.target.closest('[data-world-rename]')) {
+    } else if (act === 'rename') {
       renameModal(world);
-    } else if (e.target.closest('[data-world-shrink]')) {
+    } else if (act === 'shrink') {
       shrinkModal(world);
-    } else if (e.target.closest('[data-world-reset]')) {
+    } else if (act === 'reset') {
       resetModal(world, size);
-    } else if (e.target.closest('[data-world-delete]')) {
-      const btn = e.target.closest('[data-world-delete]');
+    } else if (act === 'delete') {
       const ok = await confirmDialog({
         title: `Delete world "${world}"?`,
         message: 'Removes this world and all of its dimensions from the server. It is not the active world.',
@@ -103,14 +107,11 @@ function init(serverId, serverName, serverStatus) {
       if (!ok) return;
       const restore = setBusy(btn);
       try {
-        const res = await fetch(`${base}/${encodeURIComponent(world)}`, { method: 'DELETE' });
-        const data = await res.json().catch(() => ({}));
-        if (res.ok && data.ok !== false) {
-          toast(`World "${world}" deleted (${fmtBytes(data.freedBytes)} freed).`);
-          reload();
-        } else {
-          toast(data.error || friendlyError(res, { action: 'delete that world' }), { kind: 'error' });
-        }
+        const data = await request('DELETE', `${base}/${encodeURIComponent(world)}`, undefined, 'delete that world');
+        toast(`World "${world}" deleted (${fmtBytes(data.freedBytes)} freed).`);
+        reload();
+      } catch (err) {
+        toast(err.message, { kind: 'error', timeout: 9000 });
       } finally {
         restore();
       }
@@ -124,18 +125,18 @@ function init(serverId, serverName, serverStatus) {
 
     const content = document.createElement('div');
     content.innerHTML = `
-      <label class="label">Target server</label>
-      <select class="input" data-c-target data-label="Copy world to server">
+      <label class="label" for="wc-target">Target server</label>
+      <select class="input" id="wc-target" data-c-target data-label="Copy world to server">
         ${targets.map((s) => `<option value="${escapeHtml(s.id)}" data-desc="${escapeHtml(s.flavor)} · ${escapeHtml(s.status)}">${escapeHtml(s.name)}</option>`).join('')}
       </select>
-      <label class="label mt-3">Install mode on the target</label>
-      <select class="input" data-c-mode data-label="Install mode">
+      <label class="label mt-3" for="wc-mode">Install mode on the target</label>
+      <select class="input" id="wc-mode" data-c-mode data-label="Install mode">
         <option value="replace" data-desc="Target must be stopped. Its current world is backed up first.">Replace Target's World</option>
         <option value="alongside" data-desc="Adds it next to the target's worlds. Activate it later.">Install Alongside</option>
       </select>
       <div class="mt-3 hidden" data-c-namewrap>
-        <label class="label">World folder name on the target</label>
-        <input class="input" data-c-name value="${escapeHtml(world)}" autocomplete="off">
+        <label class="label" for="wc-name">World folder name on the target</label>
+        <input class="input" id="wc-name" data-c-name value="${escapeHtml(world)}" autocomplete="off">
       </div>
       <p class="help">Works while this server is running. The panel takes a consistent snapshot, then installs it on the target through the library.</p>
       <div class="mt-3 hidden" data-c-progress><div class="meter meter-indeterminate"><div class="bg-grass-500" style="width:25%"></div></div></div>`;
@@ -148,6 +149,7 @@ function init(serverId, serverName, serverStatus) {
     openModal({
       title: `Copy "${world}" to Another Server`,
       content,
+      submitOnEnter: true,
       actions: [
         { label: 'Cancel', kind: 'ghost' },
         {
@@ -155,19 +157,21 @@ function init(serverId, serverName, serverStatus) {
           kind: 'primary',
           busyLabel: 'Copying…',
           onClick: async () => {
+            const name = content.querySelector('[data-c-name]');
             const body = {
               targetServerId: content.querySelector('[data-c-target]').value,
               mode: mode.value,
             };
             if (mode.value === 'alongside') {
-              body.newName = content.querySelector('[data-c-name]').value.trim();
+              body.newName = name.value.trim();
               if (!body.newName) {
-                toast('Give the copied world a folder name.', { kind: 'error' });
+                fieldError(name, 'Give the copied world a folder name.');
+                name.focus();
                 return false;
               }
             }
             content.querySelector('[data-c-progress]').classList.remove('hidden');
-            const done = await installWithConfirm(`${base}/copy-to`, body);
+            const done = await installWithConfirm(`${base}/copy-to`, body, name);
             if (!done) {
               content.querySelector('[data-c-progress]').classList.add('hidden');
               return false;
@@ -185,31 +189,20 @@ function init(serverId, serverName, serverStatus) {
 
   // ---- Rename ----
   function renameModal(world) {
-    const content = document.createElement('div');
-    content.innerHTML = `
-      <label class="label">New name for "${escapeHtml(world)}"</label>
-      <input class="input" data-r-name value="${escapeHtml(world)}" autocomplete="off">
-      <p class="help">The server must be stopped. Every dimension folder is renamed too, and if this is the active world, the server is pointed at the new name.</p>`;
-    const modal = openModal({
+    askText({
       title: 'Rename World',
-      content,
-      actions: [
-        { label: 'Cancel', kind: 'ghost' },
-        {
-          label: 'Rename',
-          kind: 'primary',
-          onClick: async () => {
-            const newName = content.querySelector('[data-r-name]').value.trim();
-            if (!newName || newName === world) return false;
-            const res = await postJSON(`${base}/rename`, { world, newName });
-            if (!res) return false;
-            toast(`World renamed to "${res.name}".`);
-            reload();
-          },
-        },
-      ],
+      label: `New name for "${world}"`,
+      value: world,
+      required: 'Give the world a name.',
+      help: 'The server must be stopped. Every dimension folder is renamed too, and if this is the active world, the server is pointed at the new name.',
+      submit: 'Rename',
+      busy: 'Renaming…',
+      run: async (newName) => {
+        const res = await request('POST', `${base}/rename`, { world, newName }, 'rename that world');
+        toast(`World renamed to "${res.name}".`);
+        reload();
+      },
     });
-    modal.body.querySelector('[data-r-name]').focus();
   }
 
   // ---- Shrink (remove rarely-visited chunks) ----
@@ -221,17 +214,17 @@ function init(serverId, serverName, serverStatus) {
         the seed the next time someone travels there.</p>
       <p class="help mt-2"><b>Back up first</b>. Anything a player built but barely stood in would be
         removed too.</p>
-      <div class="mt-3 grid grid-cols-2 gap-3">
+      <div class="mt-3 grid gap-3 sm:grid-cols-2">
         <div>
           <label class="label" for="sh-secs">Remove chunks visited under</label>
           <div class="flex items-center gap-1.5">
-            <input class="input w-20" id="sh-secs" type="number" min="1" max="3600" value="30">
+            <input class="input w-32" id="sh-secs" type="number" inputmode="numeric" min="1" max="3600" value="30" required data-stepper>
             <span class="text-sm text-ink-faint">seconds</span>
           </div>
         </div>
         <div>
           <label class="label" for="sh-keep">Always keep spawn (chunks)</label>
-          <input class="input w-24" id="sh-keep" type="number" min="0" max="256" value="8">
+          <input class="input w-32" id="sh-keep" type="number" inputmode="numeric" min="0" max="256" value="8" required data-stepper>
         </div>
       </div>
       ${
@@ -244,11 +237,10 @@ function init(serverId, serverName, serverStatus) {
       }
       <div class="mt-3 hidden rounded-md border border-line bg-inset/40 px-3 py-2 text-sm" data-sh-result></div>`;
     const resultEl = content.querySelector('[data-sh-result]');
-    const opts = () => {
-      const secs = Math.max(1, Math.min(3600, Number(content.querySelector('#sh-secs').value) || 30));
-      const keep = Math.max(0, Math.min(256, Number(content.querySelector('#sh-keep').value) || 0));
-      return { minInhabitedTicks: secs * 20, spawnKeepChunks: keep };
-    };
+    const opts = () => ({
+      minInhabitedTicks: Math.round(Number(content.querySelector('#sh-secs').value) * 20),
+      spawnKeepChunks: Math.round(Number(content.querySelector('#sh-keep').value)),
+    });
 
     openModal({
       title: `Shrink "${world}"`,
@@ -260,6 +252,7 @@ function init(serverId, serverName, serverStatus) {
           kind: 'ghost',
           busyLabel: 'Checking…',
           onClick: async () => {
+            if (!checkFields(content)) return false;
             // A dry run never touches the server, so it works while it's running too.
             const res = await postJSON(`${base}/${encodeURIComponent(world)}/shrink`, { dryRun: true, ...opts() });
             if (!res) return false;
@@ -282,16 +275,22 @@ function init(serverId, serverName, serverStatus) {
           kind: 'primary',
           busyLabel: 'Shrinking…',
           onClick: async () => {
-            const wrap = isRunning && content.querySelector('#sh-wrap')?.checked;
+            const wrap = isRunning && content.querySelector('#sh-wrap').checked;
+            if (!checkFields(content)) return false;
             if (isRunning && !wrap) {
-              toast('Tick the stop-and-restart option, or stop the server first.', { kind: 'error' });
+              fieldError(content.querySelector('#sh-wrap'), 'Tick this, or stop the server first.');
               return false;
             }
             try {
               const r = await runTask({
                 title: `Shrinking "${world}"…`,
                 start: () =>
-                  postJSON(`${base}/${encodeURIComponent(world)}/shrink`, { ...opts(), autoStopStart: Boolean(wrap) }),
+                  request(
+                    'POST',
+                    `${base}/${encodeURIComponent(world)}/shrink`,
+                    { ...opts(), autoStopStart: Boolean(wrap) },
+                    'shrink that world'
+                  ),
               });
               toast(
                 r && r.chunksRemoved
@@ -325,7 +324,7 @@ function init(serverId, serverName, serverStatus) {
         <select class="input" id="rw-seedmode" data-label="Seed">
           <option value="random" selected>New Random Seed (re-roll)</option>
           <option value="keep">Keep the Current Seed</option>
-          <option value="custom">Custom seed…</option>
+          <option value="custom">Custom Seed…</option>
         </select>
       </div>
       <div class="hidden" id="rw-customwrap">
@@ -362,9 +361,11 @@ function init(serverId, serverName, serverStatus) {
           busyLabel: 'Resetting…',
           onClick: async () => {
             const mode = seedMode.value;
-            const seed = content.querySelector('#rw-seed').value.trim();
+            const seedField = content.querySelector('#rw-seed');
+            const seed = seedField.value.trim();
             if (mode === 'custom' && !seed) {
-              toast('Enter a custom seed, or pick another seed option.', { kind: 'error' });
+              fieldError(seedField, 'Enter a seed, or pick another seed option.');
+              seedField.focus();
               return false;
             }
             const levelType = content.querySelector('#rw-leveltype').value;
