@@ -56,7 +56,7 @@ const CAPABILITY_INFO = {
     label: 'View',
     help: 'See the server, its status, console output, players, history, and stats.',
     covers: [
-      'See the server in the sidebar, dashboard, and every fleet-wide list (backups, worlds, schedules, activity, updates).',
+      'See the server in the sidebar, dashboard, and every fleet-wide list (backups, worlds, schedules, activity, updates, analytics).',
       'Open every tab: overview, console output, players, mods, worlds, map, backups, history, live stats, settings (read-only).',
       'Watch the live console and stats over the panel sockets and open the live map.',
     ],
@@ -64,6 +64,7 @@ const CAPABILITY_INFO = {
       'Any change. Without View the server does not exist for this user: every page, API call, and socket answers "not found".',
     reach: [
       'GET /api/servers/:id/*',
+      'GET /api/analytics/* (counts only the servers this user can see)',
       'WS /ws/console/:id (watch)',
       'WS /ws/stats/:id',
       'GET /map/:id/*',
