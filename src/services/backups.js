@@ -405,7 +405,19 @@ const restoreBackup = guardOp('restore', restoreBackupImpl);
 // the op lock like every other lifecycle mutation. Callers that are ALREADY
 // inside a guarded op (restore's safety backup, world install/reset) use
 // createBackupUnguarded, or the lock would 409 against itself.
-const createBackup = guardOp('backup', createBackupImpl);
+const createBackup = guardOp('backup', async (serverId, opts) => {
+  try {
+    return await createBackupImpl(serverId, opts);
+  } catch (err) {
+    tellAutomations(serverId);
+    throw err;
+  }
+});
+
+/** Automations can wait for a backup that fails. Never throws or waits. */
+function tellAutomations(serverId) {
+  void require('../automations/engine').backupFailed(serverId); // lazy - it requires this module
+}
 
 async function deleteBackup(backupId, { actor = 'system' } = {}) {
   const backup = db.get('SELECT * FROM backups WHERE id = ?', backupId);
@@ -836,6 +848,7 @@ async function verifyBackup(backupId, { actor = 'system', task = null } = {}) {
       type: 'backup-verify-failed',
       summary: `Backup ${backup.filename} failed verification and may not restore.`,
     });
+    tellAutomations(backup.server_id);
     throw httpError(422, 'This backup is damaged and may not restore correctly. Take a fresh backup.');
   }
 }
@@ -855,6 +868,12 @@ const NON_DATA_EVENT_TYPES = [
   'schedule-created',
   'schedule-toggled',
   'schedule-deleted',
+  // Commands only run while the server is up, so before the stop that counts here.
+  'automation-config',
+  'automation-ran',
+  'automation-failed',
+  'automation-paused',
+  'automation-off',
   'backup-created',
   'backup-verified',
   'backup-skipped',

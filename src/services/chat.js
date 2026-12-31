@@ -5,7 +5,7 @@
 // full styling) or `say` (plain broadcast). The component builder and target
 // validation are pure + exported for tests.
 
-const { execCapture, inspectStatus } = require('../docker/containers');
+const { execCaptureChecked, inspectStatus } = require('../docker/containers');
 const { cleanText } = require('../utils/ansi');
 const { recordEvent } = require('../events');
 const httpError = require('../utils/httpError');
@@ -91,7 +91,16 @@ async function sendChat(serverId, opts = {}) {
         ])
       : [cmd];
   for (const command of commands) {
-    const out = cleanText(await execCapture(serverId, ['rcon-cli', '--', ...command]));
+    const { stdout, exitCode } = await execCaptureChecked(serverId, ['rcon-cli', '--', ...command]);
+    // rcon-cli prints its own trouble and exits non-zero when no console listens.
+    // null means Docker didn't say, which is not a failure.
+    if (exitCode) {
+      throw httpError(
+        409,
+        "The server's console did not answer, so the message was not sent. It may still be starting."
+      );
+    }
+    const out = cleanText(stdout);
     if (out.trim() && /Unknown or incomplete|Incorrect argument|Expected|No player was found|<--\[HERE\]/i.test(out)) {
       throw httpError(502, 'The server rejected the message. Check the console for details.');
     }
@@ -120,4 +129,12 @@ async function sendChat(serverId, opts = {}) {
   return { ...message, actor, ts: new Date().toISOString() };
 }
 
-module.exports = { sendChat, buildComponent, normalizeTarget, normalizeMessageText, deliveryLines, COLORS, FORMATS };
+module.exports = {
+  sendChat,
+  buildComponent,
+  normalizeTarget,
+  normalizeMessageText,
+  deliveryLines,
+  COLORS,
+  FORMATS,
+};
