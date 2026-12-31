@@ -23,8 +23,43 @@
         <p class="mt-2 max-w-sm">The map isn't up yet. It appears here once the server is running and BlueMap has rendered its first tiles. Checking again automatically…</p>
       </div>
     </div>
-    <iframe src="/map/{{server.id}}/" class="h-[70vh] w-full border-0 bg-stone-950" title="Live world map." data-map-frame></iframe>
+    <iframe src="/map/{{server.id}}/frame" class="h-[70vh] w-full border-0 bg-stone-950" title="Live world map." data-map-frame data-server-id="{{server.id}}"></iframe>
   </div>
+  {{#if perms.settings}}
+  <div class="card mt-4 p-4" id="public-map" data-server-id="{{server.id}}">
+    <label class="flex cursor-pointer items-center justify-between gap-3" for="pm-enabled">
+      <h3 class="flex items-center gap-2 font-semibold">{{{icon 'globe' 'size-4 text-ok'}}} Public Map Link</h3>
+      <span class="msm-toggle shrink-0"><input type="checkbox" id="pm-enabled" {{#if publicMap.enabled}}checked{{/if}}><span></span></span>
+    </label>
+    <p class="help">Lets anyone with the link see this map without signing in. They get the map and nothing else of the panel. Off by default.</p>
+    <div class="notice notice-warn mt-3 text-xs">
+      {{{icon 'triangle-alert' 'size-4 mt-0.5 shrink-0 text-warn'}}}
+      <div>The map shows where players are, live, with their names, and everything they have built. Ask them first.</div>
+    </div>
+    <div class="mt-4">
+      <label class="label" for="pm-slug">Map address</label>
+      <div class="flex items-center gap-2">
+        <span class="shrink-0 font-mono text-xs text-ink-faint">/live-map/</span>
+        <input class="input min-w-0 flex-1 font-mono text-xs" id="pm-slug" placeholder="my-server" maxlength="40" autocapitalize="none" spellcheck="false" value="{{publicMap.slug}}">
+      </div>
+    </div>
+    <div class="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+      <button class="btn btn-primary" id="pm-save">Save</button>
+      {{#if publicMap.enabled}}
+        <a class="btn" href="{{publicMap.path}}" target="_blank" rel="noopener" id="pm-link">{{{icon 'external-link' 'size-4'}}} Open Map</a>
+        <button class="btn btn-ghost" id="pm-copy">{{{icon 'copy' 'size-4'}}} Copy Link</button>
+      {{/if}}
+      <span class="hidden text-xs text-warn" id="pm-dirty">Unsaved changes</span>
+    </div>
+  </div>
+  {{else if publicMap.enabled}}
+  <div class="card mt-4 flex flex-wrap items-center gap-2 p-4 text-sm">
+    {{{icon 'globe' 'size-4 text-ok'}}}
+    <span class="mr-auto">This map has a public link. Anyone who has it can see the map.</span>
+    <a class="btn btn-sm" href="{{publicMap.path}}" target="_blank" rel="noopener" id="pm-link">{{{icon 'external-link' 'size-3.5'}}} Open Map</a>
+    <button class="btn btn-ghost btn-sm" id="pm-copy">{{{icon 'copy' 'size-3.5'}}} Copy Link</button>
+  </div>
+  {{/if}}
 {{else}}
   <div class="card grid place-items-center px-6 py-16 text-center">
     <div class="grid size-14 place-items-center rounded-lg bg-inset text-ink-faint">{{{icon 'map' 'size-7'}}}</div>

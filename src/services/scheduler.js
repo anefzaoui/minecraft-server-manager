@@ -230,6 +230,17 @@ async function runTask(schedule, task = null) {
   const payload = JSON.parse(schedule.payload_json || '{}');
   const actor = 'scheduler';
   const servers = require('./servers');
+  // A restart or a command is for a server that is up. Waking an empty one for it
+  // would undo what it went to sleep for.
+  if (['restart', 'rcon'].includes(schedule.task_type) && require('./wake').isAsleep(schedule.server_id)) {
+    recordEvent({
+      serverId: schedule.server_id,
+      actor,
+      type: 'schedule-skipped',
+      summary: `Scheduled ${schedule.task_type === 'rcon' ? 'command' : 'restart'} skipped because the server is asleep.`,
+    });
+    return;
+  }
   switch (schedule.task_type) {
     case 'restart':
       await servers.restartServer(schedule.server_id, { actor });

@@ -11,9 +11,12 @@ const { z } = require('zod');
 const discord = require('../../integrations/discord');
 const invites = require('../../integrations/invites');
 const statusPage = require('../../integrations/statusPage');
+const publicMap = require('../../integrations/publicMap');
+const mapService = require('../../services/map');
 const serversService = require('../../services/servers');
 const { rejectCrossSiteGet } = require('../middleware/auth');
 const { recordEvent } = require('../../events');
+const httpError = require('../../utils/httpError');
 
 const router = express.Router({ mergeParams: true });
 
@@ -38,6 +41,7 @@ router.get(
       ok: true,
       discord: discord.getConfig(server.id),
       statusPage: statusPage.getStatusPage(server.id),
+      publicMap: publicMap.getPublicMap(server.id),
       invite: await invites.inviteInfo(server.id, { seenAs: req.hostname }),
     });
   })
@@ -142,6 +146,39 @@ router.post(
       summary: `Public status page ${config.enabled ? `enabled at /status/${config.slug}` : 'disabled'}.`,
     });
     res.json({ ok: true, statusPage: config });
+  })
+);
+
+router.post(
+  '/public-map',
+  asyncHandler((req, res, next) => {
+    const server = mustGet(req);
+    const { enabled, slug } = z
+      .object({
+        enabled: z.boolean(),
+        // Needed only to switch it on: switching off keeps the stored address.
+        slug: z
+          .string()
+          .trim()
+          .regex(publicMap.SLUG_RE, 'The map address must be 3 to 40 lowercase letters, numbers, or dashes.')
+          .optional(),
+      })
+      .refine((v) => !v.enabled || v.slug, { message: 'Enter an address for the public map first.' })
+      .parse(req.body);
+    if (enabled && !mapService.getMapConfig(server.id).enabled) {
+      throw httpError(409, 'Turn on the live map first. The public link shows the same map.');
+    }
+    const before = publicMap.getPublicMap(server.id);
+    const config = publicMap.setPublicMap(server.id, { enabled, slug: slug || null });
+    if (before.enabled !== config.enabled || (config.enabled && before.slug !== config.slug)) {
+      recordEvent({
+        serverId: server.id,
+        actor: req.user ? req.user.username : 'admin',
+        type: 'integration-changed',
+        summary: `Public map link ${config.enabled ? `turned on at ${config.path}` : 'turned off'}.`,
+      });
+    }
+    res.json({ ok: true, publicMap: config });
   })
 );
 

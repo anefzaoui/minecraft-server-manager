@@ -115,6 +115,8 @@ Some updates always wait for you. The **Mods** tab lists them under **Not Update
 
 A build that isn't made for your Minecraft version, your loader or your server software (one for Folia only, on a Paper server) isn't offered at all, and neither is one older than what you have. A beta or alpha is only offered while you run one yourself. This goes for the badge as well as for automatic updates.
 
+A server that [sleeps](servers.md#sleeping-servers) is started for its update and falls asleep again by itself. From the backup on, joining doesn't start it, and players are asked to try again in a few minutes.
+
 Nothing is updated while the server is off, is not healthy, or has saved settings waiting for a rebuild. A server that follows the newest Minecraft version is left alone too: pick a fixed version first.
 
 To keep one mod out, use the pin on its row on the **Mods** tab. An update you ignored is skipped as well, until a newer one appears.

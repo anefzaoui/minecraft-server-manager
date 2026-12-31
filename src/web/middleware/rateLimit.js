@@ -96,4 +96,30 @@ const publicApiTokenLimiter = config.rateLimit.publicApiPerMin
     })
   : passthrough;
 
-module.exports = { apiLimiter, authLimiter, publicApiIpLimiter, publicApiTokenLimiter };
+/**
+ * Ceiling on the files of live maps, per client IP: one for public links and one for the
+ * signed-in map's frame, which has no session either. One visitor moving around a map
+ * loads hundreds of small tiles, so it is far higher than the others.
+ */
+const mapLimiter = () =>
+  config.rateLimit.publicMapPerMin
+    ? rateLimit({
+        windowMs: 60_000,
+        limit: config.rateLimit.publicMapPerMin,
+        standardHeaders: false,
+        legacyHeaders: false,
+        handler: (req, res) => res.status(429).type('text/plain').send('Too many requests. Try again in a minute.'),
+        validate,
+      })
+    : passthrough;
+const publicMapLimiter = mapLimiter();
+const mapFrameLimiter = mapLimiter();
+
+module.exports = {
+  publicMapLimiter,
+  mapFrameLimiter,
+  apiLimiter,
+  authLimiter,
+  publicApiIpLimiter,
+  publicApiTokenLimiter,
+};

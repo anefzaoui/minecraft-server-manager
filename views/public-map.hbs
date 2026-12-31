@@ -1,0 +1,16 @@
+{{! The two pages of a public map link that aren't the map itself. Neither names
+    the server: "off", "unknown" and "not a map file" must read the same. }}
+{{#if notFound}}
+  <div class="card w-full max-w-sm p-8 text-center">
+    <div class="pixel text-4xl text-danger">404</div>
+    <h1 class="mt-4 text-lg font-semibold">Map Not Found</h1>
+    <p class="mt-1 text-sm text-ink-faint">This map does not exist, or the server owner has turned it off.</p>
+  </div>
+{{else}}
+  <div class="card w-full max-w-sm p-8 text-center">
+    <div class="mx-auto grid size-14 place-items-center rounded-lg bg-inset text-ink-faint">{{{icon 'map' 'size-7'}}}</div>
+    <h1 class="mt-4 text-lg font-semibold">The Map Isn't Up Right Now</h1>
+    <p class="mt-1 text-sm text-ink-faint">It comes back when the Minecraft server is running. This page looks again by itself.</p>
+  </div>
+  <meta http-equiv="refresh" content="30">
+{{/if}}

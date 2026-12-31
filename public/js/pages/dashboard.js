@@ -229,6 +229,7 @@ const STATUS_META = {
   unhealthy: { label: 'Unhealthy', dot: 'bg-gold-500', text: 'text-warn', pulse: true },
   updating: { label: 'Updating', dot: 'bg-diamond-500', text: 'text-link', pulse: true },
   stopped: { label: 'Stopped', dot: 'bg-stone-500', text: 'text-ink-faint', pulse: false },
+  sleeping: { label: 'Sleeping', dot: 'bg-diamond-500', text: 'text-link', pulse: false },
   crashed: { label: 'Crashed', dot: 'bg-redstone-500', text: 'text-danger', pulse: false },
   'over-quota': { label: 'Over Quota', dot: 'bg-redstone-500', text: 'text-danger', pulse: false },
 };
@@ -240,6 +241,7 @@ function applyStatus(card, status) {
   const wrap = dot?.parentElement;
   if (!dot || !wrap) return;
   if (wrap.dataset.status === status) return;
+  card.querySelector('[data-wake-note]')?.classList.toggle('hidden', status !== 'sleeping');
   wrap.dataset.status = status;
   wrap.className = `flex items-center gap-1.5 text-xs font-medium ${meta.text}`;
   dot.className = `status-dot relative ${meta.dot} ${meta.pulse ? 'pulse' : ''}`;

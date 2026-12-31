@@ -12,7 +12,7 @@ const logger = require('../../logger')('auth');
 const { backupServerId } = require('./serverAccess');
 
 const PUBLIC_PREFIXES = ['/css/', '/js/', '/fonts/', '/icons/', '/vendor/'];
-const PUBLIC_PATHS = new Set(['/login', '/setup', '/favicon.ico']);
+const PUBLIC_PATHS = new Set(['/login', '/setup']);
 
 // "username|ip" -> {count, until}. Keyed by IP too so one attacker cannot lock a
 // victim's account out from anywhere, and bounded so a flood of unique keys can't

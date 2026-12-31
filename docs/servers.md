@@ -258,3 +258,42 @@ If the reason isn't recognized, **View Captured Log** on that entry shows the en
 ## Docker networks
 
 By default Docker puts every server in its standard network, and you don't have to do anything. If a server should share a network with another container, such as a reverse proxy or a database, admins set it under **Settings → Configuration → Advanced Docker Settings → Docker network** (or in the wizard). Pick an existing network from the list, or type a new name and the panel creates it. It applies once the server is rebuilt.
+
+## Sleeping servers
+
+A server that nobody plays on still uses memory. With **Sleep When Empty** on, the panel lets it stop after a while and starts it again when somebody joins. Turn it on in **Settings**, under **Start on Panel Boot**, then click **Save Changes** and **Apply Changes**. How long the server waits is under **Auto-Pause / Auto-Stop**, further down the same page.
+
+While it sleeps:
+
+- **In the panel** it reads **Sleeping**, not stopped or crashed.
+- **In the game's server list** it shows its name with "Sleeping. Join to wake it up."
+- **The first player who joins** is told that the server is starting and to try again in a minute. Just looking at the server list never wakes it.
+
+**Start** wakes it from the panel, and **Stop** switches it off: joining no longer starts it until it has run again and fallen asleep by itself.
+
+### Who can wake it
+
+- **Without a whitelist,** anybody who can reach the server's port. The switch then shows a warning. If only your friends play, turn the whitelist on.
+- **With the whitelist on,** only names on it, and operators. Banned names never wake it.
+- **The name isn't proven.** Only the running server can check with Mojang who somebody is. So a person who knows a name on your whitelist, or an operator's, can wake the server with it. They still can't get in, as long as **online mode** is on. With online mode off, nobody checks names at all, and such a person can also play.
+- **Bedrock players can't wake it when Geyser runs on the server,** because Geyser sleeps along with it. Somebody on Java Edition has to join, or you start it in the panel. A Geyser that runs on its own, outside the server, stays awake, and its players wake the server like everybody else. With the whitelist on, their names have to be on it the way the server sees them, usually with a `.` in front.
+- **Players on versions older than Minecraft 1.7** can't wake it.
+
+Programs on the internet that try every address can wake a server that has no whitelist. If joins try three times within six hours and nobody gets to play, because nobody stayed or because the server didn't start, joining stops waking it for a while. After a start that failed, the panel also waits before the next join may try again: a minute, then ten. The panel says so on the server's page, and **Start** always works.
+
+### What else happens while it sleeps
+
+- **Backups** run as usual. While the panel works on the server's files (a backup, a restore, a world or mods being installed), joining doesn't start it. The server's page and the game's server list say so, and the player is asked to try again in a few minutes.
+- **Modpack updates** switch the sleep off first, so that nobody can start the server halfway. If the update fails before it changed anything, the server goes back to sleep. If it fails later, the server stays **Stopped** until you start it.
+- **Scheduled restarts and commands** are skipped and noted in the history. A scheduled start starts it, a scheduled stop switches it off.
+- **Restarting the panel** changes nothing: it stays asleep, also with **Start on Panel Boot** on.
+
+### When it doesn't wake
+
+While the server sleeps, the panel itself answers on the game port. When it can't, the server reads **Stopped**, its page says why, and the panel tries again every minute.
+
+- **The panel runs in Docker.** It then starts a small helper container for each sleeping server, called `msm-wake-` and the server's id. It holds the game port and nothing else: no access to Docker, to your files or to any password. It goes away when the server starts.
+- **Docker is on another machine than the panel.** Then this can't work, because the port is on the other machine. A panel in a container that reaches Docker through a socket proxy or `host.docker.internal` is fine, as long as both are on the same machine.
+- **The panel runs straight on Windows.** Windows may ask once whether Node.js may accept connections. Allow it, or only this machine can wake the server.
+- **You start the container with another tool.** That fails while the port is held. Use **Start** in the panel.
+- **Players come through a proxy** like Velocity that finds the server by its container name. Joins then don't reach the panel. Let the proxy use this machine's address and the game port.

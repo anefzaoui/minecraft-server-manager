@@ -27,7 +27,7 @@ Docker daemon over its API (never by shelling out to the `docker` CLI).
   checked after every chunk and once a second. The page reconnects by itself, is told why
   (`fell-behind`), and gets the replay buffer again. A stats socket that is behind only skips samples.
 - **`compression`** gzips text responses (HTML, JS, CSS, JSON) ahead of the static handlers. Images
-  and archives are skipped by its type filter, and the `/map/` proxy is left out because it streams
+  and archives are skipped by its type filter, and the maps (`/map-view/`, `/live-map/`) are left out because they stream
   BlueMap's own responses through unchanged.
 - **dockerode** is the only way the app talks to Docker. The endpoint is auto-detected per platform
   (Windows named pipe vs. unix socket).
@@ -327,6 +327,38 @@ Cleanroom's first start waits for an answer in the console. `services/cleanroom.
 `analytics/global.js` answers everything on the Analytics page from `player_sessions` alone, for the servers `permissions.visibleServerIds()` allows, plus deleted ones whose `stats_kept` is 1. A player is their UUID; until one is known (`analytics/identity.js` fills it in from the server's `usercache.json`) the name stands in. Days and hours are cut in the panel's time zone.
 
 The routes ask through `analytics/globalQueries.js`: up to 10,000 sessions are counted on the spot, more in a worker thread (`globalWorker.js`) with its own database connection, which ends after a minute without a question. Nothing else in the panel waits for it.
+
+## Sleeping servers
+
+`services/wake.js` owns servers that stop when empty and start on a join. The image's own auto-stop
+does the stopping. The panel recognises it by its line in the log of a clean exit that nobody asked
+for, and stores that in `servers.sleeping_since`. The status is `sleeping` only while something
+really answers on the game port, otherwise it is `stopped` with a reason.
+
+- **`src/wake/`** speaks the first packets of the Minecraft protocol and nothing else. It has no
+  dependencies (but for what a player name looks like) and no access to the rest of the panel, because all it reads comes from strangers:
+  every length, connection and conversation has a limit.
+- **Who holds the port:** the panel's own process when it runs on the machine that has the port. A
+  panel in a container starts `src/wake/helper.js` in a container from its own image
+  (`docker/wakeHelper.js`), with only that port, no volumes, no Docker socket and no environment of
+  the panel. It reports a login as a line on its output and ends when the panel lets go of its input.
+- **The panel decides, never the helper:** `mayWake()` checks bans and the whitelist, and the limit
+  on wakes that failed or that nobody played on.
+- **Every container start goes through `wake.withPortFree()`**, which closes the listener first and
+  takes the port back when the start fails. `wake.sync()` makes the listener match the row, and runs
+  after every change, at boot and once a minute.
+- **Nothing starts a server that is being worked on:** `onLogin()` does nothing while `opLock.heldBy()`
+  names an action or a task runs for the server. Work in several steps (a pack update) takes
+  `holdServer()` for all of them, and `wake.letGoForWork()` ends the sleep before the first one.
+
+## Live maps
+
+A map runs in its own closed-off frame, with no session. `web/mapFiles.js` serves BlueMap's files for
+both ways in, with the same list of files, headers and limits. `/live-map/<address>/` is the public
+link. For somebody signed in, `/map/<id>/frame` checks the session and the **View** right and sends the
+frame to `/map-view/<token>/` (`web/mapFrames.js`). The token is good for that session and server,
+ends after three minutes unless the page around the frame renews it, and both the session and the
+right are looked up on every request. It never appears in the log.
 
 ## Interface toolkit
 

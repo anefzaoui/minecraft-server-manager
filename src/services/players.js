@@ -9,6 +9,7 @@
 const httpError = require('../utils/httpError');
 const fs = require('node:fs');
 const { dataPath } = require('../storage/pathGuard');
+const { readSmallFile } = require('../storage/readSmallFile');
 const { recordEvent } = require('../events');
 const { execCapture } = require('../docker/containers');
 const mojangProfiles = require('./mojangProfiles');
@@ -360,16 +361,21 @@ async function setWhitelistEnforced(serverId, on, { running = false, actor = 'sy
   return { whitelistEnforced: Boolean(on) };
 }
 
-/** Parse server.properties for white-list= (defaults false when absent). */
-function getWhitelistEnforced(serverId) {
-  try {
-    const text = fs.readFileSync(dataPath('servers', serverId, 'server.properties'), 'utf8');
-    const m = /^white-list=(.*)$/m.exec(text);
-    return m ? m[1].trim() === 'true' : false;
-  } catch {
-    return false;
-  }
+const MAX_PROPERTIES_BYTES = 256 * 1024;
+
+/**
+ * What server.properties says about the whitelist (off when it doesn't mention it),
+ * or null when the file isn't there or can't be read.
+ * @returns {boolean | null}
+ */
+function readWhitelistEnforced(serverId) {
+  const text = readSmallFile(['servers', serverId, 'server.properties'], MAX_PROPERTIES_BYTES);
+  if (!text) return null;
+  const m = /^white-list=(.*)$/m.exec(String(text));
+  return m ? m[1].trim() === 'true' : false;
 }
+
+const getWhitelistEnforced = (serverId) => readWhitelistEnforced(serverId) === true;
 
 // ---------------------------------------------------------------------------
 // Ops
@@ -1366,6 +1372,7 @@ module.exports = {
   setWhitelisted,
   setWhitelistEnforced,
   getWhitelistEnforced,
+  readWhitelistEnforced,
   setOp,
   banPlayer,
   pardonPlayer,

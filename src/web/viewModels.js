@@ -239,6 +239,7 @@ async function serverVM(s, { withLive = true, ctx = null } = {}) {
     mcForPlayers: await versionForPlayers(s),
     javaTag: s.java_tag || 'auto',
     status: s.status,
+    wake: require('../services/wake').describe(s),
     ports: {
       game: s.port_game,
       rcon: s.port_rcon,

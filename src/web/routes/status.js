@@ -35,6 +35,7 @@ router.get(
         flavor: vm.flavor,
         mcVersion: vm.mcForPlayers,
         status: vm.status,
+        joinWakes: vm.wake.joinWakes,
         online: vm.players.online,
         max: vm.players.max,
         uptime: vm.stats.uptime,

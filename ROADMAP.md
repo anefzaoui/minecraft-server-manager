@@ -99,6 +99,10 @@ request for it is reviewed, verified on a real panel and merged.
   ([#158](https://github.com/anefzaoui/minecraft-server-manager/issues/158))
 - ✅ Bring in a Minecraft server that already runs in Docker: the panel copies its world and settings, and the
   original stays as it is ([#159](https://github.com/anefzaoui/minecraft-server-manager/issues/159))
+- ✅ A public link to a server's live map, off by default, and the map in its own closed-off frame
+  ([#127](https://github.com/anefzaoui/minecraft-server-manager/issues/127))
+- ✅ Sleep When Empty: an empty server stops, and joining it starts it again
+  ([#163](https://github.com/anefzaoui/minecraft-server-manager/issues/163))
 - ✅ Mods and plugins have an update policy of their own, with a backup and the old files back when a server doesn't come up
   ([#160](https://github.com/anefzaoui/minecraft-server-manager/issues/160))
 - ✅ Files you changed in a modpack survive its updates, and you see which of them the new version changes too

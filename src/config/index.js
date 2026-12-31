@@ -358,6 +358,8 @@ const config = {
     // Start, stop and restart asked for from outside the panel, per API key and
     // per Discord member (services/outsidePower.js). 0 = off.
     outsidePowerPerMin: numFromEnv('RATE_LIMIT_OUTSIDE_POWER_PER_MIN', 10, { min: 0, max: 1_000_000 }),
+    // Per-IP ceiling on a server's public map link (tiles count, so it's high). 0 = off.
+    publicMapPerMin: numFromEnv('RATE_LIMIT_PUBLIC_MAP_PER_MIN', 3000, { min: 0, max: 1_000_000 }),
   },
 };
 

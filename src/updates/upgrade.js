@@ -15,7 +15,8 @@ const packsService = require('../services/packs');
 const keptFiles = require('../services/keptFiles');
 const backupsService = require('../services/backups');
 const { fetchLogs } = require('../docker/logs');
-const { retryWhileBusy } = require('../services/opLock');
+const { retryWhileBusy, holdServer } = require('../services/opLock');
+const wake = require('../services/wake');
 const { lastEventId } = require('../events');
 const runningUpdates = require('./runningUpdates');
 const { watchBoot, startUnlessTaken } = require('./bootWatch');
@@ -87,12 +88,17 @@ async function upgradePack(
   };
   const step = (s) => {
     activeUpgrades.set(serverId, { step: s, startedAt: activeUpgrades.get(serverId)?.startedAt || Date.now() });
+    release.touch();
     if (task) task.step(STEP_LABELS[s] || s);
     logger.debug('A pack version change advanced.', { serverId, step: s });
     onStep(s);
   };
 
   logger.info('Started a pack version change.', { serverId, actor, pack: pack.project_name || pack.project_ref });
+  const release = holdServer(serverId, 'pack update');
+  /** @type {Awaited<ReturnType<typeof wake.letGoForWork>> | null} */
+  let sleep = null;
+  let filesTouched = false;
   try {
     // It stops the server itself, so the rebuild's own check would come too late.
     await serversService.assertCanRebuild(serverId);
@@ -139,6 +145,8 @@ async function upgradePack(
     const releasing = usePackFiles.length
       ? await keptFiles.assertReleasable(serverId, usePackFiles, resolved.versionId)
       : [];
+    // From here on nobody may start it by joining: its files are about to be replaced.
+    sleep = await wake.letGoForWork(serverId);
 
     let backupId = null;
     if (!skipBackup) {
@@ -156,7 +164,9 @@ async function upgradePack(
     // 'stalled' is still a genuinely running container - it must be gracefully
     // stopped too, or applyPack() below rewrites mod/pack files on disk while
     // the still-live JVM may be concurrently reading/writing the same directory.
-    const wasRunning = ['running', 'starting', 'unhealthy', 'stalled'].includes(server.status);
+    // Read again: the backup took a while, and somebody may have started it.
+    const { status } = serversService.getServer(serverId) || server;
+    const wasRunning = ['running', 'starting', 'unhealthy', 'stalled'].includes(status);
     // For a panel that is restarted before this is through (resume.js).
     const remember = (at) =>
       runningUpdates.save(serverId, 'pack', at, {
@@ -168,6 +178,7 @@ async function upgradePack(
     const stoppedAt = lastEventId();
 
     step('applying');
+    filesTouched = true;
     remember('applying');
     // The pre-update backup above is the safety net; still require the caller
     // to have confirmed cross-MC-version upgrades (checked before backup by
@@ -260,10 +271,31 @@ async function upgradePack(
       backupId,
     });
     return { ok: true, from: fromName, to: resolved.versionName, backupId };
+  } catch (err) {
+    if (sleep) await afterFailedWork(serverId, sleep, filesTouched);
+    throw err;
   } finally {
     runningUpdates.clear(serverId, 'pack');
+    release();
     activeUpgrades.delete(serverId);
   }
+}
+
+/**
+ * A pack update failed. If nothing was changed yet, a server that was asleep sleeps on.
+ * With its files half replaced, only a person may start it, also when it fell asleep
+ * during the backup.
+ */
+async function afterFailedWork(serverId, sleep, filesTouched) {
+  if (!filesTouched) return sleep.backToSleep();
+  const dozedOff = await wake.switchOff(serverId);
+  const server = serversService.getServer(serverId);
+  if (!(sleep.wasAsleep || dozedOff) || !server || server.status !== 'stopped') return; // it did start, or is gone
+  recordEvent({
+    serverId,
+    type: 'stopped',
+    summary: "The server was asleep. It stays off after the failed update, and joining doesn't start it.",
+  });
 }
 
 /**
@@ -428,6 +460,7 @@ async function rollbackPack(serverId, { backupId, actor = 'system' } = {}) {
 
   activeUpgrades.set(serverId, { step: 'rolling-back', startedAt: Date.now() });
   logger.info('Started a pack rollback.', { serverId, actor, toVersion: pack.previous_version_name, backupId });
+  const release = holdServer(serverId, 'pack rollback');
   try {
     await serversService.assertCanRebuild(serverId);
     runningUpdates.save(serverId, 'pack', 'rolling-back', { backupId, data: { to: pack.previous_version_name } });
@@ -473,6 +506,7 @@ async function rollbackPack(serverId, { backupId, actor = 'system' } = {}) {
     return { ok: true, version: pack.previous_version_name };
   } finally {
     runningUpdates.clear(serverId, 'pack');
+    release();
     activeUpgrades.delete(serverId);
   }
 }

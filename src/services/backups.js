@@ -931,6 +931,11 @@ const NON_DATA_EVENT_TYPES = [
   'crash-shared',
   'mod-update-ignored',
   'mod-update-unignored',
+  'asleep',
+  'woken',
+  'wake-failed',
+  'wake-paused',
+  'schedule-skipped',
 ];
 
 /**

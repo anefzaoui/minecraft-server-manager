@@ -79,6 +79,7 @@ test('server view is the lean shape only - no ports/env/rcon leak', async () => 
   assert.deepEqual(Object.keys(s).sort(), [
     'cpuPct',
     'id',
+    'joinWakes',
     'memoryLimitMb',
     'memoryMb',
     'name',

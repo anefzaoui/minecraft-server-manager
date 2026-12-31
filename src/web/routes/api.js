@@ -150,6 +150,7 @@ const serverPatchSchema = z
     modUpdatePolicy: z.enum(['manual', 'notify', 'auto']).optional(),
     autoStart: z.coerce.boolean().optional(),
     autoRestart: z.coerce.boolean().optional(),
+    wakeOnJoin: z.coerce.boolean().optional(),
     env: z.record(z.string(), z.string()).optional(),
     ...dockerOverridesSchema,
   })
@@ -430,6 +431,8 @@ router.get(
       'oom',
       'port-change-failed',
       'auto-restart-gave-up',
+      'wake-failed',
+      'wake-paused',
       'unhealthy',
       'startup-stalled',
       'stop-failed',
@@ -1080,8 +1083,10 @@ router.post(
     const actor = req.user.username;
     const packUnlink = require('../../services/packUnlink');
     packUnlink.plan(server.id); // a server that can't be unlinked says so right away
-    const taskId = tasks.run(`Unlinking the modpack of ${server.display_name}…`, { serverId: server.id, actor }, (t) =>
-      packUnlink.unlinkPack(server.id, { actor, task: t })
+    const taskId = tasks.run(
+      `Unlinking the modpack of ${server.display_name}…`,
+      { serverId: server.id, actor, changesFiles: true },
+      (t) => packUnlink.unlinkPack(server.id, { actor, task: t })
     );
     res.status(202).json({ ok: true, taskId });
   })
@@ -1212,7 +1217,7 @@ router.post(
     const backupId = body.backupId || upgrade.backupForRollback(server.id);
     const taskId = tasks.run(
       `Rolling back pack on ${server.display_name}…`,
-      { serverId: server.id, actor },
+      { serverId: server.id, actor, changesFiles: true },
       async (t) => {
         t.step(backupId ? 'Restoring pre-update backup & re-pinning…' : 'Re-pinning previous version…');
         return upgrade.rollbackPack(server.id, { backupId: backupId || undefined, actor });
@@ -1589,7 +1594,7 @@ router.post(
     const actor = req.user.username;
     const taskId = tasks.run(
       `Updating container image on ${server.display_name}…`,
-      { serverId: server.id, actor },
+      { serverId: server.id, actor, changesFiles: true },
       async (t) => {
         t.step('Rebuilding the server with the newer image…');
         await servers.recreateServer(server.id, { actor });
@@ -1687,7 +1692,7 @@ router.post(
       plan.versionChanging
         ? `Updating Minecraft version on ${server.display_name}…`
         : `Updating the loader build on ${server.display_name}…`,
-      { serverId: server.id, actor },
+      { serverId: server.id, actor, changesFiles: true },
       (t) => versionUpgrade.applyUpgrade(server.id, input, { actor, task: t })
     );
     res.status(202).json({ ok: true, taskId });
@@ -1721,7 +1726,7 @@ router.post(
     const actor = req.user.username;
     const taskId = tasks.run(
       `Changing the ${info.loaderName} version on ${server.display_name}…`,
-      { serverId: server.id, actor },
+      { serverId: server.id, actor, changesFiles: true },
       (t) => loaderPin.applyLoaderVersion(server.id, version, { actor, task: t })
     );
     res.status(202).json({ ok: true, taskId });
@@ -1929,7 +1934,7 @@ router.post(
     }
     const taskId = tasks.run(
       `Restoring backup on ${server.display_name}…`,
-      { serverId: server.id, actor },
+      { serverId: server.id, actor, changesFiles: true },
       async (t) => {
         t.step('Stopping server & taking a safety backup…');
         await backups.restoreBackup(server.id, backupId, { actor, fromAnyServer: true, setVersion });
@@ -2317,7 +2322,7 @@ router.post(
 
     const taskId = tasks.run(
       `Shrinking "${world}" on ${server.display_name}…`,
-      { serverId: server.id, actor },
+      { serverId: server.id, actor, changesFiles: true },
       async (t) => {
         // Decide from the CONTAINER's current state, not the DB row above (which
         // is only refreshed by the 60s status poll and can be stale right after a
@@ -2517,8 +2522,10 @@ router.post(
       })
       .parse(req.body);
     const actor = req.user.username;
-    const result = await tasks.track('Installing from a link…', { serverId: req.params.id, actor }, () =>
-      mods.installFromUrl(req.params.id, url, { actor, kind, ignoreVersion })
+    const result = await tasks.track(
+      'Installing from a link…',
+      { serverId: req.params.id, actor, changesFiles: true },
+      () => mods.installFromUrl(req.params.id, url, { actor, kind, ignoreVersion })
     );
     res.status(201).json({
       ok: true,
@@ -2650,35 +2657,39 @@ router.post(
   asyncHandler((req, res, next) => {
     const server = requireServer(req.params.id);
     const actor = req.user.username;
-    const taskId = tasks.run(`Updating mods on ${server.display_name}…`, { serverId: server.id, actor }, async (t) => {
-      const rows = db.all(
-        `SELECT sc.id, sc.name
+    const taskId = tasks.run(
+      `Updating mods on ${server.display_name}…`,
+      { serverId: server.id, actor, changesFiles: true },
+      async (t) => {
+        const rows = db.all(
+          `SELECT sc.id, sc.name
              FROM server_content sc
              JOIN library_files lf ON lf.id = sc.library_id
              JOIN update_checks uc ON uc.subject_type = 'content' AND uc.subject_id = sc.id
             WHERE sc.server_id = ? AND sc.managed_by = 'overlay' AND lf.project_id IS NOT NULL
               AND uc.latest_name IS NOT NULL AND uc.latest_name != sc.version
               AND (sc.ignored_update_version IS NULL OR sc.ignored_update_version != uc.latest_name)`,
-        server.id
-      );
-      const updated = [];
-      const failed = [];
-      for (const row of rows) {
-        t.step(`Updating ${row.name}…`);
-        try {
-          const r = await mods.applyOverlayUpdate(server.id, { contentId: row.id }, { actor });
-          updated.push({ name: r.name, version: r.version });
-        } catch (err) {
-          failed.push({ name: row.name, error: err.message });
+          server.id
+        );
+        const updated = [];
+        const failed = [];
+        for (const row of rows) {
+          t.step(`Updating ${row.name}…`);
+          try {
+            const r = await mods.applyOverlayUpdate(server.id, { contentId: row.id }, { actor });
+            updated.push({ name: r.name, version: r.version });
+          } catch (err) {
+            failed.push({ name: row.name, error: err.message });
+          }
         }
+        let restarted = false;
+        if (updated.length) {
+          t.step('Restarting server…');
+          restarted = await restartAfterModUpdate(server.id, actor);
+        }
+        return { updated, failed, restarted };
       }
-      let restarted = false;
-      if (updated.length) {
-        t.step('Restarting server…');
-        restarted = await restartAfterModUpdate(server.id, actor);
-      }
-      return { updated, failed, restarted };
-    });
+    );
     res.status(202).json({ ok: true, taskId });
   })
 );
@@ -2815,8 +2826,10 @@ router.post(
     const excludeToken = excludeFilename ? mods.pendingExcludeToken(req.params.id, excludeFilename) : null;
     try {
       const actor = req.user.username;
-      const result = await tasks.track(`Importing ${req.file.originalname}…`, { serverId: req.params.id, actor }, () =>
-        mods.importUploadedMod(req.params.id, req.file.path, req.file.originalname, { excludeToken, actor })
+      const result = await tasks.track(
+        `Importing ${req.file.originalname}…`,
+        { serverId: req.params.id, actor, changesFiles: true },
+        () => mods.importUploadedMod(req.params.id, req.file.path, req.file.originalname, { excludeToken, actor })
       );
       if (excludeFilename) mods.clearPendingLine(req.params.id, excludeFilename);
       res.status(201).json({ ok: true, ...result, mods: mods.pendingDownloads(req.params.id) });
@@ -2886,7 +2899,7 @@ router.post(
     const actor = req.user.username;
     const taskId = tasks.run(
       `Importing mod zip into ${server.display_name}…`,
-      { actor, serverId: server.id },
+      { actor, serverId: server.id, changesFiles: true },
       async (t) => {
         try {
           return await contentZip.importForServer(server.id, zipPath, {
@@ -2941,7 +2954,7 @@ router.post(
     const actor = req.user.username;
     const taskId = tasks.run(
       `Installing a collection on ${server.display_name}…`,
-      { serverId: server.id, actor },
+      { serverId: server.id, actor, changesFiles: true },
       (t) =>
         modCollections.installForServer(server.id, input, {
           actor,

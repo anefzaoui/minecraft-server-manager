@@ -6,6 +6,7 @@
 
 /** @type {Record<string, string>} */
 const LABELS = {
+  asleep: 'Fell Asleep',
   'auto-restart-gave-up': 'Gave Up Restarting',
   'automation-off': 'Automation Turned Off',
   'automation-config': 'Automation Changed',
@@ -51,7 +52,10 @@ const LABELS = {
   unhealthy: 'Not Responding',
   'user-2fa-backup-codes': 'New 2FA Backup Codes',
   'user-2fa-backup-used': '2FA Backup Code Used',
+  'wake-failed': 'Could Not Wake Up',
+  'wake-paused': 'Joining Paused',
   'wizard-power': 'Chatbot Action',
+  woken: 'Woken by a Join',
 };
 
 /** @type {Record<string, string>} */

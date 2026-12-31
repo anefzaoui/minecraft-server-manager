@@ -345,12 +345,17 @@ function startBackgroundServices(httpServer) {
     // After the statuses are true again, so nothing that happened while the panel
     // was down reads as happening now, and before the servers below are started.
     require('./automations/engine').startAutomations();
+
+    // Servers that were asleep before the panel restarted: listen for players again.
+    const wake = require('./services/wake');
+    await wake.resume().catch((err) => logger.error('Resuming sleeping servers failed.', { err: serializeError(err) }));
     // Periodic reconcile: without it, cached statuses drift after any missed
     // docker event and healthcheck-less servers stay 'starting' forever.
     const statusThrottle = makeFailureThrottle();
     const statusTimer = setInterval(() => {
       serversService
         .refreshStatuses()
+        .then(() => wake.syncAll())
         .then(() => statusThrottle.ok(logger.info, 'The server status reconcile recovered.'))
         .catch((err) =>
           statusThrottle.fail(logger.warn, 'Reconciling server statuses failed.', { err: serializeError(err) })
@@ -384,7 +389,8 @@ function startBackgroundServices(httpServer) {
     const resumed = require('./updates/resume').resumeInterrupted();
     for (const s of serversService.listServers()) {
       if (resumed.servers.has(s.id)) continue;
-      const autoStart = s.auto_start && !['running', 'starting'].includes(s.status);
+      // A sleeping server is left asleep: a join starts it.
+      const autoStart = s.auto_start && !['running', 'starting'].includes(s.status) && !s.sleeping_since;
       const crashRecover = serversService.wantsCrashRestart(s, s.status);
       if (!autoStart && !crashRecover) continue;
       if (dockerImport.isHalfMade(s.id)) continue; // it is being rolled back

@@ -193,7 +193,8 @@ const STATUS_RANK = {
   updating: 4,
   crashed: 5,
   'over-quota': 6,
-  stopped: 7,
+  sleeping: 7,
+  stopped: 8,
 };
 const DASH_SORTS = {
   status: (a, b) => (STATUS_RANK[a.status] ?? 9) - (STATUS_RANK[b.status] ?? 9) || a.name.localeCompare(b.name),
@@ -251,6 +252,7 @@ function buildDashboardOverview(servers, { user, visibleIds }) {
     running: 0,
     starting: 0,
     stopped: 0,
+    sleeping: 0,
     unhealthy: 0,
     stalled: 0,
     updating: 0,
@@ -676,6 +678,18 @@ router.get(
       const cfg = mapService.getMapConfig(row.id);
       context.mapEnabled = cfg.enabled;
       context.mapSupported = mapService.supportsMap(row);
+      if (cfg.enabled) {
+        const publicMap = require('../../integrations/publicMap').getPublicMap(row.id);
+        // Something to start from: the status page's address, or the server's name.
+        const suggested =
+          require('../../integrations/statusPage').getStatusPage(row.id).slug ||
+          String(row.display_name)
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .slice(0, 40)
+            .replace(/^-+|-+$/g, '');
+        context.publicMap = { ...publicMap, slug: publicMap.slug || suggested };
+      }
     } else if (tab === 'metrics') {
       // Real per-category sizes from the storage index (view contract:
       // [{label, size, pct, color}]; empty → "run a scan" state).
@@ -771,6 +785,7 @@ router.get(
         context.breakdown = rows;
       }
     } else if (tab === 'settings') {
+      context.openToWake = require('../../services/wake').isOpenToAnybody(row);
       // MOTD editing: expose the env for a client-side merge-and-PATCH; the
       // stored §-codes become &-codes for friendly editing.
       // The raw env goes only to accounts that can write it back (the client

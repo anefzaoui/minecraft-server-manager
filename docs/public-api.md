@@ -74,12 +74,14 @@ Every server the token is scoped to.
   "ok": true,
   "total": 1,
   "online": 1,
+  "sleeping": 0,
   "servers": [
     {
       "id": "srv_ab12cd34",
       "name": "SMP",
       "type": "PAPER",
       "state": "running",
+      "joinWakes": false,
       "cpuPct": 18.4,
       "memoryMb": 2048,
       "memoryLimitMb": 4096,
@@ -132,18 +134,19 @@ routes, and it never touches Docker. A reading the server has not reported (for
 example TPS on a server type that does not expose it) is left out rather than
 reported as zero.
 
-| Metric                          | Meaning                                                |
-| ------------------------------- | ------------------------------------------------------ |
-| `msm_servers`                   | How many servers are visible to this token.            |
-| `msm_server_up`                 | `1` when the server is running, otherwise `0`.         |
-| `msm_server_cpu_percent`        | Recent CPU use as a percent of one core.               |
-| `msm_server_memory_bytes`       | Memory in use.                                         |
-| `msm_server_memory_limit_bytes` | Configured container memory limit.                     |
-| `msm_server_uptime_seconds`     | Seconds since the container started.                   |
-| `msm_server_players_online`     | Players currently online.                              |
-| `msm_server_players_max`        | Player slots.                                          |
-| `msm_server_tps`                | Ticks per second over the last minute, where reported. |
-| `msm_server_mspt`               | Mean milliseconds per tick, where reported.            |
+| Metric                          | Meaning                                                                       |
+| ------------------------------- | ----------------------------------------------------------------------------- |
+| `msm_servers`                   | How many servers are visible to this token.                                   |
+| `msm_server_up`                 | `1` when the server is running or [asleep](#sleeping-servers), otherwise `0`. |
+| `msm_server_sleeping`           | `1` when the server is asleep, otherwise `0`.                                 |
+| `msm_server_cpu_percent`        | Recent CPU use as a percent of one core.                                      |
+| `msm_server_memory_bytes`       | Memory in use.                                                                |
+| `msm_server_memory_limit_bytes` | Configured container memory limit.                                            |
+| `msm_server_uptime_seconds`     | Seconds since the container started.                                          |
+| `msm_server_players_online`     | Players currently online.                                                     |
+| `msm_server_players_max`        | Player slots.                                                                 |
+| `msm_server_tps`                | Ticks per second over the last minute, where reported.                        |
+| `msm_server_mspt`               | Mean milliseconds per tick, where reported.                                   |
 
 Per-server metrics carry `server_id` and `name` labels. A Prometheus scrape job:
 
@@ -159,19 +162,21 @@ scrape_configs:
 
 ## Response fields
 
-| Field           | Meaning                                                                                          |
-| --------------- | ------------------------------------------------------------------------------------------------ |
-| `total`         | How many servers are visible to this token (after its scope filter).                             |
-| `online`        | How many of those are in state: `running`.                                                       |
-| `id`            | Stable server id (`srv_...`).                                                                    |
-| `name`          | Display name.                                                                                    |
-| `type`          | itzg server type (`PAPER`, `FABRIC`, `AUTO_CURSEFORGE`, ...).                                    |
-| `state`         | `running`, `starting`, `stopped`, or `crashed`: a stable summary of the panel's internal status. |
-| `cpuPct`        | Recent CPU %, or `null` when the server is not running.                                          |
-| `memoryMb`      | Resident memory in MB, or `null`.                                                                |
-| `memoryLimitMb` | Configured container memory limit in MB, or `null`.                                              |
-| `uptimeSeconds` | Seconds since the container started, or `null`.                                                  |
-| `players`       | `{ online, max }`, or `null` until the server reports a player list.                             |
+| Field           | Meaning                                                                                                      |
+| --------------- | ------------------------------------------------------------------------------------------------------------ |
+| `total`         | How many servers are visible to this token (after its scope filter).                                         |
+| `online`        | How many of those are in state: `running`.                                                                   |
+| `sleeping`      | How many of those are in state: `sleeping`.                                                                  |
+| `id`            | Stable server id (`srv_...`).                                                                                |
+| `name`          | Display name.                                                                                                |
+| `type`          | itzg server type (`PAPER`, `FABRIC`, `AUTO_CURSEFORGE`, ...).                                                |
+| `state`         | `running`, `starting`, `sleeping`, `stopped`, or `crashed`: a stable summary of the panel's internal status. |
+| `joinWakes`     | Whether a player who joins now starts this server. See [Sleeping servers](#sleeping-servers).                |
+| `cpuPct`        | Recent CPU %, or `null` when the server is not running.                                                      |
+| `memoryMb`      | Resident memory in MB, or `null`.                                                                            |
+| `memoryLimitMb` | Configured container memory limit in MB, or `null`.                                                          |
+| `uptimeSeconds` | Seconds since the container started, or `null`.                                                              |
+| `players`       | `{ online, max }`, or `null` until the server reports a player list.                                         |
 
 ## Example
 
@@ -243,3 +248,12 @@ toward the key's normal limit.
 Every request that is let through is written to the server's history before anything happens, with
 the key's name as the one who did it, and so is a failure. Pausing the API with the
 **Let Outside Apps Connect** switch stops these requests as well.
+
+## Sleeping servers
+
+A server with [Sleep When Empty](servers.md#sleeping-servers) reports the state `sleeping` while it waits for a player. That is neither `stopped` nor a crash: nobody is playing, and it starts when somebody joins.
+
+- `sleeping` next to `online` in `GET /api/v1/servers` counts these servers.
+- `joinWakes` on each server is `true` while a join would start it. It is `false` for a server in any other state, and for a sleeping one that joining doesn't wake for now, because it was woken several times and nobody played.
+- `msm_server_up` stays `1` for a sleeping server, so an alert on it doesn't go off. `msm_server_sleeping` is `1` for it.
+- A key that may start and stop servers can wake it with `start` or `restart`. `stop` switches it off, so joining no longer starts it.

@@ -305,6 +305,10 @@
        on browsers that support it; ignored elsewhere. */
     interpolate-size: allow-keywords;
   }
+  /* The live map in full size never scrolls, so it gets that strip too. */
+  html:has([data-map-full]) {
+    scrollbar-gutter: auto;
+  }
   /* Themed scrollbars - the OS-default grey bar is the last piece of stock
      chrome on an otherwise committed surface. Thin, line-colored, no track. */
   * {

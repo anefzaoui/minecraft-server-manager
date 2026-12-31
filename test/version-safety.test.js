@@ -221,6 +221,25 @@ test('a server that is still starting is stopped before its backup, and one star
   assert.equal(row(other).mc_version, '26.2');
 });
 
+test('a version change of a sleeping server leaves it asleep, and no join starts it meanwhile', async (t) => {
+  const { heldBy } = require('../src/services/opLock');
+  const wake = require('../src/services/wake');
+  const id = seed('srv_vs_sleep', { type: 'VANILLA', mc: '26.2', has: '26.2', env: { ENABLE_AUTOSTOP: 'true' } });
+  db.run("UPDATE servers SET wake_on_join = 1, status = 'sleeping', sleeping_since = datetime('now') WHERE id = ?", id);
+  t.after(() => wake.shutdown());
+  let busy;
+  onBackup = async () => {
+    busy = heldBy(id);
+  };
+  const task = await settle((await upgrade(id, { targetVersion: '26.3' })).json.taskId);
+  assert.equal(task.state, 'done', task.error);
+  assert.match(busy, /Updating Minecraft version/);
+  assert.deepEqual(calls, ['backup while stopped', 'build']);
+  assert.equal(wake.isAsleep(id), true);
+  assert.equal(heldBy(id), null);
+  assert.equal(built.at(-1)?.VERSION, '26.3');
+});
+
 test('the history says when a stopped server gets its new version, and the offer stays until then', async () => {
   const id = seed('srv_vs_later', { has: '26.2' });
   await require('../src/updates/checker').checkAll();

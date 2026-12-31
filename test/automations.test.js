@@ -510,6 +510,32 @@ test('stop: only when it stays stopped, and not as part of a restart', async () 
   assert.equal(posts.length, 1);
 });
 
+test('sleep: falling asleep is a stop, waking up ends in ready, and a restart does not wake it', async () => {
+  const id = server();
+  add(id, { event: 'server-stop', action: 'backup' });
+  add(id, { event: 'server-ready', action: 'command', command: 'say up' });
+  const restart = add(id, { event: 'server-empty', minutes: 5, action: 'restart' });
+  const t0 = Date.now() + MINUTE;
+  players = { online: 1, names: [], at: t0 };
+  await lookAt(t0, 0);
+  players = null;
+  containerStatus = 'stopped';
+  recordEvent({ serverId: id, type: 'asleep', summary: 'Nobody was playing.' });
+  setStatus(id, 'sleeping');
+  await lookAt(t0, 1);
+  await lookAt(t0, 2);
+  await lookAt(t0, 3);
+  assert.equal(made.length, 1);
+  await lookAt(t0, 7);
+  assert.equal(restarts.length, 0);
+  assert.equal(automations.get(id, restart.id).lastNote, 'The server was not running.');
+
+  containerStatus = 'running';
+  setStatus(id, 'running'); // no look while it was starting
+  await lookAt(t0, 8);
+  assert.deepEqual(sent, [['say', 'up']]);
+});
+
 test('crash: tells Discord', async () => {
   const id = server();
   add(id, { event: 'server-crash', action: 'notify', text: '{server} crashed' });
@@ -550,6 +576,25 @@ test('empty: after the time, once, and only when somebody had been there', async
   await online(0, 32);
   await online(0, 600);
   assert.equal(restarts.length, 1);
+});
+
+test('empty: the minutes go on counting when the server falls asleep first', async () => {
+  const id = server();
+  const t0 = Date.now() + MINUTE;
+  add(id, { event: 'server-empty', minutes: 30, action: 'backup' });
+  players = { online: 1, names: [], at: t0 };
+  await lookAt(t0, 0);
+  players = { online: 0, names: [], at: t0 + MINUTE };
+  await lookAt(t0, 1);
+  players = null;
+  setStatus(id, 'stopped'); // for as long as its log is read
+  await lookAt(t0, 11);
+  setStatus(id, 'sleeping');
+  await lookAt(t0, 12);
+  assert.equal(made.length, 0);
+  await lookAt(t0, 31);
+  await lookAt(t0, 40);
+  assert.equal(made.length, 1);
 });
 
 test('empty: one saved while the server was already empty waits for the next time', async () => {

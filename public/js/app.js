@@ -302,7 +302,8 @@ document.addEventListener('click', async (e) => {
   siblings.forEach((b) => {
     b.disabled = true;
   });
-  if (action === 'stop') toast('Stopping. The world saves first…', { kind: 'info' });
+  if (action === 'stop' && !('serverAsleep' in btn.dataset))
+    toast('Stopping. The world saves first…', { kind: 'info' });
   const res = await api(`/api/servers/${id}/${action}`, 'POST');
   if (res.ok) {
     const done = {

@@ -107,6 +107,28 @@ function init(serverId) {
   // load (and says so) is saved like any other change.
   const initialEnvFields = readEnvFields();
   if (advPanel) wireCatalogConflicts(advPanel, { toast });
+  wireSleep();
+
+  // Sleep When Empty is the image's auto-stop plus waking up again. The auto-stop
+  // has its own switch further down, so the two follow each other, and say so.
+  function wireSleep() {
+    const sleep = document.getElementById('st-wakeonjoin');
+    const autoStop = advPanel?.querySelector('[data-catalog-key="ENABLE_AUTOSTOP"]');
+    if (!sleep || !autoStop) return;
+    const showHelp = () => document.getElementById('st-wake-help')?.classList.toggle('hidden', !sleep.checked);
+    sleep.addEventListener('change', () => {
+      showHelp();
+      if (autoStop.checked === sleep.checked) return;
+      autoStop.checked = sleep.checked;
+      autoStop.dispatchEvent(new Event('change', { bubbles: true })); // turns auto-pause off, and says so
+    });
+    autoStop.addEventListener('change', () => {
+      if (autoStop.checked || !sleep.checked) return;
+      sleep.checked = false;
+      showHelp();
+      toast('Sleep When Empty is off too. It needs the auto-stop.');
+    });
+  }
 
   function parseSettingsEnv() {
     try {
@@ -241,6 +263,7 @@ function init(serverId) {
       modUpdatePolicy: root.querySelector('input[name="up-mods"]:checked')?.value || '',
       autoStart: checked('st-autostart'),
       autoRestart: checked('st-autorestart'),
+      wakeOnJoin: checked('st-wakeonjoin'),
       quotaStrict: checked('st-quota-strict'),
     };
   }
@@ -763,7 +786,7 @@ function init(serverId) {
       if (now.modUpdatePolicy !== wouldBe) body.modUpdatePolicy = now.modUpdatePolicy;
     }
     if (changed.has('tags')) body.tags = [...tags];
-    for (const key of ['autoStart', 'autoRestart', 'quotaStrict']) {
+    for (const key of ['autoStart', 'autoRestart', 'quotaStrict', 'wakeOnJoin']) {
       if (changed.has(key)) body[key] = now[key] === 'true';
     }
     // The heap and the container limit go together, since the API checks one

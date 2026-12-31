@@ -24,7 +24,7 @@ Notifications are grouped into toggleable categories. All are on by default.
 
 | Category         | Events                                                    |
 | ---------------- | --------------------------------------------------------- |
-| **Start / stop** | Server started, server stopped                            |
+| **Start / stop** | Server started, server stopped, server fell asleep        |
 | **Crashes**      | Crash, crash loop detected, new crash report              |
 | **Backups**      | Backup created, backup restored                           |
 | **Updates**      | Update applied, rolled back, failed, or skipped           |
@@ -46,6 +46,8 @@ Notifications are grouped into toggleable categories. All are on by default.
 | `offline-after-restart` | The server was up before the panel restarted, isn't now, and won't be auto-started.                            |
 | `port-change-failed`    | A port change failed and the server could not be put back on its old port, so it is down.                      |
 | `auto-restart-gave-up`  | A crashed server was not restarted because another action kept it busy for too long.                           |
+| `wake-failed`           | A sleeping server could not be woken, or joining it cannot wake it (with the reason).                          |
+| `wake-paused`           | Joins woke a server several times and nobody played, so joining does not wake it for now.                      |
 
 For a message of your own, for example when a player joins or everyone has left, set up an [automation](schedules.md#automations-when-something-happens). It uses the same webhook.
 
