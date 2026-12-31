@@ -6,6 +6,7 @@ import { openModal } from '../lib/modal.js';
 import { runTask } from '../lib/progress.js';
 import { attachMotdEditor, toSectionCodes } from '../lib/motd.js';
 import { setBusy } from '../lib/loading.js';
+import { checkFields } from '../lib/forms.js';
 import { initDockerSettings } from '../lib/dockerSettings.js';
 import { wireCatalogConflicts } from '../lib/catalogConflicts.js';
 import { escapeHtml } from '../lib/format.js';
@@ -746,6 +747,7 @@ function init(serverId) {
 
   document.getElementById('st-save')?.addEventListener('click', async (e) => {
     const saveBtn = e.currentTarget; // capture before await - currentTarget is null afterwards
+    if (!checkFields(root, { editedOnly: true })) return;
     // Only what changed since the page loaded is sent: an untouched control
     // never rewrites its setting, whatever it shows (#113).
     const now = readFields();

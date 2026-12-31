@@ -1,0 +1,86 @@
+{{! One row of the roster. With blank=true it has every part a player may need: players.js copies that
+    one for the players the page sent as data, and takes away the parts (data-if) that don't apply. }}
+<tr data-player-row
+    data-name="{{name}}"
+    data-uuid="{{uuid}}"
+    data-online="{{#if online}}1{{else}}0{{/if}}"
+    data-whitelisted="{{#if whitelisted}}1{{else}}0{{/if}}"
+    data-op="{{#if op}}1{{else}}0{{/if}}"
+    data-op-level="{{opLevel}}"
+    data-banned="{{#if banned}}1{{else}}0{{/if}}"
+    data-last-seen="{{lastSeen}}">
+  <td data-th="" data-value="{{name}}" data-text="{{name}}" data-search="{{uuid}}{{#if bedrock}} Bedrock{{/if}}">
+    <a href="/servers/{{serverId}}/players/{{name}}" class="group flex items-center gap-2.5" data-tip="Open {{name}}'s page: roles, teleport, and inventory.">
+      <span class="relative grid size-8 shrink-0 place-items-center overflow-hidden rounded bg-inset text-xs font-bold">
+        {{#if (or blank bedrock)}}<span data-if="bedrock">{{{icon 'gamepad-2' 'size-4'}}}</span>{{/if}}
+        {{#if (or blank (not bedrock))}}<span data-if="java">{{name.[0]}}</span>{{/if}}
+        {{! Hidden until there is a face to show, so the initial stays when none can be loaded. }}
+        {{#if (or blank uuid)}}<img class="absolute inset-0 h-full w-full object-cover" data-if="uuid" data-skin-uuid="{{uuid}}" alt="" hidden>{{/if}}
+      </span>
+      <div class="min-w-0">
+        <div class="flex items-center gap-1.5">
+          <div class="truncate font-medium transition group-hover:text-link" data-row-name>{{name}}</div>
+          {{#if (or blank bedrock)}}<span class="chip shrink-0" data-if="bedrock" data-tip="Joined from Bedrock Edition via Geyser/Floodgate.">{{{icon 'gamepad-2' 'size-3'}}} Bedrock</span>{{/if}}
+        </div>
+        {{#if (or blank uuid)}}<div class="max-w-28 truncate font-mono text-[11px] text-ink-faint" data-if="uuid" data-row-uuid>{{uuid}}</div>{{/if}}
+      </div>
+    </a>
+  </td>
+  {{! Who is here now. What someone may do is under Roles. players.js draws the same. }}
+  <td data-th="Status" data-player-status data-value="{{#if online}}0{{else}}1{{/if}}" data-text="{{#if online}}Online{{else}}Offline{{/if}}">
+    {{#if online}}
+      <span class="flex items-center gap-1.5 text-xs font-medium text-ok"><span class="status-dot relative bg-grass-500 pulse"></span> Online</span>
+    {{else}}
+      <span class="flex items-center gap-1.5 text-xs font-medium text-ink-soft"><span class="status-dot bg-stone-500"></span> Offline</span>
+      {{#if (and enforced (not whitelisted) (not banned))}}
+        <div class="mt-0.5 text-[11px] leading-tight text-warn" data-tip="Whitelist enforcement is on. This player has never been whitelisted, so they will be turned away when they try to join.">Not whitelisted, join blocked</div>
+      {{/if}}
+    {{/if}}
+  </td>
+  <td data-th="Last Seen" class="whitespace-nowrap text-xs text-ink-faint" data-row-seen>
+    {{#if lastSeen}}<span data-ts-ago="{{lastSeen}}">{{lastSeen}}</span>{{else}}-{{/if}}
+  </td>
+  {{! Off-state chips keep full opacity - dimming reads as disabled,
+      and genuinely disabled composers already use opacity for that. }}
+  <td data-th="Roles" data-player-roles data-values="{{#if whitelisted}}Whitelisted|{{/if}}{{#if op}}Operator|{{/if}}{{#if banned}}Banned{{/if}}">
+    <div class="flex flex-wrap gap-1.5 sm:flex-nowrap">
+      <button class="chip {{#if whitelisted}}border-grass-700 bg-grass-500/15 text-ok{{/if}}"
+              data-role-toggle="whitelist" data-name="{{name}}" data-on="{{#if whitelisted}}1{{else}}0{{/if}}"
+              data-tip="{{#if whitelisted}}Remove this player from the whitelist.{{else}}Add this player to the whitelist.{{/if}}">
+        <span data-chip-label>Whitelist</span>
+      </button>
+      <button class="chip {{#if op}}border-diamond-700 bg-diamond-400/15 text-link{{/if}}"
+              data-role-toggle="op" data-name="{{name}}" data-on="{{#if op}}1{{else}}0{{/if}}"
+              data-tip="{{#if op}}Remove operator status from this player.{{else}}Make this player an operator (level 4).{{/if}}">
+        <span class="whitespace-nowrap" data-chip-label>Op{{#if op}} L{{opLevel}}{{/if}}</span>
+      </button>
+      <button class="chip {{#if banned}}border-danger/40 bg-redstone-500/15 text-danger{{/if}}"
+              data-role-toggle="ban" data-name="{{name}}" data-on="{{#if banned}}1{{else}}0{{/if}}"
+              data-tip="{{#if banned}}Pardon this player.{{else}}Ban this player.{{/if}}">
+        <span data-chip-label>{{#if banned}}Banned{{else}}Ban{{/if}}</span>
+      </button>
+    </div>
+  </td>
+  <td data-th="Details" class="text-xs text-ink-faint" data-ban-details>
+    {{#if banned}}
+      <div class="line-clamp-2 text-danger [overflow-wrap:anywhere] sm:max-w-56" title="{{default banReason 'No reason recorded'}}">{{default banReason 'No reason recorded'}}</div>
+      {{#if banDate}}<div class="mt-0.5"><span data-ts-ago="{{banDate}}">{{banDate}}</span>{{#if banSource}} · {{banSource}}{{/if}}</div>{{/if}}
+      {{#if banExpires}}<div class="mt-0.5 text-warn">Until <span data-ts="{{banExpires}}">{{banExpires}}</span></div>{{/if}}
+    {{else}}
+      -
+    {{/if}}
+  </td>
+  <td data-th="" class="text-right">
+    <div class="flex flex-wrap gap-1 sm:inline-flex sm:flex-nowrap">
+      {{#if (or blank online)}}
+        <button class="btn btn-ghost btn-sm" data-if="online" data-act="kick" data-name="{{name}}" data-tip="Kick with a message.">{{{icon 'log-out' 'size-3.5'}}}</button>
+      {{/if}}
+      {{#if up}}
+        <button class="btn btn-ghost btn-sm" data-act="teleport" data-name="{{name}}" data-tip="Teleport by coordinates, biome, or player.">{{{icon 'compass' 'size-3.5'}}}</button>
+      {{else}}
+        <span data-tip="Start the server to teleport players."><button class="btn btn-ghost btn-sm" data-act="teleport" data-name="{{name}}" disabled>{{{icon 'compass' 'size-3.5'}}}</button></span>
+      {{/if}}
+      <button class="btn btn-ghost btn-sm" data-menu="player-menu" aria-haspopup="menu" aria-expanded="false" data-tip="More actions.">{{{icon 'ellipsis' 'size-3.5'}}}</button>
+    </div>
+  </td>
+</tr>

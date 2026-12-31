@@ -4,6 +4,7 @@ import { friendlyError } from '../lib/errors.js';
 import { openModal } from '../lib/modal.js';
 import { confirmDialog } from '../lib/confirm.js';
 import { withBusy } from '../lib/loading.js';
+import { showErrors } from '../lib/forms.js';
 import { fillTimezoneSelect, fillCountrySelect } from '../lib/tzPicker.js';
 import { initRetentionForm } from '../lib/retention.js';
 
@@ -211,7 +212,7 @@ function init() {
               : [...content.querySelectorAll('#at-servers input:checked')].map((box) => box.value);
             const label = content.querySelector('#at-label')?.value.trim();
             if (!token && !label) {
-              toast('Give the key a name first.', { kind: 'error' });
+              showErrors(content, { 'at-label': 'Give the key a name first.' });
               return false;
             }
             if (!scopeAll && !serverIds.length) {

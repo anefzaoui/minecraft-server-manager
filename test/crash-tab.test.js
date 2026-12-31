@@ -172,7 +172,7 @@ test('a report whose file is gone is explained, never a 500, and can be cleared'
   seedCrash('cr_new', 1 * HOUR, { file: false });
   seedCrash('cr_old', 2 * HOUR, { file: false });
   const html = await tab(admin);
-  assert.equal((html.match(/File Gone/g) || []).length, 2);
+  assert.equal((html.match(/>File Gone</g) || []).length, 2);
   assert.doesNotMatch(html, /data-crash-action="(view|copy|download|share|insights)"/);
   assert.doesNotMatch(html, /export\.zip/);
   for (const [method, url] of [

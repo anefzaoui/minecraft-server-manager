@@ -90,8 +90,14 @@
       {{/if}}
     </div>
     <div class="card overflow-x-auto">
-      <table class="table-base table-stack">
-        <thead><tr>{{#if perms.files}}<th><span class="sr-only">Selected</span></th>{{/if}}<th>When</th><th>Likely Cause</th><th>Status</th><th class="text-right">Actions</th></tr></thead>
+      <table class="table-base table-stack" data-table="crashes" data-table-noun="report|reports">
+        <thead><tr>
+          {{#if perms.files}}<th data-col="pick" data-type="none"><span class="sr-only">Selected</span></th>{{/if}}
+          <th data-col="when" data-type="date" data-first="desc" data-sort="desc">When</th>
+          <th data-col="cause" data-locked>Likely Cause</th>
+          <th data-col="status" data-filter="choice" data-quick>Status</th>
+          <th data-col="actions" data-type="none" class="text-right">Actions</th>
+        </tr></thead>
         <tbody>
           {{#each crash.others}}
             <tr data-crash-row data-crash-id="{{id}}" data-crash-file="{{file}}"{{#unless viewed}} data-crash-new{{/unless}}>
@@ -104,7 +110,7 @@
                   <span class="mt-0.5 block break-all font-mono text-[11px] text-ink-faint sm:truncate" title="{{file}}">{{file}}</span>
                 </div>
               </td>
-              <td data-th="Status"><span class="flex flex-wrap justify-end gap-1 sm:justify-start"><span class="badge {{#unless viewed}}badge-danger{{/unless}}" data-crash-status>{{#if viewed}}Read{{else}}Unread{{/if}}</span>{{#if fileGone}}<span class="badge badge-warn" data-tip="The file is no longer in the server folder.">File Gone</span>{{/if}}</span></td>
+              <td data-th="Status" data-values="{{#if viewed}}Read{{else}}Unread{{/if}}{{#if fileGone}}|File Gone{{/if}}"><span class="flex flex-wrap justify-end gap-1 sm:justify-start"><span class="badge {{#unless viewed}}badge-danger{{/unless}}" data-crash-status>{{#if viewed}}Read{{else}}Unread{{/if}}</span>{{#if fileGone}}<span class="badge badge-warn" data-tip="The file is no longer in the server folder.">File Gone</span>{{/if}}</span></td>
               <td data-th="" class="text-right"><div class="flex flex-wrap gap-1 sm:inline-flex sm:flex-nowrap">
                 {{#unless fileGone}}
                   <button class="btn btn-ghost btn-sm" data-crash-action="view" data-tip="Open the report." aria-label="Open {{file}}">{{{icon 'file-search' 'size-3.5'}}}</button>

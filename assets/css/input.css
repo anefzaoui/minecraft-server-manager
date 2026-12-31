@@ -98,6 +98,18 @@
   --shadow-overlay: 0 8px 24px rgb(14 17 19 / 0.18), 0 2px 6px rgb(14 17 19 / 0.1);
   --shadow-modal: 0 16px 48px rgb(14 17 19 / 0.3), 0 4px 12px rgb(14 17 19 / 0.15);
 
+  /* ---- Motion: one small scale. Leaving is quicker than arriving, nothing
+     waits for an animation, and big surfaces move only by transform and opacity.
+     `fast` answers a press or a hover, `base` brings a surface in, `slow` is
+     for something that travels. lib/motion.js uses the same numbers. ---- */
+  --motion-fast: 90ms;
+  --motion-base: 140ms;
+  --motion-slow: 200ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in: cubic-bezier(0.5, 0, 0.9, 0.4);
+  --ease-glide: cubic-bezier(0.3, 0.7, 0.4, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
   /* ---- Semantic tokens (dark values - the default) ---- */
   --color-canvas: var(--color-stone-950);
   --color-surface: var(--color-stone-925);
@@ -176,6 +188,12 @@
   unicode-range: U+0370-0377, U+037A-037F, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03FF;
 }
 
+@keyframes dt-wait {
+  from,
+  to {
+    --dt-later: none;
+  }
+}
 @keyframes modal-in {
   from {
     opacity: 0;
@@ -220,6 +238,36 @@
   to {
     opacity: 1;
     transform: none;
+  }
+}
+@keyframes sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes surface-out {
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@keyframes sheet-out {
+  to {
+    transform: translateY(100%);
+  }
+}
+@keyframes toast-out {
+  to {
+    opacity: 0;
+    transform: translateX(12px);
   }
 }
 @keyframes msg-in {
@@ -312,8 +360,230 @@
   /* ---- Stacking scale (the ONLY z values in the app) ----
      topbar shell 20 · sidebar backdrop 30 · sidebar 40 · modal 60 · toasts 65
      (above modals - errors fired from modal actions must be readable) ·
-     dropdown menus 68 (they can open from inside a modal) · tooltip 70.
+     dropdown menus, lists and panels 68 (they can open from inside a modal) ·
+     tooltip 70. Inside the page, a table's sticky header and a save bar take 10.
+     The lightbox is a modal (60).
      Anything new picks a slot here first. ---- */
+
+  /* ---- Things that open over the page (lib/modal.js, popover.js, tooltip.js,
+     toast.js, lightbox.js). Each one plays its *-in keyframes on arrival, and
+     [data-leaving] plays the way out before the script removes it. ---- */
+
+  /* grid-cols-1 (not just place-items-center) matters: place-items:center alone
+     makes the column content-sized, so a panel's `w-full` can't resolve against
+     it and a wide row inside blew the whole dialog out past a phone's screen. */
+  .modal-backdrop {
+    @apply fixed inset-0 z-[60] grid grid-cols-1 place-items-center bg-black/60 p-4 backdrop-blur-[2px];
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+    animation: fade-in var(--motion-base) var(--ease-out);
+  }
+  .modal-panel {
+    max-height: 85dvh;
+    animation: modal-in var(--motion-base) var(--ease-out);
+    outline: none;
+  }
+  .modal-body {
+    overscroll-behavior: contain;
+  }
+  .modal-backdrop[data-leaving] {
+    animation: fade-out 120ms var(--ease-in) forwards;
+  }
+  .modal-backdrop[data-leaving] .modal-panel {
+    animation: surface-out 120ms var(--ease-in) forwards;
+  }
+  .modal-warning {
+    @apply border-t border-warn/40 bg-gold-500/10 px-5 py-2.5 text-sm text-ink-soft;
+    animation: msg-in var(--motion-base) var(--ease-out);
+  }
+  /* On a phone a dialog is a sheet: it comes from the thumb's end of the screen
+     and a grip on its title bar says it can be pushed back down. */
+  @media (width < 40rem) {
+    .modal-backdrop {
+      @apply place-items-end px-0 pb-0 pt-10;
+    }
+    .modal-panel {
+      @apply rounded-b-none border-x-0 border-b-0;
+      max-height: calc(100dvh - 2.5rem);
+      animation: sheet-in var(--motion-slow) var(--ease-out);
+    }
+    .modal-backdrop[data-leaving] .modal-panel {
+      animation: sheet-out var(--motion-base) var(--ease-in) forwards;
+    }
+    .modal-head {
+      @apply relative pt-5;
+      touch-action: none;
+    }
+    .modal-head::before {
+      content: '';
+      @apply absolute left-1/2 top-2 h-1 w-10 -translate-x-1/2 rounded-sm bg-line-strong;
+    }
+    .modal-panel > :last-child {
+      padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+    }
+  }
+
+  .popover {
+    @apply fixed z-[68] shadow-overlay;
+    max-width: calc(100vw - 1rem);
+    outline: none;
+    animation: menu-in var(--motion-base) var(--ease-out);
+  }
+  .popover[data-leaving] {
+    animation: surface-out var(--motion-fast) var(--ease-in) forwards;
+  }
+  .popover.menu {
+    @apply overflow-y-auto;
+    max-height: min(70vh, 28rem);
+    overscroll-behavior: contain;
+  }
+  .menu .nav-item:focus {
+    @apply bg-inset text-ink;
+    outline: none;
+  }
+  .menu .nav-item.text-danger:focus {
+    @apply bg-redstone-500/15 text-danger;
+  }
+
+  /* The list a select or a suggestion field opens. */
+  .picker-popover {
+    @apply flex flex-col;
+    width: max-content;
+    max-width: min(28rem, calc(100vw - 1rem));
+    max-height: min(24rem, 60vh);
+  }
+  .picker-popover .picker {
+    @apply flex-1;
+  }
+  .picker-list {
+    outline: none;
+    overscroll-behavior: contain;
+  }
+  .picker-sheet {
+    @apply flex flex-col p-3;
+  }
+  .picker-row {
+    @apply flex w-full cursor-pointer select-none items-center gap-2.5 rounded-sm px-2.5 py-2 text-left text-sm;
+    scroll-margin: 0.25rem;
+  }
+  .picker-row[data-active] {
+    @apply bg-inset;
+  }
+  .picker-row[aria-selected='true'] {
+    @apply bg-grass-600/15 text-ok;
+  }
+  .picker-row[aria-selected='true'][data-active] {
+    @apply bg-grass-600/25;
+  }
+  .picker-row[aria-disabled='true'] {
+    @apply cursor-not-allowed opacity-40;
+  }
+  .msm-select-arrow {
+    transition: rotate var(--motion-base) var(--ease-out);
+  }
+  .msm-select[aria-expanded='true'] .msm-select-arrow {
+    rotate: 180deg;
+  }
+
+  .tooltip {
+    @apply pointer-events-none fixed left-0 top-0 z-[70] w-max max-w-64 rounded-md border border-line-strong bg-raised
+      px-2.5 py-1.5 text-xs text-ink opacity-0 shadow-overlay;
+    overflow-wrap: anywhere;
+    translate: 0 2px;
+    transition:
+      opacity var(--motion-fast) var(--ease-out),
+      translate var(--motion-fast) var(--ease-out);
+  }
+  .tooltip[data-open] {
+    opacity: 1;
+    translate: 0 0;
+  }
+
+  .toast {
+    animation: toast-in var(--motion-base) var(--ease-out);
+    touch-action: pan-y;
+  }
+  .toast[data-leaving] {
+    animation: toast-out var(--motion-base) var(--ease-in) forwards;
+  }
+  .done-mark {
+    @apply text-ok;
+    animation: menu-in var(--motion-base) var(--ease-spring);
+  }
+  .btn-primary .done-mark,
+  .btn-danger .done-mark {
+    color: inherit;
+  }
+
+  /* The lightbox is dark in both themes, like the console: a picture reads best on it. */
+  .lightbox {
+    @apply fixed inset-0 z-[60] flex flex-col bg-black/90 text-stone-100;
+    outline: none;
+    animation: fade-in var(--motion-base) var(--ease-out);
+  }
+  .lightbox[data-leaving] {
+    animation: fade-out 120ms var(--ease-in) forwards;
+  }
+  .lightbox-bar {
+    @apply flex items-center gap-1 p-2 pl-4;
+  }
+  .lightbox-btn {
+    @apply grid size-11 shrink-0 cursor-pointer place-items-center rounded-md text-stone-200 transition-colors
+      hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-diamond-400;
+  }
+  .lightbox-side {
+    @apply absolute top-1/2 -mt-6 h-12 bg-black/50;
+  }
+  .lightbox-stage {
+    @apply grid min-h-0 flex-1 touch-none place-items-center overflow-hidden px-2 sm:px-16;
+  }
+  .lightbox-stage > img {
+    @apply max-h-full max-w-full cursor-zoom-in select-none object-contain;
+    max-height: calc(100dvh - 8rem);
+  }
+  .lightbox.is-zoomed .lightbox-stage > img {
+    cursor: grab;
+  }
+  .lightbox.is-loading .lightbox-stage > img,
+  .lightbox.is-broken .lightbox-stage > img {
+    opacity: 0;
+  }
+  .lightbox-caption {
+    @apply min-h-14 px-4 py-3 text-center text-sm text-stone-200;
+    padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
+  }
+
+  /* A part of a page that a script shows and hides with the `hidden` class:
+     add .reveal and it fades and slides instead of popping. */
+  .reveal {
+    transition:
+      opacity var(--motion-base) var(--ease-out),
+      translate var(--motion-base) var(--ease-out),
+      display var(--motion-base) allow-discrete;
+  }
+  .reveal.hidden,
+  .reveal[hidden] {
+    opacity: 0;
+    transition-duration: var(--motion-fast);
+  }
+  @starting-style {
+    .reveal {
+      opacity: 0;
+      translate: 0 -4px;
+    }
+  }
+  #sidebar-backdrop {
+    transition:
+      opacity var(--motion-base) var(--ease-out),
+      display var(--motion-base) allow-discrete;
+  }
+  #sidebar-backdrop.hidden {
+    opacity: 0;
+  }
+  @starting-style {
+    #sidebar-backdrop {
+      opacity: 0;
+    }
+  }
 
   /* Pixel heading - titles only, per design spec */
   .pixel {
@@ -412,15 +682,13 @@
     /* Range: keep the 8px track but give the control a 44px hit area, and a
        thumb big enough to grab. */
     input[type='range'].msm-range {
+      --thumb: 1.75rem;
       min-height: 2.75rem;
     }
-    input[type='range'].msm-range::-webkit-slider-thumb {
-      width: 1.75rem;
-      height: 1.75rem;
-    }
-    input[type='range'].msm-range::-moz-range-thumb {
-      width: 1.75rem;
-      height: 1.75rem;
+    .menu .nav-item,
+    .picker-row,
+    .affix-btn {
+      min-height: 2.75rem;
     }
   }
 
@@ -449,10 +717,10 @@
       inset 0 1px 0 rgb(255 255 255 / 0.06),
       inset 0 0 0 1px var(--color-line-strong);
     transition:
-      transform 200ms cubic-bezier(0.3, 0.7, 0.4, 1),
-      width 200ms cubic-bezier(0.3, 0.7, 0.4, 1),
-      height 200ms cubic-bezier(0.3, 0.7, 0.4, 1),
-      opacity 150ms ease;
+      transform var(--motion-slow) var(--ease-glide),
+      width var(--motion-slow) var(--ease-glide),
+      height var(--motion-slow) var(--ease-glide),
+      opacity var(--motion-base) ease;
   }
   .seg[data-seg-animated] .seg-btn {
     @apply relative; /* paint above the pill (DOM order wins among positioned) */
@@ -495,6 +763,9 @@
     @apply grid size-8 shrink-0 place-items-center rounded-md text-ink-faint transition-colors
       hover:bg-inset hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1
       focus-visible:outline-diamond-400;
+  }
+  .icon-btn:disabled {
+    @apply pointer-events-none opacity-30;
   }
 
   .card {
@@ -619,6 +890,160 @@
   .input:disabled {
     @apply cursor-not-allowed opacity-60;
   }
+  .input:read-only:not(select, button) {
+    @apply bg-transparent;
+  }
+  /* A field reached from an error or a link must not sit under the top bar. */
+  .input {
+    scroll-margin-block: 6rem 3rem;
+  }
+  .input[aria-invalid='true'],
+  .input[aria-invalid='true']:hover:not(:focus) {
+    @apply border-danger bg-redstone-500/5;
+  }
+  .input[aria-invalid='true']:focus {
+    @apply border-danger ring-danger;
+  }
+  .msm-check[aria-invalid='true'],
+  .msm-radio[aria-invalid='true'] {
+    @apply border-danger;
+  }
+  /* The sentence under a field (lib/forms.js). It opens its own room, so the
+     fields below slide down instead of jumping. */
+  .field-error {
+    @apply grid text-xs leading-relaxed text-danger;
+    grid-template-rows: 1fr;
+    transition:
+      grid-template-rows var(--motion-base) var(--ease-out),
+      opacity var(--motion-base) var(--ease-out);
+  }
+  .field-error > p {
+    @apply min-h-0 overflow-hidden pt-1;
+  }
+  @starting-style {
+    .field-error {
+      grid-template-rows: 0fr;
+      opacity: 0;
+    }
+  }
+  .field-error[data-leaving] {
+    animation: fade-out var(--motion-fast) var(--ease-in) forwards;
+  }
+
+  /* Buttons that sit on a field: show a password, less and more. */
+  .field-affix {
+    @apply relative block;
+  }
+  .field-affix > .input {
+    @apply w-full pr-10;
+  }
+  .affix-btn {
+    @apply absolute inset-y-px right-px grid w-9 cursor-pointer place-items-center rounded-sm text-ink-faint
+      transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-[-2px]
+      focus-visible:outline-diamond-400;
+  }
+  .field-affix:has(> .input:disabled) .affix-btn {
+    @apply pointer-events-none opacity-50;
+  }
+  .stepper > .input {
+    @apply px-10 text-center;
+  }
+  .stepper > .affix-btn {
+    @apply touch-manipulation select-none bg-raised active:bg-line;
+  }
+  .stepper > .affix-btn:first-child {
+    @apply left-px right-auto;
+  }
+  /* The browser's own password eye would sit under ours. */
+  .field-affix > .input::-ms-reveal {
+    display: none;
+  }
+  /* Number arrows in the panel's look, always there for a mouse. */
+  input[type='number'].input::-webkit-inner-spin-button {
+    appearance: none;
+    width: 1rem;
+    height: 1.25rem;
+    margin-right: -0.25rem;
+    cursor: pointer;
+    opacity: 0.55;
+    background: var(--color-ink-soft);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 20' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 7 4-4 4 4M4 13l4 4 4-4'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+  }
+  input[type='number'].input:is(:hover, :focus)::-webkit-inner-spin-button {
+    opacity: 1;
+  }
+  .stepper > input[type='number'].input {
+    appearance: textfield;
+  }
+  .stepper > input[type='number'].input::-webkit-inner-spin-button {
+    display: none;
+  }
+
+  /* Text areas start at their rows and grow with the text, up to most of the
+     screen. A height set at the call site or by hand wins. */
+  textarea.input {
+    field-sizing: content;
+    max-height: 70vh;
+    min-height: calc(2lh + 1rem + 2px);
+  }
+  textarea.input[rows='3'] {
+    min-height: calc(3lh + 1rem + 2px);
+  }
+  textarea.input[rows='4'] {
+    min-height: calc(4lh + 1rem + 2px);
+  }
+
+  /* A read-only value with its copy button:
+     <div class="copy-field"><input class="input" readonly …><button class="btn" data-copy-from="#…">…</button></div> */
+  .copy-field {
+    @apply flex gap-2;
+  }
+  .copy-field > .input {
+    @apply min-w-0 flex-1 font-mono;
+  }
+
+  /* Pick one of a few, each with a word of explanation:
+     <label class="choice"><input type="radio" class="msm-radio" …><span>…</span></label> */
+  .choice {
+    @apply flex cursor-pointer items-start gap-2.5 rounded-md border border-line-strong bg-inset/40 p-3 text-sm
+      transition-colors hover:border-stone-500;
+  }
+  .choice:has(input:checked) {
+    @apply border-grass-500 bg-grass-600/10;
+  }
+  .choice:has(input:focus-visible) {
+    @apply outline-2 outline-offset-2 outline-diamond-400;
+  }
+  .choice:has(input:disabled) {
+    @apply cursor-not-allowed opacity-50;
+  }
+  .choice input {
+    @apply mt-0.5;
+    outline: none;
+  }
+
+  /* Where a file can be dropped, while one is held over it. */
+  .drop-over {
+    outline: 2px dashed var(--color-link);
+    outline-offset: 3px;
+  }
+  [data-drop] {
+    @apply rounded-md border border-dashed border-line-strong p-4 text-center transition-colors;
+  }
+  [data-drop].drop-over {
+    @apply bg-diamond-500/10;
+  }
+
+  /* "Your changes aren't saved yet": stays in reach at the bottom while they aren't. */
+  .save-bar {
+    @apply sticky z-10 mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-warn/40 bg-raised p-3 text-sm shadow-overlay;
+    bottom: calc(0.75rem + env(safe-area-inset-bottom));
+    animation: msg-in var(--motion-base) var(--ease-out);
+  }
+  .save-bar[data-leaving] {
+    animation: fade-out var(--motion-fast) var(--ease-in) forwards;
+  }
 
   .label {
     @apply mb-1 block text-sm font-medium text-ink;
@@ -699,6 +1124,287 @@
     }
   }
 
+  /* ---- Data table (public/js/lib/dataTable.js) ----
+     Every row stays in the page; the ones not on screen carry data-dt-off. */
+  .dt [data-dt-off],
+  .dt [data-dt-hide] {
+    display: none !important;
+  }
+  /* Until the script has taken over: room for the bar it will add and only the
+     first page of rows, so nothing jumps and 5,000 rows don't hold up the first
+     paint. The animation is a clock, not motion: when the script never comes,
+     the whole table shows after a few seconds. */
+  /* The bar's height: search and tools, and with quick choices one row more. */
+  :root {
+    --dt-room: 115px;
+    --dt-room-quick: 167px;
+  }
+  @media (width >= 40rem) {
+    :root {
+      --dt-room: 63px;
+      --dt-room-quick: 93px;
+    }
+  }
+  @media (scripting: enabled) {
+    table[data-table]:not([data-dt-state='ready'], [data-dt-state='plain']) {
+      animation: dt-wait 5s !important;
+    }
+    table[data-table]:not([data-dt-state='ready'], [data-dt-state='plain']) > tbody > tr:nth-child(n + 51) {
+      display: var(--dt-later, table-row);
+    }
+    :has(> table[data-table]:not([data-dt-state='ready'], [data-dt-state='plain']) > tbody > tr:nth-child(6)) {
+      padding-top: var(--dt-room);
+    }
+    :has(> table[data-table] th[data-quick]) {
+      --dt-room: var(--dt-room-quick);
+    }
+  }
+  .dt-bar {
+    @apply flex flex-col gap-2 border-b border-line p-3;
+  }
+  .dt-main {
+    @apply flex flex-wrap items-center gap-2;
+  }
+  .dt-search {
+    @apply relative w-full sm:w-72;
+  }
+  .dt-search > .icon {
+    @apply pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-faint;
+  }
+  .dt-search > .input {
+    @apply w-full px-9;
+  }
+  .dt-count {
+    @apply text-xs tabular-nums text-ink-faint sm:px-1;
+  }
+  .dt-tools {
+    @apply ml-auto flex flex-wrap items-center gap-2;
+  }
+  .dt-badge {
+    @apply grid h-4 min-w-4 place-items-center rounded-sm bg-grass-600 px-1 text-[11px] font-semibold tabular-nums text-white;
+    text-shadow: none;
+  }
+  .dt-quick,
+  .dt-chips {
+    @apply flex flex-wrap gap-1.5 empty:hidden;
+  }
+  .dt-scroll {
+    @apply relative;
+  }
+  .dt-empty {
+    @apply p-8 text-center text-sm text-ink-faint;
+  }
+  .dt-empty > .btn {
+    @apply mt-3;
+  }
+  .dt-foot {
+    @apply flex flex-wrap items-center justify-between gap-2 p-3 text-xs text-ink-faint;
+  }
+  @media (width < 40rem) {
+    /* Sorting is in the sheet there; a header nobody sees must not take the focus. */
+    .dt .table-stack thead {
+      display: none;
+    }
+    .dt .table-stack {
+      @apply p-3;
+    }
+    .dt .dt-none {
+      display: none;
+    }
+  }
+  @media (width >= 40rem) {
+    .dt .table-base {
+      border-collapse: separate;
+      border-spacing: 0;
+    }
+    .dt :is(th, td) {
+      @apply px-3;
+    }
+    .dt :is(th, td):first-child {
+      @apply pl-4;
+    }
+    .dt :is(th, td):last-child {
+      @apply pr-4;
+    }
+    /* Under the top bar while the page scrolls, or at the top of its own box
+       when the table is wider than the card. */
+    .dt th {
+      @apply sticky z-10 bg-surface;
+      top: var(--dt-top, 3.5rem);
+    }
+    .dt-wide {
+      @apply overflow-auto overscroll-x-contain;
+    }
+    .dt-wide th {
+      top: 0;
+    }
+    /* What can be done with a row stays in reach; the columns scroll away under it. */
+    .dt-wide [data-dt-end] {
+      @apply sticky right-0 z-[1] bg-surface;
+      box-shadow: -1px 0 0 var(--color-line);
+    }
+    .dt-wide th[data-dt-end] {
+      @apply z-[11];
+    }
+    @media (hover: hover) {
+      .dt-wide tr:hover > td[data-dt-end] {
+        background: color-mix(in oklab, var(--color-inset) 50%, var(--color-surface));
+      }
+    }
+  }
+  /* A box to scroll in needs room. In a short window (a page at 200%) the page scrolls instead. */
+  @media (width >= 40rem) and (height >= 40rem) {
+    .dt-wide {
+      max-height: calc(100dvh - var(--dt-top, 3.5rem) - 9rem);
+    }
+  }
+  .dt-fixed {
+    table-layout: fixed;
+  }
+  .dt-fixed td {
+    overflow-wrap: anywhere;
+  }
+  .dt-th {
+    @apply flex items-center gap-1;
+  }
+  .dt th.text-right > .dt-th {
+    @apply justify-end;
+  }
+  .dt-sort {
+    @apply -mx-1.5 -my-1 inline-flex min-w-0 select-none items-center gap-1 rounded-sm px-1.5 py-1 text-left uppercase
+      tracking-wider transition-colors focus-visible:outline-2 focus-visible:outline-diamond-400;
+  }
+  button.dt-sort {
+    @apply cursor-pointer hover:text-ink;
+  }
+  .dt th[data-sorted] .dt-sort {
+    @apply text-ink;
+  }
+  .dt-arrow {
+    @apply inline-flex items-center opacity-0;
+    transition:
+      opacity var(--motion-fast) var(--ease-out),
+      scale var(--motion-fast) var(--ease-out);
+  }
+  .dt-arrow::after {
+    content: attr(data-nth);
+    @apply text-[10px];
+  }
+  .dt-arrow > .icon {
+    transition: rotate var(--motion-base) var(--ease-out);
+  }
+  [data-sorted] .dt-arrow {
+    @apply text-ok opacity-100;
+  }
+  [data-sorted='desc'] .dt-arrow > .icon {
+    rotate: 180deg;
+  }
+  .dt-sort:focus-visible .dt-arrow {
+    @apply opacity-100;
+  }
+  .dt-funnel {
+    /* Into the cell's own padding: a button that shows on hover shouldn't widen the column. */
+    @apply -mr-4 grid size-6 shrink-0 cursor-pointer place-items-center rounded-sm text-ink-faint opacity-0 transition
+      hover:bg-inset hover:text-ink;
+  }
+  .dt th[data-filtered] .dt-funnel {
+    @apply text-ok opacity-100;
+  }
+  @media (hover: hover) {
+    .dt th:hover :is(.dt-arrow, .dt-funnel) {
+      @apply opacity-100;
+    }
+  }
+  .dt-grip {
+    @apply absolute inset-y-0 right-0 w-2.5 cursor-col-resize touch-none;
+  }
+  .dt-grip::after {
+    content: '';
+    @apply absolute inset-y-2 right-0 w-px bg-line-strong opacity-0 transition-opacity;
+  }
+  .dt th:hover .dt-grip::after {
+    @apply opacity-100;
+  }
+  .dt-grip:hover::after,
+  .dt-grip[data-active]::after {
+    @apply inset-y-0 w-0.5 bg-link opacity-100;
+  }
+  .dt th[data-dragging] > .dt-th {
+    @apply opacity-40;
+  }
+  .dt-ghost {
+    @apply pointer-events-none fixed left-0 top-0 z-[68] rounded-md border border-line-strong bg-raised px-3 py-1.5
+      text-xs font-semibold uppercase tracking-wider shadow-overlay;
+  }
+  .dt-drop {
+    @apply pointer-events-none absolute inset-y-0 -left-px z-10 w-0.5 bg-link;
+  }
+  @media (pointer: coarse) {
+    .dt-sort,
+    .dt-funnel {
+      min-height: 2.75rem;
+      min-width: 2.75rem;
+    }
+    .dt-funnel {
+      opacity: 0.7;
+    }
+  }
+  ::highlight(dt-match) {
+    background-color: color-mix(in oklab, var(--color-gold-400) 40%, transparent);
+  }
+
+  .dt-popover {
+    width: 20rem;
+  }
+  .dt-panel {
+    @apply space-y-5;
+  }
+  .dt-popover .dt-panel {
+    @apply p-3;
+  }
+  .dt-keys {
+    @apply mt-2 grid max-w-72 grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 px-1 text-xs text-ink-faint;
+  }
+  .dt-keys kbd {
+    @apply rounded-sm border border-line bg-inset px-1 font-sans text-[11px] text-ink-soft;
+  }
+  .dt-keys > dt {
+    @apply font-medium text-ink-soft;
+  }
+  .dt-panel-foot {
+    @apply sticky -bottom-3 -mx-3 -mb-3 border-t border-line bg-raised p-2;
+  }
+  .dt-section {
+    @apply min-w-0;
+  }
+  .dt-section > .eyebrow {
+    @apply mb-1.5;
+  }
+  .dt-choices {
+    @apply max-h-60 overflow-y-auto overscroll-contain;
+  }
+  .dt-choice {
+    @apply -mx-1.5 flex cursor-pointer items-center gap-2 rounded-sm px-1.5 py-1 text-sm hover:bg-inset;
+  }
+  .dt-choice > :nth-child(2) {
+    @apply min-w-0 flex-1 truncate;
+  }
+  .dt-choice > :nth-child(3) {
+    @apply text-xs tabular-nums text-ink-faint;
+  }
+  .dt-column {
+    @apply -mx-1.5 flex items-center gap-1 rounded-sm px-1.5 text-sm;
+  }
+  .dt-column[data-dragging] {
+    @apply bg-inset;
+  }
+  .dt-handle {
+    @apply shrink-0 cursor-grab touch-none text-ink-faint;
+  }
+  .dt-column.is-locked .dt-handle {
+    @apply invisible;
+  }
+
   .nav-item {
     @apply flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-ink-soft
       transition hover:bg-inset hover:text-ink focus-visible:outline-2
@@ -768,14 +1474,14 @@
   }
   /* Progressive: browsers with interpolate-size (Chrome 131+) animate the
      open/close height of collapsibles; everyone else keeps the instant snap. */
-  details.card::details-content {
+  details::details-content {
     height: 0;
     overflow: clip;
     transition:
-      height 200ms ease,
-      content-visibility 200ms allow-discrete;
+      height var(--motion-slow) var(--ease-glide),
+      content-visibility var(--motion-slow) allow-discrete;
   }
-  details.card[open]::details-content {
+  details[open]::details-content {
     height: auto;
   }
 
@@ -800,8 +1506,8 @@
     background-position: center;
     background-repeat: no-repeat;
     transition-property: background-color, border-color, background-size;
-    transition-duration: 200ms;
-    transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1);
+    transition-duration: var(--motion-slow);
+    transition-timing-function: var(--ease-spring);
   }
   input[type='checkbox'].msm-check:checked {
     @apply border-grass-500 bg-grass-600;
@@ -818,8 +1524,8 @@
       var(--color-inset) calc(var(--msm-radio-r) + 4%)
     );
     transition:
-      --msm-radio-r 180ms cubic-bezier(0.34, 1.56, 0.64, 1),
-      border-color 180ms;
+      --msm-radio-r var(--motion-slow) var(--ease-spring),
+      border-color var(--motion-slow);
   }
   input[type='radio'].msm-radio:checked {
     @apply border-grass-500;
@@ -846,8 +1552,8 @@
        held-down squash below instead. */
     transform-origin: left center;
     transition:
-      transform 200ms cubic-bezier(0.3, 0.7, 0.4, 1),
-      background-color 200ms;
+      transform var(--motion-slow) var(--ease-glide),
+      background-color var(--motion-slow);
   }
   /* Held down, the knob squashes toward the direction of travel - scaleX
      anchored to the trailing edge, so it can never leave the track, and the
@@ -866,6 +1572,10 @@
   .msm-toggle input:disabled + span {
     @apply cursor-not-allowed opacity-50;
   }
+  /* On its way to the server: the knob breathes until the answer is in. */
+  .msm-toggle:has(input[aria-busy='true']) span::after {
+    animation: pulse 1s ease-in-out infinite;
+  }
   .msm-toggle input:checked + span {
     @apply bg-grass-600 ring-grass-700;
   }
@@ -875,22 +1585,41 @@
     transform-origin: right center;
   }
 
-  /* Range sliders */
+  /* Range sliders. The filled part is drawn by the thumb itself (its border
+     image reaches out to both sides, cut off by the control), so it is right
+     even when a script sets the value. */
   input[type='range'].msm-range {
-    @apply h-2 w-full cursor-pointer appearance-none rounded-full bg-inset
+    --thumb: 1rem;
+    --fill: var(--color-grass-500);
+    --thumb-edge: var(--color-grass-700);
+    @apply w-full cursor-pointer appearance-none overflow-hidden rounded-sm bg-transparent
       focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-diamond-400;
+    height: var(--thumb);
+  }
+  input[type='range'].msm-range.msm-range-alt {
+    --fill: var(--color-diamond-400);
+    --thumb-edge: var(--color-diamond-700);
+  }
+  input[type='range'].msm-range:disabled {
+    @apply cursor-not-allowed opacity-50;
   }
   input[type='range'].msm-range::-webkit-slider-thumb {
-    @apply size-4 appearance-none rounded-sm border border-grass-700 bg-grass-500 shadow-raised;
+    @apply appearance-none rounded-sm;
+    width: var(--thumb);
+    height: var(--thumb);
+    background: var(--fill);
+    box-shadow: inset 0 0 0 1px var(--thumb-edge);
+    border-image: linear-gradient(90deg, var(--fill) 50%, var(--color-line-strong) 0) 0 1 / calc(50% - 0.1875rem)
+      100vw / 0 100vw;
   }
   input[type='range'].msm-range::-moz-range-thumb {
-    @apply size-4 rounded-sm border border-grass-700 bg-grass-500 shadow-raised;
-  }
-  input[type='range'].msm-range.msm-range-alt::-webkit-slider-thumb {
-    @apply border-diamond-700 bg-diamond-400;
-  }
-  input[type='range'].msm-range.msm-range-alt::-moz-range-thumb {
-    @apply border-diamond-700 bg-diamond-400;
+    @apply rounded-sm border-0;
+    width: var(--thumb);
+    height: var(--thumb);
+    background: var(--fill);
+    box-shadow: inset 0 0 0 1px var(--thumb-edge);
+    border-image: linear-gradient(90deg, var(--fill) 50%, var(--color-line-strong) 0) 0 1 / calc(50% - 0.1875rem)
+      100vw / 0 100vw;
   }
 
   .msm-select {
