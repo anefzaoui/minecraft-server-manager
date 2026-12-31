@@ -410,7 +410,6 @@ async function renderServerList(req, res, next, { page }) {
           crashesUnread: 0,
           autoStart: Boolean(rows[i].auto_start),
           autoRestart: Boolean(rows[i].auto_restart),
-          notes: rows[i].notes || '',
           updatePolicy: rows[i].update_policy,
           modUpdatePolicy: modPolicyOf(rows[i]),
           pendingRecreate: false,
@@ -592,11 +591,12 @@ router.get(
         .catch((err) => pageDegraded('crash report scan', err));
     }
     const server = await serverVM(row);
-    // Docker settings (container name, network, extra ports/binds - including
-    // host filesystem paths) are added ONLY here, never in serverVM, since
+    // The admin settings (permissions.ADMIN_SETTINGS), host filesystem paths
+    // among them, are added ONLY here, never in serverVM, since
     // that view model is shared with the public /status/:slug page. They are
     // admin-only: host paths and container internals must not leak to viewers.
     if (req.user.role === 'admin') {
+      server.notes = row.notes;
       server.containerName = row.containerName;
       server.networkName = row.networkName;
       server.extraPorts = row.extraPorts;
@@ -914,7 +914,9 @@ router.get(
       context.integrationsSub = tab;
       context.integrations = {};
       if (tab === 'discord') {
-        context.integrations.discord = require('../../integrations/discord').getConfig(row.id);
+        context.integrations.discord = require('../../integrations/discord').getConfig(row.id, {
+          canEdit: perms.settings,
+        });
         if (req.user.role === 'admin') {
           // Who may start and stop servers from Discord is an admin's choice.
           const discordBot = require('../../integrations/discordBot');
@@ -1306,7 +1308,7 @@ router.get('/activity', (req, res) => {
         at.size,
         offset
       )
-      .map((r) => ({ ...r, details: safeJsonParse(r.details_json) }))
+      .map((r) => ({ ...r, details: permissions.eventDetailsFor(req.user, safeJsonParse(r.details_json)) }))
   );
   const pageHref = (n) => `/activity?${activityAddress(req.query, { page: n })}`;
   const exportQs = activityAddress(req.query, { page: '', size: '', sort: '' });

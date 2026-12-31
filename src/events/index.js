@@ -102,7 +102,11 @@ function listEvents({
   }
   const sql = `SELECT * FROM events ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
                ORDER BY id DESC LIMIT ? OFFSET ?`;
-  return db.all(sql, ...params, limit, offset).map(hydrate);
+  const { eventDetailsFor } = require('../services/permissions'); // lazy, see addUserScope
+  return db
+    .all(sql, ...params, limit, offset)
+    .map(hydrate)
+    .map((e) => ({ ...e, details: eventDetailsFor(forUser, e.details) }));
 }
 
 /**
@@ -209,8 +213,13 @@ function exportEvents(serverId, { format = 'json', q = '', type = '', forUser = 
   const stamp = new Date().toISOString().slice(0, 10);
   const filename = `events-${serverId || 'all'}-${stamp}.${fmt}`;
   if (fmt === 'json') {
+    const { eventDetailsFor } = require('../services/permissions'); // lazy, see addUserScope
     const body = JSON.stringify(
-      rows.map((r) => ({ ...r, details: safeParse(r.details_json), details_json: undefined })),
+      rows.map((r) => ({
+        ...r,
+        details: eventDetailsFor(forUser, safeParse(r.details_json)),
+        details_json: undefined,
+      })),
       null,
       2
     );

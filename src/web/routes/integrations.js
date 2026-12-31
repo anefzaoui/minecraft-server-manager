@@ -39,7 +39,7 @@ router.get(
     const server = mustGet(req);
     res.json({
       ok: true,
-      discord: discord.getConfig(server.id),
+      discord: discord.getConfig(server.id, { canEdit: res.locals.perms.settings }),
       statusPage: statusPage.getStatusPage(server.id),
       publicMap: publicMap.getPublicMap(server.id),
       invite: await invites.inviteInfo(server.id, { seenAs: req.hostname }),

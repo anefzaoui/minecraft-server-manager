@@ -179,7 +179,7 @@ async function exportBlueprint(serverId, options = {}, { actor = 'system' } = {}
     sourceServerId: server.id,
     createdAt: new Date().toISOString(),
     panelVersion: PANEL_VERSION,
-    notes: server.notes || '',
+    notes: '', // an admin setting (permissions.ADMIN_SETTINGS)
     identity: {
       name: server.display_name,
       description: server.description || '',
@@ -668,8 +668,22 @@ function blueprintVisibleTo(user, bp) {
   return permissions.can(user, sid, 'view');
 }
 
+/**
+ * True when the user may have the archive itself: it carries the server's files,
+ * so that takes what reading them there takes. One whose
+ * manifest has words of its own stays with admins.
+ */
+function blueprintFilesOpenTo(user, bp) {
+  if (bp.builtin || user.role === 'admin') return true;
+  if (bp.manifest && bp.manifest.notes) return false;
+  const sid = bp.manifest && bp.manifest.sourceServerId;
+  return sid ? permissions.can(user, sid, 'files') : permissions.ROLE_DEFAULTS[user.role].includes('files');
+}
+
 function listBlueprintsFor(user) {
-  return listBlueprints().filter((bp) => blueprintVisibleTo(user, bp));
+  return listBlueprints()
+    .filter((bp) => blueprintVisibleTo(user, bp))
+    .map((bp) => ({ ...bp, canDownload: blueprintFilesOpenTo(user, bp) }));
 }
 
 function getBlueprint(id) {
@@ -713,7 +727,8 @@ function decorate(row) {
     ...row,
     builtin: Boolean(row.builtin),
     manifest,
-    notes: manifest.notes || (manifest.identity && manifest.identity.description) || '',
+    // Only a starter blueprint shows words of its own; the others show the description.
+    notes: (row.builtin && manifest.notes) || (manifest.identity && manifest.identity.description) || '',
     pack: manifest.pack
       ? `${manifest.pack.projectName || manifest.pack.projectRef} @ ${manifest.pack.versionName || manifest.pack.versionId}`
       : null,
@@ -915,6 +930,7 @@ module.exports = {
   listBlueprints,
   listBlueprintsFor,
   blueprintVisibleTo,
+  blueprintFilesOpenTo,
   getBlueprint,
   getBlueprintPath,
   deleteBlueprint,
