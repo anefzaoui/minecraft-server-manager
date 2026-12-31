@@ -8,6 +8,7 @@
     data-op="{{#if op}}1{{else}}0{{/if}}"
     data-op-level="{{opLevel}}"
     data-banned="{{#if banned}}1{{else}}0{{/if}}"
+    data-ban-reason="{{banReason}}"
     data-last-seen="{{lastSeen}}">
   <td data-th="" data-value="{{name}}" data-text="{{name}}" data-search="{{uuid}}{{#if bedrock}} Bedrock{{/if}}">
     <a href="/servers/{{serverId}}/players/{{name}}" class="group flex items-center gap-2.5" data-tip="Open {{name}}'s page: roles, teleport, and inventory.">
@@ -20,14 +21,14 @@
       <div class="min-w-0">
         <div class="flex items-center gap-1.5">
           <div class="truncate font-medium transition group-hover:text-link" data-row-name>{{name}}</div>
-          {{#if (or blank bedrock)}}<span class="chip shrink-0" data-if="bedrock" data-tip="Joined from Bedrock Edition via Geyser/Floodgate.">{{{icon 'gamepad-2' 'size-3'}}} Bedrock</span>{{/if}}
+          {{#if (or blank bedrock)}}<span class="chip shrink-0" data-if="bedrock" data-tip="Joined from Bedrock Edition via Geyser/Floodgate.">{{{icon 'gamepad-2' 'size-3'}}} <span class="sm:max-2xl:sr-only">Bedrock</span></span>{{/if}}
         </div>
         {{#if (or blank uuid)}}<div class="max-w-28 truncate font-mono text-[11px] text-ink-faint" data-if="uuid" data-row-uuid>{{uuid}}</div>{{/if}}
       </div>
     </a>
   </td>
   {{! Who is here now. What someone may do is under Roles. players.js draws the same. }}
-  <td data-th="Status" data-player-status data-value="{{#if online}}0{{else}}1{{/if}}" data-text="{{#if online}}Online{{else}}Offline{{/if}}">
+  <td data-th="Status" data-player-status data-value="{{#if online}}0{{else}}1{{/if}}" data-text="{{#if online}}Online{{else}}Offline{{/if}}" data-search="{{banReason}}">
     {{#if online}}
       <span class="flex items-center gap-1.5 text-xs font-medium text-ok"><span class="status-dot relative bg-grass-500 pulse"></span> Online</span>
     {{else}}
@@ -36,6 +37,9 @@
         <div class="mt-0.5 text-[11px] leading-tight text-warn" data-tip="Whitelist enforcement is on. This player has never been whitelisted, so they will be turned away when they try to join.">Not whitelisted, join blocked</div>
       {{/if}}
     {{/if}}
+    {{#if banned}}
+      <div class="mt-0.5 line-clamp-2 sm:max-w-32 text-[11px] leading-tight text-danger [overflow-wrap:anywhere]" title="Banned: {{default banReason 'no reason recorded'}}">Banned: {{default banReason 'no reason recorded'}}</div>
+    {{/if}}
   </td>
   <td data-th="Last Seen" class="whitespace-nowrap text-xs text-ink-faint" data-row-seen>
     {{#if lastSeen}}<span data-ts-ago="{{lastSeen}}">{{lastSeen}}</span>{{else}}-{{/if}}
@@ -43,7 +47,7 @@
   {{! Off-state chips keep full opacity - dimming reads as disabled,
       and genuinely disabled composers already use opacity for that. }}
   <td data-th="Roles" data-player-roles data-values="{{#if whitelisted}}Whitelisted|{{/if}}{{#if op}}Operator|{{/if}}{{#if banned}}Banned{{/if}}">
-    <div class="flex flex-wrap gap-1.5 sm:flex-nowrap">
+    <div class="flex flex-wrap gap-1.5">
       <button class="chip {{#if whitelisted}}border-grass-700 bg-grass-500/15 text-ok{{/if}}"
               data-role-toggle="whitelist" data-name="{{name}}" data-on="{{#if whitelisted}}1{{else}}0{{/if}}"
               data-tip="{{#if whitelisted}}Remove this player from the whitelist.{{else}}Add this player to the whitelist.{{/if}}">
@@ -61,7 +65,7 @@
       </button>
     </div>
   </td>
-  <td data-th="Details" class="text-xs text-ink-faint" data-ban-details>
+  <td data-th="Ban Details" class="text-xs text-ink-faint" data-ban-details>
     {{#if banned}}
       <div class="line-clamp-2 text-danger [overflow-wrap:anywhere] sm:max-w-56" title="{{default banReason 'No reason recorded'}}">{{default banReason 'No reason recorded'}}</div>
       {{#if banDate}}<div class="mt-0.5"><span data-ts-ago="{{banDate}}">{{banDate}}</span>{{#if banSource}} · {{banSource}}{{/if}}</div>{{/if}}

@@ -104,9 +104,19 @@ function init(root) {
         'Whitelist enforcement is on. This player has never been whitelisted, so they will be turned away when they try to join.';
       cell.append(hint);
     }
+    if (d.banned === '1') {
+      const why = node(
+        'div',
+        'mt-0.5 line-clamp-2 sm:max-w-32 text-[11px] leading-tight text-danger [overflow-wrap:anywhere]',
+        `Banned: ${d.banReason || 'no reason recorded'}`
+      );
+      why.title = why.textContent;
+      cell.append(why);
+    }
     // What the table sorts, filters and counts by; the view renders the same values.
     cell.dataset.value = online ? '0' : '1';
     cell.dataset.text = online ? 'Online' : 'Offline';
+    cell.dataset.search = d.banReason;
     row.querySelector('[data-player-roles]').dataset.values = rolesOf({
       whitelisted: d.whitelisted === '1',
       op: d.op === '1',
@@ -117,7 +127,7 @@ function init(root) {
   const rolesOf = (p) =>
     [p.whitelisted && 'Whitelisted', p.op && 'Operator', p.banned && 'Banned'].filter(Boolean).join('|');
 
-  /** What the Details cell says about a ban. */
+  /** What the Ban Details cell says. */
   function banLines({ banReason, banDate, banSource, banExpires }) {
     const reason = banReason || 'No reason recorded';
     const lines = [node('div', 'line-clamp-2 text-danger [overflow-wrap:anywhere] sm:max-w-56', reason)];
@@ -151,7 +161,7 @@ function init(root) {
   /** What the table needs to sort, filter and search a player whose row isn't drawn yet. */
   const cellsOf = (p) => ({
     name: { value: p.name, text: p.name, search: `${p.uuid || ''}${p.bedrock ? ' Bedrock' : ''}` },
-    status: { value: p.online ? '0' : '1', text: p.online ? 'Online' : 'Offline' },
+    status: { value: p.online ? '0' : '1', text: p.online ? 'Online' : 'Offline', search: p.banReason || '' },
     seen: { value: p.lastSeen || '', shown: p.lastSeen ? timeAgo(p.lastSeen) : '-' },
     roles: { values: rolesOf(p) },
     details: {
@@ -176,6 +186,7 @@ function init(root) {
       op: flag(p.op),
       opLevel: p.opLevel || '',
       banned: flag(p.banned),
+      banReason: p.banReason || '',
       lastSeen: p.lastSeen || '',
     });
     for (const el of row.querySelectorAll('[data-name]')) el.dataset.name = p.name;
@@ -234,6 +245,7 @@ function init(root) {
     });
     if ('op' in changes) row.dataset.opLevel = changes.opLevel || '';
     if ('banned' in changes) {
+      row.dataset.banReason = changes.banReason || '';
       row.querySelector('[data-ban-details]')?.replaceChildren(...(changes.banned ? banLines(changes) : ['-']));
     }
     if ('online' in changes && !changes.online) {

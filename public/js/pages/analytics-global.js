@@ -68,11 +68,16 @@ const hourName = (h) =>
   new Intl.DateTimeFormat(panelLocale(), { hour: 'numeric', timeZone: 'UTC' }).format(
     new Date(Date.UTC(2000, 0, 1, h))
   );
+/** One moment of the day, "17:00" or "5:00 PM"; hourName is for the scale. */
+const clockName = (h) =>
+  new Intl.DateTimeFormat(panelLocale(), { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }).format(
+    new Date(Date.UTC(2000, 0, 1, h))
+  );
 const trimNum = (v) => String(Number(v.toFixed(v < 1 ? 2 : 1)));
 
 function heatTip(d, h, v, mode) {
-  const when = `${weekdayName(d)} ${hourName(h)}`;
-  if (mode === 'player') return `Online ${Math.round(v * 100)}% of ${weekdayName(d)}s at ${hourName(h)}.`;
+  const when = `${weekdayName(d)} ${clockName(h)}`;
+  if (mode === 'player') return `Online ${Math.round(v * 100)}% of ${weekdayName(d)}s at ${clockName(h)}.`;
   return `${when}: ${trimNum(v)} ${v === 1 ? 'player' : 'players'} online on average.`;
 }
 
@@ -112,7 +117,7 @@ function renderHeatmap(container, data, { mode = 'server' } = {}) {
     }
   }
   html += '</div>';
-  html += `<p class="mt-2 text-sm text-ink-soft" data-heat-line>Busiest: ${esc(weekdayName(p.day))}s around ${esc(hourName(p.hour))}.</p>`;
+  html += `<p class="mt-2 text-sm text-ink-soft" data-heat-line>Busiest: ${esc(weekdayName(p.day))}s around ${esc(clockName(p.hour))}.</p>`;
   container.innerHTML = html;
   // A finger has no hover: a tapped hour is written out below the grid.
   container.onclick = (e) => {

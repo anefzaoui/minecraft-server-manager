@@ -19,7 +19,7 @@
         <span class="status-dot relative {{statusDot server.status}} {{#if (statusPulse server.status)}}pulse{{/if}}"></span>
         {{statusLabel server.status}}
       </div>
-      <div class="text-xs text-ink-faint">{{default server.statusDetail "-"}}</div>
+      {{#if server.statusDetail}}<div class="text-xs text-ink-faint">{{server.statusDetail}}</div>{{/if}}
     </div>
     <div class="card p-3">
       <div class="eyebrow">Uptime</div>

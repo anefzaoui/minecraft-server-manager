@@ -427,7 +427,8 @@ async function renderServerList(req, res, next, { page }) {
       active: page,
       serversOnly: page === 'servers', // hides the stat row + activity feed
       // `at`: the place each order gives a card, so the browser can sort without the page.
-      servers: placed(servers),
+      // Not called `servers`: that name is the sidebar's, which keeps its own order.
+      cards: placed(servers),
       sort,
       noServers: servers.length === 0,
       totals: {
@@ -1046,7 +1047,7 @@ router.get(
 router.get('/wizard-transcripts', requireRole('admin'), (req, res) => {
   const wizard = require('../../services/wizard');
   res.render('wizard-transcripts', {
-    title: 'Chatbot transcripts',
+    title: 'Chatbot Transcripts',
     active: 'activity',
     transcripts: wizard.listTranscripts({ limit: 1000 }),
   });

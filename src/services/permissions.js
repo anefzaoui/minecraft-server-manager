@@ -77,7 +77,7 @@ const CAPABILITY_INFO = {
     help: 'Start, stop, restart, kill, and rebuild the server.',
     covers: [
       'Start, stop, restart, and force stop the server from the header buttons.',
-      'Rebuild the container to apply pending settings.',
+      'Rebuild the server to apply pending settings.',
       'Create, pause, and delete scheduled starts, stops, and restarts for this server.',
     ],
     excludes: 'Running console commands (Console), changing settings (Settings), deleting the server (Delete).',
@@ -228,7 +228,7 @@ const CAPABILITY_INFO = {
       'Configure Discord, the public status page, the public map link, and invites.',
     ],
     excludes:
-      'Advanced Docker overrides, the chatbot, and who may use the Discord bot, which stay admin-only. Rebuilding the container after a change (Power).',
+      'Advanced Docker overrides, the chatbot, and who may use the Discord bot, which stay admin-only. Rebuilding the server after a change (Power).',
     reach: [
       'PATCH /api/servers/:id',
       'POST /api/servers/:id/changes-preview',

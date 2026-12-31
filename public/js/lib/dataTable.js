@@ -119,6 +119,15 @@ function readCell(cell, column) {
   };
 }
 
+/** Where a letter of a text is that lies in several nodes: the node and the place in it. */
+function placeIn(nodes, at) {
+  for (const node of nodes) {
+    if (at <= node.data.length) return [node, at];
+    at -= node.data.length;
+  }
+  return [nodes.at(-1), nodes.at(-1).data.length];
+}
+
 /** One data row. Its cells are read when something first asks for them. */
 class Row {
   /** @param {{ tr?: HTMLTableRowElement, item?: object }} from its <tr>, or what one is built from */
@@ -1075,13 +1084,18 @@ class DataTable {
         const td = row.tds[at];
         if (c.type === 'none' || !td || td.dataset.values !== undefined || this.layout.hidden.includes(c.key)) return;
         const walker = document.createTreeWalker(td, NodeFilter.SHOW_TEXT);
+        const texts = []; // the text nodes of one word each: a <wbr> only says where a line may end
         while (walker.nextNode()) {
           const node = walker.currentNode;
           if (node.parentElement.closest('button')) continue; // not searched either
-          for (const [start, end] of model.matchRanges(node.data, this.terms)) {
+          if (node.previousSibling?.nodeName === 'WBR') texts.at(-1).push(node);
+          else texts.push([node]);
+        }
+        for (const nodes of texts) {
+          for (const [start, end] of model.matchRanges(nodes.map((n) => n.data).join(''), this.terms)) {
             const range = new Range();
-            range.setStart(node, start);
-            range.setEnd(node, end);
+            range.setStart(...placeIn(nodes, start));
+            range.setEnd(...placeIn(nodes, end));
             this.marks.push(range);
             highlight().add(range);
           }

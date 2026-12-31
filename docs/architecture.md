@@ -385,7 +385,8 @@ without JavaScript it stays the full table.
 - Each `<td>` whose text isn't its value: `data-value` to sort by (bytes, a number), `data-text` for
   its words, `data-values="A|B"` when it holds several. Names
   people choose may hold a `|`: write such a list with the `choiceList` helper in a view and
-  `joinChoices()` (`tableModel.js`) in the browser. Dates read `data-ts` by themselves. The words
+  `joinChoices()` (`tableModel.js`) in the browser. A long file name or version goes
+  through the `breakable` helper in a `wrap-break-word` element, so its line ends between words. Dates read `data-ts` by themselves. The words
   on a button are never data.
 - `data-rank` on a `<tr>` keeps groups together whatever the sort (folders before files), `data-pin`
   marks a row that isn't data and stays on top (".."), and a tick box in a sortable `<th>` carries
