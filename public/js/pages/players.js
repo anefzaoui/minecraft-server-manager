@@ -618,10 +618,10 @@ function init(root) {
     content.innerHTML = `
       <label class="label">Permission level</label>
       <select class="input" data-f="level" data-label="Op permission level">
-        <option value="1">1 (bypass spawn protection)</option>
-        <option value="2">2 (command blocks and most commands)</option>
-        <option value="3">3 (player management: kick, ban, op)</option>
-        <option value="4" selected>4 (full access, including stop and save-all)</option>
+        <option value="1">1 (Bypass Spawn Protection)</option>
+        <option value="2">2 (Command Blocks and Most Commands)</option>
+        <option value="3">3 (Player Management: Kick, Ban, Op)</option>
+        <option value="4" selected>4 (Full Access, Including Stop and Save-All)</option>
       </select>
       <p class="mt-2 text-xs text-ink-faint">Levels below 4 take effect after the next restart of a running server.</p>`;
     openModal({

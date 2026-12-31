@@ -326,7 +326,7 @@ function init(serverId, serverName, serverStatus) {
       <div>
         <label class="label" for="rw-seedmode">Seed</label>
         <select class="input" id="rw-seedmode" data-label="Seed">
-          <option value="random" selected>New Random Seed (re-roll)</option>
+          <option value="random" selected>New Random Seed (Re-Roll)</option>
           <option value="keep">Keep the Current Seed</option>
           <option value="custom">Custom Seed…</option>
         </select>

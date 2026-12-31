@@ -112,9 +112,7 @@
           <div class="sm:w-64">
             <label class="label" for="loader-select">New Version</label>
             <select class="input font-mono" id="loader-select">
-              {{! Title Case choices; the parenthetical qualifiers stay lowercase,
-                  like the build labels beside them ("47.4.10 (recommended)"). }}
-              <option value="">{{#if (eq source 'curseforge')}}The Modpack's Version{{else if (eq loader 'forge')}}Default (recommended){{else}}Default (newest){{/if}}</option>
+              <option value="">{{#if (eq source 'curseforge')}}The Modpack's Version{{else if (eq loader 'forge')}}Default (Recommended){{else}}Default (Newest){{/if}}</option>
               {{#if pinned}}<option value="{{pinned}}" selected>{{pinned}}</option>{{/if}}
               <option value="__other">Other Build…</option>
             </select>

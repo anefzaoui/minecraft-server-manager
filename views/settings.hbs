@@ -320,7 +320,7 @@
                 <td data-th="Status">{{#if (eq status 'active')}}<span class="badge badge-ok">Active</span>{{else}}<span class="badge">{{capitalize status}}</span>{{/if}}</td>
                 <td data-th="Key" class="font-mono text-xs">{{tokenPrefix}}&hellip;</td>
                 <td data-th="Can Do">{{#if canPower}}<span class="badge badge-warn">Read, Start, and Stop</span>{{else}}<span class="badge">Read Only</span>{{/if}}</td>
-                <td data-th="Servers" class="sm:min-w-44"{{#unless scope.all}} data-values="{{#each serverNames}}{{#unless @first}}|{{/unless}}{{this}}{{/each}}"{{/unless}}>{{#if scope.all}}Every Server{{else}}{{#each serverNames}}{{#unless @first}}, {{/unless}}{{this}}{{else}}None left{{/each}}{{/if}}</td>
+                <td data-th="Servers" class="sm:min-w-44"{{#unless scope.all}} data-values="{{choiceList serverNames}}"{{/unless}}>{{#if scope.all}}Every Server{{else}}{{#each serverNames}}{{#unless @first}}, {{/unless}}{{this}}{{else}}None left{{/each}}{{/if}}</td>
                 <td data-th="Created" class="whitespace-nowrap text-xs text-ink-faint" data-ts="{{createdAt}}">{{createdAt}}</td>
                 <td data-th="Last Used" class="whitespace-nowrap text-xs text-ink-faint">{{#if lastUsedAt}}<span data-ts="{{lastUsedAt}}">{{lastUsedAt}}</span>{{else}}Never{{/if}}</td>
                 <td data-th="Expires" class="whitespace-nowrap text-xs text-ink-faint">{{#if expiresAt}}<span data-ts="{{expiresAt}}">{{expiresAt}}</span>{{else}}Never{{/if}}</td>

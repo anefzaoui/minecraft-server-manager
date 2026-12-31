@@ -8,14 +8,7 @@ const asyncHandler = require('../middleware/asyncHandler');
 const express = require('express');
 const serversService = require('../../services/servers');
 const { eventLabel } = require('../../events/labels');
-const {
-  readActivityQuery,
-  activityAddress,
-  activityChoices,
-  choiceName,
-  encodeChoice,
-  PANEL,
-} = require('../../events/activityQuery');
+const { readActivityQuery, activityAddress, activityChoices, PANEL } = require('../../events/activityQuery');
 const eventsService = require('../../events');
 const {
   serverVM,
@@ -32,7 +25,8 @@ const { modPolicyOf, MODS_SHOWN_SQL } = require('../../updates/policies');
 const { fetchLogs } = require('../../docker/logs');
 const db = require('../../db');
 const { requireRole } = require('../middleware/auth');
-const statusRank = require('../statusRank');
+const { statusRank, startedOrder } = require('../cardOrder');
+const { encodeChoice, choiceList } = require('../../utils/choiceList');
 const permissions = require('../../services/permissions');
 const healthAlerts = require('../../services/healthAlerts');
 const { serverScope } = require('../middleware/serverAccess');
@@ -258,14 +252,14 @@ const DASH_SORTS = {
   status: (a, b) => statusRank(a.status) - statusRank(b.status) || byName(a, b),
   name: byName,
   size: (a, b) => b.disk.used - a.disk.used || byName(a, b),
-  started: (a, b) => String(b.lastStarted).localeCompare(String(a.lastStarted)) || byName(a, b),
+  started: (a, b) => startedOrder(a.lastStarted) - startedOrder(b.lastStarted) || byName(a, b),
   created: (a, b) => String(b.created).localeCompare(String(a.created)) || byName(a, b),
 };
 
 /**
- * Every server with its place in each of the orders above. For `status` it is
- * the rank of its status: that one changes while the page is open, and
- * /api/servers/live sends the new rank.
+ * Every server with its place in each of the orders above. `status` and
+ * `started` change while the page is open: there it is a number that
+ * /api/servers/live sends again (cardOrder.js).
  */
 function placed(servers) {
   const places = Object.entries(DASH_SORTS).map(([key, by]) => {
@@ -274,7 +268,11 @@ function placed(servers) {
   });
   return servers.map((s) => ({
     ...s,
-    at: { ...Object.fromEntries(places.map(([key, at]) => [key, at.get(s.id)])), status: statusRank(s.status) },
+    at: {
+      ...Object.fromEntries(places.map(([key, at]) => [key, at.get(s.id)])),
+      status: statusRank(s.status),
+      started: startedOrder(s.lastStarted),
+    },
   }));
 }
 
@@ -1279,7 +1277,7 @@ router.get('/activity', (req, res) => {
     const { server: id, type, ...rest } = req.query;
     const named = id && permissions.can(req.user, String(id), 'view') && serversService.getServer(String(id));
     const query = activityAddress(rest, {
-      ...(named ? { 'f.server': encodeChoice(choiceName(named.display_name)) } : {}),
+      ...(named ? { 'f.server': encodeChoice(named.display_name) } : {}),
       ...(type ? { 'f.type': encodeChoice(eventLabel(String(type))) } : {}),
     });
     return res.redirect(`/activity${query ? `?${query}` : ''}`);
@@ -1309,7 +1307,7 @@ router.get('/activity', (req, res) => {
   const pageHref = (n) => `/activity?${activityAddress(req.query, { page: n })}`;
   const exportQs = activityAddress(req.query, { page: '', size: '', sort: '' });
   const typeNames = [...new Set(choices.types.map(eventLabel))].sort((a, b) => a.localeCompare(b));
-  const serverNames = [PANEL, ...new Set(choices.servers.map((s) => choiceName(s.name)))];
+  const serverNames = [PANEL, ...new Set(choices.servers.map((s) => s.name))];
 
   res.render('activity', {
     title: 'Activity',
@@ -1317,8 +1315,8 @@ router.get('/activity', (req, res) => {
     events,
     q: at.q,
     filtered: at.filtered,
-    typeChoices: typeNames.join('|'),
-    serverChoices: serverNames.join('|'),
+    typeChoices: choiceList(typeNames),
+    serverChoices: choiceList(serverNames),
     typeNames: typeNames.map((name) => ({ name, value: encodeChoice(name) })),
     serverNames: serverNames.map((name) => ({ name, value: encodeChoice(name) })),
     // The export route asks for the same roles.

@@ -5,6 +5,12 @@ import { toast } from '../lib/toast.js';
 import { friendlyError } from '../lib/errors.js';
 import { openModal } from '../lib/modal.js';
 import { setBusy } from '../lib/loading.js';
+import { formatDateTimeShort } from '../lib/datetime.js';
+
+// On phones the time shares one line with the server and who did it.
+for (const time of document.querySelectorAll('[data-ts-short]')) {
+  time.textContent = formatDateTimeShort(time.dataset.tsShort);
+}
 
 document.addEventListener('click', async (e) => {
   const btn = e.target.closest('[data-event-excerpt]');

@@ -11,6 +11,7 @@ const routes = require('./routes');
 const { icon } = require('./icons');
 const { avatarSrc } = require('../config/avatars');
 const { eventLabel } = require('../events/labels');
+const { choiceList } = require('../utils/choiceList');
 const { marked } = require('marked');
 const sanitizeHtml = require('sanitize-html');
 const logger = require('../logger')('web');
@@ -36,7 +37,7 @@ const STATUS_META = {
   // Stopped because nobody was on it; joining starts it again (services/wake.js).
   sleeping: { label: 'Sleeping', color: 'diamond', pulse: false },
   crashed: { label: 'Crashed', color: 'redstone', pulse: false },
-  'over-quota': { label: 'Over quota', color: 'redstone', pulse: false },
+  'over-quota': { label: 'Over Quota', color: 'redstone', pulse: false },
 };
 const STATUS_TEXT = {
   grass: 'text-ok',
@@ -176,6 +177,7 @@ function createApp() {
         icon,
         markdown,
         eventLabel,
+        choiceList,
         eq: (a, b) => a === b,
         startsWith: (s, p) => typeof s === 'string' && s.startsWith(p),
         ne: (a, b) => a !== b,

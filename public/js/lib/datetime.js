@@ -28,6 +28,14 @@ export function formatDateTime(v, extra = {}) {
   return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone, ...extra }).format(d);
 }
 
+/** The same for a tight spot: without the year when it is this one. */
+export function formatDateTimeShort(v) {
+  const year = (at) => formatDateTime(at, { dateStyle: undefined, timeStyle: undefined, year: 'numeric' });
+  if (year(v) !== year(Date.now())) return formatDateTime(v);
+  const parts = { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' };
+  return formatDateTime(v, { dateStyle: undefined, timeStyle: undefined, ...parts });
+}
+
 export function formatDate(v, extra = {}) {
   const d = toDate(v);
   if (isNaN(d.getTime())) return '';

@@ -4,6 +4,7 @@
 // Chart.js is loaded globally from /vendor/chart.umd.js by the view.
 // (The per-server Analytics tab lives in analytics.js; the two share nothing.)
 import { enhanceTable } from '../lib/dataTable.js';
+import { joinChoices } from '../lib/tableModel.js';
 import { toast } from '../lib/toast.js';
 import { friendlyError } from '../lib/errors.js';
 import { confirmDialog } from '../lib/confirm.js';
@@ -651,7 +652,7 @@ function init(el) {
           `<span class="chip max-w-40"><span class="truncate">${esc(s.name)}</span>${s.deleted ? '<span class="badge">Deleted</span>' : ''}</span>`
       )
       .join('');
-    const names = (p.servers || []).map((s) => s.name.replaceAll('|', '/')).join('|');
+    const names = joinChoices((p.servers || []).map((s) => s.name));
     return `<tr>
       <td data-th="Player" data-text="${esc(p.name)}"><button type="button" class="text-left font-medium hover:underline" data-open-player="${esc(p.key)}">${playerCell(p, live && live.id)}</button></td>
       <td class="whitespace-nowrap text-right tabular-nums" data-th="Play Time" data-value="${Number(p.playSeconds)}">${esc(fmtDuration(p.playSeconds))}</td>
