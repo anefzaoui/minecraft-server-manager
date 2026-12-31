@@ -101,7 +101,7 @@ designed, reviewed and tested by a human. The details are in [AI-DECLARATION.md]
 
 **And more**
 
-- 🗺️ One-click **live map** (BlueMap), a **public status page**, and invites with a client modpack
+- 🗺️ One-click **live map** (BlueMap), which you can share with a **public link**, a **public status page**, and invites with a client modpack
 - 📈 **Analytics** for the whole panel and per server: playtime, players online, the busiest hours, and a scoreboard. Also inventory history, and storage use with quotas
 - 📜 **Blueprints** (`.mcserver.zip`): export a server, import it anywhere, get the same server
 - 🪄 Optional **in-game chatbot** on your own or any OpenAI-compatible model ([docs](docs/chatbot.md))
@@ -415,6 +415,8 @@ Not affiliated with any of them.
 **Worlds, players, and sharing**
 
 - **Live map**: one click installs BlueMap for the server's loader and shows it in a tab, behind the panel's sign-in.
+  A [public link](docs/live-map.md#sharing-the-map-with-a-public-link), off by default, shows it to players who have no
+  account.
 - **Statistics**: playtime, deaths, kills, blocks mined, and distance, with player profiles and a scoreboard.
 - **Analytics**: playtime, players online, sessions, and the busiest hours across every server you may see, as one page
   in the sidebar. When you delete a server you can keep its player statistics

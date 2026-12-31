@@ -34,6 +34,6 @@ The file is built from the mods you added to the server yourself (the custom-mod
 
 Anyone with the link sees the server's name, its MOTD, version, whether it is running, the player count and its uptime, and nothing else. The page has no link into the panel and needs no sign-in. It reads the panel's in-memory status, so visitors never cause work on the Docker daemon.
 
-Turning the page off keeps its address, so switching it back on restores the same link. For a page or a bot of your own, the [public API](public-api.md) returns the same kind of status as JSON.
+Turning the page off keeps its address, so switching it back on restores the same link. To show your players the world as well, share the [live map with a public link](live-map.md#sharing-the-map-with-a-public-link). For a page or a bot of your own, the [public API](public-api.md) returns the same kind of status as JSON.
 
 Related: [Discord notifications](integrations.md), [the live map](live-map.md), [creating and managing servers](servers.md).

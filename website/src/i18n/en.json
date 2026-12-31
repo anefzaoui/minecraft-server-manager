@@ -222,7 +222,7 @@
         "items": [
           {
             "title": "Live map",
-            "body": "One click to a live map, served through the panel's authenticated proxy.",
+            "body": "One click to a live map, behind the panel's sign-in. Turn on a public link to show it to your players without an account.",
             "icon": "map",
             "pills": ["bluemap"]
           },
@@ -708,7 +708,7 @@
       },
       {
         "title": "Run It Like a Community Server",
-        "body": "Paper servers get the same tools as every other server in the panel: a live console with an RCON command bar, whitelist, ops, bans and IP bans, teleports, and custom chat commands with cooldowns. Give your staff accounts with per-server permissions, so a moderator can run the console without touching backups or files. One click adds a BlueMap live map, served only through the panel's own sign-in, and Discord alerts tell you when something needs you.",
+        "body": "Paper servers get the same tools as every other server in the panel: a live console with an RCON command bar, whitelist, ops, bans and IP bans, teleports, and custom chat commands with cooldowns. Give your staff accounts with per-server permissions, so a moderator can run the console without touching backups or files. One click adds a BlueMap live map, which you can share with your players through a public link, and Discord alerts tell you when something needs you.",
         "pills": ["bluemap", "discord"],
         "shot": "console"
       }
@@ -1761,7 +1761,7 @@
           "Mods and plugins from five registries in one browser, filtered to the server's loader and Minecraft version.",
           "Every download is checksum-verified before it reaches the server.",
           "Crashes are detected, parsed and shareable to mclo.gs in one click.",
-          "A one-click BlueMap live map, behind the panel's own sign-in.",
+          "A one-click BlueMap live map, behind the panel's own sign-in, with a public link if you want one.",
           "Every setting of the itzg image is explained in plain English in the wizard."
         ],
         "pills": ["modrinth", "curseforge", "hangar", "spigotmc", "github-releases"],
@@ -2234,7 +2234,7 @@
           "Every download is checksum-verified before it reaches the server.",
           "A version check shows which future Minecraft versions every installed mod already supports.",
           "Crash reports are detected, parsed and shareable to mclo.gs in one click.",
-          "A one-click BlueMap live map, behind the panel's own sign-in."
+          "A one-click BlueMap live map, behind the panel's own sign-in, with a public link if you want one."
         ],
         "pills": ["modrinth", "curseforge", "hangar", "spigotmc", "github-releases"],
         "shot": "mods"
