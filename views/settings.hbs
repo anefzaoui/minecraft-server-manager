@@ -4,7 +4,7 @@
     containing a wrapping flex row (the API-key/domain inputs) is sized off that
     row's UNWRAPPED max-content width and drags the whole grid (and page) wider
     than the viewport on mobile, even though the row itself wraps correctly. }}
-<div class="grid gap-5 lg:grid-cols-2 [&>*]:min-w-0" id="settings-page">
+<div class="grid gap-5 lg:grid-cols-2 lg:grid-rows-[auto_1fr] [&>*]:min-w-0" id="settings-page">
 
   {{#> settings/card heading="API Keys" desc="Keys the panel uses to reach mod sites on your behalf. Stored encrypted."}}
     <div class="space-y-5">
@@ -27,7 +27,8 @@
     </div>
   {{/settings/card}}
 
-  {{#> settings/card heading="Panel"}}
+  {{! Tall: Backup Retention fits under API Keys instead of leaving that card mostly empty. }}
+  {{#> settings/card heading="Panel" tall=true}}
     <div class="space-y-5">
       <div>
         <label class="label" for="set-domain">Public domain</label>
