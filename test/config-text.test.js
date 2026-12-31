@@ -7,9 +7,8 @@ const browserModule = require('./helpers/browserModule');
 
 let parseConfig;
 let changeValues;
-let keepLineEnds;
 before(async () => {
-  ({ parseConfig, changeValues, keepLineEnds } = await browserModule('configText'));
+  ({ parseConfig, changeValues } = await browserModule('configText'));
 });
 
 const lines = (...all) => all.join('\r\n');
@@ -496,16 +495,4 @@ test('a file without settings, or of another kind, has no form', () => {
     ['<a>1</a>', '.xml'],
   ])
     assert.equal(parseConfig(text, extension), null, text.slice(0, 20));
-});
-
-test('Raw gives every line its own end back', () => {
-  const inArea = (text) => text.replace(/\r\n|\r/g, '\n');
-  for (const [file] of FILES()) assert.equal(keepLineEnds(file, inArea(file)), file);
-  assert.equal(keepLineEnds('a\r\nb\r\nc', 'a\nnew\nb\nc\n'), 'a\r\nnew\r\nb\r\nc\r\n');
-  const mixed = 'a\r\nb\n\nc\r\nd\ne\r\n';
-  assert.equal(keepLineEnds(mixed, inArea(mixed)), mixed);
-  assert.equal(keepLineEnds(mixed, 'A\nb\n\nc\nd\nE\n'), 'A\r\nb\n\nc\r\nd\nE\r\n');
-  assert.equal(keepLineEnds('a\r\nb\nc\r\n', 'a\nB\nc\n'), 'a\r\nB\nc\r\n', 'an edited line too');
-  assert.equal(keepLineEnds('a\nb', 'a\nb\nc'), 'a\nb\nc');
-  assert.equal(keepLineEnds('', 'a\nb'), 'a\nb');
 });

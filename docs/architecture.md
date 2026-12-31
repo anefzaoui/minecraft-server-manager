@@ -233,6 +233,13 @@ Cross-cutting:
   `src/services/secretsMigration.js` re-encrypts those under the dedicated key once on boot.
   A `.secret-key` that exists but doesn't parse is a hard boot error (it is never silently
   regenerated over the top). Blueprints strip all secrets on export.
+- **`server.properties` is read and changed the way Java does it.** `src/utils/javaProperties.js`
+  follows `java.util.Properties` (`key = value`, `key: value`, escapes, continued lines, the last of
+  two equal keys wins) and changes one value without touching another byte.
+  `src/storage/serverProperties.js` reads and writes the file: UTF-8, or Latin-1 when it isn't valid
+  UTF-8, as the game does. Never match its lines with a regular expression of your own.
+  Only a missing file counts as empty: any other read error stops the write (`utils/orNone.js`).
+  A page that only shows a value uses `readForDisplay()` / `shownLevelName()`, which never throw.
 - **`server.properties` is panel-owned but env-shadowed.** The itzg image re-asserts every
   env-backed property on each start (`OVERRIDE_SERVER_PROPERTIES` defaults true), so a value the
   panel edits directly (World Controls PvP/difficulty, the whitelist toggle, the Files editor)

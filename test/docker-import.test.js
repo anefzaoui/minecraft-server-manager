@@ -689,12 +689,12 @@ test('the finished copy says what was left out, by reason', async () => {
 
 test('server.properties keeps every byte the panel does not change', async () => {
   add(1);
-  const text = Buffer.from('server-port=25600\nmotd=\xa7aCaf\xe9\n', 'latin1');
+  const text = Buffer.from('server-port = 25600\nmotd=\xa7aCaf\xe9\n', 'latin1');
   docker.archive = async () => archiveOf([['data/server.properties', text]]);
   const { result } = await finished((await copy(1)).json.taskId);
   assert.equal(
     fs.readFileSync(dataPath('servers', result.serverId, 'server.properties'), 'latin1'),
-    'server-port=25565\nmotd=\xa7aCaf\xe9\n'
+    'server-port = 25565\nmotd=\xa7aCaf\xe9\n'
   );
 });
 

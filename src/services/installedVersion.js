@@ -85,8 +85,9 @@ const levelDat = (server) => dataPath('servers', server.id, require('./worlds').
 function hasWorld(server) {
   try {
     return fs.existsSync(levelDat(server));
-  } catch {
-    return false; // a level name that points outside the server folder
+  } catch (err) {
+    // Which world it is can't be read right now: then there may be one to protect.
+    return /** @type {{ code?: string }} */ (err).code === 'UNREADABLE';
   }
 }
 

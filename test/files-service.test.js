@@ -12,6 +12,7 @@ const config = require('../src/config');
 const files = require('../src/services/files');
 
 const SID = 'srv_filesvc';
+const written = () => db.get("SELECT COUNT(*) AS n FROM events WHERE type = 'file-written'").n;
 let root;
 
 test.before(() => {
@@ -66,6 +67,56 @@ test('readText / writeText round trip and guards', async () => {
   await assert.rejects(files.writeText(SID, 'sub', 'x'), { status: 400 });
   await assert.rejects(files.writeText(SID, '', 'x'), { status: 400 });
   await assert.rejects(files.writeText(SID, 'big.txt', 'x'.repeat(3 * 1024 * 1024 * 10)), { status: 413 });
+});
+
+test('a text file keeps its bytes, and is not saved over a newer one', async () => {
+  const file = path.join(root, 'sub', 'bytes.txt');
+  const text = '\ufeffa = 1\r\nb = \u00e9';
+  fs.writeFileSync(file, text);
+  const opened = await files.readText(SID, 'sub/bytes.txt');
+  assert.equal(opened.content, text);
+  assert.equal(opened.readOnly, false);
+
+  const state = () => [fs.statSync(file).ino, fs.statSync(file).mtimeMs, written()];
+  const before = state();
+  assert.equal((await files.writeText(SID, 'sub/bytes.txt', text, opened)).unchanged, true);
+  assert.deepEqual(state(), before, 'the same content is not written');
+
+  fs.writeFileSync(file, 'newer');
+  await assert.rejects(files.writeText(SID, 'sub/bytes.txt', 'mine', opened), { status: 409, code: 'FILE_CHANGED' });
+  assert.equal(fs.readFileSync(file, 'utf8'), 'newer');
+  const again = await files.readText(SID, 'sub/bytes.txt');
+  await files.writeText(SID, 'sub/bytes.txt', 'mine', again);
+  assert.equal(fs.readFileSync(file, 'utf8'), 'mine');
+
+  const latin = Buffer.from('motd=caf\u00e9\n', 'latin1');
+  fs.writeFileSync(file, latin);
+  const shown = await files.readText(SID, 'sub/bytes.txt');
+  assert.equal(shown.readOnly, true);
+  assert.equal(shown.content, 'motd=caf\u00e9\n', 'shown with its letters');
+  await assert.rejects(files.writeText(SID, 'sub/bytes.txt', 'mine', shown), { status: 415 });
+  assert.deepEqual(fs.readFileSync(file), latin);
+});
+
+test("a file that can't be read is not saved over", async () => {
+  const file = path.join(root, 'sub', 'held.txt');
+  fs.writeFileSync(file, 'theirs');
+  for (const call of ['stat', 'readFile']) {
+    const real = fs.promises[call];
+    fs.promises[call] = async (name, ...rest) => {
+      if (String(name) === file) throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' });
+      return real(name, ...rest);
+    };
+    try {
+      await assert.rejects(files.writeText(SID, 'sub/held.txt', 'mine'), {
+        status: 409,
+        message: /can't read that file/,
+      });
+    } finally {
+      fs.promises[call] = real;
+    }
+    assert.equal(fs.readFileSync(file, 'utf8'), 'theirs');
+  }
 });
 
 test('writeText routes server.properties through the choke point', async () => {

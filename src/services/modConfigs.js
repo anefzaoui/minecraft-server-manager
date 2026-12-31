@@ -1,6 +1,5 @@
 'use strict';
 
-const crypto = require('node:crypto');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const yauzl = require('yauzl');
@@ -8,6 +7,7 @@ const config = require('../config');
 const logger = require('../logger')(path.basename(__filename));
 const { dataPath, safeJoin } = require('../storage/pathGuard');
 const httpError = require('../utils/httpError');
+const { forEditor, mayReplace } = require('../utils/textBytes');
 const { parseJarMeta } = require('./modIdentify');
 const mods = require('./mods');
 
@@ -265,12 +265,6 @@ async function existingConfig(serverId, relPath) {
   return abs;
 }
 
-/** Which state of a file somebody has open. @param {Buffer} bytes */
-const versionOf = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
-
-/** Whether a file comes out of an editor with the bytes it had: only UTF-8 does. @param {Buffer} bytes */
-const isUtf8 = (bytes) => Buffer.from(bytes.toString('utf8'), 'utf8').equals(bytes);
-
 async function read(serverId, relPath) {
   const abs = await existingConfig(serverId, relPath);
   const content = await fsp.readFile(abs);
@@ -278,9 +272,7 @@ async function read(serverId, relPath) {
   const normalized = String(relPath).replace(/\\/g, '/');
   return {
     path: normalized,
-    content: content.toString('utf8'),
-    version: versionOf(content),
-    readOnly: !isUtf8(content),
+    ...forEditor(content),
     maxBytes: MAX_CONFIG_BYTES,
     descriptions: discoveredFiles.get(serverId)?.get(normalized) || {},
   };
@@ -298,15 +290,7 @@ async function write(serverId, relPath, content, { actor, version } = {}) {
   if (Buffer.byteLength(content, 'utf8') > MAX_CONFIG_BYTES) {
     throw httpError(413, 'This config would be larger than 2 MB, the most the panel can open, so it was not saved.');
   }
-  if (Buffer.from(content, 'utf8').equals(onDisk)) return { path: relPath, size: onDisk.length, unchanged: true };
-  if (version && version !== versionOf(onDisk)) {
-    throw Object.assign(httpError(409, 'This file changed since you opened it, so it was not saved.'), {
-      code: 'FILE_CHANGED',
-    });
-  }
-  if (!isUtf8(onDisk)) {
-    throw httpError(415, 'This file is not saved as UTF-8, and saving it here would damage its special characters.');
-  }
+  if (!mayReplace(onDisk, content, version)) return { path: relPath, size: onDisk.length, unchanged: true };
   const files = require('./files');
   const normalized = String(relPath).replace(/\\/g, '/');
   const result = await files.writeText(serverId, normalized, content, { actor });
