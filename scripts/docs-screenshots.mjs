@@ -21,6 +21,7 @@ import { PICTURES } from './docs-screenshots/pictures.mjs';
 
 const require = createRequire(import.meta.url);
 const { startDocker } = require('./docs-screenshots/docker.js');
+const { loadSharp, savePicture } = require('./docs-screenshots/save.js');
 const { SHOWN_DATA_DIR } = require('./docs-screenshots/sample.js');
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -281,8 +282,7 @@ async function shootPage(page, how, scale) {
   const { width, height } = page.viewportSize();
   const step = Math.floor(MAX_PIXELS / scale);
   if (height <= step) {
-    await page.screenshot({ ...how, fullPage: true });
-    return;
+    return page.screenshot({ ...how, fullPage: true });
   }
   // Bars that stick to the edge of the window would show up in the middle of the picture.
   await page.evaluate(() => {
@@ -299,7 +299,7 @@ async function shootPage(page, how, scale) {
       document.body.style.transform = `translateY(-${y}px)`;
     }, top);
     await page.waitForTimeout(200);
-    pieces.push((await page.screenshot({ ...how, path: undefined })).toString('base64'));
+    pieces.push((await page.screenshot(how)).toString('base64'));
   }
   const joiner = await page.context().newPage();
   try {
@@ -323,7 +323,7 @@ async function shootPage(page, how, scale) {
       }
       return canvas.toDataURL('image/png').split(',')[1];
     }, pieces);
-    fs.writeFileSync(how.path, Buffer.from(joined, 'base64'));
+    return Buffer.from(joined, 'base64');
   } finally {
     await joiner.close();
   }
@@ -339,6 +339,7 @@ async function signIn(page, base, username) {
 
 async function main() {
   const chromium = await loadPlaywright();
+  const sharp = loadSharp();
   // An old build would show pages of today with the styles of last week.
   console.log('Building the styles and scripts of the panel…');
   const css = ['-i', 'assets/css/input.css', '-o', 'public/css/app.css', '--minify'];
@@ -426,16 +427,18 @@ async function main() {
       if (picture.full || picture.element) await fitWindow(page);
       await page.waitForTimeout(picture.wait || 300);
       await checkPage(page);
-      for (const file of picture.files) {
-        const target = path.join(path.resolve(opts.out), `${file}.png`);
-        fs.mkdirSync(path.dirname(target), { recursive: true });
-        const how = { path: target, animations: 'disabled', caret: 'hide' };
-        if (picture.element) await page.locator(picture.element).first().screenshot(how);
-        else if (picture.full) await shootPage(page, how, SCREENS[picture.screen || 'desktop'].deviceScaleFactor);
-        else await page.screenshot(how);
-      }
+      const how = { animations: 'disabled', caret: 'hide' };
+      const png = picture.element
+        ? await page.locator(picture.element).first().screenshot(how)
+        : picture.full
+          ? await shootPage(page, how, SCREENS[picture.screen || 'desktop'].deviceScaleFactor)
+          : await page.screenshot(how);
       if (problems.length) throw new Error(`The page reported an error: ${problems.join('; ')}`);
-      console.log(`  ${picture.files.join(', ')}`);
+      const saved = [];
+      for (const file of picture.files) {
+        saved.push(await savePicture(sharp, png, path.join(path.resolve(opts.out), `${file}.png`)));
+      }
+      console.log(`  ${picture.files.map((file, i) => (saved[i] ? file : `${file} (as before)`)).join(', ')}`);
     } catch (err) {
       failed.push(name);
       console.error(

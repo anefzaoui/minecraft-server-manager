@@ -248,5 +248,8 @@ How it works, in `scripts/docs-screenshots/`:
 
 The panel's version is left out, so no picture is wrong after a release.
 
+The pictures are saved with 256 colors, which makes them much smaller. The script takes `sharp` for that
+from the website's packages. A picture that shows the same as the file already there leaves that file as it is.
+
 A page that shows this computer's name, its addresses, or your home folder is refused, so none of that
 gets into a picture. Look at the pictures before you commit them all the same.
