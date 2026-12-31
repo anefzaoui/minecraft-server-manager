@@ -13,10 +13,10 @@ A complete, self-hosted control panel for [itzg/docker-minecraft-server](https:/
 
 ## Running servers
 
-- **[Creating & managing servers](servers.md)**: the creation wizard, server types, versions, and per-server settings.
+- **[Creating & managing servers](servers.md)**: the creation wizard and its defaults, bringing in a server that already runs in Docker, server types, versions, per-server settings, extra ports, and crash reports.
 - **[Console & chat commands](console-and-chat.md)**: the live console, and custom in-game chat commands that run as the player.
-- **[Modpacks](modpacks.md)**: install CurseForge, Modrinth, FTB, and GT New Horizons packs, always pinned to an exact version.
-- **[Worlds & files](worlds-and-files.md)**: swap worlds, manage mods, and edit files directly in the browser.
+- **[Modpacks](modpacks.md)**: install CurseForge, Modrinth, FTB, and GT New Horizons packs, always pinned to an exact version, and how downloads work.
+- **[Worlds & files](worlds-and-files.md)**: swap worlds, add mods, plugins, and whole Modrinth collections, and work with the server's files in the browser.
 - **[Shrinking a world](world-shrink.md)**: reclaim disk space by removing chunks nobody visits, on its own or as part of a backup.
 - **[Live map](live-map.md)**: a one-click BlueMap 3D map of the world, behind the panel's sign-in.
 - **[Letting Bedrock players join](bedrock-players.md)**: phones, consoles, and Windows on a Java server, with Geyser and Floodgate.
@@ -25,11 +25,11 @@ A complete, self-hosted control panel for [itzg/docker-minecraft-server](https:/
 ## Data & automation
 
 - **[Per-server chatbot](chatbot.md)**: local/OpenAI-compatible conversation, outreach, retained transcripts, and constrained gameplay powers.
-- **[Backups](backups.md)**: one-click snapshots, scheduled backups, how many to keep (panel-wide or per server), and restore.
+- **[Backups](backups.md)**: one-click snapshots, scheduled backups, how many to keep (panel-wide or per server), restore, and going back to an older panel version.
 - **[Blueprints](blueprints.md)**: capture a server's whole configuration and stamp out new ones from it.
-- **[Schedules](schedules.md)**: cron-driven restarts, backups, and commands.
+- **[Schedules and automations](schedules.md)**: restarts, backups, and commands by the clock, or when something happens on a server.
 - **[Storage](storage.md)**: per-server disk usage and panel-enforced quotas.
-- **[Updates](updates.md)**: track new server, pack, image, and mod versions, check which Minecraft versions your mods support, and undo a mod update.
+- **[Updates](updates.md)**: track new server, pack, image, and mod versions, check which Minecraft versions your mods support, undo a mod update, and update the panel itself.
 - **[Activity log](activity.md)**: an audit trail of everything that happened.
 - **[Integrations](integrations.md)**: Discord webhook notifications, the Alerts category, and the Discord bot that starts and stops servers.
 - **[Public API](public-api.md)**: a token-authenticated HTTP API for fetching server status, players, and backups from outside the panel, including a Prometheus metrics endpoint. Keys only read, unless you let one start, stop, and restart servers you pick.

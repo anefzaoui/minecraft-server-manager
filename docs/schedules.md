@@ -2,7 +2,7 @@
 
 [← Back to docs index](README.md)
 
-The **Schedules** page automates recurring tasks with cron expressions. No external cron, no scripts.
+The **Schedules** page automates recurring tasks with cron expressions. No external cron, no scripts. To react to something instead, such as a player joining or a crash, use an [automation](#automations-when-something-happens).
 
 ![Schedules](images/schedules.png)
 
@@ -45,6 +45,8 @@ A schedule works by the clock. An **automation** waits for something to happen o
 **The Test button** asks first, then really does it once and shows the server's answer, also when the server refused.
 
 **How it went.** The list shows the last run of each automation. For a command it shows the server's own answer, to people with the Console permission, because only that says whether the command did what you wanted. When someone's login is slow, a join automation waits for them for about 20 seconds.
+
+**Discord messages** go to the channel set up under the server's **Settings → Discord** ([how](integrations.md#discord-notifications)). Without it, that step is skipped, and the list says so.
 
 **Limits.**
 

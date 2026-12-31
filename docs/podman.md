@@ -1,5 +1,7 @@
 # Podman deployment (rootless)
 
+[← Back to docs index](README.md)
+
 MSM supports a rootless Podman deployment path for the panel. The panel is
 unchanged as an appliance: it still drives a container daemon and creates each
 Minecraft server as a sibling container. Under Podman that daemon is the

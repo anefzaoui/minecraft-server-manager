@@ -32,9 +32,9 @@ Everything hangs off the left sidebar:
 
 - **Dashboard**: every server at a glance ([details](dashboard.md)).
 - **Servers**, **Modpacks**, **Worlds**, **Blueprints**: create and manage servers and their content.
-- **Updates**, **Backups**, **Schedules**, **Storage**, **Activity**: the operational side: what's out of date, your snapshots, automation, disk usage, and the audit log.
+- **Updates**, **Health**, **Backups**, **Schedules**, **Storage**, **Activity**: the operational side: what's out of date, [recent crashes](dashboard.md#the-health-page), your snapshots, automation, disk usage, and the audit log.
 - **Permissions** (bottom, admins only): what each user may do on each server ([details](users-and-roles.md#per-server-permissions)).
-- **Settings** (bottom, admins only): API keys, panel configuration, defaults for new servers, [backup retention](backups.md#retention), users, sign-in security, and the public API.
+- **Settings** (bottom, admins only): API keys, panel configuration, defaults for new servers, [backup retention](backups.md#retention), users, sign-in security, the [public API](public-api.md), and the [Discord bot](integrations.md#discord-bot).
 
 Below those, the sidebar lists your servers. Opening one shows its own tabs: **Overview**, **Console**, **Players**, **Mods**, **World**, **Backups**, **Monitoring**, and **Settings**, most with related sub-tabs (for example, **Settings → Configuration** holds the server's settings and its game port). See [A single server](servers.md#a-single-server).
 
@@ -60,4 +60,8 @@ The panel talks to Docker to run servers, so it needs access to a Docker daemon 
 ## Next steps
 
 - [Create your first server →](servers.md)
+- [Bring in a server that already runs in Docker →](servers.md#bringing-in-a-server-that-already-runs-in-docker)
 - [Secure your account with 2FA →](two-factor-authentication.md)
+- [Invite your friends →](invites-and-status-page.md)
+- [Reach the panel from outside, with HTTPS →](reverse-proxy.md)
+- [Keep the panel up to date →](updates.md#updating-the-panel-itself)

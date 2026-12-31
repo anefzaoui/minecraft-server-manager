@@ -10,12 +10,12 @@ The dashboard is your home base: every server, its live status, and a running fe
 
 Across the top:
 
-- **Servers online**: how many of your servers are currently running, out of the total.
+- **Servers online**: how many of your servers are currently running, out of the total, and how many of the others need a look.
 - **Players connected**: the total player count across all running servers.
-- **Updates available**: how many servers, packs, or mods have a newer version ([see Updates](updates.md)).
+- **Updates available**: how many servers, packs, or mods have a newer version, split into mods and whole servers ([see Updates](updates.md)).
 - **Docker**: whether the panel can reach the Docker daemon, and its version.
 
-A second row adds **Memory allotted** (and how much is in use), **Storage used** across all server data folders, **Health · 24h** (crashes, out-of-memory stops, and auto-restarts in the last day), and **Updates** split into mods and server-level updates. Below them, **Servers by Status** counts your servers in each state, and the **Resource Overview** charts every server's share of memory and CPU.
+A second row adds **Memory allotted** (and how much is in use), **Storage used** across all server data folders, and **Health · 24h** (crashes, out-of-memory stops, and auto-restarts in the last day), which opens the [Health page](#the-health-page). Your servers come right after the tiles, and below them the **Resource Overview** charts every running server's share of memory and CPU.
 
 ## Server cards
 
@@ -34,3 +34,9 @@ The feed at the bottom shows the most recent entries from the panel's human-read
 ## Background tasks
 
 Anything slow shows up in the **Background Tasks** menu in the top bar (the checklist icon), from any page: starting, stopping, restarting, and rebuilding servers, backups, restores, world imports and installs, mod and pack installs, blueprint exports and imports, update checks, and scheduled backups and update checks. The icon gets a spinning ring while something is running, with a count. Each row shows the current step and progress, and a toast tells you when a task you were watching finishes or fails. Finished tasks stay in the menu for a few seconds. Quick housekeeping jobs (temporary file cleanup, ban expiry sweeps) are left out so the menu stays quiet.
+
+## The Health page
+
+**Health** in the sidebar lists what went wrong in the last 24 hours on the servers you can see: crashes, stops for running out of memory, and automatic restarts. A crash shows its reason, the suspected mods, a link to its [crash report](servers.md#crash-reports--mclogs-analysis), and whether the panel will start the server again. The number next to **Health** in the sidebar is how many alerts you haven't dismissed.
+
+**Dismiss** and **Dismiss All** hide alerts for you only. Everything stays in each server's history.

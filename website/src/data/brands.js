@@ -2,11 +2,11 @@
 // pills, the "works with" band and the FAQ rows all read from here so a brand
 // is described once. `si` is a Simple Icons slug (CC0 marks, inlined at build
 // time); `icon` is a generated pixel item icon (src/assets/gen/icon-<id>.webp)
-// for things that have no CC0 mark. Brand names are never translated.
+// for things that have no CC0 mark. `href` makes the pill's name a link. Brand names are never translated.
 import * as icons from 'simple-icons';
 import { art } from './art.js';
 
-/** @typedef {{ id: string, label: string, kind: string, si?: string, icon?: string, hex?: string, note?: string }} Brand */
+/** @typedef {{ id: string, label: string, kind: string, si?: string, icon?: string, hex?: string, note?: string, href?: string }} Brand */
 
 /** @type {Brand[]} */
 export const BRANDS = [
@@ -24,6 +24,7 @@ export const BRANDS = [
   { id: 'forge', label: 'Forge', kind: 'loader', icon: 'forge' },
   { id: 'neoforge', label: 'NeoForge', kind: 'loader', icon: 'neoforge' },
   { id: 'quilt', label: 'Quilt', kind: 'loader', icon: 'quilt' },
+  { id: 'cleanroom', label: 'Cleanroom', kind: 'loader' },
   // Modpack sources
   { id: 'packs-curseforge', label: 'CurseForge packs', kind: 'pack', si: 'siCurseforge' },
   { id: 'packs-modrinth', label: 'Modrinth packs', kind: 'pack', si: 'siModrinth' },
@@ -50,6 +51,12 @@ export const BRANDS = [
   { id: 'mclogs', label: 'mclo.gs', kind: 'integration' },
   { id: 'geyser', label: 'Geyser', kind: 'integration', icon: 'geyser' },
   { id: 'floodgate', label: 'Floodgate', kind: 'integration', icon: 'geyser' },
+  {
+    id: 'mdm',
+    label: 'Mister Download Manager',
+    kind: 'integration',
+    href: 'https://github.com/anefzaoui/misterdownloadmanager',
+  },
   // Checksums
   { id: 'sha512', label: 'sha512', kind: 'hash' },
   { id: 'sha256', label: 'sha256', kind: 'hash' },

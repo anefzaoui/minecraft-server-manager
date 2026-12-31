@@ -32,7 +32,7 @@ Each cell is a set of permissions:
 | ------------ | --------------------------------------------------------------------------------------------------- |
 | **View**     | See the server, its status, console output, players, history, and stats.                            |
 | **Power**    | Start, stop, restart, kill, and rebuild the server.                                                 |
-| **Console**  | Run console commands and world quick actions, send chat, and manage chat commands.                  |
+| **Console**  | Run console commands and world quick actions, send chat, and manage chat commands and automations.  |
 | **Players**  | Kick, ban, whitelist, op, and edit player notes.                                                    |
 | **Content**  | Install and remove mods, plugins, packs, worlds, datapacks, and edit inventories.                   |
 | **Backups**  | Create, restore, download, and delete backups.                                                      |
@@ -59,7 +59,7 @@ How the pieces fit together:
 - **Every permission includes View.** You cannot act on a server you cannot see.
 - **Turn everything off to hide a server.** It disappears from that user's sidebar, dashboard, backups, schedules, activity, analytics, updates, modpacks, live status, running tasks, and blueprints, and the worlds library stops naming it. A direct link, API call, or console socket answers "not found", the same as a server that does not exist.
 - **Panel-wide actions still follow the role.** Creating servers (including cloning one), storage, users, API keys, global settings, and panel-wide schedules are not per-server, so a viewer with permissions on some servers still cannot do any of those. Operators keep server creation and panel-wide schedules; storage, users, API keys, and global settings are admin-only.
-- **Schedules follow the server.** A scheduled restart, backup, or command on a server needs the matching permission there (Power, Backups, or Console), whatever the role.
+- **Schedules and automations follow the server.** A scheduled restart, backup, or command on a server needs the matching permission there (Power, Backups, or Console), whatever the role. [Automations](schedules.md#automations-when-something-happens) need Console, plus the permission for what they do.
 - **Blueprints follow the server too.** Exporting a server as a blueprint needs Files there, because the archive carries its files. A blueprint exported from a server someone cannot see is hidden from them as well.
 - **Admin-only areas stay admin-only** on every server: the chatbot, backup retention, and advanced Docker overrides.
 
@@ -74,7 +74,9 @@ A few things are restricted to admins on purpose:
 - **User management, storage, global settings, API keys, and global files.**
 - **The [public API](public-api.md)**: enabling `/api/v1` and creating, changing, or revoking its keys, including the ones that can start and stop servers.
 - **The [Discord bot](integrations.md#discord-bot)**: its token, and who may use it on which server.
-- **Advanced Docker overrides**: custom container name, extra port publishes, and bind mounts. A bind mount can map any host path into a container, and combined with the panel's Docker access that's effectively root on the host. These fields only appear for admins.
+- **The panel's own [snapshots](backups.md#going-back-to-an-older-panel-version)** on the Backups page.
+- **[Bringing in a server](servers.md#bringing-in-a-server-that-already-runs-in-docker)** that already runs in Docker, and the [defaults of the create wizard](servers.md#defaults-for-every-setting).
+- **Advanced Docker overrides**: custom container name, Docker network, extra port publishes, and bind mounts. A bind mount can map any host path into a container, and combined with the panel's Docker access that's effectively root on the host. These fields only appear for admins.
 
 Custom container names also can't live in the panel's own `msm-` namespace, so a hand-named container can never shadow another server's and misdirect a stop or command to the wrong instance.
 

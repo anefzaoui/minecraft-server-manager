@@ -6,7 +6,7 @@
 
 ## Worlds
 
-The **Worlds** page is the world library: every saved world in one place. **Upload World** takes a `.zip` or `.tar` archive and finds the world inside it automatically, **Save to Library** snapshots a server's live world (it works while the server is running), and each library world can be downloaded or installed to any server with **Install to…**. Installing either replaces the server's world (the server must be stopped, and its current world is backed up first) or adds it alongside, to activate later. A compatibility check runs before every install.
+The **Worlds** page is the world library: every saved world in one place. **Upload World** takes a `.zip` or `.tar` archive and finds the world inside it automatically, **Save to Library** snapshots a server's live world (it works while the server is running), and each library world can be renamed, downloaded, or installed to any server with **Install to…**. Installing either replaces the server's world (the server must be stopped, and its current world is backed up first) or adds it alongside, to activate later. A compatibility check runs before every install.
 
 A server's own **World → Worlds** tab lists the worlds on that server. From there you can activate another world (with the server stopped), download, duplicate, rename, or [shrink](world-shrink.md) a world, copy it to another server, delete an inactive one, and reset the active world with a new, kept, or custom seed (a safety backup is offered first). The same library sits below, with **Install Here**.
 
@@ -14,7 +14,7 @@ A server's own **World → Worlds** tab lists the worlds on that server. From th
 
 ## The file manager
 
-Under a server's **World** section, the **Files** tab is a full in-browser file manager for that server's data directory. List, read, edit, rename, move, copy, delete, and upload files, create folders, and search the text of files under a folder with **Find in Files**: everything you'd normally do over SSH, from the browser.
+Under a server's **World** section, the **Files** tab is a full in-browser file manager for that server's data directory. List, read, edit, rename, move, copy, delete, and upload files, create folders, and search the text of files under a folder with **Find in Files**: everything you'd normally do over SSH, from the browser. Most of it also works on [several files at once](#several-files-at-once).
 
 ![File manager](images/server-files.png)
 
@@ -26,13 +26,13 @@ Every file operation is confined to the server's own data directory. The panel r
 
 ## Mods
 
-For modded and plugin servers, the **Mods** tab (its own group in the server sidebar) manages the mod set: browse and add mods, and see what's installed. From each installed mod's row you can update it (or ignore that update), [revert](updates.md#undoing-a-mod-update) it, disable it, or remove it, and **Update All** applies every available update with one restart. Mod and pack updates also surface on the [Updates](updates.md) page.
+For modded and plugin servers, the **Mods** tab manages the mod set: browse and add mods, and see what's installed. From each installed mod's row you can update it (or ignore that update), [revert](updates.md#undoing-a-mod-update) it, disable it, or remove it, and **Update All** applies every available update with one restart. On a modpack server, mods you took out of the pack are listed under **Left Out of the Pack**, where **Include Again** brings one back at the next start. Mod and pack updates also surface on the [Updates](updates.md) page.
 
 ### Adding mods
 
 ![Mods](images/mods.png)
 
-Four ways in, all from the Mods tab toolbar:
+Five ways in, all from the Mods tab toolbar:
 
 - **Search Mods**: search **Modrinth or CurseForge** (the CurseForge chip appears once an API key is stored under **Settings → API Keys**), and on plugin servers also **Hangar** (PaperMC's own plugin registry) and **SpigotMC** (via Spiget's CDN proxy), both keyless. A **Datapacks** tab searches Modrinth's datapacks. Everything is filtered to the server's loader and Minecraft version (a checkbox also shows builds not listed as compatible, at your own risk); Quilt servers automatically see fabric-tagged builds too, since Quilt runs Fabric mods. Results already on the server show an **Installed** badge. If a CurseForge author disallows automated downloads (or a SpigotMC resource is hosted off-site), the panel says so up front and offers an **Open CurseForge** (or **Open SpigotMC**) + **Upload Jar** path instead of failing mid-install.
 
@@ -49,9 +49,11 @@ Four ways in, all from the Mods tab toolbar:
 
   ![Add by link](images/mods-add-by-link.png)
 
-- **Upload Jar** (from the search fallback or the pending-downloads resolver): uploaded jars are identified the same way, so they keep their real name, version, icon, and become update-checkable.
+- **Upload Jar**: a jar from your computer, for example one an author doesn't allow the panel to download. Uploaded jars are identified the same way, so they keep their real name, version, icon, and become update-checkable.
 
-Every registry install is **checksum-verified while it downloads**: the stream is checked against the strongest digest the registry publishes (sha512 → sha256 → sha1 → md5) and a mismatch aborts before anything lands on the server.
+- **Add Collection**: every mod of a [Modrinth collection](#mods-from-a-modrinth-collection) that fits the server, from one link.
+
+Every registry install is **checksum-verified while it downloads**: the stream is checked against the strongest digest the registry publishes (sha512 → sha256 → sha1 → md5) and a mismatch aborts before anything lands on the server. Large files come through a [download manager](modpacks.md#how-downloads-work) that goes on after a dropped connection.
 
 A whole zip (`.mrpack` included) can also **create a server**: in the wizard's **From Modpack** tab, upload it and the pack manifest (or a majority vote across the identified jars) fills in the loader, Minecraft version, and loader build.
 
