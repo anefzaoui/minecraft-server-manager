@@ -10,6 +10,7 @@ const { LABEL, inspectStatus } = require('./containers');
 const { fetchLogs } = require('./logs');
 const { recordEvent, lifecycleActionSince } = require('../events');
 const db = require('../db');
+const { classify } = require('../analytics/logClassifier');
 const logger = require('../logger')(path.basename(__filename));
 const { serializeError } = require('../utils/logSanitize');
 
@@ -206,6 +207,11 @@ async function handleEvent(evt) {
     exitCode === 0 && !stopRequested && ['starting', 'stalled'].includes(server.status)
       ? await startFailure(server)
       : null;
+  if (gaveUp) {
+    // Somebody may have started it again while its log was read.
+    const now = db.get('SELECT last_started_at FROM servers WHERE id = ?', serverId);
+    if (!now || now.last_started_at !== server.last_started_at) return;
+  }
 
   if (!gaveUp && (cleanExit || (killedBySignal && stopRequested))) {
     db.run("UPDATE servers SET status = 'stopped' WHERE id = ?", serverId);
@@ -257,9 +263,20 @@ function logsOfThisRun(server) {
   return fetchLogs(server.id, { tail: 300, since }).catch(() => '');
 }
 
+const WAS_UP = /Done \(/;
+
+/** A log without what players said and did in it: nobody can type a crash reason into the chat. */
+function serverLines(text) {
+  return text
+    .split(/\r?\n/)
+    .filter((line) => !classify(line))
+    .join('\n');
+}
+
 /** The log of a start that failed, or null when the server simply stopped. */
 async function startFailure(server) {
   const log = await logsOfThisRun(server);
+  if (WAS_UP.test(serverLines(log))) return null; // it was up, so this was a stop
   return /Failed to start the minecraft server|Incompatible mods found!/i.test(log) || diagnoseFatal(log) ? log : null;
 }
 
@@ -357,7 +374,13 @@ async function restartAfterCrash(
     // crashed to Docker, so only the history says someone stopped it).
     if (!stillWantsAutoRestart(serverId, calledAt)) return false;
     const info = await inspectStatus(serverId);
-    if (!(info.exists && info.status === 'crashed')) return false;
+    // Docker calls a start that failed with exit code 0 "stopped"; the panel's own row knows better.
+    const down =
+      info.status === 'crashed' ||
+      (info.status === 'stopped' &&
+        !info.neverRan &&
+        db.get('SELECT status FROM servers WHERE id = ?', serverId)?.status === 'crashed');
+    if (!(info.exists && down)) return false;
     try {
       // Go through the guarded lifecycle (not startContainer directly) so this
       // can't race a user start/recreate/delete and so pending config changes
@@ -411,7 +434,7 @@ function diagnoseFatal(logText) {
   // Bound the scanned text to the newest tail - these are startup-fatal errors,
   // so scanning the whole (potentially large) excerpt up to 6 times is wasted
   // work that only grows with uptime.
-  const scan = logText.length > DIAG_MAX_CHARS ? logText.slice(-DIAG_MAX_CHARS) : logText;
+  const scan = serverLines(logText.length > DIAG_MAX_CHARS ? logText.slice(-DIAG_MAX_CHARS) : logText);
   const KNOWN = [
     {
       key: 'cf-api-key',
@@ -450,7 +473,8 @@ function diagnoseFatal(logText) {
     },
   ];
   for (const k of KNOWN) if (k.re.test(scan)) return k;
-  return diagnoseMods(scan);
+  // Mods keep a server from starting. Once it was up, their old warnings explain nothing.
+  return WAS_UP.test(scan) ? null : diagnoseMods(scan);
 }
 
 /** What Fabric and Quilt say when a mod keeps the server from starting, in words that name the mod. */
@@ -475,7 +499,7 @@ function diagnoseMods(scan) {
   // Classes only the game has: class_437 is its screen class in Fabric's own names.
   const wantsGame =
     /(?:NoClassDefFoundError|ClassNotFoundException): (?:net[./]minecraft[./](?:class_(?:437|310)\b|client[./])|com[./]mojang[./]blaze3d)|in environment type SERVER/.test(
-      scan
+      scan.slice(broken.index)
     );
   return {
     key: wantsGame ? 'mod-client-only' : 'mod-failed',

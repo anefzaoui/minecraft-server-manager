@@ -247,6 +247,7 @@ async function inspectStatus(serverId) {
       exists: true,
       status,
       health,
+      neverRan: s.Status === 'created',
       exitCode: s.Running ? null : s.ExitCode,
       startedAt: s.Running ? s.StartedAt : null,
       finishedAt: s.FinishedAt,

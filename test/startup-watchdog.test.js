@@ -94,3 +94,32 @@ test('refreshStatuses does not flag a server still within the 2-minute grace win
   assert.equal(fetchLogsCalls, 0); // no log fetch this early - see the 2-minute check
   assert.equal(events.listEvents({ serverId: id }).length, 0);
 });
+
+test('refreshStatuses keeps how a run ended, and corrects an end nobody saw', async (t) => {
+  const real = containers.inspectStatus;
+  t.after(() => (containers.inspectStatus = real));
+  let info;
+  containers.inspectStatus = async () => info;
+  const id = 'srv_wd_ended';
+  seedStartingServer(id, 5);
+  const row = () => db.get('SELECT status FROM servers WHERE id = ?', id).status;
+  const set = (status) => db.run('UPDATE servers SET status = ? WHERE id = ?', status, id);
+  const ended = (status, extra) => ({ exists: true, status, finishedAt: new Date().toISOString(), ...extra });
+
+  // A start that failed with exit code 0 stays a crash.
+  events.recordEvent({ serverId: id, type: 'crashed', summary: 'Server crashed.' });
+  set('crashed');
+  info = ended('stopped');
+  await servers.refreshStatuses();
+  assert.equal(row(), 'crashed');
+
+  // Rebuilt since: a container that never ran has no crash to show.
+  info = ended('stopped', { neverRan: true, finishedAt: '0001-01-01T00:00:00Z' });
+  await servers.refreshStatuses();
+  assert.equal(row(), 'stopped');
+
+  // It ran and crashed later without the panel noticing.
+  info = ended('crashed', { finishedAt: new Date(Date.now() + 3600_000).toISOString() });
+  await servers.refreshStatuses();
+  assert.equal(row(), 'crashed');
+});

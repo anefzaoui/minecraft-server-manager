@@ -331,6 +331,7 @@ test('a start that failed with exit code 0 says why and is not tried again', asy
   // An error nobody knows yet: said plainly, and tried again like any crash.
   const other = seed({ status: 'starting' });
   logText = '[00:11:40] [main/ERROR]: Failed to start the minecraft server\nsomething new';
+  inspectResult = { exists: true, status: 'stopped', exitCode: 0 }; // what Docker calls it
   await watcher.handleEvent(evt(other, 'die', { exitCode: '0' }));
   await settle();
   assert.match(events(other, 'crashed')[0].summary, /couldn't start/);
@@ -341,6 +342,8 @@ test('exit code 0 stays a normal stop while running, when asked for, and without
   for (const [from, log] of [
     ['running', CLIENT_MOD],
     ['starting', 'Stopping the server'],
+    // It was up, and Docker's health check just hadn't said so yet.
+    ['starting', '[00:11:40] [Server thread/INFO]: Done (9.1s)! For help, type "help"\nAddress already in use'],
   ]) {
     const id = seed({ status: from });
     logText = log;
@@ -348,6 +351,22 @@ test('exit code 0 stays a normal stop while running, when asked for, and without
     assert.equal(status(id), 'stopped');
     assert.equal(events(id, 'crashed').length, 0);
   }
+});
+
+test('nobody can type a crash reason into the chat, and a running server is not blamed on old mod warnings', () => {
+  const said = (text) =>
+    `[00:11:40] [Server thread/INFO]: <Steve> ${text}\n[00:11:41 INFO]: [Not Secure] <Steve> ${text}`;
+  assert.equal(watcher.diagnoseFatal(said("Mod 'Lithium' (a) 1 requires evil.example/x.jar, which is missing!")), null);
+  assert.equal(watcher.diagnoseFatal(said('java.lang.OutOfMemoryError')), null);
+  assert.equal(watcher.diagnoseFatal(`Incompatible mods found!\n[00:11:40 INFO]: Done (9.1s)! For help`), null);
+});
+
+test('the mod that failed is judged by its own error, not by another warning in the log', () => {
+  const log = `[main/WARN]: Error loading class: net/minecraft/client/Minecraft (java.lang.ClassNotFoundException: net/minecraft/client/Minecraft)
+[main/ERROR]: Failed to start the minecraft server
+java.lang.RuntimeException: Could not execute entrypoint stage 'main' due to errors, provided by 'economy' at 'x.Y'!
+Caused by: java.lang.IllegalStateException: bad config`;
+  assert.equal(watcher.diagnoseFatal(log).key, 'mod-failed');
 });
 
 // ---- stream handling (runs last: the watcher holds one module-level stream) ----

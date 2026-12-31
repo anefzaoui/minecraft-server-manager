@@ -68,6 +68,8 @@ const defaults = {
   inspectStatus: containers.inspectStatus,
 };
 
+// Any program on this machine may hold a port these tests pick, even a browser tab's connection.
+portsMod.probe = async () => true;
 const servers = require('../src/services/servers');
 const { dataPath } = require('../src/storage/pathGuard');
 const scheduler = require('../src/services/scheduler');
