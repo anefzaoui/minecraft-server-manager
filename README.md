@@ -68,29 +68,43 @@ designed, reviewed and tested by a human. The details are in [AI-DECLARATION.md]
 
 ## Features
 
-- 🐳 Every server is its own **resource-capped Docker container**: create / start / stop / restart / rebuild / delete with graceful RCON stop and crash detection
-- 🧙 **Guided wizard**: Simple or Advanced mode, every image env var explained in plain English
-- 📌 **Modpacks always pinned** to an exact version, with explicit upgrades that offer a preview, pre-update backup, health monitoring, and **one-click rollback**
-- 🧩 **Five content registries in one browser**: Modrinth, CurseForge, Hangar, SpigotMC, GitHub Releases (only CurseForge needs an API key)
-- 🔗 **Add by link**: paste any project page, GitHub repo, slug, or direct jar URL
-- 🗜️ **Import anything**: Modrinth `.mrpack`, CurseForge exports, or your own zip of jars, with every jar identified and compatibility-checked
-- 🔒 **Checksum-verified downloads** (sha512 → sha256 → sha1 → md5), so a mismatch never reaches the server
-- ⚡ **Fast downloads that finish**: large mods, packs and worlds come through [Mister Download Manager](https://github.com/anefzaoui/misterdownloadmanager), built in: several connections at once, and a dropped one goes on where it stopped
-- 📚 Shared **sha256-deduplicated mod library**, hard-linked into servers; custom mods survive pack updates
-- 🖥️ **Live console** over WebSocket, RCON command bar, log filters, player quick-actions
-- 👮 **Player moderation**: whitelist, ops, bans, IP bans, teleports, online via RCON and offline via JSON edits
-- 💾 **Save-safe backups** with retention you set panel-wide or per server + cron **schedules** (restart / backup / RCON, plus fleet-wide back up all and restart all)
-- 📜 **Blueprints** (`.mcserver.zip`): portable server recipes you export, import anywhere, and get the same server from
-- 🔥 **Crash forensics**: auto-detected, parsed, suspects identified, plus one-click **mclo.gs sharing and automated insights**
-- 🗺️ One-click **BlueMap live map**, served through the panel's authenticated proxy
-- 📈 **Panel-wide & per-server analytics** (cross-server playtime, players-online charts, hourly activity heatmap, playtime/deaths/mining **scoreboard**, and **Keep Player Stats** on delete), **storage analytics & panel-enforced disk quotas**, **inventory forensics**, advisory x-ray **investigation**
-- 🪄 Optional **per-server chatbot** (local/OpenAI-compatible LLM) with constrained in-game powers ([docs](docs/chatbot.md))
-- 🔔 **Discord webhooks** with per-event toggles and an Alerts category
-- 👥 **Multi-user roles** (admin / operator / viewer) with **per-server permissions** + **TOTP two-factor auth**
-- 🌐 Optional **public status page**, invite blocks, and generated **client `.mrpack`** with the server pre-added
-- 🧠 **Pick-mods-first solver**: choose mods, get the newest fully-compatible loader + MC version
+**Run your servers**
 
-> **📚 New here?** The **[full documentation](docs/README.md)** walks through every feature with screenshots: [getting started](docs/getting-started.md), [servers](docs/servers.md), [modpacks](docs/modpacks.md), [backups](docs/backups.md), [two-factor auth](docs/two-factor-authentication.md), and more. The [feature tour](#features-in-depth) further down this page has the detailed version of the list above.
+- 🐳 **One Docker container per server**, with its own memory, CPU, and disk limits. Start, stop, restart, and rebuild from the browser, on a phone too
+- 🧙 **Guided wizard**: Simple or Advanced, every setting explained in plain English, with defaults you choose. Or [bring in a server](docs/servers.md#bringing-in-a-server-that-already-runs-in-docker) that already runs in Docker: the panel copies it and leaves the original as it is
+- 🖥️ **Live console and chat**, world controls, and **player moderation**: whitelist, ops, bans, teleports
+- 📁 **File manager**: edit in the browser, or tick several files and folders to download, move, copy, or delete them together
+- 📱 **Bedrock players can join**: one setting opens the port on TCP and UDP and tells Geyser ([how](docs/bedrock-players.md)). The port a voice chat mod needs is offered in one click
+
+**Mods and modpacks**
+
+- 📌 **Modpacks pinned to an exact version**: CurseForge, Modrinth, FTB, and GT New Horizons. An upgrade takes a backup first and rolls back in one click
+- 🧩 **Mods and plugins from five sources**: search Modrinth, CurseForge, Hangar, and SpigotMC, with the popular ones listed before you type, or add from GitHub Releases by link. Only CurseForge needs an API key
+- 🔗 **Add by link, or import**: a project page, a GitHub repo, a whole **Modrinth collection**, a `.mrpack`, a CurseForge export, or your own zip of jars
+- 🧠 **Versions that fit**: pick mods and get the newest loader and Minecraft version they all support. Change a server's Minecraft version later, with a backup first and versions older than the world greyed out
+- ⚡ **Fast, verified downloads**: large files come through [Mister Download Manager](https://github.com/anefzaoui/misterdownloadmanager), built in. Downloads from a registry are checksum-verified, and a mod several servers use is stored once
+
+**Keep them safe**
+
+- 💾 **Backups** every day from the start, checked for damage, with retention you set. The panel also saves a **snapshot of itself before every upgrade**
+- 🔥 **Crashes and failed starts explained** in plain words, naming the mod at fault, with one-click [mclo.gs](https://mclo.gs) insights
+- 🛡️ **Java security notice** when a server still runs a Java from before a critical fix, with a button that updates it
+- 👥 **Several users** with roles, **per-server permissions**, and **two-factor sign-in**
+
+**Let them run themselves**
+
+- ⏰ **Schedules and automations**: restart, back up, or run a command by the clock, or when a player joins, everyone has left, or the server crashes
+- 🔔 **Discord**: notifications by webhook, and an optional **bot** that starts and stops servers for the people you pick
+- 🔌 **Public API** with Prometheus metrics. Keys only read, unless you let one start and stop the servers you choose
+
+**And more**
+
+- 🗺️ One-click **live map** (BlueMap), a **public status page**, and invites with a client modpack
+- 📈 **Analytics** for the whole panel and per server: playtime, players online, the busiest hours, and a scoreboard. Also inventory history, and storage use with quotas
+- 📜 **Blueprints** (`.mcserver.zip`): export a server, import it anywhere, get the same server
+- 🪄 Optional **in-game chatbot** on your own or any OpenAI-compatible model ([docs](docs/chatbot.md))
+
+> **📚 New here?** The **[full documentation](docs/README.md)** walks through every feature with screenshots: [getting started](docs/getting-started.md), [servers](docs/servers.md), [modpacks](docs/modpacks.md), [backups](docs/backups.md), [reverse proxy](docs/reverse-proxy.md), and more. The [feature tour](#features-in-depth) further down this page has the detailed version of the list above.
 
 ---
 
@@ -141,14 +155,6 @@ docker compose up -d
 Open **http://your-host:25564**. In Portainer/Dockge, paste the compose file as a stack and set
 `DATA_DIR_HOST` in the stack's environment.
 
-### 🦭 Option 2: Rootless Podman (Fedora/Aurora)
-
-No Docker installed? MSM ships a rootless Podman deployment (quadlet and
-podman-compose) using the same published image as Docker, driving the user's
-Docker-compatible Podman socket instead of `/var/run/docker.sock`. Verified on
-Podman 6.1.3 with SELinux enforcing. See [docs/podman.md](docs/podman.md) for
-the install, socket setup, and SELinux notes.
-
 > [!IMPORTANT]
 > The panel drives the **host's Docker daemon** through the mounted socket, and anything that holds
 > the Docker socket is root-equivalent on the host, so treat the panel's admin login accordingly and
@@ -185,6 +191,14 @@ host.docker.internal:host-gateway` (Docker Engine 20.10+) for the fallback path;
   which may not be reachable at all in a network topology built around bypassing host ports.
 
 </details>
+
+### 🦭 Option 2: Rootless Podman (Fedora/Aurora)
+
+No Docker installed? MSM ships a rootless Podman deployment (quadlet and
+podman-compose) using the same published image as Docker, driving the user's
+Docker-compatible Podman socket instead of `/var/run/docker.sock`. Verified on
+Podman 6.1.3 with SELinux enforcing. See [docs/podman.md](docs/podman.md) for
+the install, socket setup, and SELinux notes.
 
 ### 🖥️ Option 3: From source (any OS, incl. Windows/macOS)
 
@@ -251,7 +265,7 @@ pm2 save
     <td><img src="docs/screenshots/05-console.png" alt="Live console"><br><sub><b>Live console &amp; RCON</b>: streamed logs with level filters and a command bar with history.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/06-mods.png" alt="Mods & plugins"><br><sub><b>Mods &amp; plugins</b>: pack-managed and custom mods, one-click toggle, five-registry search (Modrinth, CurseForge, Hangar, SpigotMC, GitHub Releases), zip import (Modrinth <code>.mrpack</code>, CurseForge exports, or your own jar collections). Every jar is identified and compatibility-checked, and every download is checksum-verified.</sub></td>
+    <td><img src="docs/screenshots/06-mods.png" alt="Mods & plugins"><br><sub><b>Mods &amp; plugins</b>: pack-managed and custom mods, one-click toggle, search across Modrinth, CurseForge, Hangar, and SpigotMC, add by link, and zip import. Every jar is identified and compatibility-checked, and registry downloads are checksum-verified.</sub></td>
     <td><img src="docs/screenshots/07-worlds.png" alt="Worlds"><br><sub><b>Worlds</b>: reset/re-roll with a custom or random seed, duplicate, and a shared world library.</sub></td>
   </tr>
   <tr>
@@ -295,117 +309,114 @@ Not affiliated with any of them.
 
 ## Features in depth
 
-**Core**
+**Servers**
 
-- **Multi-server lifecycle**: create / start / stop / restart / rebuild / delete, with graceful
-  RCON `stop` before container stop, health-aware status, and crash detection with backoff. A
-  server's game port can be changed later ([how](#ports-at-a-glance)).
-- **Loader build choice**: a server built from mods can pin a specific Fabric, Quilt, Forge, or
-  NeoForge loader build (the wizard's **Loader build** picker) instead of tracking the latest, and the
-  Updates page offers newer builds for a pinned one.
-- **Guided wizard**: Simple mode (the common knobs) or Advanced mode exposing every environment
-  variable the image supports, each with plain-English help, grouped by section, plus a raw
-  `KEY=value` escape hatch. Only non-default values are applied.
-- **Modpacks are always pinned**: "latest" is resolved to a concrete version id at install time and
-  pinned, so the image never silently upgrades a pack on restart. Upgrades are explicit: preview →
-  automatic pre-update backup → graceful stop → re-pin → rebuild → health monitoring → **one-click
-  rollback** if it doesn't come up. The Updates page also checks Docker-image staleness and, for
-  servers with no managed pack, explicit Minecraft-version / loader-build pins.
-- **Version compatibility before a version update**: a mod-loader server's **Mods → Versions** tab checks every installed
-  mod against Modrinth and CurseForge and reports the highest Minecraft version they all have a
-  build for, plus a per-version breakdown of what would be left behind. A newer Minecraft version is
-  only offered once that check backs it, and never while a jar cannot be identified.
-- **Any mod loader build, on demand**: the same tab switches a Forge, NeoForge, Fabric or Quilt
-  server to any published loader build, or overrides the one a Forge or Fabric CurseForge pack
-  declares when a mod in it needs a newer one. The build is checked against the registry first, and the change is backed
-  up before the server is rebuilt.
-- **Custom-mod overlay**: mods you add yourself are downloaded into a shared, sha256-deduplicated
-  library and hard-linked into the server; they survive pack updates. Disabling is class-aware
-  (overlay mods rename to `.disabled`; pack-managed mods use the image's exclusion mechanism), and
-  an update that turns out badly can be reverted to the previous build from the library.
-- **Five content sources, one browser**: Modrinth, CurseForge, and (keyless) **Hangar** (PaperMC's
-  plugin registry), **SpigotMC** (via Spiget's CDN proxy, which dodges the Cloudflare wall), and
-  **GitHub Releases** (stable-release preference, `-sources`/`-javadoc` sidecars skipped, ETag
-  caching so update checks barely touch the rate limit). All five feed search, add-by-link, the
-  update checker, and the one-click updater. Quilt servers automatically accept fabric-tagged builds.
-- **Add by link, from anywhere**: paste a Modrinth/CurseForge/Hangar/SpigotMC project page, a
-  GitHub repo or release URL (bare `owner/repo` works), a Modrinth slug, or a direct `.jar` URL -
-  the panel resolves the right build for the server's loader and MC version.
-- **Server-side `.mrpack` import**: upload a Modrinth modpack and it's previewed and installed like
-  a CurseForge export; files are canonicalized back into real Modrinth projects via hash lookup
-  (so they stay update-checkable), client-only entries are skipped visibly, and both override trees
-  apply in spec order with pre-apply backups. An `.mrpack` can also seed server creation.
-- **Verified downloads**: every install from a registry is streamed through the strongest checksum
-  the registry publishes (sha512 → sha256 → sha1 → md5); a mismatch aborts before anything lands on
-  the server.
-- **Mister Download Manager inside**: files from 4 MB up are fetched by
+- **Lifecycle**: create, start, stop, restart, rebuild, and delete, with a graceful RCON `stop` before the container
+  stops, health-aware status, and crash detection with backoff. The game port can be changed later
+  ([how](#ports-at-a-glance)).
+- **Guided wizard**: Simple mode (the common knobs) or Advanced mode with every environment variable the image
+  supports, each with plain-English help, plus a raw `KEY=value` escape hatch. Only non-default values are applied, and
+  only Minecraft versions the server type has a build for are offered. An admin can set a
+  [default for every setting](docs/servers.md#defaults-for-every-setting).
+- **Bring in a server**: an admin can copy a container that runs the `itzg/minecraft-server` image into the panel, with its
+  world and settings. The page says first what comes along and what stays behind. The original stops only while its files
+  are copied and is never changed ([details](docs/servers.md#bringing-in-a-server-that-already-runs-in-docker)).
+- **Console, chat & RCON**: live console over WebSocket with colors, search and level filters, command history, and
+  autocomplete with syntax help. Every server gets a generated, encrypted RCON password.
+- **Player moderation**: whitelist, ops (levels 1 to 4), bans, and IP bans, through RCON while running and in the JSON
+  files while stopped. Teleport by coordinates, to a player, or to the nearest biome.
+- **File manager**: read, edit, upload, and search a server's files. Tick several files and folders to move, copy, or
+  delete them, or to download them as one zip ([details](docs/worlds-and-files.md#several-files-at-once)).
+- **Bedrock and voice chat ports**: the **Bedrock Port** card opens one port for TCP and UDP and tells Geyser its number
+  at every start ([guide](docs/bedrock-players.md)). When Simple Voice Chat is installed, the panel offers the port it
+  needs, and [extra ports](docs/servers.md#extra-ports) are checked before they are saved.
+
+**Mods, plugins, and modpacks**
+
+- **Modpacks are always pinned**: "latest" is resolved to a concrete version when you install, so a restart never
+  upgrades a pack. Upgrades are explicit: preview → backup → graceful stop → re-pin → rebuild → health monitoring →
+  **one-click rollback** if it doesn't come up. A server can also [leave its pack](docs/modpacks.md#unlinking-a-modpack)
+  and keep everything installed.
+- **Five sources, one browser**: search Modrinth and CurseForge, and on plugin servers also **Hangar** (PaperMC's
+  plugin registry) and **SpigotMC** (via Spiget). **GitHub Releases** work by link. All five feed the update checker and
+  the one-click updater. The most downloaded modpacks, mods, and plugins that fit show before you search.
+- **Add by link**: a project page, a GitHub repo or release (bare `owner/repo` works), a Modrinth slug, or a direct
+  `.jar` URL. The panel finds the right build for the server's loader and Minecraft version.
+- **Modrinth collections**: paste the link of a public collection. The panel sorts it into what fits, what those mods
+  need, and what can't be installed and why, and installs the rest in one go
+  ([details](docs/worlds-and-files.md#mods-from-a-modrinth-collection)).
+- **Imports**: a Modrinth `.mrpack`, a CurseForge export, or a zip of jars, previewed first, with every jar identified and
+  checked against the server. Each can also start a new server.
+- **Downloads**: files from 4 MB up are fetched by
   [Mister Download Manager](https://github.com/anefzaoui/misterdownloadmanager) (same author, open source), which the
-  Docker image includes at a pinned version. Without it, or if it ever gives up, the panel's own
-  downloader takes over ([how downloads work](docs/modpacks.md#how-downloads-work)).
-- **Crash analysis via mclo.gs**: one click shares a crash report as an mclo.gs paste (always behind
-  an explicit confirm, since it's public) and runs mclo.gs's automated insights: known problems with
-  suggested fixes, rendered right in the Crashes tab.
-- **Console, logs & RCON**: live console over WebSocket, ANSI rendering, search/level filters,
-  command history, built-in command autocomplete with syntax help, and a player list with quick
-  actions. Every server gets a generated, encrypted RCON password injected automatically.
-- **Player moderation**: whitelist, ops (levels 1 to 4), bans, IP bans; via RCON while running and via
-  direct JSON edits while stopped ("applies on start"). Teleport by coordinates, to a player, or to
-  the nearest biome.
-- **Backups & schedules**: save-safe archive/restore with free-space preflight and retention per
-  backup reason, plus optional age and total-size limits. Admins set them panel-wide in **Settings →
-  Backup Retention** and per server under **Retention for This Server** on its Backups tab; saving
-  shows what would be removed and offers **Remove Now** or **From Next Backup**. Every new server is
-  seeded a daily backup automatically, each archive is integrity-checked before it's recorded, and the
-  panel's own database is snapshotted on a daily timer. Per-server and global cron tasks (restart / backup / RCON) with next-run previews.
-- **Blueprints (`.mcserver.zip`)**: a portable recipe of an instance. Full config (secrets
-  stripped), resource limits, the pinned pack reference, the custom-mod overlay manifest (source
-  URLs + hashes), chosen config files, and optionally an embedded world. Import reproduces the same
-  server with fresh ports and per-mod hash-verified downloads. Clone = export + import.
-- **Storage analytics & quotas**: a background size-indexer walks `./data`, caches sizes, and
-  panel-enforces per-server disk quotas (Docker can't cap bind-mount usage); usage breakdowns,
-  largest-files, orphan detection, and trend charts.
-- **History & crash reports**: every action (lifecycle, config diffs, mods, packs, backups, RCON,
-  player actions, schedules) is a structured event with actor and captured log excerpts. Crash
-  reports are auto-detected, parsed (exception + suspected mods), exportable, and shareable to
-  mclo.gs with automated insights.
-- **Accounts & two-factor auth**: multi-user with **admin / operator / viewer** roles, refined per
-  server on the **Permissions** page (view, power, console, players, content, backups, files,
-  settings, delete), so a read-only user can still run one server, and a server can be hidden from a
-  user entirely. Plus optional
-  **two-factor authentication (TOTP)** for any account. Enroll with any authenticator app (Google
-  Authenticator, Authy, 1Password, …), keep one-time backup codes, and reset a locked-out user as an
-  admin. See the [2FA guide](docs/two-factor-authentication.md).
+  Docker image includes: several connections at once, and a dropped one goes on where it stopped. Smaller files, and
+  everything if it isn't there, go through the panel's own downloader. Every download from a registry is verified against
+  the strongest checksum the registry publishes ([how downloads work](docs/modpacks.md#how-downloads-work)).
+- **Custom-mod overlay**: mods you add live in a shared, sha256-deduplicated library and are hard-linked into the server,
+  so they survive pack updates. An update that turns out badly can be reverted from the library.
+- **Version compatibility**: the **Mods → Versions** tab checks every installed mod against Modrinth and CurseForge and
+  shows the highest Minecraft version they all support. A newer version is only offered once that check backs it.
+- **Minecraft version changes**: the Overview shows what a server really runs and moves it to another version. It says
+  first what that means for the world and the mods, and takes a backup. An older version than the world's can't be picked
+  ([details](docs/servers.md#changing-the-minecraft-version)).
+- **Cleanroom servers**: Forge mods for Minecraft 1.12.2 on current Java, from the wizard
+  ([details](docs/servers.md#cleanroom-servers)).
+- **Any loader build**: pin a Fabric, Quilt, Forge, NeoForge, or Cleanroom build in the wizard or change it later, or override the
+  one a Forge or Fabric CurseForge pack declares. A backup comes first.
+- **Pick-mods-first solver**: choose the mods you want, and the solver proposes the newest loader and Minecraft version
+  that fit all of them.
 
-**Beyond the basics** (all shipped, all self-hosted)
+**Safety**
 
-- **Live world map**: one click installs BlueMap matched to the server's loader, allocates a port,
-  and embeds it in a tab served only through the panel's authenticated proxy.
-- **Analytics & scoreboard**: vanilla stats ingested on a schedule (playtime, deaths, kills,
-  blocks/diamonds mined, distance), per-player profiles, and a rankable scoreboard.
-- **Activity timeline**: every log line classified (chat, joins, leaves, deaths incl. PvP,
-  advancements) into a searchable per-server timeline. Chat is captured locally only.
-- **Inventory forensics**: read any player's inventory/armor/ender chest from playerdata NBT,
-  automatic snapshots on join/death, side-by-side snapshot diffs, cross-player item search,
-  give/clear via RCON.
-- **Investigation**: advisory x-ray suspicion scoring from ore-discovery ratios vs the server
-  median; evidence laid out, never auto-punishing.
-- **Discord**: webhook notifications (lifecycle, crashes, backups, updates, player actions) with
-  per-event toggles, plus an **Alerts** category (out of memory, unhealthy, stalled boot, stop
-  failed, failed schedule, quota stop, offline after a restart, crash restarts given up, a port change
-  that left the server down) that's on by default. URLs
-  stored encrypted. An optional **bot** lets the roles and people you pick start, stop, and restart
-  a server from Discord. See the [integrations guide](docs/integrations.md).
-- **Invites & client modpacks**: a paste-ready invite block plus a generated client `.mrpack` with
-  the server pre-added to the in-game server list.
-- **Pick-mods-first solver**: choose the mods you want; the solver intersects Modrinth metadata to
-  propose the newest fully-compatible loader + MC version pair and installs the set on creation.
-- **Public status page**: optional unauthenticated `/status/<slug>` per server: live status, MOTD,
-  version, flavor, icon, uptime, and player count, styled with the server's accent.
-- **Public API**: optional `/api/v1`, authenticated with admin-minted Bearer tokens that are
-  scopable per server, revocable, and expiring; server list + live status, per-server players and
-  backup history, and a Prometheus `/metrics` endpoint for Grafana or Uptime Kuma. Tokens only read,
-  unless an admin lets one start, stop, and restart the servers picked for it. See
-  [docs/public-api.md](docs/public-api.md).
+- **Backups**: save-safe archives with a free-space check, retention per backup reason, and optional age and size limits,
+  panel-wide (**Settings → Backup Retention**) or per server. Every new server gets a daily backup, scheduled ones are
+  verified file by file, and a restore saves the current files first.
+- **Panel snapshots**: the panel copies its own database every day and before a new version changes it, so an upgrade
+  [can be undone](docs/backups.md#going-back-to-an-older-panel-version).
+- **Crashes and failed starts**: **Monitoring → Crashes** opens the newest report with its likely cause and suspected
+  mods, and keeps track of read and unread ones. A server that can't start says why and names the mod, instead of looking
+  like a normal stop. One click shares a report on mclo.gs (after a confirmation, since it's public) and shows its
+  insights: known problems with suggested fixes.
+- **Updates**: one page for packs, mods, plugins, Minecraft versions, and server images, with a policy per server. When a
+  server's image has a Java from before a critical security fix, the panel says so and offers the update.
+- **Accounts**: **admin / operator / viewer** roles, refined per server on the **Permissions** page (view, power,
+  console, players, content, backups, files, settings, delete), down to hiding a server entirely, and optional
+  **two-factor sign-in (TOTP)** with backup codes for any account ([guide](docs/two-factor-authentication.md)).
+- **History**: every action is a structured event with who did it and captured log excerpts.
+
+**Automation and integrations**
+
+- **Schedules**: cron tasks per server (restart, stop, start, backup, command) or for all servers at once, with next-run
+  previews.
+- **Automations**: when a player joins or leaves, everyone has left, the server is ready, stops, or crashes, a backup
+  fails, or the disk is nearly full, the panel says something in chat, runs a command, backs up, restarts, or tells
+  Discord. With ready-made ones, a **Test** button, and limits
+  ([details](docs/schedules.md#automations-when-something-happens)).
+- **Discord**: webhook notifications with per-event toggles, plus an **Alerts** category for what quietly leaves a server
+  broken. An optional **bot** lets the roles and people you pick start, stop, and restart a server from Discord. See the
+  [integrations guide](docs/integrations.md).
+- **Public API**: optional `/api/v1` with revocable, expiring keys: server status, players, backups, and Prometheus
+  metrics for Grafana or Uptime Kuma. Keys only read, unless an admin lets one start, stop, and restart the servers picked
+  for it. See [docs/public-api.md](docs/public-api.md).
+- **Chatbot**: an optional chatbot per server, on a local or any OpenAI-compatible model, with tightly limited in-game
+  powers ([docs](docs/chatbot.md)).
+
+**Worlds, players, and sharing**
+
+- **Live map**: one click installs BlueMap for the server's loader and shows it in a tab, behind the panel's sign-in.
+- **Statistics**: playtime, deaths, kills, blocks mined, and distance, with player profiles and a scoreboard.
+- **Activity timeline**: chat, joins, leaves, deaths, and advancements, searchable per server. Chat stays on your machine.
+- **Inventories**: look into any player's inventory, armor, and ender chest, compare snapshots taken on join and death,
+  search items across players, and give or clear items.
+- **Investigation**: advisory x-ray scoring from ore ratios against the server's median. It shows the evidence and never
+  punishes.
+- **Invites**: a paste-ready invite with the address and version, and a client `.mrpack` with the server already in the
+  list. On a modpack server the invite names the pack to install instead.
+- **Status page**: an optional public page per server with its status, MOTD, version, uptime, and player count.
+- **Blueprints (`.mcserver.zip`)**: a portable recipe of a server: configuration without secrets, the pinned pack, custom
+  mods with their hashes, chosen config files, and optionally a world. Clone is an export and an import in one step.
+- **Storage & quotas**: use per server, the largest files, orphans, and trends. The panel enforces a disk quota per
+  server, because Docker can't.
 
 ---
 
@@ -554,6 +565,7 @@ Exposing the raw panel port on the internet means logins travel over **plain HTT
 | `DOCKER_HOST`                                                                            | auto-detected              | Docker endpoint override for rootless Docker, Podman, or a remote daemon (per-OS socket/pipe otherwise).                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `PODMAN_HOST`                                                                            | auto-detected              | Podman socket override: a `unix://` URL or a bare socket path. Wins over the default socket probes when it points at an existing socket; `DOCKER_HOST` still takes precedence.                                                                                                                                                                                                                                                                                                                                                     |
 | `CF_API_KEY`                                                                             | -                          | Optional [CurseForge API key](https://console.curseforge.com/) to seed on first run (also settable in the UI). Wrap in single quotes; CF keys often contain `$`.                                                                                                                                                                                                                                                                                                                                                                   |
+| `MSM_SKIP_UPGRADE_SNAPSHOT`                                                              | -                          | `1` lets a new version start when the snapshot of the panel's database before an upgrade can't be saved. Remove it afterwards: without a snapshot there is no [going back](docs/backups.md#going-back-to-an-older-panel-version).                                                                                                                                                                                                                                                                                                  |
 | `GITHUB_TOKEN`                                                                           | -                          | Optional GitHub token to raise the unauthenticated API quota for the GitHub Releases content source (ETag caching keeps usage minimal either way).                                                                                                                                                                                                                                                                                                                                                                                 |
 | `MC_IMAGE_REPO`                                                                          | `itzg/minecraft-server`    | Docker image repo for servers; override for a private mirror / air-gapped registry.                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `MDM_PATH`                                                                               | `vendor/mdm`               | The folder with Mister Download Manager's programs. The Docker image sets it; from source, `pnpm run mdm` fills the default one. `off` leaves every download to the panel's own downloader.                                                                                                                                                                                                                                                                                                                                        |
@@ -581,7 +593,7 @@ data/
   panel.db               SQLite database (node:sqlite, WAL)
   servers/<id>/          bind-mounted as /data into each container (world, mods, configs…)
   backups/<id>/          backup archives
-  backups/_panel/        panel-DB snapshots (VACUUM INTO, newest 14 kept)
+  backups/_panel/        snapshots of panel.db: daily, before an upgrade, and by hand
   blueprints/            .mcserver.zip exports
   library/mods/          shared mod/plugin jars, deduplicated by sha256
   library/modpacks/      pack archives
@@ -723,6 +735,7 @@ src/
   integrations/ Discord webhooks + bot, invites, mclo.gs, public status pages
   updates/     update checker + safe-upgrade orchestrator (rollback)
   crashes/     crash watcher + parser
+  automations/ when something happens on a server, do something
   blueprints/  export / import / clone + starter blueprints
   ws/          live console (brokered) + stats WebSockets
   web/         express app, routes (pages + /api), view models, middleware

@@ -2,13 +2,13 @@
 
 [← Back to docs index](README.md)
 
-The **Backups** page is every snapshot across your fleet, with size, reason, and age, filterable by server and by reason. Each server's card on the [dashboard](dashboard.md) also shows when it was last backed up, and warns once that is over 7 days ago. A stopped server whose schedule finds nothing new to back up is not warned about.
+The **Backups** page is every snapshot across your fleet, with size, reason, and age, filterable by server and by reason. Admins also find the [panel's own snapshots](#going-back-to-an-older-panel-version) there. Each server's card on the [dashboard](dashboard.md) also shows when it was last backed up, and warns once that is over 7 days ago. A stopped server whose schedule finds nothing new to back up is not warned about.
 
 ![Backups](images/backups.png)
 
 ## Creating a backup
 
-From a server's **Backups** tab (or via a [schedule](schedules.md)) you can snapshot the whole server directory in one click. The panel quiesces the world first (`save-off` → `save-all`), zips the data, then re-enables saving (`save-on`), so backups are consistent even on a running server. Compression runs in a background worker thread so it doesn't stall the panel. A backup started through the API can carry a note.
+From a server's **Backups** tab (or via a [schedule](schedules.md)) you can snapshot the whole server directory in one click. The panel quiesces the world first (`save-off` → `save-all`), zips the data, then re-enables saving (`save-on`), so backups are consistent even on a running server. Compression runs in a background worker thread so it doesn't stall the panel.
 
 Every archive is **integrity-checked** the moment it's written: the panel reopens the zip and reads its directory. A torn or unopenable archive is deleted and the backup call fails there and then, rather than the problem surfacing months later when a restore is the only thing between you and data loss. A zero-entry archive (a server that has never started) is allowed but flagged on the event.
 
@@ -21,7 +21,7 @@ Tick **"Shrink World Afterwards"** (on the Backups tab) or **"Shrink the World A
 Backups are tagged by why they were taken:
 
 - **manual**: you clicked **Back Up Now**. Replacing a server's active world with one from the library also takes a `manual` backup first.
-- **scheduled**: created by a [schedule](schedules.md). Every new server is also seeded a daily scheduled backup automatically (staggered between 02:00 and 05:59), so a server has automatic coverage from day one, not just before updates.
+- **scheduled**: created by a [schedule](schedules.md) or an [automation](schedules.md#automations-when-something-happens). Every new server is also seeded a daily scheduled backup automatically (staggered between 02:00 and 05:59), so a server has automatic coverage from day one, not just before updates.
 - **pre-update**: taken automatically before a pack upgrade or a Minecraft version change, so an upgrade is always reversible. [Automatic mod updates](updates.md#automatic-updates-for-mods-and-plugins) take one too. Of those the newest 3 stay, whatever the limit below, and they don't count towards it.
 - **pre-restore**: taken automatically right before a restore or a world reset, as a safety net in case the restore isn't what you wanted.
 
@@ -67,7 +67,7 @@ Backups can be **renamed** from the backup list (the rename button on each row).
 
 ![Rename a backup](images/backup-rename.png)
 
-> Retention is bounded automatically, but large modded archives still count toward a server's [disk quota](storage.md), so keep an eye on the total for big packs.
+> Backups don't count toward a server's [disk quota](storage.md#disk-quotas-are-panel-enforced), so a big modpack's archives can fill the disk while the server itself is far below its quota. The [Storage](storage.md) page shows how much space they take; a maximum total size keeps it bounded.
 
 ## Restoring
 

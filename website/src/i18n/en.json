@@ -80,7 +80,7 @@
           },
           {
             "title": "Guided creation wizard",
-            "body": "Simple or Advanced mode, with every image setting explained in plain English before you pick it.",
+            "body": "Simple or Advanced mode, with every image setting explained in plain English before you pick it. An admin can set a default for each one.",
             "icon": "wand"
           },
           {
@@ -92,6 +92,27 @@
             "title": "Player moderation",
             "body": "Whitelist, ops, bans, IP bans, and teleports, online through RCON and offline through the JSON files.",
             "icon": "users"
+          },
+          {
+            "title": "File manager",
+            "body": "Edit a server's files in the browser, or tick several files and folders to download them as one zip, move, copy, or delete them.",
+            "icon": "folder"
+          },
+          {
+            "title": "Bedrock players and voice chat",
+            "body": "One setting opens a Bedrock port on TCP and UDP and tells Geyser its number. The port a voice chat mod needs is offered in one click.",
+            "icon": "message",
+            "pills": ["geyser", "floodgate"]
+          },
+          {
+            "title": "Change a server's Minecraft version",
+            "body": "Pick another version on the Overview. The panel says what it means for the world and the mods, then takes a backup. Versions older than the world can't be picked.",
+            "icon": "refresh"
+          },
+          {
+            "title": "Bring in a server you already have",
+            "body": "Copy a server that already runs in Docker, with its world and settings. You see first what comes along and what stays behind, and the original stays as it is.",
+            "icon": "docker"
           }
         ]
       },
@@ -100,7 +121,7 @@
         "items": [
           {
             "title": "Five registries in one browser",
-            "body": "Search all five from one place. Three of them need no API key.",
+            "body": "Search four of them, with the most downloaded picks that fit your server shown first, and add from GitHub Releases by link. Only CurseForge needs an API key.",
             "icon": "search",
             "pills": ["modrinth", "curseforge", "hangar", "spigotmc", "github-releases"]
           },
@@ -133,8 +154,20 @@
           },
           {
             "title": "Any pack version, any loader build",
-            "body": "Move a modpack to any published version, newer or older, or switch the mod loader build. A backup comes first, and a failed boot rolls back.",
+            "body": "Move a modpack to any published version, newer or older, or switch the mod loader build. A backup comes first, and a pack version that doesn't start is rolled back in one click.",
             "icon": "refresh"
+          },
+          {
+            "title": "Whole Modrinth collections",
+            "body": "Paste the link of a public collection. The mods that fit your server are installed with everything they need, and the rest are listed with the reason.",
+            "icon": "stack",
+            "pills": ["modrinth"]
+          },
+          {
+            "title": "Fast downloads that finish",
+            "body": "Large mods, packs, and worlds come through Mister Download Manager, our open-source download manager, which is built in. It uses several connections at once, and a dropped one goes on where it stopped.",
+            "icon": "box",
+            "pills": ["mdm"]
           }
         ]
       },
@@ -158,14 +191,24 @@
           },
           {
             "title": "Crash forensics",
-            "body": "Crashes are detected, parsed, and suspects named, with one-click sharing and automated insights.",
+            "body": "Crashes and failed starts are explained in plain words, with the suspected mods named, one-click sharing, and automated insights.",
             "icon": "flame",
             "pills": ["mclogs"]
           },
           {
             "title": "Update tracking",
-            "body": "New server, pack, image, and mod versions are tracked, with pre-update backups and one-click rollback.",
+            "body": "New server, pack, image, and mod versions are tracked, with pre-update backups and one-click rollback. A server with a Java from before a critical security fix says so.",
             "icon": "refresh"
+          },
+          {
+            "title": "Automations",
+            "body": "When a player joins, everyone has left, or the server crashes, the panel can say something in chat, run a command, make a backup, restart, or tell Discord.",
+            "icon": "play"
+          },
+          {
+            "title": "Panel upgrades you can undo",
+            "body": "Before a new version changes the panel's own database, the panel saves a snapshot of it, and the docs explain how to go back.",
+            "icon": "copy"
           }
         ]
       },
@@ -185,13 +228,13 @@
           },
           {
             "title": "Discord and chatbot",
-            "body": "Webhooks with per-event toggles, plus an optional per-server chatbot with constrained in-game powers.",
+            "body": "Webhook notifications with per-event toggles, an optional bot that starts and stops servers for the people you pick, and an optional chatbot in the game with limited powers.",
             "icon": "message",
             "pills": ["discord"]
           },
           {
             "title": "Public status page and API",
-            "body": "Opt-in status pages, invite blocks, a generated client .mrpack, and a read-only token-authenticated API.",
+            "body": "Opt-in status pages, invite blocks, a generated client .mrpack, and a token-authenticated API. Its keys only read, unless you let one start and stop the servers you choose.",
             "icon": "globe"
           },
           {
@@ -202,7 +245,7 @@
           },
           {
             "title": "Users, roles, and 2FA",
-            "body": "Admin, operator, and viewer roles with TOTP two-factor authentication.",
+            "body": "Admin, operator, and viewer roles, permissions for each server, and TOTP two-factor authentication.",
             "icon": "lock"
           }
         ]
@@ -239,7 +282,7 @@
     ],
     "docker": {
       "title": "Option 1: Docker",
-      "body": "A pre-built multi-arch image is published to GHCR on every release. Grab the compose file, set one variable, and start.",
+      "body": "A pre-built multi-arch image is published to GHCR, with a tag for every release. Grab the compose file, set one variable, and start.",
       "after": "Then open http://your-host:25564. In Portainer or Dockge, paste the compose file as a stack and set DATA_DIR_HOST in the stack's environment.",
       "warning": "The panel drives the host's Docker daemon through the mounted socket, which is root-equivalent on the host. Treat the admin login accordingly and never expose the panel raw to the internet."
     },
@@ -295,6 +338,7 @@
           "forge",
           "neoforge",
           "quilt",
+          "cleanroom",
           "packs-curseforge",
           "packs-modrinth",
           "ftb",
@@ -307,7 +351,7 @@
       },
       {
         "q": "Can several people manage servers?",
-        "a": "Yes. The panel has admin, operator, and viewer roles, and each account can turn on two-factor authentication."
+        "a": "Yes. The panel has admin, operator, and viewer roles, you can change what each person may do on each server, and each account can turn on two-factor authentication."
       },
       {
         "q": "How do friends outside my home join?",
@@ -315,11 +359,11 @@
       },
       {
         "q": "Does it need to be exposed to the internet?",
-        "a": "No. Players connect to the game ports, not the panel. Keep the panel on your LAN or behind a VPN or reverse proxy with authentication."
+        "a": "No. Players connect to the game ports, not the panel. Keep the panel on your LAN or behind a VPN. To open it from anywhere, put it behind a reverse proxy with HTTPS: the docs have a guide for Caddy, NGINX, and Traefik."
       },
       {
         "q": "What about Bedrock players?",
-        "a": "Both can be installed like any other plugin or mod, and the panel exposes the settings they need.",
+        "a": "They can join a Java server that runs Geyser, and with Floodgate they need no Java account. You install both like any other plugin or mod. Turn on the Bedrock port in the wizard or in the server's settings, and the panel opens it for TCP and UDP and tells Geyser its number. The docs have a guide for the router and for consoles.",
         "pills": ["geyser", "floodgate"]
       },
       {
@@ -329,6 +373,24 @@
       {
         "q": "Where do I get help?",
         "a": "The Discord server has a support forum and real humans. Bugs and feature requests go to GitHub issues."
+      },
+      {
+        "q": "Can friends start the server without me?",
+        "a": "Yes. Give them an account that may only start and stop that server, or set up the Discord bot and pick who may use its commands in your own Discord server. Nobody can use the bot until you pick them.",
+        "pills": ["discord"]
+      },
+      {
+        "q": "How do I update the panel, and can I go back?",
+        "a": "Run the Linux installer again, or pull the new image and start the stack again. Your Minecraft servers keep running meanwhile. The panel saves a snapshot of its own database before a new version changes it, and the docs explain how to return to the older version."
+      },
+      {
+        "q": "What is Mister Download Manager?",
+        "a": "An open-source download manager by the same author. The panel's Docker image includes it and uses it for large mods, packs, and worlds, so there is nothing to set up. Without it, the panel's own downloader does the work.",
+        "pills": ["mdm"]
+      },
+      {
+        "q": "Can I change a server's Minecraft version later?",
+        "a": "Yes, on the server's Overview. The panel names the mods or plugins that have no build for the new version and takes a backup before it moves. Minecraft can't open a world on an older version, so to go back you restore that backup, and the panel sets the old version with it. On a modpack server you change the pack's version instead."
       }
     ]
   },
@@ -476,7 +538,7 @@
           },
           {
             "title": "Start the panel",
-            "body": "The image is multi-arch (amd64 and arm64) and updates on every release."
+            "body": "The image is multi-arch (amd64 and arm64) and follows every change. Pin a version tag to stay on one release."
           }
         ]
       },
@@ -681,6 +743,10 @@
         {
           "q": "Will my old Bukkit and Spigot plugins still work?",
           "a": "Most of them, yes. Paper is a fork of Spigot and keeps the plugin API, so plugins written for Bukkit and Spigot mostly run unchanged. Check each plugin's page for the Minecraft versions it supports."
+        },
+        {
+          "q": "Can Bedrock players join my Paper server?",
+          "a": "Yes, with the Geyser plugin, and Floodgate so they need no Java account. Turn on the Bedrock port in the wizard or in the server's settings: the panel opens it for TCP and UDP and tells Geyser its number. The docs have a step-by-step guide."
         }
       ]
     },
@@ -715,7 +781,8 @@
         "points": [
           "Pin a Fabric or Quilt loader build instead of tracking the latest.",
           "The Updates page offers newer builds for a pinned loader.",
-          "The mod browser filters by loader, so a Forge jar cannot land in a Fabric server by mistake."
+          "The mod browser filters by loader, so a Forge jar cannot land in a Fabric server by mistake.",
+          "Paste the link of a public Modrinth collection, and the panel adds the mods that fit, with everything they need."
         ],
         "shot": "wizard"
       },
@@ -836,7 +903,7 @@
       "items": [
         {
           "q": "Can I still run a 1.12.2 or 1.7.10 pack?",
-          "a": "Yes. Pick the version and Forge in the wizard and the panel runs it on Java 8, which those versions need. GT New Horizons, the 1.7.10 expert pack, installs from the Modpacks page with its own Java choice."
+          "a": "Yes. Pick the version and Forge in the wizard and the panel runs it on Java 8, which those versions need. For 1.12.2 mods on current Java, pick Cleanroom on the From Mods tab instead. GT New Horizons, the 1.7.10 expert pack, installs from the Modpacks page with its own Java choice."
         },
         {
           "q": "How much memory does a Forge server need?",
@@ -848,7 +915,7 @@
         },
         {
           "q": "My server crashed on start. Where do I look?",
-          "a": "Open Monitoring and then History. The crash report card lists the exception and the suspected mods, and Analyze runs mclo.gs insights for known problems and fixes."
+          "a": "Open Monitoring and then Crashes. The newest report shows the likely cause and the suspected mods, and Analyze runs mclo.gs insights for known problems and fixes. If the server gave up before it wrote a report, its History says why, with the name of the mod where the log has it."
         }
       ]
     },
@@ -949,7 +1016,7 @@
         "title": "Pinned to an Exact Version",
         "body": "When you pick a pack, the panel resolves the exact version, records it, and installs that one. A restart can never quietly upgrade the pack. You choose how each server hears about new versions: Manual Only leaves it alone entirely, Notify Me shows a badge and lists it on the Updates page, and Auto-Update applies pack updates after the daily check through the same guarded path. Updates that would move a world to a different Minecraft version are always skipped, because converting a world is your decision.",
         "points": [
-          "Manual Only is the default.",
+          "Notify Me is the default.",
           "Servers tracking stable releases are never offered a beta.",
           "Auto-Update never crosses a Minecraft version."
         ]
@@ -1000,6 +1067,10 @@
         {
           "q": "Can I install an FTB pack?",
           "a": "Yes, through the FTB API with the pack's numeric ID and an explicit version ID. The panel does not check FTB packs for updates yet."
+        },
+        {
+          "q": "Can I leave the pack later and keep the server?",
+          "a": "Yes. Unlink Modpack turns it into an ordinary Fabric, Quilt, Forge, or NeoForge server with the same mods, configs, and world, after a backup. From then on every version is yours to change. GT New Horizons cannot be unlinked, because it runs on its own server files."
         }
       ]
     },
@@ -1379,6 +1450,10 @@
         {
           "q": "What does the panel replace from my host's control panel?",
           "a": "The console, file manager, backups, schedules, player management, plugin and mod installs, and modpack installs, plus things hosts often charge extra for, such as more servers or more backup slots. The limit is your own hardware."
+        },
+        {
+          "q": "My server already runs in Docker. Do I have to rebuild it?",
+          "a": "Not if it runs the itzg/minecraft-server image on the same machine as the panel. Choose Bring it in on the Create Server page, and the panel copies the files and settings. The original stops while its files are copied, and stays as it is. From another machine, move the files as described above."
         }
       ]
     },
@@ -1424,7 +1499,7 @@
       },
       {
         "title": "One View of the Fleet",
-        "body": "The dashboard shows every server at a glance: status, memory, players online, updates waiting, and recent activity. Tags organize the servers list. Global schedules run restarts, backups, or commands across servers, and the Updates page collects what is out of date across the fleet. Per-server permissions let a friend run their own server in the panel without seeing yours.",
+        "body": "The dashboard shows every server at a glance: status, memory, players online, updates waiting, and recent activity. Tags organize the servers list. One schedule can back up every server or restart all the running ones, and the Updates page collects what is out of date across the fleet. Per-server permissions let a friend run their own server in the panel without seeing yours.",
         "shot": "dashboard"
       }
     ],
@@ -1495,7 +1570,7 @@
       },
       {
         "title": "What Minecraft Server Manager Is Built For",
-        "body": "One owner, or a small team, running Minecraft Java servers on their own machine. Every server is a resource-capped Docker container, the whole panel lives in one folder, and the Minecraft parts that are fiddly elsewhere are built in: pinned modpacks with rollback, five mod registries in one search, crash forensics, a one-click live map and portable blueprints.",
+        "body": "One owner, or a small team, running Minecraft Java servers on their own machine. Every server is a resource-capped Docker container, the whole panel lives in one folder, and the Minecraft parts that are fiddly elsewhere are built in: pinned modpacks with rollback, mods from five registries, crash forensics, a one-click live map and portable blueprints.",
         "pills": ["paper", "purpur", "fabric", "forge", "neoforge", "quilt", "vanilla"]
       }
     ],
@@ -1513,6 +1588,10 @@
         {
           "q": "Can I move my existing world into Minecraft Server Manager?",
           "a": "Yes. Upload the world on the Worlds page and install it to a new server, or import a modpack export or a zip of mod jars when you create the server."
+        },
+        {
+          "q": "I run Minecraft with Docker Compose. Can the panel take over?",
+          "a": "It makes a copy. If the container runs the itzg/minecraft-server image on the same machine, an admin can bring it in with its world and settings. The panel shows first what comes along and what stays behind, and your container and its files are not changed."
         }
       ]
     },
@@ -1664,7 +1743,7 @@
         "body": "Because it only runs Minecraft, the panel knows what a modpack, a mod jar and a crash report are. The tools a Minecraft owner reaches for are part of the panel, not something to find and wire in.",
         "points": [
           "Modpacks are pinned to an exact version, and upgrades take a backup first and roll back in one click.",
-          "One search across five registries, filtered to the server's loader and Minecraft version.",
+          "Mods and plugins from five registries in one browser, filtered to the server's loader and Minecraft version.",
           "Every download is checksum-verified before it reaches the server.",
           "Crashes are detected, parsed and shareable to mclo.gs in one click.",
           "A one-click BlueMap live map, behind the panel's own sign-in.",
@@ -1792,7 +1871,7 @@
         "points": [
           "Install CurseForge, Modrinth, FTB and GT New Horizons packs from the wizard.",
           "Import a Modrinth .mrpack, a CurseForge export or your own zip of jars, with every jar identified.",
-          "Search five registries at once, filtered to the server's loader and version.",
+          "Mods and plugins from five registries in one browser, filtered to the server's loader and Minecraft version.",
           "Upgrades take a backup first and roll back in one click.",
           "One-click BlueMap live map and mclo.gs crash sharing.",
           "Portable blueprints: export a server's recipe and get the same server anywhere."
@@ -1904,7 +1983,7 @@
         "body": "A panel for one game can go deep on it. Every setting the itzg Minecraft image supports is in the wizard with plain-English help, and the Minecraft workflows are built in.",
         "points": [
           "CurseForge, Modrinth, FTB and GT New Horizons modpacks, pinned with one-click rollback.",
-          "One mod search across five registries, with checksum-verified downloads.",
+          "Mods and plugins from five registries, with checksum-verified downloads.",
           "Version compatibility checks before a Minecraft upgrade is offered.",
           "Crash forensics with mclo.gs sharing, and a one-click BlueMap live map.",
           "Player analytics, inventory forensics and storage analytics with disk quotas."
@@ -2007,7 +2086,7 @@
         "points": [
           "Every setting of the itzg Minecraft image, explained in plain English in the wizard.",
           "CurseForge, Modrinth, FTB and GT New Horizons modpacks, pinned with one-click rollback.",
-          "One mod search across five registries, with checksum-verified downloads.",
+          "Mods and plugins from five registries, with checksum-verified downloads.",
           "Crash forensics with suspects named, and one-click mclo.gs sharing.",
           "A one-click BlueMap live map, player analytics and portable blueprints.",
           "The whole panel, database included, is one folder you can copy to migrate."
@@ -2136,7 +2215,7 @@
         "body": "A template starts a server; the work comes after. Mods to find and update, packs that move on, crashes to read, worlds to back up. Those are built into the panel here.",
         "points": [
           "Modpacks are pinned to an exact version. Upgrades and downgrades take a backup first and roll back in one click.",
-          "One search across five registries, filtered to the server's loader and Minecraft version.",
+          "Mods and plugins from five registries in one browser, filtered to the server's loader and Minecraft version.",
           "Every download is checksum-verified before it reaches the server.",
           "A version check shows which future Minecraft versions every installed mod already supports.",
           "Crash reports are detected, parsed and shareable to mclo.gs in one click.",

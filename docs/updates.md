@@ -72,7 +72,7 @@ Updates are never silent. When you choose to upgrade a pack (or [switch it to an
 3. Rebuilds the server, re-resolving the Java runtime if needed.
 4. Monitors the first boot, with a per-platform time budget.
 
-If it doesn't come up healthy, you roll back to the pre-update backup. A stable-tracking server is never offered a beta, and the changelog link points at the real per-version diff where the source provides one. A failed update also fires a Discord [alert](integrations.md) if the integration is configured.
+If it doesn't come up healthy, you roll back to the pre-update backup. A stable-tracking server is never offered a beta, and the changelog link points at the real per-version diff where the source provides one. A failed update is also sent to Discord if [notifications](integrations.md#discord-notifications) are set up.
 
 ## Servers that follow the newest version
 
@@ -118,3 +118,14 @@ A build that isn't made for your Minecraft version, your loader or your server s
 Nothing is updated while the server is off, is not healthy, or has saved settings waiting for a rebuild. A server that follows the newest Minecraft version is left alone too: pick a fixed version first.
 
 To keep one mod out, use the pin on its row on the **Mods** tab. An update you ignored is skipped as well, until a newer one appears.
+
+## Updating the panel itself
+
+The **Updates** page is about your servers. The panel is updated where you installed it, and the Minecraft servers keep running meanwhile because they are containers of their own:
+
+- **With the Linux installer:** run the same command again. It keeps your data and settings.
+- **With Docker Compose:** `docker compose pull`, then `docker compose up -d`, in the folder with the compose file. In Portainer or Dockge, pull the image again and redeploy the stack.
+- **With Podman:** see [Upgrading](podman.md#notes-and-known-behavior).
+- **From source:** `git pull`, `pnpm install`, `pnpm run build`, then restart the panel.
+
+The panel saves a snapshot of its own database before a new version changes it, so you can [go back to the older version](backups.md#going-back-to-an-older-panel-version).

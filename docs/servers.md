@@ -41,7 +41,7 @@ The **Servers** page lists your whole fleet with status and quick stats.
 Opening a server gives you a tabbed workspace:
 
 - **Overview**: the address to share with players, the description, live usage, and who's online.
-- **Console**: the live log stream and command input, in-game chat, and [chat commands](console-and-chat.md).
+- **Console**: the live log stream and command input, in-game chat, [chat commands](console-and-chat.md), and [automations](schedules.md#automations-when-something-happens).
 - **Players**: the roster, plus inventory and statistics.
 - **Mods**: the installed mod list, the [mod browser](modpacks.md), and content updates. On a modded server, its **Versions** sub-tab checks which future Minecraft versions your mods have builds for ([updates](updates.md#minecraft-version-compatibility)).
 - **World**: [worlds, the live map, and the file manager](worlds-and-files.md).
@@ -65,7 +65,7 @@ The **World Controls** rail rides along on every tab: the in-game clock, weather
 
 ## Server settings
 
-**Settings → Configuration** is the full configuration surface: name, description, MOTD, icon, color and tags, resources, the game port, update policy, start on panel boot and auto-restart on crash, every environment variable the server image supports, the advanced Docker settings, and blueprint export, clone, rebuild, and delete. Changes that only take effect once the server is rebuilt are saved right away and wait: an **Apply Changes** button appears in the server's header, and they are also applied the next time the server starts.
+**Settings → Configuration** is the full configuration surface: name, description, MOTD, icon, color and tags, resources, the game port, the [Bedrock port](bedrock-players.md), update policy, start on panel boot and auto-restart on crash, every environment variable the server image supports, the advanced Docker settings, and blueprint export, clone, rebuild, and delete. When a change needs the server rebuilt, **Save Changes** first lists what will be different. It is then saved right away and waits: an **Apply Changes** button appears in the server's header, and it is also applied the next time the server starts.
 
 **Auto-restart on crash** starts a crashed server again, waiting longer between each try (5, 10, then 20 seconds) and stopping after 3 tries within 10 minutes. It skips crashes the panel recognizes as a setup problem (the EULA, the wrong Java, a world from a newer version, a port in use, out of memory, a missing CurseForge key, a mod that keeps the server from starting), because those need a fix first. If another action is busy with the server (a backup, a restore, a port change), it waits for up to 30 minutes, and it gives up as soon as someone stops or starts the server themselves. A server that crashed while the panel wasn't running is started again when the panel is back. One that you stopped yourself, Force Stop included, stays off, unless **Start on Panel Boot** is on.
 
@@ -248,3 +248,13 @@ The page also warns you when the world is in a volume without a name (deleting t
 **If the original can't be started again** after a copy, a red notice tells admins on every page. The panel keeps trying, also after a restart and while Docker is away. **Bring In a Server** has two buttons for it: **Start It Now** and **Leave It Stopped**. You can copy the next server once that is settled.
 
 If the original has the restart rule `always`, Docker starts it again after a reboot: change that rule or remove the container once you're happy with the copy.
+
+## When a server doesn't start
+
+A server that gives up while starting is shown as **Crashed**, also when its software quit quietly, as Fabric and Quilt do. Where the panel recognizes the reason, the entry under **Monitoring → History** says it in plain words with what to do, for example that a mod only works in the player's game and has to be removed or disabled. It names the mod where the log does: a mod that needs another one, mods that don't fit together, or a mod that fails by itself.
+
+If the reason isn't recognized, **View Captured Log** on that entry shows the end of the log, where it usually is. [Your server will not start](guide-server-wont-start.md) goes through the common ones.
+
+## Docker networks
+
+By default Docker puts every server in its standard network, and you don't have to do anything. If a server should share a network with another container, such as a reverse proxy or a database, admins set it under **Settings → Configuration → Advanced Docker Settings → Docker network** (or in the wizard). Pick an existing network from the list, or type a new name and the panel creates it. It applies once the server is rebuilt.

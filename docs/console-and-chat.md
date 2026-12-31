@@ -42,3 +42,7 @@ Each command has:
 ### A note on safety
 
 Commands that can wreck a server (`stop`, `op`, `ban`, `whitelist`, and friends) are only allowed on **operator-only** triggers. The panel checks for these even when they're nested inside an `execute … run …` chain, so a low-permission trigger can't smuggle a dangerous command through. Ordinary chat text that merely mentions those words (like a `say` message) is left alone.
+
+## Reacting to what happens
+
+Chat commands wait for a player to type something. To act when a player joins, when everyone has left, or when the server crashes, use **Console → Automations**: [automations](schedules.md#automations-when-something-happens).

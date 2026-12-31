@@ -89,5 +89,10 @@ non-public port first, change it on **Settings → Configuration**: the **Game P
 **Use Next Free Port**, a running server asks before it restarts on the new port, and if it can't
 start there it goes back to the old one. Switch it to the public port when you point players at it.
 
+If the server already runs in Docker on the same machine, from the `itzg/minecraft-server` image, you don't have to move
+anything by hand: an admin can
+[bring it in](servers.md#bringing-in-a-server-that-already-runs-in-docker). The panel copies its files and settings, and
+the original stays as it is.
+
 Related: [blueprints](blueprints.md), [backups that actually restore](guide-backups.md),
 [worlds and files](worlds-and-files.md).

@@ -117,7 +117,7 @@ Behind a TCP proxy, the server sees every player with the proxy's address, so ba
 
 Cloudflare's normal (orange cloud) proxy doesn't carry Minecraft. Set the name players use to **DNS only**.
 
-Bedrock players and voice chat use UDP, which needs its own forwarding.
+Voice chat uses UDP, and Bedrock players use TCP and UDP on a port of their own. Each needs its own forwarding: [Bedrock players](bedrock-players.md), [extra ports](servers.md#extra-ports).
 
 ## When something doesn't work
 
@@ -125,5 +125,7 @@ Bedrock players and voice chat use UDP, which needs its own forwarding.
 - **Signing in or saving is refused:** the proxy changes the `Host` header. Pass on the address people typed, port included.
 - **An upload stops with an error 413, or after a minute:** the proxy's own limit. See `client_max_body_size` for NGINX and `readTimeout` for Traefik.
 - **Everybody is locked out after a few wrong passwords from one person:** `TRUST_PROXY` isn't set, so all visitors look like one address.
+
+- **An app that uses the [public API](public-api.md) always gets a 401:** the proxy doesn't pass on the `Authorization` header, or asks for a sign-in of its own.
 
 Related: [getting started](getting-started.md), [users & roles](users-and-roles.md), [invites & status page](invites-and-status-page.md).

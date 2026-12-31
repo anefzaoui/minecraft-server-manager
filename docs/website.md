@@ -117,7 +117,7 @@ one entry per registry, server type, modpack source, platform, integration and c
 `PillRow` and the `WorksWith` strip under the hero render from it. Logos come from
 [Simple Icons](https://simpleicons.org) (CC0) where one exists; everything else gets a generated
 pixel item icon (`icon-<id>`). Copy items carry a `pills: [ids]` array instead of naming things in
-their `body`. Brand names are never translated.
+their `body`. Brand names are never translated. A brand with an `href` is a link.
 
 ## Generated illustrations
 

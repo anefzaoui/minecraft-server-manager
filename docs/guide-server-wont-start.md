@@ -126,9 +126,9 @@ Crashes are detected from the container's own exit, so a server that dies at thr
 recorded with its log excerpt rather than found the next day. The usual suspects on this page (the
 EULA, the wrong Java, a world from a newer version, a port already in use, Java running out of
 memory, a mod that needs another one or only works in the player's game) are recognized in that log and named in the history entry with what to do about them, and
-auto-restart leaves those alone, since restarting will not fix them. Crash reports are parsed on
-arrival: the exception is highlighted, the stack is collapsible, and mods that appear in the trace
-are listed as suspects.
+auto-restart leaves those alone, since restarting will not fix them. Crash reports are on
+**Monitoring → Crashes**, parsed on arrival: the exception is highlighted, the stack is collapsible,
+and mods that appear in the trace are listed as suspects.
 
 Any report can be shared to mclo.gs from its card when you need help (after a confirmation, since
 the paste is public), and the console's **Download** menu has every log file as one zip, so "post

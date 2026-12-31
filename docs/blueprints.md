@@ -4,7 +4,7 @@
 
 [← Back to docs index](README.md)
 
-A **blueprint** captures a server's whole configuration (type, version, resources, environment, pack pin, custom mods, and optionally its config and world) into a single portable `.mcserver.zip` file you can stamp new servers out of. Secrets (passwords, tokens, and keys in the environment) are never written to a blueprint.
+A **blueprint** captures a server's whole configuration (type, version, resources, environment, pack pin, custom mods, and optionally its config and world) into a single portable `.mcserver.zip` file you can stamp new servers out of. Secrets (passwords, tokens, and keys in the environment) are never written to a blueprint, and [automations](schedules.md#automations-when-something-happens) don't travel with it.
 
 ![Blueprints](images/blueprints.png)
 

@@ -219,6 +219,10 @@ Cross-cutting:
   started again (`servers.wantsCrashRestart`), because a Force Stop has the exit code of a crash.
   Scheduled restarts, stops, and commands are not
   retried, and a schedule whose last run is still waiting skips its next firing.
+- **Automations** (`src/automations/`): `catalog.js` lists the events and actions, `index.js` stores them and checks who
+  may, `engine.js` notices and acts. It adds no work to Docker: joins and leaves come from the log reader, failed
+  backups from `services/backups.js`, and the rest from the history and the cached status. Every run checks the owner's
+  permissions and the limits again.
 - **Disk quotas** are enforced by the panel because Docker can't cap bind-mount usage: the indexer
   caches per-directory sizes and disk-growing operations are gated on them.
 - **Secrets** (RCON passwords, API keys, TOTP secrets, the Discord webhook URL, the
@@ -287,7 +291,7 @@ Cross-cutting:
 8. Install the post-boot runtime guard (catches uncaught faults; `MSM_EXIT_ON_FATAL=1` makes it
    hard-exit for supervised deployments).
 9. Start background services: WS broker, storage indexer, crash + inventory watchers, scheduler,
-   Discord event bridge, the Discord bot (when turned on), chatbot outreach watcher, and the **daily maintenance timer** (prune old
+   Discord event bridge, the Discord bot (when turned on), automations, chatbot outreach watcher, and the **daily maintenance timer** (prune old
    server events and closed play sessions per the configurable retention settings, thin old stat
    snapshots, prune chatbot transcripts, event history (365 days) and API cache rows, then snapshot
    `panel.db`).

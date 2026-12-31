@@ -1,5 +1,9 @@
 # Letting Bedrock players join
 
+<!-- description: Let Bedrock players on phones, consoles and Windows join your Java server: the Bedrock port, Geyser, Floodgate and the router. -->
+
+[← Back to docs index](README.md)
+
 Minecraft comes in two editions that don't talk to each other: **Java Edition** on computers, and **Bedrock Edition** on phones, tablets, consoles, and Windows. With [Geyser](https://geysermc.org) on your Java server, Bedrock players can join it too, in the same world as everyone else.
 
 You need three things: a Bedrock port, Geyser, and usually Floodgate.

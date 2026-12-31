@@ -6,7 +6,7 @@ Each server carries its integrations under the **Settings** group: **Discord**, 
 
 ## Discord notifications
 
-The panel forwards server events to a Discord channel through a webhook. No bot, no OAuth.
+The panel forwards server events to a Discord channel through a webhook. This needs no bot: the [Discord bot](#discord-bot) further down is for starting and stopping servers from Discord.
 
 ### Setup
 
@@ -27,7 +27,7 @@ Notifications are grouped into toggleable categories. All are on by default.
 | **Start / stop** | Server started, server stopped                            |
 | **Crashes**      | Crash, crash loop detected, new crash report              |
 | **Backups**      | Backup created, backup restored                           |
-| **Updates**      | Update applied, update rolled back, update failed         |
+| **Updates**      | Update applied, rolled back, failed, or skipped           |
 | **Kicks / bans** | Player kicked, player banned                              |
 | **Alerts**       | The things that quietly leave a server broken (see below) |
 
@@ -46,6 +46,8 @@ Notifications are grouped into toggleable categories. All are on by default.
 | `offline-after-restart` | The server was up before the panel restarted, isn't now, and won't be auto-started.                            |
 | `port-change-failed`    | A port change failed and the server could not be put back on its old port, so it is down.                      |
 | `auto-restart-gave-up`  | A crashed server was not restarted because another action kept it busy for too long.                           |
+
+For a message of your own, for example when a player joins or everyone has left, set up an [automation](schedules.md#automations-when-something-happens). It uses the same webhook.
 
 ### How delivery works
 

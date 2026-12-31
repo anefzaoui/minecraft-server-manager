@@ -80,7 +80,9 @@ Three levers, in order of how much they give back:
 
 Backups take the `save-off`, flush, copy, `save-on` path, and a stop or restart requested mid-backup
 is refused until the copy finishes rather than racing it. The archive covers the whole server directory, so
-mods, configuration and player data travel with the world.
+mods, configuration and player data travel with the world. Scheduled backups are read back and checked for
+damage right after they are written, and the shield button on the **Backups** page checks any other one. That
+finds a broken archive, but only a test restore shows that the server in it runs.
 
 Backups can run on a schedule alongside restarts and commands, and every new server starts with a
 daily backup schedule. Retention counts each kind separately,
