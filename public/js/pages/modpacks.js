@@ -15,6 +15,9 @@ import { changePackVersion } from '../lib/packVersion.js';
 const PUZZLE_SVG =
   '<svg class="icon size-1/2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"/></svg>';
 
+/** The Modpacks page is open to viewers, who can't create servers. The wizard isn't. */
+const mayCreate = () => document.getElementById('modpacks-page')?.dataset.canCreate !== undefined;
+
 /** External pack icon with a puzzle-piece fallback (icons are third-party URLs). */
 export function packIconHtml(iconUrl, size = 'size-10') {
   const shell = `class="relative grid ${size} shrink-0 place-items-center overflow-hidden rounded-md bg-inset text-ink-faint"`;
@@ -128,7 +131,7 @@ function renderPackDetails(pack) {
     '';
 
   const actions = [
-    {
+    mayCreate() && {
       label: 'Create Server with This Pack',
       kind: 'primary',
       onClick: () => {
@@ -165,7 +168,7 @@ function renderPackDetails(pack) {
     }
   }
 
-  openModal({ title: pack.name, size: 'lg', content, actions });
+  openModal({ title: pack.name, size: 'lg', content, actions: actions.filter(Boolean) });
 
   if (pack.installed) loadInstalledMods(content, pack.installed.serverId);
 }
@@ -328,7 +331,7 @@ function initPage() {
         <p class="mt-2 line-clamp-2 flex-1 text-xs text-ink-faint">${escapeHtml(p.description || '')}</p>
         <div class="mt-3 flex gap-2 border-t border-line pt-3">
           <button type="button" class="btn btn-ghost btn-sm" data-details="${i}" aria-label="Details of ${escapeHtml(p.name)}">Details</button>
-          <button type="button" class="btn btn-sm ml-auto" data-create="${i}" aria-label="Create a server with ${escapeHtml(p.name)}">Create a Server</button>
+          ${mayCreate() ? `<button type="button" class="btn btn-sm ml-auto" data-create="${i}" aria-label="Create a server with ${escapeHtml(p.name)}">Create a Server</button>` : ''}
         </div>
       </div>`;
   }

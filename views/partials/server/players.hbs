@@ -1,16 +1,21 @@
-<div data-players-root data-server-id="{{server.id}}" data-running="{{#if (or (eq server.status 'running') (eq server.status 'unhealthy'))}}1{{else}}0{{/if}}">
+<div data-players-root data-server-id="{{server.id}}" data-running="{{#if (or (eq server.status 'running') (eq server.status 'unhealthy'))}}1{{else}}0{{/if}}"{{#if perms.players}} data-can-manage{{/if}}>
 
+  {{#unless perms.players}}
+    <p class="notice notice-info mb-4 max-w-prose">You can see the players here. Changing something about them needs the Players permission on this server.</p>
+  {{/unless}}
   <div class="mb-4 flex flex-wrap items-center gap-2">
     <label class="flex cursor-pointer items-center gap-2 text-sm">
-      <span class="msm-toggle"><input type="checkbox" id="players-wl-enforce" {{#if whitelistEnforced}}checked{{/if}}><span></span></span>
+      <span class="msm-toggle"><input type="checkbox" id="players-wl-enforce" {{#if whitelistEnforced}}checked{{/if}}{{#unless perms.players}} disabled{{/unless}}><span></span></span>
       Whitelist Enforced
     </label>
+    {{#if perms.players}}
     <div class="ml-auto flex gap-2">
       <button class="btn btn-primary btn-sm" id="players-add">{{{icon 'user-plus' 'size-3.5'}}} Add Player</button>
     </div>
+    {{/if}}
   </div>
 
-  {{#unless (or (eq server.status 'running') (eq server.status 'unhealthy'))}}
+  {{#unless (or (not perms.players) (eq server.status 'running') (eq server.status 'unhealthy'))}}
     <div class="notice notice-warn mb-4 max-w-prose text-xs">
       The server is offline. Whitelist, operator, and ban changes are written straight to the server files and take effect on the next start.
       Kicks and teleports need a running server.
@@ -30,22 +35,24 @@
       </tr></thead>
       <tbody>
         {{#each playersShown}}
-          {{> server/player-row this serverId=../server.id up=(or (eq ../server.status 'running') (eq ../server.status 'unhealthy')) enforced=../whitelistEnforced}}
+          {{> server/player-row this serverId=../server.id up=(or (eq ../server.status 'running') (eq ../server.status 'unhealthy')) enforced=../whitelistEnforced manage=../perms.players}}
         {{/each}}
       </tbody>
     </table>
   </div>
   {{#if playersCut}}
     <noscript><p class="mt-3 text-sm text-ink-soft">Showing the first {{playersShown.length}} of {{players.length}} players. <a class="text-link hover:underline" href="?all=1">Show all players.</a></p></noscript>
-    <template id="player-row">{{> server/player-row blank=true serverId=server.id up=(or (eq server.status 'running') (eq server.status 'unhealthy'))}}</template>
+    <template id="player-row">{{> server/player-row blank=true serverId=server.id manage=perms.players up=(or (eq server.status 'running') (eq server.status 'unhealthy'))}}</template>
   {{/if}}
   {{! One menu for every row: the page's script puts in whose it is. }}
   <template id="player-menu">
+    {{#if perms.players}}
     <button data-act="op-level">{{{icon 'shield' 'size-3.5'}}} Set Operator Level…</button>
     <button data-act="ban-reason">{{{icon 'ban' 'size-3.5'}}} Ban with Reason…</button>
+    {{/if}}
     <button data-act="notes">{{{icon 'sticky-note' 'size-3.5'}}} Moderator Notes…</button>
     <button data-act="copy-uuid">{{{icon 'clipboard-copy' 'size-3.5'}}} Copy UUID</button>
-    <button class="text-danger" data-act="delete-player">{{{icon 'trash-2' 'size-3.5'}}} Delete Player…</button>
+    {{#if perms.players}}<button class="text-danger" data-act="delete-player">{{{icon 'trash-2' 'size-3.5'}}} Delete Player…</button>{{/if}}
   </template>
   {{else}}
     {{> empty-state iconName='users' title='No Players Seen Yet' message='Add a player by name and the panel looks them up with Mojang, or players appear here automatically the first time they join.'}}
@@ -54,6 +61,7 @@
   <div class="card mt-6 p-4">
     <div class="mb-3 flex flex-wrap items-end gap-2">
       <h3 class="w-full font-semibold">Banned IPs</h3>
+      {{#if perms.players}}
       <div class="grid w-full gap-2 sm:ml-auto sm:flex sm:w-auto sm:flex-wrap sm:items-end sm:justify-end">
         <input class="input w-full sm:w-40" placeholder="IP address" id="banip-ip">
         <input class="input w-full sm:w-48" placeholder="Reason (optional)" id="banip-reason">
@@ -69,6 +77,7 @@
         </select>
         <button class="btn btn-sm" id="banip-add">{{{icon 'ban' 'size-3.5'}}} Ban IP</button>
       </div>
+      {{/if}}
     </div>
     {{! Both branches stay in the DOM so bans/pardons can swap them in place. }}
     <div class="overflow-x-auto {{#unless bannedIps.length}}hidden{{/unless}}" id="banip-table">
@@ -79,7 +88,7 @@
           <th data-col="reason">Reason</th>
           <th data-col="date" data-type="date" data-first="desc">Date</th>
           <th data-col="expires" data-type="date">Expires</th>
-          <th data-col="actions" data-type="none" class="text-right">Actions</th>
+          {{#if perms.players}}<th data-col="actions" data-type="none" class="text-right">Actions</th>{{/if}}
         </tr></thead>
         <tbody id="banip-rows">
           {{#each bannedIps}}
@@ -89,9 +98,11 @@
               <td data-th="Reason" class="text-xs text-ink-soft">{{default reason '-'}}</td>
               <td data-th="Date" class="text-xs text-ink-faint"{{#if created}} data-ts="{{created}}"{{/if}}>{{default created '-'}}</td>
               <td data-th="Expires" class="text-xs text-ink-faint"{{#if (ne expires 'forever')}} data-ts="{{expires}}"{{/if}}>{{#if (eq expires 'forever')}}Permanent{{else}}{{expires}}{{/if}}</td>
+              {{#if ../perms.players}}
               <td data-th="" class="text-right">
                 <button class="btn btn-ghost btn-sm text-danger" data-act="pardon-ip" data-ip="{{ip}}" data-tip="Remove this IP ban.">{{{icon 'x' 'size-3.5'}}}</button>
               </td>
+              {{/if}}
             </tr>
           {{/each}}
         </tbody>

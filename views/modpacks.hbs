@@ -1,6 +1,6 @@
 {{> page-header heading="MODPACKS" sub="Browse CurseForge and Modrinth packs and manage installed ones. Every install is version-pinned, so restarts never surprise you."}}
 
-<div id="modpacks-page">
+<div id="modpacks-page"{{#unless (eq user.role 'viewer')}} data-can-create{{/unless}}>
   <div class="mb-4 flex flex-col sm:flex-row sm:items-center sm:flex-wrap gap-2">
     <input class="input min-w-0 sm:max-w-md sm:flex-1" type="text" enterkeyhint="search" id="packs-q" placeholder="Search modpacks, such as All the Mods…" aria-label="Search modpacks" autocomplete="off">
     <div class="seg" id="packs-platforms" role="group" aria-label="Search platform">
@@ -20,7 +20,11 @@
   <h3 class="mb-3 mt-6 eyebrow">Installed</h3>
 
   {{#unless packServers.length}}
-    {{> empty-state iconName='package' title='No Modpacks Installed' message='No server is running a managed modpack yet. Search above, then use the create wizard. Every install is version-pinned, so restarts never surprise you.' ctaHref='/servers/new' ctaLabel='Create a Server'}}
+    {{#if (eq user.role 'viewer')}}
+      {{> empty-state iconName='package' title='No Modpacks Installed' message='No server is running a managed modpack yet.'}}
+    {{else}}
+      {{> empty-state iconName='package' title='No Modpacks Installed' message='No server is running a managed modpack yet. Search above, then use the create wizard. Every install is version-pinned, so restarts never surprise you.' ctaHref='/servers/new' ctaLabel='Create a Server'}}
+    {{/if}}
   {{/unless}}
 
   {{! Same column count as search results - the same card width jumped between
@@ -64,7 +68,7 @@
   {{! Below the installed packs on purpose: it arrives after the page and must not push them down. }}
   <div class="hidden" id="packs-popular-wrap">
     <h3 class="mt-6 eyebrow" id="packs-popular-title"></h3>
-    <p class="help mb-3">The most downloaded modpacks there. Pick one to see its details or create a server with it.</p>
+    <p class="help mb-3">The most downloaded modpacks there. Pick one to see its details{{#unless (eq user.role 'viewer')}} or create a server with it{{/unless}}.</p>
     <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3" id="packs-popular"></div>
   </div>
 </div>

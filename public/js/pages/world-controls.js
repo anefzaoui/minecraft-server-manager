@@ -36,6 +36,7 @@ if (root) init(root.dataset.worldControls, root.dataset.running === '1');
 
 function init(serverId, running) {
   const stateLine = root.querySelector('[data-wc-state]');
+  const canChange = 'canChange' in root.dataset; // without it the controls only show
   const clockBox = root.querySelector('[data-wc-clock-box]');
   const clockEl = root.querySelector('[data-wc-clock]');
   const phaseEl = root.querySelector('[data-wc-phase]');
@@ -176,7 +177,9 @@ function init(serverId, running) {
       delete chip.dataset.wcUnknown;
       chip.dataset.on = value ? '1' : '0';
       chip.setAttribute('aria-pressed', String(value === true));
-      if (chip.dataset.rule === 'pvp' && !s.pvpLive) {
+      if (!canChange) {
+        chip.dataset.tip = value ? 'On.' : 'Off.';
+      } else if (chip.dataset.rule === 'pvp' && !s.pvpLive) {
         chip.dataset.tip = value
           ? 'On. Click to turn off (applies on the next restart).'
           : 'Off. Click to turn on (applies on the next restart).';
@@ -235,8 +238,9 @@ function init(serverId, running) {
     applyPvpKind(s, false);
     applyDifficulty(s);
     stateLine.classList.remove('hidden');
-    stateLine.textContent =
-      'Server offline, showing the last saved world settings. Difficulty can be changed now, the rest once it runs.';
+    stateLine.textContent = `Server offline, showing the last saved world settings.${
+      canChange ? ' Difficulty can be changed now, the rest once it runs.' : ''
+    }`;
   }
 
   async function quick(action, el) {

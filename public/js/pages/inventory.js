@@ -18,6 +18,7 @@ const root = document.querySelector('[data-inventory-root]');
 if (root) init(root);
 
 function init(root) {
+  const canEdit = 'canEdit' in root.dataset; // without it the page only shows
   const serverId = root.dataset.serverId;
   const running = root.dataset.running === '1';
   const base = `/api/servers/${serverId}/inventory`;
@@ -181,7 +182,7 @@ function init(root) {
       }
     }
     if (onPick) cell.addEventListener('click', () => onPick(item || null));
-    else if (at) cell.addEventListener('click', () => (item ? openSlotMenu(at, item) : openPlaceFlow(at)));
+    else if (at && canEdit) cell.addEventListener('click', () => (item ? openSlotMenu(at, item) : openPlaceFlow(at)));
     return cell;
   }
 
@@ -657,8 +658,7 @@ function init(root) {
       fail(err);
     }
     if (!snapshots.length) {
-      box.innerHTML =
-        '<p class="text-sm text-ink-faint">No snapshots for this player yet. Press Snapshot above, or wait for the automatic ones taken on joins and deaths.</p>';
+      box.innerHTML = `<p class="text-sm text-ink-faint">No snapshots for this player yet. ${canEdit ? 'Press Snapshot above, or wait for the automatic ones' : 'They are'} taken on joins and deaths.</p>`;
       return;
     }
     box.innerHTML = `
@@ -701,7 +701,7 @@ function init(root) {
     el('inv-diff-go').disabled = selectedSnaps.length !== 2;
   }
 
-  el('inv-snapshot').addEventListener('click', async (e) => {
+  el('inv-snapshot')?.addEventListener('click', async (e) => {
     if (!currentUuid) return toast('Pick a player first.', { kind: 'error' });
     await withBusy(e.currentTarget, 'Snapshotting…', async () => {
       try {
@@ -828,7 +828,7 @@ function init(root) {
   // The old free-text path stays reachable via "enter id manually".
   // Server stopped -> the pick lands in the selected player's SAVE FILE
   // instead (first free slot), so god mode works either way.
-  el('inv-give').addEventListener('click', () => {
+  el('inv-give')?.addEventListener('click', () => {
     if (!running && !currentUuid) return toast('Pick a player with saved data first.', { kind: 'error' });
     openItemBrowser({
       serverId,
@@ -942,7 +942,7 @@ function init(root) {
     });
   }
 
-  el('inv-clear').addEventListener('click', () => {
+  el('inv-clear')?.addEventListener('click', () => {
     if (!running) return;
     const content = document.createElement('div');
     content.className = 'space-y-3 text-sm';

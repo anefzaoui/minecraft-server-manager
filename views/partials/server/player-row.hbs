@@ -1,5 +1,6 @@
 {{! One row of the roster. With blank=true it has every part a player may need: players.js copies that
-    one for the players the page sent as data, and takes away the parts (data-if) that don't apply. }}
+    one for the players the page sent as data, and takes away the parts (data-if) that don't apply.
+    manage: this person may change players. Without it the roles are marks, not buttons. }}
 <tr data-player-row
     data-name="{{name}}"
     data-uuid="{{uuid}}"
@@ -48,6 +49,7 @@
       and genuinely disabled composers already use opacity for that. }}
   <td data-th="Roles" data-player-roles data-values="{{#if whitelisted}}Whitelisted|{{/if}}{{#if op}}Operator|{{/if}}{{#if banned}}Banned{{/if}}">
     <div class="flex flex-wrap gap-1.5">
+      {{#if manage}}
       <button class="chip {{#if whitelisted}}border-grass-700 bg-grass-500/15 text-ok{{/if}}"
               data-role-toggle="whitelist" data-name="{{name}}" data-on="{{#if whitelisted}}1{{else}}0{{/if}}"
               data-tip="{{#if whitelisted}}Remove this player from the whitelist.{{else}}Add this player to the whitelist.{{/if}}">
@@ -55,7 +57,7 @@
       </button>
       <button class="chip {{#if op}}border-diamond-700 bg-diamond-400/15 text-link{{/if}}"
               data-role-toggle="op" data-name="{{name}}" data-on="{{#if op}}1{{else}}0{{/if}}"
-              data-tip="{{#if op}}Remove operator status from this player.{{else}}Make this player an operator (level 4).{{/if}}">
+              data-tip="{{#if op}}Remove operator status from this player.{{else}}Make this player an operator. You pick the level.{{/if}}">
         <span class="whitespace-nowrap" data-chip-label>Op{{#if op}} L{{opLevel}}{{/if}}</span>
       </button>
       <button class="chip {{#if banned}}border-danger/40 bg-redstone-500/15 text-danger{{/if}}"
@@ -63,6 +65,12 @@
               data-tip="{{#if banned}}Pardon this player.{{else}}Ban this player.{{/if}}">
         <span data-chip-label>{{#if banned}}Banned{{else}}Ban{{/if}}</span>
       </button>
+      {{else}}
+      <span class="chip border-grass-700 bg-grass-500/15 text-ok" data-role-mark="whitelist" {{#unless whitelisted}}hidden{{/unless}}>Whitelisted</span>
+      <span class="chip border-diamond-700 bg-diamond-400/15 text-link" data-role-mark="op" {{#unless op}}hidden{{/unless}}><span class="whitespace-nowrap" data-chip-label>Op L{{opLevel}}</span></span>
+      <span class="chip border-danger/40 bg-redstone-500/15 text-danger" data-role-mark="ban" {{#unless banned}}hidden{{/unless}}><span data-chip-label>Banned</span></span>
+      <span class="text-xs text-ink-faint" data-role-none {{#if (or whitelisted op banned)}}hidden{{/if}}>-</span>
+      {{/if}}
     </div>
   </td>
   <td data-th="Ban Details" class="text-xs text-ink-faint" data-ban-details>
@@ -76,6 +84,7 @@
   </td>
   <td data-th="" class="text-right">
     <div class="flex flex-wrap gap-1 sm:inline-flex sm:flex-nowrap">
+      {{#if manage}}
       {{#if (or blank online)}}
         <button class="btn btn-ghost btn-sm" data-if="online" data-act="kick" data-name="{{name}}" data-tip="Kick with a message.">{{{icon 'log-out' 'size-3.5'}}}</button>
       {{/if}}
@@ -83,6 +92,7 @@
         <button class="btn btn-ghost btn-sm" data-act="teleport" data-name="{{name}}" data-tip="Teleport by coordinates, biome, or player.">{{{icon 'compass' 'size-3.5'}}}</button>
       {{else}}
         <span data-tip="Start the server to teleport players."><button class="btn btn-ghost btn-sm" data-act="teleport" data-name="{{name}}" disabled>{{{icon 'compass' 'size-3.5'}}}</button></span>
+      {{/if}}
       {{/if}}
       <button class="btn btn-ghost btn-sm" data-menu="player-menu" aria-haspopup="menu" aria-expanded="false" data-tip="More actions.">{{{icon 'ellipsis' 'size-3.5'}}}</button>
     </div>

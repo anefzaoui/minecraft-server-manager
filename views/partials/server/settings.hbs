@@ -1,5 +1,9 @@
 <div class="grid gap-4 lg:grid-cols-2" data-settings-server="{{server.id}}" data-settings-icon="{{server.icon}}" data-settings-accent="{{server.accent}}" data-settings-tags="{{jsonAttr server.tags}}" data-settings-env="{{settingsEnv}}" data-settings-docker-name="{{server.containerName}}" data-settings-docker-network="{{server.networkName}}" data-settings-docker-ports="{{jsonAttr server.extraPorts}}" data-settings-docker-binds="{{jsonAttr server.extraBinds}}" data-settings-mod-ports="{{jsonAttr modPorts}}">
-  <div class="space-y-4">
+  {{! Without the Settings permission the page is to read: the fields are off, and nothing offers to save. }}
+  {{#unless perms.settings}}
+    <p class="notice notice-info max-w-prose lg:col-span-2">You can see how this server is set up. Changing it needs the Settings permission on this server.</p>
+  {{/unless}}
+  <fieldset class="min-w-0 space-y-4"{{#unless perms.settings}} disabled data-reading{{/unless}}>
     <div class="card p-4">
       <h3 class="mb-4 font-semibold">Identity</h3>
       <div class="space-y-4">
@@ -40,7 +44,7 @@
               {{! Together, so the upload is never alone on a line. }}
               <span class="flex gap-1">
                 <button class="swatch grid size-9 place-items-center p-1" style="background: {{server.accent}}" data-pick-icon="tnt" aria-pressed="{{eq server.icon 'tnt'}}"><img src="/icons/servers/tnt.svg" alt="TNT" class="size-full rounded-sm"></button>
-                <button class="grid size-9 place-items-center rounded-sm border border-dashed border-line-strong text-ink-faint transition hover:border-stone-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-diamond-400" id="st-icon-upload" data-tip="Upload a custom icon (PNG/SVG).">{{{icon 'upload' 'size-4'}}}</button>
+                <button data-edit-only class="grid size-9 place-items-center rounded-sm border border-dashed border-line-strong text-ink-faint transition hover:border-stone-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-diamond-400" id="st-icon-upload" data-tip="Upload a custom icon (PNG/SVG).">{{{icon 'upload' 'size-4'}}}</button>
               </span>
             </div>
           </div>
@@ -61,7 +65,7 @@
           <label class="label" for="st-tag-input">Tags</label>
           {{! Chips are rendered by server-settings.js from data-settings-tags - no server copy, or they double up. }}
           <div class="flex flex-wrap items-center gap-1.5" id="st-tags">
-            <input class="input w-28" id="st-tag-input" placeholder="add tag…" autocomplete="off">
+            <input class="input w-28" id="st-tag-input" data-edit-only placeholder="add tag…" autocomplete="off">
           </div>
         </div>
         {{#if (eq user.role 'admin')}}
@@ -138,9 +142,10 @@
       </div>
     </div>
     {{/if}}
-  </div>
+  </fieldset>
 
   <div class="space-y-4">
+    <fieldset class="min-w-0 space-y-4"{{#unless perms.settings}} disabled data-reading{{/unless}}>
     <div class="card p-4">
       <h3 class="mb-4 font-semibold">Resources</h3>
       <div class="space-y-4">
@@ -234,6 +239,8 @@
     </div>
     {{/if}}
 
+    </fieldset>
+
     {{#if server.packUnpinned}}
     <div class="notice notice-warn max-w-prose text-sm">
       <p><b>This modpack has no pinned version.</b> The server downloads the newest pack version every time it
@@ -245,6 +252,7 @@
     </div>
     {{/if}}
 
+    <fieldset class="min-w-0 space-y-4"{{#unless perms.settings}} disabled data-reading{{/unless}}>
     <div class="card scroll-mt-20 p-4" id="update-policy"{{#unless server.modUpdatePolicyChosen}} data-mods-follow{{/unless}}>
       <h3 class="mb-3 font-semibold">Update Policy</h3>
       <div class="space-y-4 text-sm">
@@ -271,11 +279,16 @@
       </div>
     </div>
 
+    </fieldset>
+
+    {{#if (or canCopy perms.power perms.delete)}}
     <div class="card p-4">
       <h3 class="mb-3 font-semibold">Blueprint &amp; Maintenance</h3>
       <div class="flex flex-col sm:flex-row sm:flex-wrap gap-2">
+        {{#if canCopy}}
         <button class="btn" id="st-export-bp">{{{icon 'drafting-compass' 'size-4'}}} Export as Blueprint</button>
         <button class="btn" id="st-clone">{{{icon 'copy' 'size-4'}}} Clone Server</button>
+        {{/if}}
         <button class="btn{{#unless perms.power}} hidden{{/unless}}" data-server-action="recreate" data-server-id="{{server.id}}" data-server-name="{{server.name}}" data-tip="Applies pending settings and resource changes.">{{{icon 'wrench' 'size-4'}}} Rebuild Server</button>
       </div>
       {{! Destruction lives behind its own divider, never one accidental click
@@ -285,6 +298,7 @@
         <button class="btn btn-danger shrink-0" data-server-action="delete" data-server-id="{{server.id}}" data-server-name="{{server.name}}">{{{icon 'trash-2' 'size-4'}}} Delete Server</button>
       </div>
     </div>
+    {{/if}}
   </div>
 
   {{#if advancedSections.length}}
@@ -313,11 +327,13 @@
   {{/if}}
 </div>
 
+{{#if perms.settings}}
 {{! Stays in reach while scrolling: this page is long. }}
 <div class="sticky bottom-0 z-10 -mx-1 mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-surface px-1 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
   <span class="mr-auto text-xs text-warn" id="st-status" role="status"></span>
   <button class="btn" id="st-discard">Discard</button>
   <button class="btn btn-primary" id="st-save">Save Changes</button>
 </div>
+{{/if}}
 
 <script type="module" src="/js/pages/server-settings.js"></script>

@@ -3,6 +3,7 @@
 import { toast } from '../lib/toast.js';
 import { friendlyError } from '../lib/errors.js';
 import { openModal } from '../lib/modal.js';
+import { askOpLevel } from '../lib/opLevel.js';
 import { confirmDialog } from '../lib/confirm.js';
 import { withBusy } from '../lib/loading.js';
 import { escapeHtml } from '../lib/format.js';
@@ -15,6 +16,7 @@ function init(root) {
   const serverId = root.dataset.serverId;
   const name = root.dataset.playerName;
   const base = `/api/servers/${serverId}/players`;
+  const canManage = 'canManage' in root.dataset; // without it the page only shows
 
   async function api(path, body) {
     const res = await fetch(base + path, {
@@ -70,7 +72,7 @@ function init(root) {
     if (label) chip.querySelector('[data-chip-label]').textContent = label;
     const tips = {
       whitelist: on ? 'Remove from whitelist' : 'Add to Whitelist',
-      op: on ? 'Remove operator status' : 'Make Operator (Level 4)',
+      op: on ? 'Remove operator status' : 'Make this player an operator. You pick the level.',
       ban: on ? 'Pardon This Player' : 'Ban This Player',
     };
     chip.dataset.tip = tips[role];
@@ -97,6 +99,14 @@ function init(root) {
     root.querySelector('[data-act="kick"]')?.remove();
   }
 
+  async function setOp(level) {
+    const { result } = await api('/op', { name, on: true, level });
+    if (result.note) toast(result.note, { kind: 'info', timeout: 8000 });
+    root.querySelector('[data-role-toggle="op"]').dataset.level = result.opLevel;
+    setChip('op', true, `Op L${result.opLevel}`);
+    toast(`${name} is now an operator at level ${result.opLevel}.`);
+  }
+
   // ---- role chips (whitelist / op / ban) ----
   root.addEventListener('click', async (e) => {
     const chip = e.target.closest('[data-role-toggle]');
@@ -109,10 +119,25 @@ function init(root) {
           setChip('whitelist', !on);
           toast(`${name} ${on ? 'removed from the whitelist' : 'added to the whitelist'}.`);
         } else if (kind === 'op') {
-          const { result } = await withBusy(chip, () => api('/op', { name, on: !on }));
+          if (!on) {
+            askOpLevel({
+              name,
+              onApply: (level) =>
+                setOp(level).catch((err) => {
+                  fail(err);
+                  return false;
+                }),
+            });
+            return;
+          }
+          const level = Number(chip.dataset.level) || 4;
+          const { result } = await withBusy(chip, () => api('/op', { name, on: false }));
           if (result.note) toast(result.note, { kind: 'info', timeout: 8000 });
-          setChip('op', !on, !on && result.opLevel ? `Op L${result.opLevel}` : 'Op');
-          toast(`${name} ${on ? 'is no longer an operator' : 'is now an operator'}.`);
+          setChip('op', false, 'Op');
+          toast(`${name} is no longer an operator.`, {
+            timeout: 8000,
+            action: { label: 'Undo', onClick: () => setOp(level).catch(fail) },
+          });
         } else if (kind === 'ban') {
           if (on) {
             const ok = await confirmDialog({
@@ -256,7 +281,7 @@ function init(root) {
           fail(err);
         }
       });
-      row.append(text, del);
+      row.append(text, ...(canManage ? [del] : []));
       notesList.appendChild(row);
     }
   }

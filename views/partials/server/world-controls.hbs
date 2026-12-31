@@ -1,4 +1,4 @@
-<div class="card p-4" data-world-controls="{{server.id}}" data-running="{{#if (or (eq server.status 'running') (eq server.status 'unhealthy'))}}1{{/if}}">
+<div class="card p-4" data-world-controls="{{server.id}}" data-running="{{#if (or (eq server.status 'running') (eq server.status 'unhealthy'))}}1{{/if}}"{{#if perms.console}} data-can-change{{/if}}>
   <h3 class="mb-1 font-semibold">World Controls</h3>
   <p class="mb-3 text-xs text-ink-faint" data-wc-state>{{#if (eq server.status 'running')}}Loading world state…{{else}}Available while the server runs.{{/if}}</p>
   <div class="mb-3 hidden items-center justify-between rounded-md border border-line bg-inset px-3 py-2" data-wc-clock-box>
@@ -8,9 +8,15 @@
     </div>
     {{{icon 'clock' 'size-5 text-ink-faint'}}}
   </div>
+  {{#unless perms.console}}
+    <p class="notice notice-info mb-3 text-xs">You can see how the world is set. Changing it needs the Console permission on this server.</p>
+  {{/unless}}
+  <fieldset class="min-w-0" {{#unless perms.console}}disabled data-reading{{/unless}}>
   {{! Real fieldset-level disable - pointer-events-none left the buttons in the
       tab order, and Enter/Space fired commands at a stopped server. }}
   <fieldset class="min-w-0 space-y-3" {{#unless (or (eq server.status 'running') (eq server.status 'unhealthy'))}}disabled{{/unless}}>
+    {{! These only do something, they show nothing: no use to somebody who may just look. }}
+    {{#if perms.console}}
     <div>
       <div class="mb-1 eyebrow">Time</div>
       <div class="flex flex-wrap gap-1.5">
@@ -28,6 +34,7 @@
         <button class="chip" data-wc="weather-thunder">{{{icon 'cloud-lightning' 'size-3.5'}}} Thunder</button>
       </div>
     </div>
+    {{/if}}
     <div>
       <div class="mb-1 eyebrow">Common Rules</div>
       <div class="flex flex-wrap gap-1.5">
@@ -69,7 +76,7 @@
         <button class="chip" data-wc="difficulty-easy">Easy</button>
         <button class="chip" data-wc="difficulty-normal">Normal</button>
         <button class="chip" data-wc="difficulty-hard">Hard</button>
-        <button class="chip" data-wc="save-all" {{#unless (or (eq server.status 'running') (eq server.status 'unhealthy'))}}disabled{{/unless}}>{{{icon 'save' 'size-3.5'}}} Save World</button>
+        <button class="chip{{#unless perms.console}} hidden{{/unless}}" data-wc="save-all" {{#unless (or (eq server.status 'running') (eq server.status 'unhealthy'))}}disabled{{/unless}}>{{{icon 'save' 'size-3.5'}}} Save World</button>
       </div>
     </div>
 
@@ -152,6 +159,7 @@
         </div>
       </div>
     </details>
+  </fieldset>
   </fieldset>
 </div>
 <script type="module" src="/js/pages/world-controls.js"></script>

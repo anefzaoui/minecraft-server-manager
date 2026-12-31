@@ -1,5 +1,5 @@
 <div data-player-detail data-server-id="{{server.id}}" data-player-name="{{player.name}}" data-player-uuid="{{player.uuid}}"
-     data-running="{{#if (or (eq server.status 'running') (eq server.status 'unhealthy'))}}1{{else}}0{{/if}}">
+     data-running="{{#if (or (eq server.status 'running') (eq server.status 'unhealthy'))}}1{{else}}0{{/if}}"{{#if perms.players}} data-can-manage{{/if}}>
 
   <a href="/servers/{{server.id}}/players" class="mb-3 inline-flex items-center gap-1 text-sm text-ink-faint transition hover:text-ink">{{{icon 'arrow-left' 'size-4'}}} All Players</a>
 
@@ -24,12 +24,13 @@
         {{#if player.lastSeen}}<div class="text-xs text-ink-faint">Last seen <span data-ts-ago="{{player.lastSeen}}">{{player.lastSeen}}</span></div>{{/if}}
       </div>
       <div class="flex flex-wrap items-center gap-1.5">
+        {{#if perms.players}}
         <button class="chip {{#if player.whitelisted}}border-grass-700 bg-grass-500/15 text-ok{{/if}}"
                 data-role-toggle="whitelist" data-on="{{#if player.whitelisted}}1{{else}}0{{/if}}"
                 data-tip="{{#if player.whitelisted}}Remove from whitelist.{{else}}Add to whitelist.{{/if}}">{{{icon 'shield-check' 'size-3.5'}}} <span data-chip-label>Whitelist</span></button>
         <button class="chip {{#if player.op}}border-diamond-700 bg-diamond-400/15 text-link{{/if}}"
-                data-role-toggle="op" data-on="{{#if player.op}}1{{else}}0{{/if}}"
-                data-tip="{{#if player.op}}Remove operator status.{{else}}Make operator (level 4).{{/if}}">{{{icon 'shield' 'size-3.5'}}} <span data-chip-label>Op{{#if player.op}} L{{player.opLevel}}{{/if}}</span></button>
+                data-role-toggle="op" data-level="{{player.opLevel}}" data-on="{{#if player.op}}1{{else}}0{{/if}}"
+                data-tip="{{#if player.op}}Remove operator status.{{else}}Make this player an operator. You pick the level.{{/if}}">{{{icon 'shield' 'size-3.5'}}} <span data-chip-label>Op{{#if player.op}} L{{player.opLevel}}{{/if}}</span></button>
         <button class="chip {{#if player.banned}}border-danger/40 bg-redstone-500/15 text-danger{{/if}}"
                 data-role-toggle="ban" data-on="{{#if player.banned}}1{{else}}0{{/if}}"
                 data-tip="{{#if player.banned}}Pardon this player.{{else}}Ban this player.{{/if}}">{{{icon 'ban' 'size-3.5'}}} <span data-chip-label>{{#if player.banned}}Banned{{else}}Ban{{/if}}</span></button>
@@ -37,9 +38,14 @@
         {{#if (or (eq server.status 'running') (eq server.status 'unhealthy'))}}
           <button class="btn btn-ghost btn-sm" data-act="teleport" data-tip="Teleport by coordinates, biome, or player.">{{{icon 'compass' 'size-3.5'}}} Teleport</button>
         {{/if}}
+        {{else}}
+        {{#if player.whitelisted}}<span class="chip border-grass-700 bg-grass-500/15 text-ok">{{{icon 'shield-check' 'size-3.5'}}} Whitelisted</span>{{/if}}
+        {{#if player.op}}<span class="chip border-diamond-700 bg-diamond-400/15 text-link">{{{icon 'shield' 'size-3.5'}}} Op L{{player.opLevel}}</span>{{/if}}
+        {{#if player.banned}}<span class="chip border-danger/40 bg-redstone-500/15 text-danger">{{{icon 'ban' 'size-3.5'}}} Banned</span>{{/if}}
+        {{/if}}
         {{! Labeled like its siblings - a lone glyph in a row of labeled actions reads as noise. }}
         {{#if player.uuid}}<button class="btn btn-ghost btn-sm" data-act="copy-uuid" data-copy="{{player.uuid}}">{{{icon 'clipboard-copy' 'size-3.5'}}} Copy UUID</button>{{/if}}
-        {{#if player.uuid}}{{#unless player.online}}<button class="btn btn-ghost btn-sm text-danger" data-act="delete-player" data-tip="Delete this player and all of their saved data (whitelist/op/ban status, inventory, stats, advancements and notes).">{{{icon 'trash-2' 'size-3.5'}}} Delete Player…</button>{{/unless}}{{/if}}
+        {{#if (and player.uuid perms.players)}}{{#unless player.online}}<button class="btn btn-ghost btn-sm text-danger" data-act="delete-player" data-tip="Delete this player and all of their saved data (whitelist/op/ban status, inventory, stats, advancements and notes).">{{{icon 'trash-2' 'size-3.5'}}} Delete Player…</button>{{/unless}}{{/if}}
       </div>
     </div>
     {{#if player.banned}}
@@ -50,7 +56,7 @@
   <div class="card mb-4 p-4" data-notes-card>
     <div class="mb-3 flex items-center justify-between">
       <h3 class="font-semibold">Moderator Notes</h3>
-      <button class="btn btn-ghost btn-sm" data-notes-add>{{{icon 'plus' 'size-3.5'}}} Add Note</button>
+      {{#if perms.players}}<button class="btn btn-ghost btn-sm" data-notes-add>{{{icon 'plus' 'size-3.5'}}} Add Note</button>{{/if}}
     </div>
     <div class="space-y-2" data-notes-list></div>
     <p class="text-sm text-ink-faint" data-notes-empty>No notes yet. These are only visible to panel users.</p>
