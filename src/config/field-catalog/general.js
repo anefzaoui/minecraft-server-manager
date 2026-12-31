@@ -7,6 +7,8 @@ module.exports = [
   {
     key: 'TYPE',
     scope: 'env',
+    wizardDefault: 'VANILLA',
+    wizardOptions: ['VANILLA', 'PAPER', 'PURPUR'],
     label: 'Server type',
     help: 'Which server platform to install and run. Changing this re-installs the server files on the next start; your world data is kept, but mods and plugins only work on matching types.',
     type: 'enum',
@@ -99,6 +101,7 @@ module.exports = [
   {
     key: 'VERSION',
     scope: 'env',
+    wizardDefault: 'LATEST',
     label: 'Minecraft version',
     help: 'The Minecraft version to install, e.g. 1.20.4, or LATEST / SNAPSHOT to track a channel. With LATEST or SNAPSHOT, restarting the server upgrades it when a newer version is out.',
     type: 'text',
@@ -255,9 +258,8 @@ module.exports = [
     key: 'TZ',
     scope: 'env',
     label: 'Time zone',
-    help: 'IANA time zone name (for example, Europe/London) so log timestamps and scheduled tasks match your local time. Defaults to UTC.',
+    help: 'IANA time zone name (for example, Europe/London) so log timestamps and scheduled tasks match your local time. Empty means the panel’s own time zone.',
     type: 'text',
-    default: 'UTC',
     mode: 'advanced',
     section: 'advanced',
     requiresRestart: true,

@@ -18,19 +18,19 @@ if (process.env.MSM_SKIP_POSTINSTALL === '1') {
   process.exit(0);
 }
 
-// Invoke the Tailwind CLI binary directly rather than round-tripping through a
-// package manager - this works the same regardless of which one triggered the
-// install, and pnpm always shims .bin for direct devDependencies like
-// @tailwindcss/cli.
-const bin = path.join(
-  __dirname,
-  '..',
-  'node_modules',
-  '.bin',
-  process.platform === 'win32' ? 'tailwindcss.CMD' : 'tailwindcss'
-);
+// Run the Tailwind CLI's own script with this Node rather than through a package
+// manager or the .bin shim: on Windows the shim needs a shell, and a shell splits
+// the path at a space ("C:\Users\Some Name\...").
+const root = path.join(__dirname, '..');
+const cli = path.join(root, 'node_modules', '@tailwindcss', 'cli');
+let bin = '';
+try {
+  bin = path.join(cli, JSON.parse(fs.readFileSync(path.join(cli, 'package.json'), 'utf8')).bin.tailwindcss);
+} catch {
+  // Not installed; said below.
+}
 
-if (!fs.existsSync(bin)) {
+if (!bin || !fs.existsSync(bin)) {
   console.warn(
     '[postinstall] Tailwind CLI not found (production/prod-only install?). ' +
       'Run `pnpm run build` before `pnpm start`, or the UI will render unstyled.'
@@ -38,9 +38,9 @@ if (!fs.existsSync(bin)) {
   process.exit(0);
 }
 
-const res = spawnSync(bin, ['-i', 'assets/css/input.css', '-o', 'public/css/app.css', '--minify'], {
+const res = spawnSync(process.execPath, [bin, '-i', 'assets/css/input.css', '-o', 'public/css/app.css', '--minify'], {
+  cwd: root,
   stdio: 'inherit',
-  shell: process.platform === 'win32',
 });
 
 if (res.status !== 0) {

@@ -14,6 +14,10 @@
     </label>
   </div>
 
+  {{#if (eq user.role 'admin')}}
+    <p class="mb-4 text-sm text-ink-faint">Already have a Minecraft server in Docker? <a class="text-link hover:underline" href="/servers/import">Bring it in</a> with its world and settings.</p>
+  {{/if}}
+
   {{! "From mods" source tab - the server's creation hub. Two sub-modes:
       Choose loader (loader-first browser, default) and Auto-detect (the solver). }}
   <div class="mb-4 hidden space-y-3" id="wz-mods-panel">
@@ -215,16 +219,17 @@
     <h3 class="mb-4 font-semibold">Server Type &amp; Version</h3>
     <p class="help mb-3">Vanilla and plugin servers. Want mods? Use the <b>From Mods</b> tab. That's where the mod loaders (Fabric, Forge, NeoForge, Quilt, Cleanroom) live.</p>
     <div class="mb-4 grid grid-cols-3 gap-2" id="wz-flavors">
-      <button type="button" data-type="VANILLA" data-mc-latest="{{latestRelease}}" class="tile p-3" aria-pressed="true">{{{icon 'box' 'size-5'}}}<span class="text-xs font-semibold">Vanilla</span></button>
-      <button type="button" data-type="PAPER" data-mc-latest="{{#if paperLatestRelease}}{{paperLatestRelease}}{{else}}{{latestRelease}}{{/if}}" class="tile p-3" aria-pressed="false">{{{icon 'scroll-text' 'size-5'}}}<span class="text-xs font-semibold">Paper</span></button>
-      <button type="button" data-type="PURPUR" data-mc-latest="{{#if purpurLatestRelease}}{{purpurLatestRelease}}{{else}}{{latestRelease}}{{/if}}" class="tile p-3" aria-pressed="false">{{{icon 'gem' 'size-5'}}}<span class="text-xs font-semibold">Purpur</span></button>
+      <button type="button" data-type="VANILLA" data-mc-latest="{{latestRelease}}" class="tile p-3" aria-pressed="{{eq cards.TYPE 'VANILLA'}}">{{{icon 'box' 'size-5'}}}<span class="text-xs font-semibold">Vanilla</span></button>
+      <button type="button" data-type="PAPER" data-mc-latest="{{#if paperLatestRelease}}{{paperLatestRelease}}{{else}}{{latestRelease}}{{/if}}" class="tile p-3" aria-pressed="{{eq cards.TYPE 'PAPER'}}">{{{icon 'scroll-text' 'size-5'}}}<span class="text-xs font-semibold">Paper</span></button>
+      <button type="button" data-type="PURPUR" data-mc-latest="{{#if purpurLatestRelease}}{{purpurLatestRelease}}{{else}}{{latestRelease}}{{/if}}" class="tile p-3" aria-pressed="{{eq cards.TYPE 'PURPUR'}}">{{{icon 'gem' 'size-5'}}}<span class="text-xs font-semibold">Purpur</span></button>
     </div>
     <div class="grid gap-4 sm:grid-cols-2">
       <div>
         <label class="label" for="wz-version">Minecraft version</label>
         <select class="input" id="wz-version" data-label="Minecraft version">
-          <option value="LATEST" selected>LATEST ({{latestRelease}})</option>
-          {{#each versions}}<option value="{{id}}"{{#unless (eq type "release")}} data-desc="{{#if (eq type "snapshot")}}Snapshot{{else if (eq type "old_beta")}}Beta{{else}}Alpha{{/if}}"{{/unless}}>{{id}}</option>{{/each}}
+          <option value="LATEST"{{#if (eq cards.VERSION 'LATEST')}} selected{{/if}}>LATEST ({{latestRelease}})</option>
+          {{#if versionMissing}}<option value="{{cards.VERSION}}" selected>{{cards.VERSION}}</option>{{/if}}
+          {{#each versions}}<option value="{{id}}"{{#if (eq id ../cards.VERSION)}} selected{{/if}}{{#unless (eq type "release")}} data-desc="{{#if (eq type "snapshot")}}Snapshot{{else if (eq type "old_beta")}}Beta{{else}}Alpha{{/if}}"{{/unless}}>{{id}}</option>{{/each}}
         </select>
         <p class="help">Every Mojang version: releases, snapshots, betas, and alphas. The matching Java version is picked automatically.</p>
       </div>
@@ -236,35 +241,35 @@
     <div class="grid gap-4 sm:grid-cols-2">
       <div>
         <label class="label" for="wz-seed">World seed <span class="text-xs font-normal text-ink-faint">(optional)</span></label>
-        <input class="input font-mono" id="wz-seed" placeholder="random">
+        <input class="input font-mono" id="wz-seed" value="{{cards.SEED}}" placeholder="random">
       </div>
       <div>
         <label class="label" for="wz-maxplayers">Max players</label>
-        <input class="input max-w-48" id="wz-maxplayers" type="number" inputmode="numeric" value="10" min="1" max="1000">
+        <input class="input max-w-48" id="wz-maxplayers" type="number" inputmode="numeric" value="{{cards.MAX_PLAYERS}}" min="1" max="1000">
       </div>
       <div>
         <label class="label" for="wz-difficulty">Difficulty</label>
         <select class="input" id="wz-difficulty" data-label="Difficulty">
-          <option value="peaceful">Peaceful</option><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option>
+          <option value="peaceful"{{#if (eq cards.DIFFICULTY 'peaceful')}} selected{{/if}}>Peaceful</option><option value="easy"{{#if (eq cards.DIFFICULTY 'easy')}} selected{{/if}}>Easy</option><option value="normal"{{#if (eq cards.DIFFICULTY 'normal')}} selected{{/if}}>Normal</option><option value="hard"{{#if (eq cards.DIFFICULTY 'hard')}} selected{{/if}}>Hard</option>
         </select>
       </div>
       <div>
         <label class="label" for="wz-mode">Game mode</label>
         <select class="input" id="wz-mode" data-label="Game mode">
-          <option value="survival" selected>Survival</option><option value="creative">Creative</option><option value="adventure">Adventure</option><option value="spectator">Spectator</option>
+          <option value="survival"{{#if (eq cards.MODE 'survival')}} selected{{/if}}>Survival</option><option value="creative"{{#if (eq cards.MODE 'creative')}} selected{{/if}}>Creative</option><option value="adventure"{{#if (eq cards.MODE 'adventure')}} selected{{/if}}>Adventure</option><option value="spectator"{{#if (eq cards.MODE 'spectator')}} selected{{/if}}>Spectator</option>
         </select>
       </div>
       <div>
         <label class="label" for="wz-pvp">PvP</label>
         <select class="input" id="wz-pvp" data-label="PvP">
-          <option value="true" selected>On</option><option value="false">Off</option>
+          <option value="true"{{#if (eq cards.PVP 'true')}} selected{{/if}}>On</option><option value="false"{{#if (eq cards.PVP 'false')}} selected{{/if}}>Off</option>
         </select>
         <p class="help">Applied from the first start; no restart needed.</p>
       </div>
     </div>
     <div class="mt-4">
       <label class="label" for="wz-motd">MOTD <span class="text-xs font-normal text-ink-faint">(color codes supported)</span></label>
-      <input class="input font-mono" id="wz-motd" value="&aA Minecraft server">
+      <input class="input font-mono" id="wz-motd" value="{{cards.MOTD}}">
       <div class="console mt-2 py-2 text-sm" id="wz-motd-preview"></div>
     </div>
   </div>
@@ -297,7 +302,7 @@
       <button class="btn btn-sm" type="button" id="wz-port-next">{{{icon 'shuffle' 'size-3.5'}}} Use Next Free Port</button>
     </div>
     <p class="help" id="wz-port-help">A free port, suggested automatically. If you leave it as it is and something takes that port before the server first starts, the server gets the next free one. The panel's remote console (RCON) runs on the port 1000 higher than this one. You can change it later on the server's Configuration tab.</p>
-    <label class="mt-4 flex cursor-pointer items-center gap-2 text-sm font-medium"><input type="checkbox" class="msm-check" id="wz-bedrock" autocomplete="off" aria-controls="wz-bedrock-fields"> Let Bedrock Players Join</label>
+    <label class="mt-4 flex cursor-pointer items-center gap-2 text-sm font-medium"><input type="checkbox" class="msm-check" id="wz-bedrock" autocomplete="off" {{#if (eq cards.withBedrock 'true')}}checked{{/if}} aria-controls="wz-bedrock-fields"> Let Bedrock Players Join</label>
     <p class="help">For friends on phones, consoles, and Windows. It needs Geyser, a plugin for Paper or a mod for Fabric and NeoForge, which you add once the server exists. You can also turn this on later.</p>
     <div class="mt-3 hidden" id="wz-bedrock-fields">
       <label class="label" for="wz-bedrock-port">Bedrock port</label>
@@ -307,6 +312,13 @@
       </div>
       <p class="help" id="wz-bedrock-port-help" aria-live="polite">Open for TCP and UDP, and Geyser needs both: forward both on your router. The panel tells Geyser which port to use.</p>
     </div>
+  </div>
+
+  {{! The panel's own defaults that have no control on the cards above: named here,
+      because they apply whether or not Advanced Options is on. }}
+  <div class="notice notice-info mt-4 hidden text-xs" id="wz-presets">
+    {{{icon 'info' 'size-3.5 mt-0.5 shrink-0'}}}
+    <div><span id="wz-presets-text"></span>{{#if (eq user.role 'admin')}} <a class="text-link hover:underline" href="/settings/new-servers">Change the defaults</a>{{/if}}</div>
   </div>
 
   <div id="wz-advanced" class="mt-4 hidden space-y-3">
@@ -335,7 +347,7 @@
         <span class="ml-auto text-ink-faint transition group-open:rotate-180">{{{icon 'chevron-down' 'size-4'}}}</span>
       </summary>
       <div class="border-t border-line p-4">
-        <textarea class="input font-mono text-xs" id="wz-extra-env" rows="4" placeholder="KEY=value&#10;ANOTHER_KEY=value"></textarea>
+        <textarea class="input font-mono text-xs" id="wz-extra-env" rows="4" autocomplete="off" placeholder="KEY=value&#10;ANOTHER_KEY=value">{{extraEnv}}</textarea>
         <p class="help">A place for any variable that isn't in the list above yet. One KEY=value per line. These override everything above.</p>
       </div>
     </details>

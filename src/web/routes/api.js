@@ -717,6 +717,11 @@ router.post(
         quotaCriticalPct: num(),
       })
       .parse(req.body);
+    // Less memory than the default starting heap would make the wizard fail on its own defaults.
+    const nextHeap = reset ? panelConfig.defaults.heapMb : heapMb;
+    if (nextHeap && nextHeap < settingsService.getDefaults().heapMb) {
+      require('../../services/wizardDefaults').assertHeapFits(nextHeap);
+    }
     const defaults = reset
       ? settingsService.resetDefaults()
       : settingsService.setDefaults({
@@ -728,6 +733,27 @@ router.post(
           quotaCriticalPct,
         });
     res.json({ ok: true, defaults, base: panelConfig.defaults });
+  })
+);
+
+// Every other setting the create wizard shows (services/wizardDefaults.js).
+router.get('/settings/wizard-defaults', requireRoleKeys('admin'), (req, res) => {
+  res.json({ ok: true, ...require('../../services/wizardDefaults').get() });
+});
+
+router.post(
+  '/settings/wizard-defaults',
+  requireRoleKeys('admin'),
+  asyncHandler(async (req, res) => {
+    const patch = z
+      .object({
+        values: z.record(z.string().max(64), z.string().max(8000).nullable()).optional(),
+        extraEnv: z.string().max(8000).optional(),
+        reset: z.boolean().optional(),
+      })
+      .parse(req.body);
+    const saved = await require('../../services/wizardDefaults').update(patch, { actor: req.user.username });
+    res.json({ ok: true, ...saved });
   })
 );
 

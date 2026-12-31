@@ -3,11 +3,14 @@
 //
 // runTask({ title, start }) - start() must return a task id (string) or an
 // object {taskId}. Resolves with the task's result, rejects on failure.
+// cancel: { label, run(taskId) } adds a button that asks the panel to end the
+// task; the task itself then finishes with whatever result its cancel gives.
 
 import { openModal } from './modal.js';
 import { toast } from './toast.js';
+import { setBusy } from './loading.js';
 
-export function runTask({ title, start, pollMs = 700 }) {
+export function runTask({ title, start, cancel, pollMs = 700 }) {
   return new Promise((resolve, reject) => {
     const content = document.createElement('div');
     content.className = 'space-y-3 text-sm';
@@ -54,6 +57,26 @@ export function runTask({ title, start, pollMs = 700 }) {
         modal.close();
         reject(err);
         return;
+      }
+
+      if (cancel) {
+        const cancelRow = document.createElement('div');
+        cancelRow.className = 'flex justify-end';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn btn-sm';
+        btn.textContent = cancel.label;
+        btn.addEventListener('click', async () => {
+          const restore = setBusy(btn, 'Cancelling…');
+          try {
+            await cancel.run(taskId); // stays busy until the task has ended
+          } catch (err) {
+            restore();
+            toast(err.message, { kind: 'error' });
+          }
+        });
+        cancelRow.append(btn);
+        content.append(cancelRow);
       }
 
       const poll = async () => {

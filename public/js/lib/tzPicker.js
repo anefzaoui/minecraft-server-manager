@@ -33,6 +33,16 @@ export function timezones() {
   }
 }
 
+/** Suggest the known zones while somebody types in a plain time zone field. */
+export function offerTimezones(input) {
+  if (!input) return;
+  const list = document.createElement('datalist');
+  list.id = 'msm-timezones';
+  list.append(...timezones().map((tz) => new Option(tz, tz)));
+  input.after(list);
+  input.setAttribute('list', list.id);
+}
+
 export function countries() {
   let names = null;
   try {

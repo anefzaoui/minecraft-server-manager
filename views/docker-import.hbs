@@ -1,0 +1,98 @@
+<div class="mx-auto max-w-3xl" id="docker-import">
+  {{> page-header heading="BRING IN A SERVER" sub="Copy a Minecraft server that already runs in Docker on this machine into the panel. The original and its files stay as they are."}}
+
+  <div id="di-running" class="notice notice-info mb-4 text-sm" hidden>
+    {{{icon 'info' 'size-4 mt-0.5 shrink-0'}}}
+    <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2"><span id="di-running-text" class="min-w-0 break-words"></span><button class="btn btn-sm ml-auto" type="button" id="di-running-show">Show Progress</button></div>
+  </div>
+
+  <div id="di-waiting" class="notice notice-danger mb-4 text-sm" role="alert"{{#unless waiting}} hidden{{/unless}}>
+    {{{icon 'triangle-alert' 'size-4 mt-0.5 shrink-0'}}}
+    <div class="min-w-0 flex-1 space-y-2">
+      <p class="break-words"><b>"<span id="di-waiting-name">{{waiting.name}}</span>" is not running.</b> <span id="di-waiting-text">{{waiting.text}}</span> You can copy another server once this is settled.</p>
+      <div class="flex flex-wrap gap-2"><button class="btn btn-sm" type="button" id="di-waiting-start">Start It Now</button><button class="btn btn-ghost btn-sm" type="button" id="di-waiting-leave">Leave It Stopped</button></div>
+    </div>
+  </div>
+
+  <p class="card p-6 text-center text-sm text-ink-faint" id="di-status" role="status">Looking for servers…</p>
+  <div class="mt-3 flex justify-center" id="di-retry-row" hidden><button class="btn" type="button" id="di-retry">{{{icon 'refresh-cw' 'size-4'}}} Look Again</button></div>
+
+  <div class="space-y-3" id="di-list" hidden></div>
+
+  <form class="space-y-4" id="di-detail" hidden novalidate>
+    <button class="btn btn-ghost btn-sm" type="button" id="di-back">{{{icon 'arrow-left' 'size-3.5'}}} All Containers</button>
+
+    <div class="card p-5">
+      <h3 class="min-w-0 break-words font-semibold" id="di-name" tabindex="-1"></h3>
+      <dl class="mt-3 grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-2" id="di-facts"></dl>
+    </div>
+
+    <div class="notice notice-danger text-sm" id="di-blockers" hidden>
+      {{{icon 'triangle-alert' 'size-4 mt-0.5 shrink-0'}}}
+      <div><p class="font-semibold">This server can't be brought in yet.</p><ul class="mt-1 list-disc space-y-1 pl-4"></ul></div>
+    </div>
+
+    <div class="notice notice-warn text-sm" id="di-warnings" hidden>
+      {{{icon 'triangle-alert' 'size-4 mt-0.5 shrink-0'}}}
+      <div class="min-w-0"><p class="font-semibold">Read this before you copy.</p><ul class="mt-1 list-disc space-y-1 break-words pl-4"></ul></div>
+    </div>
+
+    <div class="card p-5" id="di-lost-card">
+      <h3 class="font-semibold">Stays Behind</h3>
+      <p class="help" id="di-lost-none">Nothing. Everything the panel found comes along.</p>
+      <ul class="mt-2 list-disc space-y-1.5 break-words pl-5 text-sm" id="di-lost"></ul>
+    </div>
+
+    <div class="card p-5" id="di-changes-card">
+      <h3 class="font-semibold">Different in the Copy</h3>
+      <ul class="mt-2 list-disc space-y-1.5 break-words pl-5 text-sm" id="di-changes"></ul>
+    </div>
+
+    <details class="card group" id="di-settings-card">
+      <summary class="flex cursor-pointer items-center gap-2.5 p-4 font-semibold marker:content-none">
+        Settings That Come Along <span class="badge ml-1" id="di-settings-count"></span>
+        <span class="ml-auto text-ink-faint transition group-open:rotate-180">{{{icon 'chevron-down' 'size-4'}}}</span>
+      </summary>
+      <dl class="divide-y divide-line/60 border-t border-line px-4 pb-2 text-sm" id="di-settings"></dl>
+    </details>
+
+    <div id="di-form" class="space-y-4">
+      <div class="card space-y-4 p-5">
+        <h3 class="font-semibold">The New Server</h3>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <div class="sm:col-span-2">
+            <label class="label" for="di-new-name">Server name</label>
+            <input class="input" id="di-new-name" maxlength="80" required autocomplete="off">
+          </div>
+          <fieldset class="space-y-2 sm:col-span-2" id="di-after" hidden>
+            <legend class="label">The Original Afterwards</legend>
+            <label class="flex cursor-pointer items-start gap-2.5 text-sm"><input type="radio" class="mt-1 accent-ok" name="di-after" value="stop" checked><span>Leave It Stopped<span class="help mt-0 block">The copy takes over its ports, so players keep their address. Both can't run at the same time.</span></span></label>
+            <label class="flex cursor-pointer items-start gap-2.5 text-sm"><input type="radio" class="mt-1 accent-ok" name="di-after" value="start"><span>Start It Again<span class="help mt-0 block">Two servers can't share a port, so the copy gets other ones.</span></span></label>
+          </fieldset>
+          <div>
+            <label class="label" for="di-port">Game port</label>
+            <input class="input font-mono" id="di-port" type="number" inputmode="numeric" min="1024" max="64535" required autocomplete="off">
+            <p class="help" id="di-port-help"></p>
+          </div>
+          <div>
+            <label class="label" for="di-quota">Disk quota (GB)</label>
+            <input class="input" id="di-quota" type="number" inputmode="numeric" min="0" max="16384" required autocomplete="off">
+            <p class="help">0 = storage use is not limited.</p>
+          </div>
+        </div>
+        <div class="notice notice-warn text-sm" id="di-restarts" hidden>
+          {{{icon 'triangle-alert' 'size-4 mt-0.5 shrink-0'}}}
+          <div>Docker starts the original by itself after a reboot, and it would take the ports back. Change its restart rule, or remove the container once you are happy with the copy.</div>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-end gap-3">
+        <p class="mr-auto text-sm text-ink-soft" id="di-size" role="status"></p>
+        <button class="btn btn-ghost btn-sm" type="button" id="di-size-retry" hidden>Try Again</button>
+        <button class="btn btn-primary" type="submit" id="di-start" disabled>Copy Into the Panel</button>
+      </div>
+    </div>
+  </form>
+</div>
+
+<script type="module" src="/js/pages/docker-import.js"></script>

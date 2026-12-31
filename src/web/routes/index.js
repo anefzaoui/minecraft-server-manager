@@ -174,6 +174,8 @@ router.use(
     res.locals.healthCount = healthAlerts.counts(req.user, res.locals.visibleServerIds).total;
     // Timezone + locale for client-side date formatting (window.MSM).
     res.locals.panelLocalization = require('../../services/settings').clientLocalization();
+    // Copying a server out of Docker stopped it, and it does not run again yet.
+    res.locals.originalWaits = req.user.role === 'admin' ? require('../../services/dockerImport').waiting() : null;
     res.locals.dataNotKept = req.user.role === 'admin' && require('../../storage/dataPersistence').dataIsNotKept();
     next();
   })
@@ -373,6 +375,13 @@ async function renderServerList(req, res, next, { page }) {
 router.get('/', (req, res, next) => renderServerList(req, res, next, { page: 'dashboard' }));
 router.get('/servers', (req, res, next) => renderServerList(req, res, next, { page: 'servers' }));
 
+router.get('/servers/import', requireRole('admin'), (req, res) => {
+  // The page says it itself, with the buttons to do something about it.
+  const { originalWaits } = res.locals;
+  res.locals.originalWaits = null;
+  res.render('docker-import', { title: 'Bring In a Docker Server', active: 'servers', waiting: originalWaits });
+});
+
 router.get('/servers/new', async (req, res) => {
   let versions = [];
   let latestRelease = '';
@@ -405,19 +414,7 @@ router.get('/servers/new', async (req, res) => {
   } catch (err) {
     pageDegraded('wizard-suggested-port', err); // daemon down
   }
-  const catalog = require('../../config/field-catalog');
-  const SIMPLE_SECTIONS = new Set(['identity', 'flavor']); // covered by the Simple UI
-  // The Simple Resources card has the heap and quota sliders; of the rest, only
-  // the starting heap is offered here (MAX_MEMORY would fight the heap slider).
-  const ADVANCED_RESOURCE_KEYS = new Set(['INIT_MEMORY']);
-  const advancedSections = catalog.SECTIONS.filter((s) => !SIMPLE_SECTIONS.has(s.id))
-    .map((s) => ({
-      ...s,
-      fields: catalog
-        .forSection(s.id, 'advanced')
-        .filter((f) => f.scope === 'env' && (s.id !== 'resources' || ADVANCED_RESOURCE_KEYS.has(f.key))),
-    }))
-    .filter((s) => s.fields.length);
+  const { cards, advancedSections, extraEnv } = require('../../services/wizardDefaults').forWizard();
   res.render('wizard', {
     title: 'Create Server',
     active: 'servers',
@@ -427,7 +424,11 @@ router.get('/servers/new', async (req, res) => {
     paperLatestRelease,
     purpurLatestRelease,
     suggestedPort,
+    cards,
+    // The default version when the list doesn't have it (offline): still offered.
+    versionMissing: cards.VERSION !== 'LATEST' && !versions.some((v) => v.id === cards.VERSION),
     advancedSections,
+    extraEnv,
     curseforgeEnabled,
     defaults: require('../../services/settings').getDefaults(),
   });
@@ -1246,6 +1247,14 @@ router.get('/settings/permissions', requireRole('admin'), (req, res) => {
     title: 'Permissions',
     active: 'permissions',
     matrix: permissions.listMatrix(),
+  });
+});
+
+router.get('/settings/new-servers', requireRole('admin'), (req, res) => {
+  res.render('new-server-defaults', {
+    title: 'Defaults for New Servers',
+    active: 'settings',
+    ...require('../../services/wizardDefaults').forPage(),
   });
 });
 

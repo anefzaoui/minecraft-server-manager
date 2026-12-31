@@ -38,6 +38,12 @@
             <div><b>The panel's data isn't kept.</b> Its data folder isn't mapped to a folder or a named volume, so when its container is replaced (an update, or a restart in some setups) the panel comes back empty, without your accounts, servers, worlds, and backups. <a class="text-link underline" href="{{repoUrl}}/blob/main/docs/storage.md#keeping-the-panels-data" target="_blank" rel="noopener noreferrer">How to Keep It</a></div>
           </div>
         {{/if}}
+        {{#if originalWaits}}
+          <div class="notice notice-danger mb-6 text-sm" role="alert">
+            {{{icon 'triangle-alert' 'size-4 mt-0.5 shrink-0 text-danger'}}}
+            <div class="min-w-0 break-words"><b>"{{originalWaits.name}}" is not running.</b> {{originalWaits.text}} <a class="text-link underline" href="/servers/import">See What to Do</a></div>
+          </div>
+        {{/if}}
         {{{body}}}
       </main>
       <footer class="border-t border-line px-6 py-3 text-xs text-ink-faint">
