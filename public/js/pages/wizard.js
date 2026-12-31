@@ -264,6 +264,13 @@ function init() {
     document.getElementById('wz-bedrock-fields').classList.toggle('hidden', !bedrockOn.checked);
     if (bedrockOn.checked && !bedrockInput.value) document.getElementById('wz-bedrock-port-next').click();
   });
+  // A blueprint of a server Bedrock players could join suggests the same.
+  document.getElementById('wz-blueprint')?.addEventListener('change', (e) => {
+    const wanted = Boolean(e.target.selectedOptions[0]?.hasAttribute('data-bedrock'));
+    if (bedrockOn.checked === wanted) return;
+    bedrockOn.checked = wanted;
+    bedrockOn.dispatchEvent(new Event('change', { bubbles: true }));
+  });
 
   /**
    * Only ports the person set: the panel picks one otherwise, and may move to
@@ -382,6 +389,7 @@ function init() {
               ? { description: document.getElementById('wz-desc').value.trim() }
               : {}),
             ...chosenPorts(),
+            withBedrock: bedrockOn.checked, // unticked: no, also when the blueprint had it
             ...collectDockerOverrides(),
           },
         }),

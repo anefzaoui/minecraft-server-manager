@@ -157,7 +157,7 @@
     <label class="label" for="wz-blueprint">Blueprint</label>
     <select class="input" id="wz-blueprint" data-label="Blueprint">
       <option value="">Choose a Blueprint…</option>
-      {{#each blueprints}}<option value="{{id}}" data-desc="{{notes}}">{{name}}</option>{{/each}}
+      {{#each blueprints}}<option value="{{id}}" data-desc="{{notes}}"{{#if manifest.resources.bedrock}} data-bedrock{{/if}}>{{name}}</option>{{/each}}
     </select>
     {{#unless blueprints.length}}
       <p class="help mt-2">No blueprints in the library yet. Export one from a server's Settings tab, or import a .mcserver.zip file on the <a href="/blueprints" class="text-link hover:underline">Blueprints page</a>.</p>
