@@ -270,9 +270,10 @@ Cross-cutting:
 8. Install the post-boot runtime guard (catches uncaught faults; `MSM_EXIT_ON_FATAL=1` makes it
    hard-exit for supervised deployments).
 9. Start background services: WS broker, storage indexer, crash + inventory watchers, scheduler,
-   Discord event bridge, chatbot outreach watcher, and the **daily maintenance timer** (prune old
-   analytics rows, chatbot transcripts, event history (365 days) and API cache rows, then snapshot
-   `panel.db`).
+   Discord event bridge, chatbot outreach watcher, hourly analytics daily-rollup refresh + per-minute
+   server sample collector, and the **daily maintenance timer** (prune old server events per the
+   configurable retention setting, thin old stat snapshots, prune chatbot transcripts, event history
+   (365 days) and API cache rows, then snapshot `panel.db`).
 10. Initialize Docker **in the background**. The UI is fully usable while the daemon is down;
     Docker features light up when it becomes reachable. Once connected, `refreshStatuses({ boot })`
     reconciles cached statuses, emits a one-time `offline-after-restart` event for a server that was

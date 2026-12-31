@@ -393,6 +393,7 @@ function createApp() {
   // (users, storage, API keys, global files) add their own requireRole on top.
   app.use(requireWrite);
 
+  app.use('/api/analytics', require('./routes/analyticsGlobal'));
   app.use('/api', require('./routes/api'));
   app.use('/api/tasks', require('./routes/tasks'));
   app.use('/api/solver', require('./routes/solver'));
