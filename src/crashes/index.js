@@ -242,14 +242,14 @@ async function scanServerImpl(serverId) {
   for (const filename of await listCandidateFiles(serverId)) {
     if (db.get('SELECT id FROM crash_reports WHERE server_id = ? AND filename = ?', serverId, filename)) continue;
 
-    const abs = absPathFor(serverId, filename);
     let stat, text;
     try {
+      const abs = absPathFor(serverId, filename); // throws on a link, which is left out
       stat = await fsp.stat(abs);
       text = await fsp.readFile(abs, 'utf8');
     } catch {
       continue;
-    } // deleted between readdir and read
+    } // a link, or deleted between readdir and read
 
     const parsed = filename.startsWith('hs_err') ? parseHsErr(text) : parseCrashReport(text);
     const id = `cr_${nanoid(8)}`;

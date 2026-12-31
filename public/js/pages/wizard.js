@@ -525,6 +525,7 @@ function init() {
       mcVersion = solverState.pick.mcVersion;
       mods = solverState.mods; // [{platform, ref}] — latest matching build of each
     } else {
+      await browser.depsReady(); // creating mid-check would leave the libraries out
       const state = browser.getState();
       loader = state.loader;
       mcVersion = state.mc;
@@ -690,7 +691,12 @@ function initPortCheck({ bedrock = false } = {}) {
 function initModBrowser() {
   const panel = document.getElementById('wz-mods-browse');
   if (!panel)
-    return { getState: () => ({ loader: '', mc: '', loaderVersion: '', mods: [] }), clear() {}, count: () => 0 };
+    return {
+      getState: () => ({ loader: '', mc: '', loaderVersion: '', mods: [] }),
+      depsReady: async () => {},
+      clear() {},
+      count: () => 0,
+    };
 
   const mcSel = document.getElementById('wz-mods-mc');
   const loaderVerSel = document.getElementById('wz-mods-loaderver');
@@ -942,12 +948,30 @@ function initModBrowser() {
   }
 
   let depTimer;
+  let depRun = null; // the newest check, waiting or under way
   function resolveDeps() {
     clearTimeout(depTimer);
-    depTimer = setTimeout(doResolveDeps, 300);
+    depRun = null;
+    depTimer = setTimeout(startResolveDeps, 300);
   }
 
-  async function doResolveDeps() {
+  function startResolveDeps() {
+    depTimer = null;
+    const run = doResolveDeps(() => depRun === run);
+    depRun = run;
+    return run;
+  }
+
+  /** Settles once the dependencies of the current choice are known. */
+  async function depsReady() {
+    if (depTimer) {
+      clearTimeout(depTimer);
+      startResolveDeps();
+    }
+    await depRun;
+  }
+
+  async function doResolveDeps(isCurrent) {
     const selection = [...picked.values()].map((m) => ({ platform: m.platform, ref: m.ref, versionId: m.versionId }));
     if (!selection.length) {
       deps.clear();
@@ -962,6 +986,7 @@ function initModBrowser() {
         body: JSON.stringify({ loader, mc: mc(), selection }),
       });
       const data = await res.json();
+      if (!isCurrent()) return; // the choice changed meanwhile; its own check answers
       if (!res.ok || !data.ok) throw new Error(data.error || friendlyError(res, { action: 'resolve dependencies' }));
       // Rebuild the dependency set from the fresh closure so removing a mod also
       // removes its now-orphaned deps; keep a user's version pick where the dep
@@ -985,7 +1010,7 @@ function initModBrowser() {
       }
       renderSelected();
     } catch (err) {
-      if (depHintEl) {
+      if (depHintEl && isCurrent()) {
         depHintEl.classList.add('text-danger'); // a failure in faint gray read as a status note
         depHintEl.textContent = err.message || 'The dependency check could not be completed.';
       }
@@ -1074,6 +1099,7 @@ function initModBrowser() {
   return {
     count: () => picked.size + deps.size,
     clear: () => clearSelection(true),
+    depsReady,
     getState: () => ({
       loader,
       mc: mc(),
