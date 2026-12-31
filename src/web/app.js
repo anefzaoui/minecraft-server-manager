@@ -29,11 +29,11 @@ function markdown(text) {
 }
 
 const STATUS_META = {
-  running: { label: 'Running', color: 'grass', pulse: true },
+  running: { label: 'Running', color: 'grass', pulse: false },
   starting: { label: 'Starting', color: 'gold', pulse: true },
   stalled: { label: 'Stalled', color: 'redstone', pulse: false },
-  unhealthy: { label: 'Unhealthy', color: 'gold', pulse: true },
-  updating: { label: 'Updating', color: 'diamond', pulse: true },
+  unhealthy: { label: 'Unhealthy', color: 'gold', pulse: false },
+  updating: { label: 'Updating', color: 'diamond', pulse: false },
   stopped: { label: 'Stopped', color: 'stone', pulse: false },
   // Stopped because nobody was on it; joining starts it again (services/wake.js).
   sleeping: { label: 'Sleeping', color: 'diamond', pulse: false },

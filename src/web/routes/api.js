@@ -662,7 +662,9 @@ router.post(
   '/keys/curseforge',
   requireRoleKeys('admin'),
   asyncHandler(async (req, res, next) => {
-    const { key } = z.object({ key: z.string().trim().min(10).max(200) }).parse(req.body);
+    const { key } = z
+      .object({ key: z.string().trim().min(10, 'This is too short for a CurseForge key.').max(200) })
+      .parse(req.body);
     const test = await apiKeys.testCurseForgeKey(key);
     if (!test.ok)
       return res
@@ -2416,6 +2418,20 @@ router.post(
 // ---- Admin chat (tellraw / say over RCON) ----
 const chat = require('../../services/chat');
 
+// The Chat tab asks for what came since its last answer. Reading needs View, like the console.
+router.get('/servers/:id/chat', (req, res) => {
+  const server = requireServer(req.params.id);
+  const { after } = z
+    .object({
+      after: z
+        .string()
+        .regex(/^\d{1,15}\.\d{1,15}$/)
+        .optional(),
+    })
+    .parse(req.query);
+  res.json({ ok: true, ...chat.chatLog(server.id, { after, forUser: req.user }) });
+});
+
 router.post(
   '/servers/:id/chat',
   requireCap('console'),
@@ -2731,7 +2747,7 @@ router.post(
       .object({ files: z.array(z.string().min(1).max(300)).max(5000).optional() })
       .parse(req.body || {});
     const taskId = tasks.run(
-      `Updating mods on ${server.display_name}…`,
+      `Updating ${mods.contentKindOf(server)}s on ${server.display_name}…`,
       { serverId: server.id, actor, changesFiles: true },
       async (t) => {
         const rows = mods

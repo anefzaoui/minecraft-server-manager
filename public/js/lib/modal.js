@@ -58,6 +58,7 @@ export function openModal({
   const body = panel.querySelector('[data-modal-body]');
   if (typeof content === 'string') body.innerHTML = content;
   else if (content) body.appendChild(content);
+  nameFields(body);
   enhanceAll(body); // injected <select>s get the same styled picker as page ones
 
   const ctx = { el: panel, body, close };
@@ -215,4 +216,17 @@ function swipeToClose(panel, dismiss) {
   };
   head.addEventListener('pointerup', end);
   head.addEventListener('pointercancel', end);
+}
+
+let fields = 0; // labelled by nameFields, for their IDs
+
+/** Tie each label to the field under it, so a click on it and a screen reader find the field. */
+function nameFields(body) {
+  for (const label of body.querySelectorAll('label:not([for])')) {
+    const field = label.control ? null : label.parentElement.querySelector('input, select, textarea');
+    if (!field || field.labels.length) continue;
+    fields += 1;
+    field.id ||= `modal-field-${fields}`;
+    label.htmlFor = field.id;
+  }
 }

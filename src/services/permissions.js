@@ -58,7 +58,7 @@ const CAPABILITY_INFO = {
     covers: [
       'See the server in the sidebar, dashboard, and every fleet-wide list (backups, worlds, schedules, activity, updates, analytics).',
       'Open every tab: overview, console output, players, mods, worlds, map, backups, history, live stats, settings (read-only).',
-      'Watch the live console and stats over the panel sockets and open the live map.',
+      'Watch the live console and stats over the panel sockets, read the chat, and open the live map.',
     ],
     excludes:
       'Any change. Without View the server does not exist for this user: every page, API call, and socket answers "not found".',

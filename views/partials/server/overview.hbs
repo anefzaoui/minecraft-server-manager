@@ -32,7 +32,7 @@
             </div>
           </div>
         {{/if}}
-        <p class="help">Playing from the internet? Set up port forwarding or grab the full invite from the Invites tab (under Settings).</p>
+        <p class="help">Playing from the internet? Set up port forwarding or grab the full invite from <a class="text-link hover:underline" href="/servers/{{server.id}}/invites">Invites</a>.</p>
       </div>
     {{/if}}
     <h3 class="mb-3 font-semibold">About</h3>
@@ -42,7 +42,7 @@
       <div><dt class="text-xs text-ink-faint">Last Started</dt><dd class="font-medium"{{#if (ne server.lastStarted '-')}} data-ts="{{server.lastStarted}}"{{/if}}>{{#if (eq server.lastStarted '-')}}Never{{else}}{{server.lastStarted}}{{/if}}</dd></div>
       <div><dt class="text-xs text-ink-faint">{{#if server.pack}}Modpack Updates{{else}}Server Updates{{/if}}</dt><dd class="font-medium">{{#if (eq server.updatePolicy 'manual')}}Manual Only{{else if (eq server.updatePolicy 'auto')}}Auto-Update{{else}}Notify Me{{/if}}</dd></div>
       <div><dt class="text-xs text-ink-faint">Mod and Plugin Updates</dt><dd class="font-medium">{{#if (eq server.modUpdatePolicy 'manual')}}Manual Only{{else if (eq server.modUpdatePolicy 'auto')}}Auto-Update{{else}}Notify Me{{/if}}</dd></div>
-      <div><dt class="text-xs text-ink-faint">Start on Boot</dt><dd class="font-medium">{{#if server.autoStart}}Yes{{else}}No{{/if}}</dd></div>
+      <div><dt class="text-xs text-ink-faint">Start on Panel Boot</dt><dd class="font-medium">{{#if server.autoStart}}Yes{{else}}No{{/if}}</dd></div>
       <div><dt class="text-xs text-ink-faint">Restart After a Crash</dt><dd class="font-medium">{{#if server.autoRestart}}Yes{{else}}No{{/if}}</dd></div>
       <div><dt class="text-xs text-ink-faint">Sleep When Empty</dt><dd class="font-medium">{{#if server.wake.enabled}}Yes, joining wakes it{{else}}No{{/if}}</dd></div>
       <div><dt class="text-xs text-ink-faint">Game Port</dt><dd class="font-medium">{{server.ports.game}}{{#if perms.settings}} <a class="ml-1 text-xs font-normal text-link hover:underline" href="/servers/{{server.id}}/settings#port">Change</a>{{/if}}</dd></div>

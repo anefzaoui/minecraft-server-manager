@@ -19,6 +19,7 @@ import { withBusy } from '../lib/loading.js';
 import { offerRollback } from '../lib/packVersion.js';
 import { askAboutKeptFiles } from '../lib/keptFiles.js';
 import { upgradeServerImage } from '../lib/imageUpgrade.js';
+import { askRestartWords } from '../lib/restartWords.js';
 
 document.getElementById('updates-check-all')?.addEventListener('click', async () => {
   try {
@@ -71,7 +72,7 @@ document.getElementById('updates-table')?.addEventListener('click', async (e) =>
   if (versionId) {
     await upgradePack(row, { serverId, serverName, subject, current, latest, versionId });
   } else if (contentId) {
-    await upgradeMod(row, btn, { serverId, subject, current, latest, contentId });
+    await upgradeMod(row, btn, { serverId, serverName, subject, current, latest, contentId });
   } else if (imageUpgrade) {
     await upgradeImage(row, { serverId, serverName, current, latest, mc });
   } else if (targetVersion || targetBuild) {
@@ -149,21 +150,25 @@ async function upgradePack(row, { serverId, serverName, subject, current, latest
   }
 }
 
-async function upgradeMod(row, btn, { serverId, subject, current, latest, contentId }) {
+async function upgradeMod(row, btn, { serverId, serverName, subject, current, latest, contentId }) {
+  const restart = await askRestartWords(serverId);
   const ok = await confirmDialog({
     title: `Update ${subject}?`,
-    message: `${current} → ${latest}. The old file is replaced, and the enabled or disabled state is kept.`,
-    confirmLabel: 'Update Mod',
+    message: `${serverName} moves from ${current} to ${latest}. ${restart || 'The server is off and uses the new file from its next start.'}`,
+    detail: 'No backup is taken. The earlier file is kept: Revert, in the list of the server itself, brings it back.',
+    confirmLabel: 'Update Now',
   });
   if (!ok) return;
   try {
     await withBusy(btn, 'Updating…', async () => {
       const data = await postJSON(`/api/servers/${serverId}/mods/update`, { contentId });
-      toast(`${data.installed.name} updated to ${data.installed.version || latest}.`);
+      toast(
+        `${data.installed.name} updated to ${data.installed.version || latest}.${data.restarted ? ' Restarting the server.' : ''}`
+      );
       dropUpdateRow(row);
     });
   } catch (err) {
-    toast(err.message || 'That mod could not be updated. Please try again.', { kind: 'error', timeout: 9000 });
+    toast(err.message || 'That update could not be installed. Please try again.', { kind: 'error', timeout: 9000 });
   }
 }
 

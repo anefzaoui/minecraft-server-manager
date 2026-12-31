@@ -369,6 +369,14 @@
      The lightbox is a modal (60).
      Anything new picks a slot here first. ---- */
 
+  /* The first stop of the Tab key: past the menu. Out of sight until it has the focus. */
+  .skip-link {
+    @apply fixed left-3 top-3 z-[70] rounded-sm border border-line-strong bg-raised px-3 py-2 text-sm font-medium text-ink shadow-overlay;
+  }
+  .skip-link:not(:focus) {
+    @apply sr-only;
+  }
+
   /* ---- Things that open over the page (lib/modal.js, popover.js, tooltip.js,
      toast.js, lightbox.js). Each one plays its *-in keyframes on arrival, and
      [data-leaving] plays the way out before the script removes it. ---- */

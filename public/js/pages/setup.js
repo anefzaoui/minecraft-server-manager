@@ -1,5 +1,5 @@
 // First-run onboarding wizard: welcome → system checks → create admin →
-// optional config (public domain + CurseForge key) → done.
+// optional config (public domain, CurseForge key, time zone) → done.
 import { toast } from '../lib/toast.js';
 import { friendlyError } from '../lib/errors.js';
 import { fieldError, showErrors } from '../lib/forms.js';
@@ -32,31 +32,10 @@ function init() {
 
   wizard.addEventListener('click', (e) => {
     if (e.target.closest('[data-next]')) {
-      // Step 3 fields save individually - Continue must not silently discard
-      // something typed but never saved.
-      if (step === 3) {
-        const waiting = unsavedStep3();
-        if (Object.keys(waiting).length) {
-          showErrors(wizard, waiting);
-          return;
-        }
-      }
       goTo(step + 1);
     } else if (e.target.closest('[data-back]')) goTo(step - 1);
     else if (e.target.closest('[data-recheck]')) loadChecks();
   });
-
-  // ---- Step 3 dirty tracking (domain + CF key) ----
-  let savedDomain = '';
-  function unsavedStep3() {
-    const domain = document.getElementById('su-domain');
-    const cf = document.getElementById('su-cf');
-    const text = 'Not saved yet. Save it, or clear the field to go on without it.';
-    return {
-      ...(domain.value.trim() !== savedDomain ? { 'su-domain': text } : {}),
-      ...(cf.value.trim() ? { 'su-cf': text } : {}),
-    };
-  }
 
   // ---- Step 1: system checks ----
   const ICONS = {
@@ -182,46 +161,42 @@ function init() {
     });
   });
 
-  // ---- Step 3: optional config (domain + CurseForge key), both authed now ----
-  document.getElementById('su-domain-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const btn = document.getElementById('su-domain-save');
-    const publicHost = document.getElementById('su-domain').value.trim();
-    await withBusy(btn, 'Saving…', async () => {
-      const data = await post('/api/settings', { publicHost }, 'su-domain');
-      if (data) {
-        savedDomain = data.publicHost || '';
-        document.getElementById('su-domain').value = savedDomain;
-        fieldError(document.getElementById('su-domain'));
-        toast(publicHost ? `Public domain set to ${data.publicHost}.` : 'Public domain cleared.');
-      }
-    });
-  });
+  // ---- Step 3: optional config, all of it saved by Continue. The admin is signed in by now. ----
+  const field = (id) => document.getElementById(id);
+  const saved = { domain: '', timezone: 'auto', country: 'auto' };
 
-  document.getElementById('su-cf-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const btn = document.getElementById('su-cf-save');
-    const key = document.getElementById('su-cf').value.trim();
-    if (!key) {
-      showErrors(wizard, { 'su-cf': 'Paste a key first, or go on without one.' });
-      return;
+  /** Save what was filled in or changed. False when the panel refused something, after saying so at its field. */
+  async function saveConfig() {
+    const publicHost = field('su-domain').value.trim();
+    if (publicHost !== saved.domain) {
+      const data = await post('/api/settings', { publicHost }, 'su-domain');
+      if (!data) return false;
+      field('su-domain').value = saved.domain = data.publicHost || '';
     }
-    await withBusy(btn, 'Checking…', async () => {
-      const data = await post('/api/keys/curseforge', { key }, 'su-cf');
-      if (data) {
-        toast('Key verified with CurseForge and saved (encrypted).');
-        const cf = document.getElementById('su-cf');
-        cf.value = '';
-        // Reflect the stored state - an emptied field with an example
-        // placeholder read as "nothing saved".
-        cf.placeholder = 'Stored. Paste a new key to replace it.';
-      }
-    });
+    const timezone = field('su-tz').value;
+    const country = field('su-country').value;
+    if (localizationLoaded && (timezone !== saved.timezone || country !== saved.country)) {
+      if (!(await post('/api/settings/localization', { timezone, country }))) return false;
+      Object.assign(saved, { timezone, country });
+    }
+    const key = field('su-cf').value.trim();
+    if (key) {
+      const data = await post('/api/keys/curseforge', { key }, 'su-cf', ' Clear the field to go on without a key.');
+      if (!data) return false;
+      field('su-cf').value = '';
+    }
+    return true;
+  }
+
+  field('su-config').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    for (const id of ['su-domain', 'su-cf']) fieldError(field(id));
+    const btn = e.currentTarget.querySelector('button[type="submit"]');
+    if (await withBusy(btn, 'Saving…', saveConfig)) goTo(step + 1);
   });
 
   // ---- Step 3: time zone & region (auto-detected, editable) ----
   async function loadLocalization() {
-    localizationLoaded = true;
     const tzSel = document.getElementById('su-tz');
     const ccSel = document.getElementById('su-country');
     let loc = {
@@ -241,21 +216,12 @@ function init() {
     }
     fillTimezoneSelect(tzSel, loc.timezoneAuto ? 'auto' : loc.timezone, loc.systemTimezone);
     fillCountrySelect(ccSel, loc.countryAuto ? 'auto' : loc.country, loc.systemCountry);
+    Object.assign(saved, { timezone: tzSel.value, country: ccSel.value });
+    localizationLoaded = true;
   }
 
-  document.getElementById('su-loc-save').addEventListener('click', async (e) => {
-    const btn = e.currentTarget;
-    await withBusy(btn, 'Saving…', async () => {
-      const data = await post('/api/settings/localization', {
-        timezone: document.getElementById('su-tz').value,
-        country: document.getElementById('su-country').value,
-      });
-      if (data) toast(`Time zone set to ${data.localization.timezone}.`);
-    });
-  });
-
-  /** `field`: the id of the field a refusal is about. */
-  async function post(url, body, field = '') {
+  /** `about`: the ID of the field a refusal is about, `way`: how to go on, said after it. */
+  async function post(url, body, about = '', way = '') {
     try {
       const res = await fetch(url, {
         method: 'POST',
@@ -265,7 +231,7 @@ function init() {
       const data = await res.json();
       if (!res.ok || data.ok === false) {
         const text = data.error || friendlyError(res, { action: 'save that setting' });
-        if (field) showErrors(wizard, { [field]: text });
+        if (about) showErrors(wizard, { [about]: text + way });
         else toast(text, { kind: 'error', timeout: 8000 });
         return null;
       }

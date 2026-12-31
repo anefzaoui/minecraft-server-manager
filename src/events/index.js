@@ -78,6 +78,7 @@ function listEvents({
   type = null,
   typePrefix = null,
   exceptType = null,
+  afterId = null,
   limit = 50,
   offset = 0,
 } = {}) {
@@ -99,6 +100,10 @@ function listEvents({
   if (exceptType) {
     where.push('type != ?');
     params.push(exceptType);
+  }
+  if (afterId !== null) {
+    where.push('id > ?');
+    params.push(afterId);
   }
   const sql = `SELECT * FROM events ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
                ORDER BY id DESC LIMIT ? OFFSET ?`;

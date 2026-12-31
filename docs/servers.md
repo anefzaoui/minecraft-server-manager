@@ -43,7 +43,7 @@ Opening a server gives you a tabbed workspace:
 - **Overview**: the address to share with players, the description, live usage, and who's online.
 - **Console**: the live log stream and command input, in-game chat, [chat commands](console-and-chat.md), and [automations](schedules.md#automations-when-something-happens).
 - **Players**: the roster, plus inventory and statistics.
-- **Mods**: the installed mod list, the [mod browser](modpacks.md), and content updates. On a modded server, its **Versions** sub-tab checks which future Minecraft versions your mods have builds for ([updates](updates.md#minecraft-version-compatibility)).
+- **Mods** (**Plugins** on a server that runs plugins, such as Paper): the installed mod list, the [mod browser](modpacks.md), and content updates. On a modded server, its **Versions** sub-tab checks which future Minecraft versions your mods have builds for ([updates](updates.md#minecraft-version-compatibility)).
 - **World**: [worlds, the live map, and the file manager](worlds-and-files.md).
 - **Backups**: [snapshots and restore](backups.md) for this server.
 - **Monitoring**: the server's history, its [crash reports](#crash-reports--mclogs-analysis), and live metrics.
@@ -55,7 +55,7 @@ The **Configs** tab groups discovered text configuration files by their detected
 
 ![Server overview](images/server-overview.png)
 
-The **World Controls** rail rides along on every tab: the in-game clock, weather, the common gamerules as toggle chips, and "Show all world rules" for the rest. It speaks the names the server's Minecraft version uses: older versions write `keepInventory`, newer ones `keep_inventory`, and from 1.21.9 on PvP is a game rule that changes at once instead of on the next restart.
+The **World Controls** rail rides along on every tab: the in-game clock, weather, the common gamerules as toggle chips, and "Show All World Rules" for the rest. It speaks the names the server's Minecraft version uses: older versions write `keepInventory`, newer ones `keep_inventory`, and from 1.21.9 on PvP is a game rule that changes at once instead of on the next restart.
 
 ![World controls](images/world-controls.png)
 

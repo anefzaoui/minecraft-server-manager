@@ -213,7 +213,7 @@ async function hydrateDocker() {
     const d = data.docker || {};
     if (d.available) {
       el.className = 'mt-1 flex items-center gap-2 text-sm font-semibold text-ok';
-      el.innerHTML = '<span class="status-dot relative bg-grass-500 pulse"></span> ';
+      el.innerHTML = '<span class="status-dot relative bg-grass-500"></span> ';
       el.append(`Connected${d.version ? ` · v${d.version}` : ''}`);
     } else {
       el.className = 'mt-1 flex items-center gap-2 text-sm font-semibold text-danger';
@@ -239,11 +239,11 @@ async function hydrateDocker() {
 // Client-side mirror of the server's STATUS_META (src/web/app.js) so live
 // hydration can move the dot when a server crashes/stops between reloads.
 const STATUS_META = {
-  running: { label: 'Running', dot: 'bg-grass-500', text: 'text-ok', pulse: true },
+  running: { label: 'Running', dot: 'bg-grass-500', text: 'text-ok', pulse: false },
   starting: { label: 'Starting', dot: 'bg-gold-500', text: 'text-warn', pulse: true },
   stalled: { label: 'Stalled', dot: 'bg-redstone-500', text: 'text-danger', pulse: false },
-  unhealthy: { label: 'Unhealthy', dot: 'bg-gold-500', text: 'text-warn', pulse: true },
-  updating: { label: 'Updating', dot: 'bg-diamond-500', text: 'text-link', pulse: true },
+  unhealthy: { label: 'Unhealthy', dot: 'bg-gold-500', text: 'text-warn', pulse: false },
+  updating: { label: 'Updating', dot: 'bg-diamond-500', text: 'text-link', pulse: false },
   stopped: { label: 'Stopped', dot: 'bg-stone-500', text: 'text-ink-faint', pulse: false },
   sleeping: { label: 'Sleeping', dot: 'bg-diamond-500', text: 'text-link', pulse: false },
   crashed: { label: 'Crashed', dot: 'bg-redstone-500', text: 'text-danger', pulse: false },

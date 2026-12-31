@@ -22,7 +22,9 @@ The command box offers built-in Minecraft command suggestions as you type. Use *
 
 ## Chat
 
-**Console → Chat** sends messages into the game while the server runs: **Styled** messages take colors and formatting and can go to everyone or one online player, and **Plain** sends a simple `[Server]` broadcast to everyone.
+**Console → Chat** shows what players say and what the panel sent, in one log. New messages appear by themselves within a few seconds. Whoever may read the console may read the chat.
+
+While the server runs, you can send messages into the game: **Styled** messages take colors and formatting and can go to everyone or one online player, and **Plain** sends a simple `[Server]` broadcast to everyone.
 
 ![Console → Chat](screenshots/04-chat.png)
 

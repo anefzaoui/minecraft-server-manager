@@ -11,7 +11,9 @@ import { friendlyError } from './errors.js';
 import { runTask } from './progress.js';
 import { escapeHtml, fmtBytes } from './format.js';
 
-const mods = (n) => `${n} ${n === 1 ? 'Mod' : 'Mods'}`;
+/** What a server's collection is made of: `kind` is 'plugin' for one that runs plugins. */
+const words = (kind) => (kind === 'plugin' ? ['plugin', 'Plugin'] : ['mod', 'Mod']);
+const counted = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** Does this pasted text point at a collection? */
 export function isCollectionLink(text) {
@@ -21,6 +23,7 @@ export function isCollectionLink(text) {
 /**
  * Ask for the link, then show the collection. Options, passed on to showCollection:
  *   serverId            - install on this server
+ *   kind                - what that server runs: 'mod' (as if left out) or 'plugin'
  *   target + onPick     - or judge for {loader, mc} and hand over the picked ones
  *                         ({items, deps}; returning false keeps the list open)
  */
@@ -43,7 +46,7 @@ export function openCollection(options) {
     actions: [
       { label: 'Cancel', kind: 'ghost' },
       {
-        label: 'Show Mods',
+        label: `Show ${words(options.kind)[1]}s`,
         kind: 'primary',
         busyLabel: 'Reading…',
         onClick: async () => {
@@ -134,6 +137,7 @@ function reasonsHtml(items) {
 
 function renderCollection(options, preview) {
   const { serverId, onPick } = options;
+  const [word, Word] = words(options.kind);
   const { items, deps, collection, offset, pageSize, label } = preview;
   const byState = (...states) => items.filter((i) => states.includes(i.state));
   const ready = byState('ready');
@@ -235,7 +239,7 @@ function renderCollection(options, preview) {
             onClick: () => {
               const projects = picked();
               if (!projects.length) {
-                toast('Tick at least one mod.', { kind: 'info' });
+                toast(`Tick at least one ${word}.`, { kind: 'info' });
                 return false;
               }
               if (onPick)
@@ -277,7 +281,7 @@ function renderCollection(options, preview) {
     if (!go) return;
     const all = [...chosen.map((id) => known.get(id)), ...extra.map((n) => n.item)];
     const size = all.reduce((sum, i) => sum + (i.size || 0), 0);
-    go.textContent = `${serverId ? 'Install' : 'Add'} ${mods(all.length)}${serverId && size ? ` (${fmtBytes(size)})` : ''}`;
+    go.textContent = `${serverId ? 'Install' : 'Add'} ${counted(all.length, Word)}${serverId && size ? ` (${fmtBytes(size)})` : ''}`;
     go.disabled = !chosen.length;
   }
   content.addEventListener('change', refresh);
@@ -325,7 +329,7 @@ async function install(options, projects, { left, next }) {
   }
   const failed = report.failed || [];
   const added = report.installed || [];
-  const done = `${added.length} ${added.length === 1 ? 'mod' : 'mods'} installed.${added.length ? ' Restart the server to load them.' : ''}`;
+  const done = `${counted(added.length, words(options.kind)[0])} installed.${added.length ? ' Restart the server to load them.' : ''}`;
   if (!failed.length && !left.length && next === null) {
     toast(done);
     setTimeout(() => location.reload(), 900);

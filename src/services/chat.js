@@ -7,7 +7,8 @@
 
 const { execCaptureChecked, inspectStatus } = require('../docker/containers');
 const { cleanText } = require('../utils/ansi');
-const { recordEvent } = require('../events');
+const db = require('../db');
+const { recordEvent, listEvents } = require('../events');
 const httpError = require('../utils/httpError');
 const { PLAYER_NAME_RE } = require('../utils/playerName');
 
@@ -128,13 +129,58 @@ async function sendChat(serverId, opts = {}) {
     actor,
     type: 'chat-sent',
     summary: `Chat (${mode}) → ${target}: ${text.slice(0, 80)}.`,
-    details: { ...message, text: text.slice(0, 300) },
+    details: message,
   });
   return { ...message, actor, ts: new Date().toISOString() };
 }
 
+const CHAT_LINES = 100; // on the page when it opens, and at most in one answer after it
+
+/**
+ * What was said on a server, oldest first: by its players (as the analytics read it from the log) and by the panel.
+ * `after` is the `cursor` of an earlier answer: only what came since. Whoever may see the server may read this, as they
+ * may read its console.
+ */
+function chatLog(serverId, { after = null, forUser = null } = {}) {
+  const [saidAfter, sentAfter] = after ? after.split('.').map(Number) : [];
+  // Read before the messages, over all servers: the next question starts at the newest row, however old the last match.
+  const newest = (table) => db.get(`SELECT MAX(id) AS id FROM ${table}`)?.id || 0;
+  const cursor = `${newest('player_events')}.${newest('events')}`;
+  const said = after
+    ? // The + keeps SQLite on the row IDs: there are few new ones, and many of one server.
+      db.all(
+        `SELECT ts, player, message FROM player_events
+          WHERE id > ? AND +server_id = ? AND +type = 'chat' AND player != '[Server]' ORDER BY id DESC LIMIT ?`,
+        saidAfter,
+        serverId,
+        CHAT_LINES
+      )
+    : db.all(
+        `SELECT ts, player, message FROM player_events
+          WHERE server_id = ? AND type = 'chat' AND player != '[Server]' ORDER BY ts DESC LIMIT ?`,
+        serverId,
+        CHAT_LINES
+      );
+  const sent = listEvents({
+    serverId,
+    type: 'chat-sent',
+    afterId: after ? sentAfter : null,
+    limit: CHAT_LINES,
+    forUser,
+  });
+  const messages = [
+    ...said.map((m) => ({ ts: m.ts, player: m.player, text: m.message })),
+    ...sent.map((e) => ({ ...e.details, ts: `${e.created_at.replace(' ', 'T')}Z`, actor: e.actor })),
+  ]
+    .reverse() // both came newest first, and two of one second keep their order
+    .sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts))
+    .slice(-CHAT_LINES);
+  return { messages, cursor };
+}
+
 module.exports = {
   sendChat,
+  chatLog,
   buildComponent,
   normalizeTarget,
   normalizeMessageText,

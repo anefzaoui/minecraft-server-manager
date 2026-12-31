@@ -4,15 +4,11 @@
     <p class="notice notice-info mb-4 max-w-prose">You can see the players here. Changing something about them needs the Players permission on this server.</p>
   {{/unless}}
   <div class="mb-4 flex flex-wrap items-center gap-2">
-    <label class="flex cursor-pointer items-center gap-2 text-sm">
+    {{#if perms.players}}<button class="btn btn-primary btn-sm" id="players-add">{{{icon 'user-plus' 'size-3.5'}}} Add Player</button>{{/if}}
+    <label class="{{#if perms.players}}ml-auto {{/if}}flex cursor-pointer items-center gap-2 text-sm">
       <span class="msm-toggle"><input type="checkbox" id="players-wl-enforce" {{#if whitelistEnforced}}checked{{/if}}{{#unless perms.players}} disabled{{/unless}}><span></span></span>
       Whitelist Enforced
     </label>
-    {{#if perms.players}}
-    <div class="ml-auto flex gap-2">
-      <button class="btn btn-primary btn-sm" id="players-add">{{{icon 'user-plus' 'size-3.5'}}} Add Player</button>
-    </div>
-    {{/if}}
   </div>
 
   {{#unless (or (not perms.players) (eq server.status 'running') (eq server.status 'unhealthy'))}}
@@ -63,10 +59,14 @@
       <h3 class="w-full font-semibold">Banned IPs</h3>
       {{#if perms.players}}
       <div class="grid w-full gap-2 sm:ml-auto sm:flex sm:w-auto sm:flex-wrap sm:items-end sm:justify-end">
-        <input class="input w-full sm:w-40" placeholder="IP address" id="banip-ip">
-        <input class="input w-full sm:w-48" placeholder="Reason (optional)" id="banip-reason">
-        <input class="input w-full sm:w-36" placeholder="Linked player" id="banip-player" list="banip-player-list" autocomplete="off" data-tip="Optional. Tags this ban with the player it belongs to, shown in the Player column below.">
-        <datalist id="banip-player-list"></datalist>
+        <div><label class="label" for="banip-ip">IP address</label>
+          <input class="input w-full sm:w-40" id="banip-ip" autocomplete="off"></div>
+        <div><label class="label" for="banip-reason">Reason (optional)</label>
+          <input class="input w-full sm:w-48" id="banip-reason" autocomplete="off"></div>
+        <div><label class="label" for="banip-player">Linked player (optional)</label>
+          <input class="input w-full sm:w-44" id="banip-player" list="banip-player-list" autocomplete="off" data-tip="Tags this ban with the player it belongs to, shown in the Player column below.">
+          <datalist id="banip-player-list"></datalist></div>
+        <div><label class="label" for="banip-duration">For how long</label>
         <select class="input w-full sm:w-auto" id="banip-duration" data-label="Ban duration">
           <option value="">Permanent</option>
           <option value="3600000">1 Hour</option>
@@ -74,7 +74,7 @@
           <option value="259200000">3 Days</option>
           <option value="604800000">7 Days</option>
           <option value="2592000000">30 Days</option>
-        </select>
+        </select></div>
         <button class="btn btn-sm" id="banip-add">{{{icon 'ban' 'size-3.5'}}} Ban IP</button>
       </div>
       {{/if}}

@@ -199,7 +199,7 @@ function buildNav(id, tab, server, { isAdmin = false, perms = null, modServer = 
   const groups = TAB_GROUPS.map((g) => {
     const badge = g.tabs.includes('crashes') ? unread : null;
     return {
-      label: g.label,
+      label: (g.key === 'mods' && server?.addon?.Many) || g.label,
       icon: g.icon,
       // A section with a badge opens on the tab the number is about.
       href: `/servers/${id}/${badge ? 'crashes' : g.tabs[0]}`,
@@ -216,7 +216,7 @@ function buildNav(id, tab, server, { isAdmin = false, perms = null, modServer = 
   const sub =
     visibleSubTabs.length > 1
       ? visibleSubTabs.map((t) => ({
-          label: SUB_LABELS[t] || t,
+          label: (t === 'mods' && server?.addon?.Many) || SUB_LABELS[t] || t,
           href: `/servers/${id}/${t}`,
           active: t === tab,
           badge: t === 'crashes' ? unread : null,
@@ -644,12 +644,8 @@ router.get(
     } else if (tab === 'chat') {
       const live = require('../../services/liveCache').get(row.id);
       context.onlinePlayers = (live && live.players && live.players.names) || [];
-      // Recent sends (oldest first) so the history pane survives reloads and
-      // is shared across admins - chat.js replays them with the live preview.
-      context.chatHistory = require('../../events')
-        .listEvents({ serverId: row.id, type: 'chat-sent', limit: 50, forUser: req.user })
-        .map((e) => ({ ts: e.created_at, actor: e.actor, ...e.details }))
-        .reverse();
+      // What was said lately, by players and the panel; chat.js asks for what comes after it.
+      context.chatLog = require('../../services/chat').chatLog(row.id, { forUser: req.user });
     } else if (tab === 'mods') {
       context.mods = modRows(
         await require('../../services/mods')
@@ -1023,6 +1019,14 @@ router.get(
         anyFile: [data.focus, ...data.others].some((r) => r && !r.fileGone),
       };
     } else if (tab === 'backups') {
+      context.noBackups = [
+        server.nextBackup && `The first one is made by itself ${server.nextBackup}.`,
+        perms.backups &&
+          (server.nextBackup ? 'Use Back Up Now to make one right away.' : 'Use Back Up Now for the first one.'),
+        'Backups from schedules and from before an update collect here.',
+      ]
+        .filter(Boolean)
+        .join(' ');
       context.backups = db
         .all('SELECT * FROM backups WHERE server_id = ? ORDER BY created_at DESC LIMIT ?', row.id, BACKUPS_LISTED)
         .map((b) => backupVM({ ...b, display_name: row.display_name }, perms.backups));
@@ -1183,19 +1187,24 @@ router.get('/schedules', (req, res) => {
     return !serverId || permissions.can(req.user, serverId, meta.capability);
   };
   const asleep = new Set((res.locals.servers || []).filter((s) => s.status === 'sleeping').map((s) => s.id));
+  const isOwn = (/** @type {{ taskType: string }} */ j) => Boolean(scheduler.TASK_TYPES[j.taskType]?.own);
+  const all = scheduler.listSchedules();
+  const list = all
+    .filter((j) => !j.serverId || res.locals.visibleServerIds.has(j.serverId))
+    .map((j) => ({
+      ...j,
+      repeats: cronText(j.cron),
+      canEdit: mayChange(j.taskType, j.serverId),
+      // The scheduler leaves a sleeping server alone for these two (scheduler.js, runTask).
+      waitsAsleep: j.enabled && asleep.has(j.serverId) && ['restart', 'rcon'].includes(j.taskType),
+      // The panel's own tasks are made again at its next start, so the last one of a kind can only be switched off.
+      comesBack: isOwn(j) && all.filter((other) => other.taskType === j.taskType).length === 1,
+    }));
   res.render('schedules', {
     title: 'Schedules',
     active: 'schedules',
-    schedules: scheduler
-      .listSchedules()
-      .filter((j) => !j.serverId || res.locals.visibleServerIds.has(j.serverId))
-      .map((j) => ({
-        ...j,
-        repeats: cronText(j.cron),
-        canEdit: mayChange(j.taskType, j.serverId),
-        // The scheduler leaves a sleeping server alone for these two (scheduler.js, runTask).
-        waitsAsleep: j.enabled && asleep.has(j.serverId) && ['restart', 'rcon'].includes(j.taskType),
-      })),
+    schedules: list.filter((j) => !isOwn(j)),
+    ownSchedules: list.filter(isOwn),
     taskTypes: Object.entries(scheduler.TASK_TYPES)
       .filter(([type, t]) =>
         t.serverScoped ? (res.locals.servers || []).some((s) => mayChange(type, s.id)) : mayChange(type)
@@ -1204,6 +1213,7 @@ router.get('/schedules', (req, res) => {
         value,
         label: t.label,
         serverScoped: t.serverScoped,
+        own: Boolean(t.own),
       })),
     serverOptions: (res.locals.servers || []).map((s) => ({ id: s.id, name: s.name, asleep: asleep.has(s.id) })),
   });

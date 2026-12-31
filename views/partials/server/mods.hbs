@@ -1,11 +1,11 @@
-<div data-mods-server="{{server.id}}" data-mods-type="{{server.type}}" data-mods-loader="{{server.loader}}" data-mods-mc="{{server.mcForPlayers}}" data-mods-cf="{{#if curseforgeEnabled}}true{{else}}false{{/if}}">
+<div data-mods-server="{{server.id}}" data-mods-type="{{server.type}}" data-mods-kind="{{server.addon.one}}" data-mods-loader="{{server.loader}}" data-mods-mc="{{server.mcForPlayers}}" data-mods-cf="{{#if curseforgeEnabled}}true{{else}}false{{/if}}">
   {{#if perms.content}}
     <div class="mb-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-      <button class="btn btn-primary btn-sm" id="mods-search">{{{icon 'search' 'size-3.5'}}} Search Mods</button>
+      <button class="btn btn-primary btn-sm" id="mods-search">{{{icon 'search' 'size-3.5'}}} Search {{server.addon.Many}}</button>
       <button class="btn btn-sm" id="mods-add-url">{{{icon 'link' 'size-3.5'}}} Add by URL</button>
       <button class="btn btn-sm" id="mods-upload-jar" data-tip="Add .jar files from this computer. You can also drop them anywhere on this page.">{{{icon 'upload' 'size-3.5'}}} Upload Jar</button>
-      <button class="btn btn-sm" id="mods-import-zip" data-tip="Modrinth .mrpack, CurseForge modpack export, or any zip of mod jars.">{{{icon 'archive' 'size-3.5'}}} Import Zip</button>
-      <button class="btn btn-sm" id="mods-collection" data-tip="Install the mods of a public Modrinth collection.">{{{icon 'layers' 'size-3.5'}}} Add Collection</button>
+      <button class="btn btn-sm" id="mods-import-zip" data-tip="Modrinth .mrpack, CurseForge modpack export, or any zip of {{server.addon.one}} jars.">{{{icon 'archive' 'size-3.5'}}} Import Zip</button>
+      <button class="btn btn-sm" id="mods-collection" data-tip="Install the {{server.addon.many}} of a public Modrinth collection.">{{{icon 'layers' 'size-3.5'}}} Add Collection</button>
       {{! button labels kept in sync with the modal titles in mods.js }}
       {{#if hasModUpdates}}
       <button class="btn btn-sm text-warn" id="mods-update-all" data-tip="Apply every available update, then restart the server once.">{{{icon 'circle-arrow-up' 'size-3.5'}}} Update All</button>
@@ -25,10 +25,17 @@
     </div>
   {{/if}}
 
+  {{#if server.pluginsToo}}
+    <div class="notice notice-info mb-4 max-w-prose text-xs" id="mods-plugins-too">
+      {{{icon 'info' 'size-4 mt-0.5 shrink-0'}}}
+      <div>This server runs plugins too, but this tab only knows its mods. Put plugin jars into the <b>plugins</b> folder{{#if perms.files}} on the <a class="text-link hover:underline" href="/servers/{{server.id}}/files">Files</a> tab{{/if}}, then restart the server.</div>
+    </div>
+  {{/if}}
+
   {{#if (eq server.modUpdatePolicy 'auto')}}
     <div class="notice {{#if (or server.followsNewestMinecraft modUpdatesWait)}}notice-warn{{else}}notice-info{{/if}} mb-4 max-w-prose text-xs" id="mods-auto-note">
       {{{icon 'refresh-cw' 'size-4 mt-0.5 shrink-0'}}}
-      <div>{{#if server.followsNewestMinecraft}}Auto-Update is on, but this server always moves to the newest Minecraft version, so mods can't update by themselves.{{else if modUpdatesWait}}Automatic mod updates are on hold: after the last one the server didn't come up again, not even with the old files. The History tab says what happened. They go on once you have started or restarted the server.{{else}}Mods and plugins you added update by themselves after the daily check, while the server is running. Pin one to keep it on its version.{{/if}}
+      <div>{{#if server.followsNewestMinecraft}}Auto-Update is on, but this server always moves to the newest Minecraft version, so {{server.addon.many}} can't update by themselves.{{else if modUpdatesWait}}Automatic updates are on hold: after the last one the server didn't come up again, not even with the old files. The History tab says what happened. They go on once you have started or restarted the server.{{else}}Mods and plugins you added update by themselves after the daily check, while the server is running. Pin one to keep it on its version.{{/if}}
       {{#if perms.settings}}<a class="text-link hover:underline" href="/servers/{{server.id}}/settings#update-policy">Update Policy</a>{{/if}}</div>
     </div>
   {{/if}}
@@ -62,10 +69,10 @@
 
   {{#if mods.length}}
   <div class="card overflow-x-auto">
-    <table class="table-base table-stack" id="mods-table" data-table="mods" data-table-noun="mod|mods">
+    <table class="table-base table-stack" id="mods-table" data-table="mods" data-table-noun="{{server.addon.one}}|{{server.addon.many}}">
       <thead><tr>
         {{! The name gets the room: what matters least starts hidden, and Columns brings it back. }}
-        <th data-col="name" data-locked data-filter="none" class="sm:w-full">Mod</th>
+        <th data-col="name" data-locked data-filter="none" class="sm:w-full">{{server.addon.One}}</th>
         <th data-col="status" data-filter="choice" data-quick>Status</th>
         <th data-col="version" data-type="version" data-filter="none">Version</th>
         <th data-col="source" data-filter="choice"{{#unless hasPackMods}} data-hidden{{/unless}}>Source</th>
@@ -157,9 +164,9 @@
   <template id="mod-icon-fallback"><span class="grid size-8 shrink-0 place-items-center rounded bg-inset text-ink-faint">{{{icon 'puzzle' 'size-4'}}}</span></template>
   {{else}}
     {{#if perms.content}}
-      {{> empty-state iconName='puzzle' title='No Mods Installed Yet' message='Search Modrinth or CurseForge; add a mod, plugin, or datapack by URL; add a Modrinth collection; or import a zip with the buttons above. Custom content lives in the shared library and survives pack updates.'}}
+      {{> empty-state iconName='puzzle' title=(concat 'No ' server.addon.Many ' Installed Yet') message='Search with the buttons above; add a mod, plugin, or datapack by URL; add a Modrinth collection; or import a zip. Custom content lives in the shared library and survives pack updates.'}}
     {{else}}
-      {{> empty-state iconName='puzzle' title='No Mods Installed Yet' message='Nobody has added one to this server. You need the Content permission to add one.'}}
+      {{> empty-state iconName='puzzle' title=(concat 'No ' server.addon.Many ' Installed Yet') message='Nobody has added one to this server. You need the Content permission to add one.'}}
     {{/if}}
   {{/if}}
 </div>

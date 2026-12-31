@@ -41,7 +41,7 @@
 {{#if backups.length}}
   {{> backups/list name="server-backups" list=backups}}
 {{else}}
-  {{> empty-state iconName='archive' title='No Backups Yet' message='Use Back Up Now for the first one. Scheduled and pre-update backups also collect here automatically.'}}
+  {{> empty-state iconName='archive' title='No Backups Yet' message=noBackups}}
 {{/if}}
 </div>
 <script type="module" src="/js/pages/backups.js"></script>

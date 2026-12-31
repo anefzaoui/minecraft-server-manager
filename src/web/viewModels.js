@@ -5,6 +5,7 @@
 const { getVersionManifest } = require('../services/mojang');
 const db = require('../db');
 const { describeBackupAge } = require('../utils/backupAge');
+const { soonText } = require('../utils/soonText');
 const { installedMc, effectiveMc } = require('../services/installedVersion');
 const { modPolicyOf } = require('../updates/policies');
 const { parseVersion } = require('../services/javaMatrix');
@@ -38,6 +39,22 @@ function autoNoteText({ state, version, detail }) {
 const WAITING_KINDS = { datapack: 'datapack', resourcepack: 'resource pack' };
 // Worth knowing before pressing Update, whatever the policy says now.
 const STAYS_NOTED = new Set(['put-back', 'put-back-unsure']);
+
+// These run Bukkit plugins beside their mods. The panel manages only the mods folder of one.
+const HYBRID_TYPES = new Set([
+  'CRUCIBLE',
+  'MAGMA',
+  'MAGMA_MAINTAINED',
+  'KETTING',
+  'MOHIST',
+  'YOUER',
+  'BANNER',
+  'ARCLIGHT',
+]);
+const ADDON_WORDS = {
+  mod: { one: 'mod', many: 'mods', One: 'Mod', Many: 'Mods' },
+  plugin: { one: 'plugin', many: 'plugins', One: 'Plugin', Many: 'Plugins' },
+};
 
 /** What the Mods tab filters a row by: "Enabled|Update Available". One mod can be several of these at once. */
 function modStates(m) {
@@ -191,6 +208,11 @@ function packServerVMs() {
   });
 }
 
+/** When a schedule makes a server's next backup, in words, or null without one. */
+function nextBackupText(at) {
+  return at ? soonText(at, require('../services/settings').clientLocalization()) : null;
+}
+
 /** Newest backup per server, and when a schedule last found nothing new to back up. */
 function lastBackups(ids) {
   const list = JSON.stringify(ids);
@@ -231,6 +253,7 @@ async function serverVM(s, { withLive = true, ctx = null } = {}) {
     ({ pack, updateAvailable } = packInfo(s.id));
   }
   const backup = ctx ? ctx.lastBackup(s.id) : lastBackups([s.id]).get(s.id);
+  const nextBackupAt = ctx ? ctx.nextBackup(s.id) : require('../services/scheduler').nextBackups([s.id]).get(s.id);
   const vm = {
     id: s.id,
     name: s.display_name,
@@ -240,6 +263,9 @@ async function serverVM(s, { withLive = true, ctx = null } = {}) {
     tags: s.tags,
     type: s.type,
     flavor: flavorLabel(s.type),
+    // What the Mods tab calls its files here: a Paper server has plugins.
+    addon: ADDON_WORDS[require('../services/mods').contentKindOf(s)],
+    pluginsToo: HYBRID_TYPES.has(s.type),
     loader: require('../services/mods').loaderOf(s), // resolved loader (detects the pack's for modpacks)
     mcVersion: await displayVersion(s),
     // The number alone, for a page that asks a mod site or a player to match it.
@@ -271,6 +297,7 @@ async function serverVM(s, { withLive = true, ctx = null } = {}) {
     updateAvailable,
     crashesUnread: crashesFor(s.id),
     backup: describeBackupAge(backup?.at, { createdAt: s.created_at, unchangedAt: backup?.unchangedAt }),
+    nextBackup: nextBackupText(nextBackupAt),
     autoStart: Boolean(s.auto_start),
     autoRestart: Boolean(s.auto_restart),
     updatePolicy: s.update_policy,
@@ -348,6 +375,7 @@ function buildServerContext(rows) {
     disk.set(r.rel_path.slice('servers/'.length), r.size_bytes);
 
   const newestBackups = lastBackups(rows.map((s) => s.id));
+  const nextBackups = require('../services/scheduler').nextBackups(rows.map((s) => s.id));
 
   // crash-unread counts.
   const crashes = new Map();
@@ -369,6 +397,7 @@ function buildServerContext(rows) {
     },
     crashes: (id) => crashes.get(id) || 0,
     lastBackup: (id) => newestBackups.get(id),
+    nextBackup: (id) => nextBackups.get(id),
   };
 }
 
