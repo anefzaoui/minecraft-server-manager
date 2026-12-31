@@ -12,6 +12,7 @@ const { icon } = require('./icons');
 const { avatarSrc } = require('../config/avatars');
 const { eventLabel } = require('../events/labels');
 const { choiceList } = require('../utils/choiceList');
+const { nameParts } = require('../utils/nameParts');
 const { marked } = require('marked');
 const sanitizeHtml = require('sanitize-html');
 const logger = require('../logger')('web');
@@ -178,6 +179,8 @@ function createApp() {
         markdown,
         eventLabel,
         choiceList,
+        // A long name with the places where its line may end; put it in a `wrap-break-word` element.
+        breakable: (name) => new SafeString(nameParts(name).map(HbsUtils.escapeExpression).join('<wbr>')),
         eq: (a, b) => a === b,
         startsWith: (s, p) => typeof s === 'string' && s.startsWith(p),
         ne: (a, b) => a !== b,

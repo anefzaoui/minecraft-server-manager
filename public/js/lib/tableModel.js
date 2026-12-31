@@ -101,15 +101,19 @@ export function sortKey(type, raw) {
  * @param {{ childNodes: Iterable<any> }} node
  */
 export function wordsOf(node) {
-  const parts = [];
+  let words = '';
+  let sameWord = false; // a <wbr> only says where a line may end
   const walk = (from) => {
     for (const child of from.childNodes) {
-      if (child.nodeType === 3) parts.push(child.data);
+      if (child.nodeType === 3) {
+        words += (sameWord ? '' : ' ') + child.data;
+        sameWord = false;
+      } else if (child.nodeName === 'WBR') sameWord = true;
       else if (child.nodeType === 1 && !NOT_DATA.has(child.nodeName)) walk(child);
     }
   };
   walk(node);
-  return parts.join(' ').replace(/\s+/g, ' ').trim();
+  return words.replace(/\s+/g, ' ').trim();
 }
 export const NOT_DATA = new Set(['BUTTON', 'TEMPLATE', 'SCRIPT', 'STYLE']);
 

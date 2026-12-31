@@ -669,12 +669,14 @@
       min-height: 2.75rem;
       min-width: 2.75rem;
     }
-    /* Same 44px floor for the switch's clickable area and for inline selects
-       (Settings' role picker, time zone, etc.) that otherwise render ~32px. */
+    /* Same 44px floor for the switch's clickable area and for every field. The
+       buttons inside a field are as tall as it is. */
     .msm-toggle {
       min-height: 2.75rem;
     }
-    select.input {
+    input.input,
+    select.input,
+    .msm-select {
       min-height: 2.75rem;
     }
     /* A bare checkbox/radio is 16px; float the whole row it sits in to 44px so
@@ -690,9 +692,17 @@
       min-height: 2.75rem;
     }
     .menu .nav-item,
-    .picker-row,
-    .affix-btn {
+    .picker-row {
       min-height: 2.75rem;
+    }
+    .field-affix > .affix-btn {
+      width: 2.75rem;
+    }
+    .field-affix:not(.stepper) > .input {
+      padding-right: 3rem;
+    }
+    .field-affix.stepper > .input {
+      padding-inline: 3rem;
     }
   }
 
@@ -1128,6 +1138,16 @@
     .table-stack td[data-th=''].text-right,
     .table-stack td[data-th=''].text-right > .flex {
       @apply justify-end;
+    }
+    /* Buttons without a frame and switches bring their own room for a finger: the card adds none. */
+    .table-stack td[data-th='']:has(.btn-ghost):not(:has(.btn:not(.btn-ghost))) {
+      @apply py-0;
+    }
+    .table-stack td[data-th=''].text-right:has(.btn-ghost):not(:has(.btn:not(.btn-ghost))) {
+      @apply -mb-2 -mr-2;
+    }
+    .table-stack td:has(> .msm-toggle) {
+      @apply -my-1.5 items-center py-0;
     }
     .table-stack td:empty {
       @apply hidden;

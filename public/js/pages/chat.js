@@ -34,7 +34,7 @@ const STYLES = [
 ];
 
 const STYLE_BTN_CLASS =
-  'grid size-7 place-items-center rounded-sm border border-line bg-inset text-xs transition ' +
+  'grid size-7 pointer-coarse:size-11 place-items-center rounded-sm border border-line bg-inset text-xs transition ' +
   'hover:border-line-strong aria-pressed:border-grass-500 aria-pressed:bg-grass-600/15 aria-pressed:text-ok ' +
   'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-diamond-400 disabled:opacity-50';
 

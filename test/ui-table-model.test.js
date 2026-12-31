@@ -414,4 +414,6 @@ test("a button's words are not a cell's data", () => {
   const cell = el('TD', text('\n '), el('SPAN', text('Server started.')), el('BUTTON', el('SPAN', text('View Log'))));
   assert.equal(m.wordsOf(cell), 'Server started.');
   assert.equal(m.wordsOf(el('TD', el('B', text('Fox')), el('I', text('Bedrock')))), 'Fox Bedrock');
+  const long = el('TD', text('smp-'), el('WBR'), text('scheduled.zip'), el('SPAN', text('Kept')));
+  assert.equal(m.wordsOf(long), 'smp-scheduled.zip Kept', 'a place where the line may end is no space');
 });

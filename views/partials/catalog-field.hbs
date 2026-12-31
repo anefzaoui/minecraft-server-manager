@@ -42,7 +42,7 @@
         {{/each}}
       </select>
     {{else if (or (eq type 'number') (or (eq type 'size-mb') (eq type 'range')))}}
-      <input id="cf-{{scope}}-{{key}}" class="input max-w-48 font-mono" type="number" inputmode="numeric"
+      <input id="cf-{{scope}}-{{key}}" class="input max-w-48 font-mono" type="number" inputmode="numeric" data-stepper
         autocomplete="off" data-catalog-key="{{key}}" data-catalog-scope="{{scope}}" data-catalog-type="number" data-catalog-default="{{this.default}}" value="{{preset}}" {{#if (isDefined preset)}}data-catalog-preset{{/if}} {{#if types}}data-catalog-types="{{types}}"{{/if}}
         {{#if (isDefined min)}}min="{{min}}"{{/if}} {{#if (isDefined max)}}max="{{max}}"{{/if}} {{#if (isDefined step)}}step="{{step}}"{{/if}}
         placeholder="{{#if (isDefined default)}}{{this.default}}{{else}}Default{{/if}}">

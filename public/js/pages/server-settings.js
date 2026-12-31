@@ -926,7 +926,7 @@ function init(serverId) {
       }
       toast(
         data.needsRecreate
-          ? 'Saved. Resource changes take effect after you rebuild the container (the button appears in the header).'
+          ? 'Saved. Resource changes take effect after you rebuild the server (the button appears in the header).'
           : 'Saved.'
       );
       dirty = false; // saved - leaving must not warn

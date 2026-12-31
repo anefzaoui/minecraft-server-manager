@@ -47,6 +47,18 @@ test('each card knows its place in every order, the same as the server sorts', a
     const created = sorted(first, 'created');
     assert.deepEqual(created, ['srv_c', 'srv_b', 'srv_a', 'srv_d'], 'newest first, equal ones by name');
 
+    // The menu at the side keeps its own order, whatever the cards are sorted by.
+    const menu = async (path) => {
+      const { text } = await h.req('GET', path, { cookie });
+      const side = text.slice(text.indexOf('id="sidebar"'), text.indexOf('</aside>'));
+      return [...side.matchAll(/href="\/servers\/(srv_\w)"/g)].map((m) => m[1]);
+    };
+    const sameEverywhere = await menu('/schedules');
+    assert.equal(sameEverywhere.length, 4);
+    for (const path of ['/', '/servers?sort=name', '/servers?sort=created']) {
+      assert.deepEqual(await menu(path), sameEverywhere, path);
+    }
+
     // The page stays open while two servers start and one falls asleep.
     for (const [id, status, started] of [
       ['srv_a', 'running', '2026-03-02 10:00:00'],

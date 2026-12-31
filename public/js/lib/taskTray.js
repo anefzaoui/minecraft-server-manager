@@ -2,6 +2,7 @@
 // visible from ANY page with live progress - surviving navigation, unlike the
 // per-action modal. Polls /api/tasks; hidden when idle.
 import { toast } from './toast.js';
+import { taskBadge } from './taskBadge.js';
 
 const mount = document.getElementById('task-tray');
 if (mount) init();
@@ -14,11 +15,41 @@ function init() {
   const list = mount.querySelector('[data-task-list]');
   const known = new Map(); // id -> last seen state (for completion toasts)
   let open = false;
+  let latest = [];
+  // Failed tasks somebody has looked at, on every page of this browser.
+  const SEEN = 'msm-tasks-seen';
+  const seen = new Set();
+  try {
+    JSON.parse(localStorage.getItem(SEEN) || '[]').forEach((id) => seen.add(id));
+  } catch {
+    /* unreadable or blocked: they count again */
+  }
+
+  function showBadge() {
+    if (open) {
+      for (const t of latest) if (t.state === 'failed') seen.add(t.id);
+      const kept = latest.filter((t) => seen.has(t.id)).map((t) => t.id);
+      try {
+        localStorage.setItem(SEEN, JSON.stringify(kept));
+      } catch {
+        /* blocked: for this page only */
+      }
+    }
+    const { running, failed, count, label } = taskBadge(latest, seen);
+    badge.textContent = String(count);
+    badge.classList.toggle('hidden', count === 0);
+    badge.classList.toggle('grid', count > 0);
+    badge.classList.toggle('bg-grass-600', failed === 0);
+    badge.classList.toggle('bg-redstone-500', failed > 0);
+    btn.setAttribute('aria-label', label);
+    ring.classList.toggle('hidden', running === 0);
+  }
 
   const setOpen = (v) => {
     open = v;
     panel.classList.toggle('hidden', !open);
     btn.setAttribute('aria-expanded', String(open));
+    if (open) showBadge();
   };
   btn.setAttribute('aria-expanded', 'false');
   btn.setAttribute('aria-haspopup', 'true');
@@ -60,13 +91,8 @@ function init() {
     }
 
     mount.classList.toggle('hidden', tasks.length === 0);
-    badge.textContent = String(running.length || tasks.length);
-    // Swap the background explicitly - stacking bg-grass-600 onto the baked-in
-    // bg-inset leaves the winner to stylesheet order, not intent.
-    badge.classList.toggle('bg-grass-600', running.length > 0);
-    badge.classList.toggle('text-white', running.length > 0);
-    badge.classList.toggle('bg-inset', running.length === 0);
-    ring.classList.toggle('hidden', running.length === 0);
+    latest = tasks;
+    showBadge();
 
     // Rebuilding every poll resets the open panel's scroll mid-read - keep it.
     const scrollTop = list.scrollTop;

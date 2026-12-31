@@ -68,7 +68,7 @@ These tools are made by other people and aren't part of the panel or of Geyser.
 
 ## If your server already had a Bedrock port
 
-Earlier versions of the panel opened that port for UDP only. The server keeps running as it is until it is next rebuilt. From then on the port is open for TCP as well, and Geyser listens on the same number players use. To do it now, click **Rebuild Container** in **Settings → Configuration**, and forward TCP on your router next to UDP. Players keep the address they have.
+Earlier versions of the panel opened that port for UDP only. The server keeps running as it is until it is next rebuilt. From then on the port is open for TCP as well, and Geyser listens on the same number players use. To do it now, click **Rebuild Server** in **Settings → Configuration**, and forward TCP on your router next to UDP. Players keep the address they have.
 
 If another program on this machine already uses that number for TCP, the panel leaves the running server alone and says so instead of rebuilding or updating it. Pick another port in the **Bedrock Port** card, or free the port. When the panel itself runs in a container, it can only see the TCP ports of other containers, not those of programs directly on the machine.
 

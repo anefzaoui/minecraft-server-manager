@@ -154,7 +154,7 @@ export function attachMotdEditor(input, { preview, getName = () => 'My Server' }
   for (const [code, glyph, label, cls] of FORMATS) {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = `grid size-6 place-items-center rounded-sm border border-line bg-inset text-xs ${cls} transition hover:border-line-strong`;
+    b.className = `grid size-6 pointer-coarse:size-11 place-items-center rounded-sm border border-line bg-inset text-xs ${cls} transition hover:border-line-strong`;
     b.textContent = glyph;
     b.dataset.tip = `${label} (&${code})`;
     b.addEventListener('click', () => insert(`&${code}`));
@@ -165,7 +165,7 @@ export function attachMotdEditor(input, { preview, getName = () => 'My Server' }
   const nl = document.createElement('button');
   nl.type = 'button';
   nl.className =
-    'grid h-6 place-items-center rounded-sm border border-line bg-inset px-1.5 text-xs transition hover:border-line-strong';
+    'grid h-6 pointer-coarse:size-11 place-items-center rounded-sm border border-line bg-inset px-1.5 text-xs transition hover:border-line-strong';
   nl.textContent = '↵';
   nl.dataset.tip = 'Second line (MOTDs have two lines).';
   nl.addEventListener('click', () => insert('\\n'));
