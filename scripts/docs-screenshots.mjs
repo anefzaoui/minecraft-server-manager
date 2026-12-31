@@ -208,10 +208,14 @@ const PRIVATE = [
     .map((nic) => nic.address),
 ].filter((text) => text && text.length > 3);
 
-/** Shows the data folder and the port of an ordinary panel in Docker, then checks that nothing private is left. */
+/**
+ * Shows the data folder and the port of an ordinary panel in Docker and leaves out the panel's version, so a
+ * release makes no picture wrong. Then checks that nothing private is left.
+ */
 async function checkPage(page) {
   const found = await page.evaluate(
-    ({ swaps, secrets }) => {
+    ({ swaps, secrets, version }) => {
+      for (const el of document.querySelectorAll('span')) if (el.textContent.trim() === version) el.remove();
       const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       const fix = (text) => swaps.reduce((t, [from, to]) => t.replaceAll(from, to), text);
       while (walker.nextNode()) {
@@ -231,6 +235,7 @@ async function checkPage(page) {
         [opts.port, '25564'],
       ],
       secrets: PRIVATE,
+      version: `v${require('../package.json').version}`,
     }
   );
   if (found.length) throw new Error(`Something about this computer is on the page: ${found.join(', ')}`);

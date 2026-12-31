@@ -246,5 +246,7 @@ How it works, in `scripts/docs-screenshots/`:
   Nothing is started or stopped, and neither Docker nor Minecraft is needed.
 - `pictures.mjs` is the list: which page, what to click first, and which files it becomes.
 
+The panel's version is left out, so no picture is wrong after a release.
+
 A page that shows this computer's name, its addresses, or your home folder is refused, so none of that
 gets into a picture. Look at the pictures before you commit them all the same.
