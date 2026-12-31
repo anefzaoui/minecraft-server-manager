@@ -147,6 +147,7 @@ async function handleConsole(ws, serverId, { sid, user }, tab) {
       // follows lands inside the stop window and is not recorded as a crash or
       // auto-restarted (the watcher only knows about panel-requested stops).
       if (words[0].toLowerCase() === 'stop' || words[0].toLowerCase() === 'restart') {
+        if (words[0].toLowerCase() === 'stop') require('../services/servers').setStayOff(serverId, true);
         recordEvent({
           serverId,
           actor: now.username,

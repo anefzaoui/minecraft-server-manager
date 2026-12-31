@@ -358,7 +358,7 @@ function startBackgroundServices(httpServer) {
     const { inCrashLoopBackoff } = require('./docker/watcher');
     for (const s of serversService.listServers()) {
       const autoStart = s.auto_start && !['running', 'starting'].includes(s.status);
-      const crashRecover = s.auto_restart && s.status === 'crashed';
+      const crashRecover = serversService.wantsCrashRestart(s, s.status);
       if (!autoStart && !crashRecover) continue;
       // Crash recovery must respect the same crash-loop backoff the live watcher
       // enforces - otherwise every panel restart gives a crash-looping server

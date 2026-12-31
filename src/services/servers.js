@@ -752,13 +752,30 @@ async function moveOffBusyPort(server, busy, refused, actor) {
 }
 
 function markStarted(id, actor) {
-  db.run("UPDATE servers SET status = 'starting', last_started_at = datetime('now') WHERE id = ?", id);
+  db.run("UPDATE servers SET status = 'starting', last_started_at = datetime('now'), stay_off = 0 WHERE id = ?", id);
   recordEvent({ serverId: id, actor, type: 'started', summary: 'Server start requested.' });
   logger.info('Started a server.', { serverId: id, actor });
 }
 
-async function stopServerImpl(id, { actor = 'system' } = {}) {
+/**
+ * Remember that a server was turned off, until its next start. Written before the
+ * stop itself, so it holds when the panel goes down halfway through.
+ * @param {string} id @param {boolean} off
+ */
+const setStayOff = (id, off) => db.run('UPDATE servers SET stay_off = ? WHERE id = ?', off ? 1 : 0, id);
+
+/**
+ * Whether a server is down because it crashed and wants to be started again. One
+ * that somebody turned off never is, whatever its exit code looks like.
+ * @param {{ auto_restart: number|boolean, stay_off?: number }} server
+ * @param {string} status
+ */
+const wantsCrashRestart = (server, status) => Boolean(server.auto_restart && status === 'crashed' && !server.stay_off);
+
+/** @param {string} id @param {{ actor?: string, restarting?: boolean }} [opts] restarting: a start follows, so it isn't turned off */
+async function stopServerImpl(id, { actor = 'system', restarting = false } = {}) {
   mustGet(id);
+  if (!restarting) setStayOff(id, true);
   recordEvent({ serverId: id, actor, type: 'stop-requested', summary: 'Graceful stop requested.' });
   // A graceful stop triggers the game's own shutdown-time world save (rcon
   // `stop`, or docker's SIGTERM if that doesn't finish in time). Sharing the
@@ -770,6 +787,7 @@ async function stopServerImpl(id, { actor = 'system' } = {}) {
   } catch {
     // stopContainer only throws when the container is verifiably STILL running -
     // never claim a graceful stop that didn't happen.
+    setStayOff(id, false);
     recordEvent({
       serverId: id,
       actor,
@@ -833,7 +851,7 @@ async function restartServerImpl(id, { actor = 'system' } = {}) {
   await assertCanStartAgain(id);
   await holdWorldVersion(id); // refused while it still runs, rather than after the stop
   recordEvent({ serverId: id, actor, type: 'restart-requested', summary: 'Restart requested.' });
-  await stopServerImpl(id, { actor });
+  await stopServerImpl(id, { actor, restarting: true });
   await startServerImpl(id, { actor });
   recordEvent({ serverId: id, actor, type: 'restarted', summary: 'Server restarted.' });
 }
@@ -844,8 +862,14 @@ const restartServer = guardOp('restart', restartServerImpl);
 
 async function killServerImpl(id, { actor = 'system' } = {}) {
   mustGet(id);
+  setStayOff(id, true);
   recordEvent({ serverId: id, actor, type: 'kill-requested', summary: 'Force kill requested.' });
-  await containers.killContainer(id);
+  try {
+    await containers.killContainer(id);
+  } catch (err) {
+    setStayOff(id, false); // it may well be running still, and a crash after this is a real one
+    throw err;
+  }
   db.run("UPDATE servers SET status = 'stopped' WHERE id = ?", id);
   recordEvent({ serverId: id, actor, type: 'killed', summary: 'Server force-stopped. The world may not have saved.' });
 }
@@ -1817,10 +1841,11 @@ async function refreshStatusesInner({ boot }) {
       // never contradicts what the panel is about to do.
       const bootWillStart =
         server.auto_start ||
-        (server.auto_restart && status === 'crashed' && !require('../docker/watcher').inCrashLoopBackoff(server.id));
+        (wantsCrashRestart(server, status) && !require('../docker/watcher').inCrashLoopBackoff(server.id));
       if (
         boot &&
         !bootWillStart &&
+        !server.stay_off &&
         ['running', 'starting', 'unhealthy', 'stalled'].includes(server.status) &&
         ['stopped', 'crashed'].includes(status)
       ) {
@@ -1836,7 +1861,11 @@ async function refreshStatusesInner({ boot }) {
       const over = ['stopped', 'crashed'];
       if (over.includes(server.status) && over.includes(status) && endWasJudged(server.id, info)) {
         status = server.status;
+      } else if (server.stay_off && status === 'crashed') {
+        status = 'stopped'; // the exit code of a stop that nobody saw the end of
       }
+      // It runs although it was turned off: the stop never arrived, or it was started from outside.
+      if (boot && server.stay_off && info.exists && !over.includes(info.status)) setStayOff(server.id, false);
 
       if (status !== server.status) db.run('UPDATE servers SET status = ? WHERE id = ?', status, server.id);
     } catch (err) {
@@ -2035,6 +2064,8 @@ module.exports = {
   stopServer,
   restartServer,
   killServer,
+  setStayOff,
+  wantsCrashRestart,
   recreateServer,
   assertCanRebuild,
   assertCanStartAgain,

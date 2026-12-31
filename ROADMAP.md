@@ -141,7 +141,8 @@ Contributions waiting for review. Each is reviewed line by line and run on a rea
 
 ## Asked for
 
-- 📋 Change a server's Bedrock port from the panel ([#153](https://github.com/anefzaoui/minecraft-server-manager/issues/153))
+Nothing is waiting here right now. New ideas are welcome in
+[Issues](https://github.com/anefzaoui/minecraft-server-manager/issues).
 
 ## Looking into it
 
