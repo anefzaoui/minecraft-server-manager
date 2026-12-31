@@ -378,11 +378,20 @@ without JavaScript it stays the full table.
 - Each `<td>` whose text isn't its value: `data-value` to sort by (bytes, a number), `data-text` for
   its words, `data-values="A|B"` when it holds several. Dates read `data-ts` by themselves. The words
   on a button are never data.
+- `data-rank` on a `<tr>` keeps groups together whatever the sort (folders before files), `data-pin`
+  marks a row that isn't data and stays on top (".."), and a tick box in a sortable `<th>` carries
+  `data-th-tool`. `.table-lines` beside `.table-stack` makes two lines of a row on a phone.
+- The search bar appears from 8 rows on; `data-table-bar="none"` keeps it off a short, fixed list.
 - Page buttons go into the table's bar from a `<div class="hidden" data-table-tools="backups">`, and
   any button with `data-table-csv="backups"` saves the listed rows.
 - Rows may be added, changed and removed at any time. A script asks `enhanceTable(el)` for the
   controller: "Select All" and what is done to the picked rows must use `matching()` (with
-  `createPicks()` from `picks.js`), so nothing happens to a row a filter hides.
+  `createPicks()` from `picks.js`, or `createSelection({ listed, shown })` from `selection.js`), so
+  nothing happens to a row a filter hides. The box at the top ticks the rows of this page
+  (`shown()`), a button of its own offers the rest ("Select All 131"), and as soon as a ticked row is
+  on another page, the page and the dialog that asks say how many (`elsewhereNote()`).
+- `confirmDialog()` answers once it is closed and the focus is back. A row that is removed then hands
+  the focus to the next row, or to the table when it was the last.
 - A list that can reach thousands of rows: the server renders the first ones and sends the rest as
   JSON, and `enhanceTable(el, { items, cells, build })` builds a row when it first comes on screen.
   Players does this: `player-row.hbs` is the one row for both, and `?all=1` is the way to the whole
@@ -398,8 +407,12 @@ without JavaScript it stays the full table.
 first one, no second submit, a show button on passwords, growing text areas, and dropped files.
 `data-stepper` gives a number field minus and plus buttons, and `input[list]` gets the panel's own
 suggestions (`combobox.js`). Scripts use `fieldError(field, text)`, `showErrors(root, errors)`,
-`checkFields(root, { editedOnly })`, and `trackUnsaved(root, { onSave })`. A toast is for what
-happened, never for what is wrong with a field.
+`checkFields(root, { editedOnly })`, and `trackUnsaved(root, { onSave })`. A field that is wrong and
+out of sight hears `msm:uncover`: a closed `<details>` opens by itself, and a page that hides fields
+(a search over its settings) listens and shows them again. `data-no-guard` keeps a field out of the
+unsaved changes. A toast is for what happened, never for what is wrong with a field. `askText({ … })` (`ask.js`) is the dialog for one
+line of text, and `request(method, url, body, action)` (`request.js`) the API call that throws a
+sentence with its `status`.
 
 **What opens over the page**: `openModal`, `confirmDialog`, `openPopover`, menus (`data-menu`),
 selects, tooltips (`data-tip`), toasts, and the lightbox (`data-lightbox="group"`, `data-caption`).
@@ -409,3 +422,56 @@ inside and goes back after, and the page can't scroll below. Use `pushLayer` for
 **Motion**: the `--motion-*` and `--ease-*` tokens in `input.css`. Animate only transform and
 opacity. CSS animations go quiet under reduced motion by themselves; a script asks `reducedMotion()`.
 To open or close a section use `reveal(el, show)`.
+
+## Replacing the panel itself
+
+An update from the Settings page (`src/services/selfUpdate/`) is done by a second container, because
+the panel can't stop itself and go on. The panel downloads the image, saves a snapshot, writes
+`data/.panel-update.json` and starts the helper: its own image, `VolumesFrom` itself, no network.
+From there every step is written to that file before it is taken.
+
+- The new container is made next to the old one as `<name>-new`, so settings Docker refuses are found
+  out while the old panel still runs. The old one keeps its name until the new one is healthy.
+- `containerSpec.js` starts from everything the inspection says and takes away what the image brought.
+  A Docker setting nobody thought of is therefore carried over, not lost.
+- Whoever comes next goes on from the file: the helper after a restart, the old panel before it opens
+  its database (`settleBeforeBoot()`), or the new one once it runs (`watch()`).
+- The helper removes itself only when the update has ended. Until then it exits with an error, and
+  Docker starts it again, because it may be the only one left who can start a panel.
+- One panel at a time has the database. A container that somebody else starts in the middle waits in
+  `settle.js`: the new one and a third one until the switch is over, the old one until its database
+  is back. A database that was in use after the switch is never replaced without keeping it.
+- `:latest` is pointed at the new image while the container is made and again at the end. In between
+  it means the old one, so a `docker compose up` doesn't delete the old container as out of date.
+- `install.js` decides who gets a button. Every condition that isn't clearly met means the command is
+  shown instead.
+- The file never holds the container's configuration, which carries the owner's secrets.
+
+### What the versions rely on in each other
+
+The panel that starts an update and the one that finishes it are different versions, in both
+directions: going back, a newer version writes the file and an older one reads it. So these are a
+contract. Add to it, but never rename anything, change what it means, or stop writing it.
+
+- **`.panel-update.json` in the data folder.** It is there from before the helper starts until the
+  result is in the history. Every version reads `id`, `actor`, `from`, `to`, `back`, `phase`,
+  `name`, `oldId`, `newId`, `helperName`, `restartPolicy`, `snapshot`, `restoreFrom`, `newStarted`,
+  `switchedAt`, `databaseReplaced`, `databaseBack`, `keepSnapshot`, `keptName`, `reason`, `details`, and
+  `endedAt`. The rest is for the helper and the old panel, which are the same version.
+- **The phases.** `prepared`, `creating`, `stopping`, `switching`: the old version's turn. `waiting`,
+  `finishing`: the new one may open the database. `undoing`: the old one gets it back, and has it
+  once `databaseBack` is true or it was never touched. `done`, `undone`: over. A reader waits at a
+  phase it doesn't know, as long as the helper is alive, and ignores fields it doesn't know.
+- **Before opening the database,** a version calls `settleBeforeBoot()`. After it has started, it
+  calls `watch()`, which writes the history and removes the helper and the file.
+- **The labels.** `msm.panel-update` on the new container and `msm.panel-update.helper` on the
+  helper, each with the update's `id`. The helper counts as alive while it runs or restarts.
+- **The snapshot.** The helper leaves the note `panel_upgrade` with `byHelper: true` in the settings
+  table, and `beforeUpgrade()` then makes no snapshot of its own. The file name says the version.
+- **The image.** It has a health check that is only healthy once the panel answers, since that is
+  what decides whether the new version stays. It runs with the owner's settings from before.
+- **`GET /api/settings/panel-update/status`.** The page that is open during an update comes from the
+  old version and asks the new one: `version`, `update` (null, or with `phase` and `ended`),
+  `preparing`, and `result`.
+- **`panel_went_back` in the settings table** says that the records of the servers can be older than
+  their worlds.

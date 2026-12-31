@@ -1,0 +1,303 @@
+{
+  "container": {
+    "Id": "9b7dfbeea06ea985ce39ae97a9a68ba538da0a1c7501dd2b079087ea32e2e2ad",
+    "State": {
+      "Status": "running",
+      "Running": true,
+      "Health": {
+        "Status": "healthy"
+      }
+    },
+    "Image": "sha256:91f45b436092485579071d0f0af0640e4f1d6abb2c6226fccf20376cfa8c7094",
+    "Name": "/minecraft-server-manager",
+    "HostConfig": {
+      "Binds": ["msm-data:/data", "/run/host-services/docker.proxy.sock:/var/run/docker.sock"],
+      "ContainerIDFile": "",
+      "LogConfig": {
+        "Type": "json-file",
+        "Config": {
+          "max-size": "5m"
+        }
+      },
+      "NetworkMode": "proxy-net",
+      "PortBindings": {
+        "25564/tcp": [
+          {
+            "HostIp": "127.0.0.1",
+            "HostPort": "25564"
+          }
+        ]
+      },
+      "RestartPolicy": {
+        "Name": "unless-stopped",
+        "MaximumRetryCount": 0
+      },
+      "AutoRemove": false,
+      "VolumeDriver": "",
+      "VolumesFrom": null,
+      "ConsoleSize": [0, 0],
+      "CapAdd": ["CAP_NET_ADMIN"],
+      "CapDrop": null,
+      "CgroupnsMode": "host",
+      "Dns": ["1.1.1.1"],
+      "DnsOptions": [],
+      "DnsSearch": [],
+      "ExtraHosts": ["host.docker.internal:host-gateway"],
+      "GroupAdd": null,
+      "IpcMode": "private",
+      "Cgroup": "",
+      "Links": null,
+      "OomScoreAdj": 0,
+      "PidMode": "",
+      "Privileged": false,
+      "PublishAllPorts": false,
+      "ReadonlyRootfs": false,
+      "SecurityOpt": null,
+      "Tmpfs": {
+        "/scratch": "size=8m"
+      },
+      "UTSMode": "",
+      "UsernsMode": "",
+      "ShmSize": 67108864,
+      "Runtime": "runc",
+      "Isolation": "",
+      "CpuShares": 0,
+      "Memory": 734003200,
+      "NanoCpus": 1500000000,
+      "CgroupParent": "",
+      "BlkioWeight": 0,
+      "BlkioWeightDevice": [],
+      "BlkioDeviceReadBps": [],
+      "BlkioDeviceWriteBps": [],
+      "BlkioDeviceReadIOps": [],
+      "BlkioDeviceWriteIOps": [],
+      "CpuPeriod": 0,
+      "CpuQuota": 0,
+      "CpuRealtimePeriod": 0,
+      "CpuRealtimeRuntime": 0,
+      "CpusetCpus": "",
+      "CpusetMems": "",
+      "Devices": [],
+      "DeviceCgroupRules": null,
+      "DeviceRequests": null,
+      "MemoryReservation": 0,
+      "MemorySwap": 1468006400,
+      "MemorySwappiness": null,
+      "OomKillDisable": false,
+      "PidsLimit": null,
+      "Ulimits": [
+        {
+          "Name": "nofile",
+          "Hard": 8192,
+          "Soft": 4096
+        }
+      ],
+      "CpuCount": 0,
+      "CpuPercent": 0,
+      "IOMaximumIOps": 0,
+      "IOMaximumBandwidth": 0,
+      "MaskedPaths": [
+        "/proc/asound",
+        "/proc/acpi",
+        "/proc/kcore",
+        "/proc/keys",
+        "/proc/latency_stats",
+        "/proc/timer_list",
+        "/proc/timer_stats",
+        "/proc/sched_debug",
+        "/proc/scsi",
+        "/sys/firmware",
+        "/sys/devices/virtual/powercap"
+      ],
+      "ReadonlyPaths": ["/proc/bus", "/proc/fs", "/proc/irq", "/proc/sys", "/proc/sysrq-trigger"]
+    },
+    "Mounts": [
+      {
+        "Type": "volume",
+        "Name": "msm-data",
+        "Source": "/var/lib/docker/volumes/msm-data/_data",
+        "Destination": "/data",
+        "Driver": "local",
+        "Mode": "z",
+        "RW": true,
+        "Propagation": ""
+      },
+      {
+        "Type": "bind",
+        "Source": "/run/host-services/docker.proxy.sock",
+        "Destination": "/var/run/docker.sock",
+        "Mode": "",
+        "RW": true,
+        "Propagation": "rprivate"
+      }
+    ],
+    "Config": {
+      "Hostname": "9b7dfbeea06e",
+      "Domainname": "",
+      "User": "",
+      "AttachStdin": false,
+      "AttachStdout": true,
+      "AttachStderr": true,
+      "ExposedPorts": {
+        "25564/tcp": {}
+      },
+      "Tty": false,
+      "OpenStdin": false,
+      "StdinOnce": false,
+      "Env": [
+        "PORT_GAME_START=26000",
+        "PORT_BEDROCK_START=20000",
+        "DATA_DIR_HOST=/opt/msm/data",
+        "OWNER_KEY=an owner value",
+        "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+        "NODE_VERSION=24.24.0",
+        "YARN_VERSION=1.22.22",
+        "NODE_ENV=production",
+        "MSM_SKIP_POSTINSTALL=1",
+        "DATA_DIR=/data",
+        "PANEL_HOST=0.0.0.0",
+        "PANEL_PORT=25564",
+        "MDM_PATH=/opt/mdm",
+        "LOG_PRETTY=false",
+        "IMAGE_DEFAULT=0.15.0"
+      ],
+      "Cmd": ["node", "src/server.js"],
+      "Healthcheck": {
+        "Test": ["CMD-SHELL", "wget -q -O /dev/null \"http://127.0.0.1:${PANEL_PORT}/healthz\" || exit 1"],
+        "Interval": 30000000000,
+        "Timeout": 5000000000,
+        "StartPeriod": 15000000000
+      },
+      "Image": "ghcr.io/anefzaoui/minecraft-server-manager:latest",
+      "Volumes": {
+        "/data": {}
+      },
+      "WorkingDir": "/app",
+      "Entrypoint": ["docker-entrypoint.sh"],
+      "OnBuild": null,
+      "Labels": {
+        "image.version": "0.15.0",
+        "org.opencontainers.image.revision": "0123456789012345678901234567890123456789",
+        "owner.label": "kept"
+      },
+      "StopTimeout": 25
+    },
+    "NetworkSettings": {
+      "Bridge": "",
+      "SandboxID": "30534e4e865f9ec9f94a9a0319d82b235c1cf2c87023e63868936994161c650c",
+      "SandboxKey": "/var/run/docker/netns/30534e4e865f",
+      "Ports": {
+        "25564/tcp": [
+          {
+            "HostIp": "127.0.0.1",
+            "HostPort": "25564"
+          }
+        ]
+      },
+      "HairpinMode": false,
+      "LinkLocalIPv6Address": "",
+      "LinkLocalIPv6PrefixLen": 0,
+      "SecondaryIPAddresses": null,
+      "SecondaryIPv6Addresses": null,
+      "EndpointID": "",
+      "Gateway": "",
+      "GlobalIPv6Address": "",
+      "GlobalIPv6PrefixLen": 0,
+      "IPAddress": "",
+      "IPPrefixLen": 0,
+      "IPv6Gateway": "",
+      "MacAddress": "",
+      "Networks": {
+        "proxy-net": {
+          "IPAMConfig": null,
+          "Links": null,
+          "Aliases": ["panel-alias"],
+          "MacAddress": "fe:28:71:c4:42:1a",
+          "DriverOpts": null,
+          "GwPriority": 0,
+          "NetworkID": "6dd0e1327dad0d4f3263f2c0637c7e0b748105f8c4d9a21585e804482273f1d2",
+          "EndpointID": "44bd699596326ab42e10057c971f96e6b91a730ba914bc1cf357f8864b0aff41",
+          "Gateway": "172.24.0.1",
+          "IPAddress": "172.24.0.3",
+          "IPPrefixLen": 16,
+          "IPv6Gateway": "",
+          "GlobalIPv6Address": "",
+          "GlobalIPv6PrefixLen": 0,
+          "DNSNames": ["minecraft-server-manager", "panel-alias", "9b7dfbeea06e"]
+        },
+        "second-net": {
+          "IPAMConfig": {
+            "IPv4Address": "172.31.99.77"
+          },
+          "Links": null,
+          "Aliases": ["second-alias"],
+          "MacAddress": "36:e0:a3:95:22:1e",
+          "DriverOpts": {},
+          "GwPriority": 0,
+          "NetworkID": "75122b6a861b4305254dee82df1a8df2f559a8d0f351f1a8a14f59e866c48b92",
+          "EndpointID": "3e645c486b57c420458775a8313fe6e1baf339cef345116a2d5d1aa1723d040d",
+          "Gateway": "172.31.99.1",
+          "IPAddress": "172.31.99.77",
+          "IPPrefixLen": 24,
+          "IPv6Gateway": "",
+          "GlobalIPv6Address": "",
+          "GlobalIPv6PrefixLen": 0,
+          "DNSNames": ["minecraft-server-manager", "second-alias", "9b7dfbeea06e"]
+        }
+      }
+    }
+  },
+  "image": {
+    "Id": "sha256:91f45b436092485579071d0f0af0640e4f1d6abb2c6226fccf20376cfa8c7094",
+    "RepoTags": ["ghcr.io/anefzaoui/minecraft-server-manager:latest"],
+    "RepoDigests": [
+      "ghcr.io/anefzaoui/minecraft-server-manager@sha256:c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4"
+    ],
+    "Config": {
+      "Hostname": "",
+      "Domainname": "",
+      "User": "",
+      "AttachStdin": false,
+      "AttachStdout": false,
+      "AttachStderr": false,
+      "ExposedPorts": {
+        "25564/tcp": {}
+      },
+      "Tty": false,
+      "OpenStdin": false,
+      "StdinOnce": false,
+      "Env": [
+        "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+        "NODE_VERSION=24.24.0",
+        "YARN_VERSION=1.22.22",
+        "NODE_ENV=production",
+        "MSM_SKIP_POSTINSTALL=1",
+        "DATA_DIR=/data",
+        "PANEL_HOST=0.0.0.0",
+        "PANEL_PORT=25564",
+        "MDM_PATH=/opt/mdm",
+        "LOG_PRETTY=false",
+        "IMAGE_DEFAULT=0.15.0"
+      ],
+      "Cmd": ["node", "src/server.js"],
+      "Healthcheck": {
+        "Test": ["CMD-SHELL", "wget -q -O /dev/null \"http://127.0.0.1:${PANEL_PORT}/healthz\" || exit 1"],
+        "Interval": 30000000000,
+        "Timeout": 5000000000,
+        "StartPeriod": 15000000000
+      },
+      "ArgsEscaped": true,
+      "Image": "",
+      "Volumes": {
+        "/data": {}
+      },
+      "WorkingDir": "/app",
+      "Entrypoint": ["docker-entrypoint.sh"],
+      "OnBuild": null,
+      "Labels": {
+        "image.version": "0.15.0",
+        "org.opencontainers.image.revision": "0123456789012345678901234567890123456789"
+      }
+    }
+  }
+}

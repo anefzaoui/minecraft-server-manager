@@ -455,6 +455,9 @@ async function listContent(serverId) {
   return items.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** Of what listContent() gave: the mods Update All updates, which is what the page names before it. */
+const waitingUpdates = (items) => items.filter((m) => m.updateAvailable && m.source === 'overlay' && !m.missing);
+
 /** The setting that keeps single mods of this server's pack out, or null when its installer has none. */
 function excludeVariable(server) {
   if (server.type === 'AUTO_CURSEFORGE') return 'CF_EXCLUDE_MODS';
@@ -900,6 +903,55 @@ async function resolveDownload(serverId, input, { kind, ignoreVersion = false } 
 }
 
 /**
+ * The entry of a build that was just put into the server's folder. When it took the
+ * place of another one under the same file name, the entry says what the library knows
+ * of the new one (no version is better than the old one's), and what was meant for the
+ * old build goes: the update on offer, the build to go back to, and the note on why an
+ * update waits.
+ */
+function listInstalled(serverId, lib, filename, kind) {
+  const old = db.get(
+    'SELECT id, library_id FROM server_content WHERE server_id = ? AND filename = ?',
+    serverId,
+    filename
+  );
+  if (!old) {
+    db.run(
+      `INSERT INTO server_content (id, server_id, library_id, kind, managed_by, name, filename, version, icon_url)
+       VALUES (?, ?, ?, ?, 'overlay', ?, ?, ?, ?)`,
+      `sc_${nanoid(8)}`,
+      serverId,
+      lib.id,
+      kind,
+      lib.name,
+      filename,
+      lib.version,
+      lib.icon_url
+    );
+    return;
+  }
+  db.run(
+    'UPDATE server_content SET library_id = ?, name = ?, version = ?, icon_url = ? WHERE id = ?',
+    lib.id,
+    lib.name,
+    lib.version,
+    lib.icon_url,
+    old.id
+  );
+  if (old.library_id === lib.id) return;
+  db.run(
+    `UPDATE server_content SET previous_library_id = NULL, previous_version = NULL, previous_at = NULL,
+       auto_state = NULL, auto_version = NULL, auto_detail = NULL WHERE id = ?`,
+    old.id
+  );
+  db.run(
+    `UPDATE update_checks SET latest_version = NULL, latest_name = NULL, changelog_url = NULL
+      WHERE subject_type = 'content' AND subject_id = ?`,
+    old.id
+  );
+}
+
+/**
  * Install an already-resolved download (URL + metadata) as an overlay.
  * The shared tail of every install path: library download → quota check →
  * link into the server dir → server_content row → event. Used directly by
@@ -918,21 +970,7 @@ async function installResolved(
   indexer.assertUnderQuota(server, lib.size_bytes);
   const { filename } = await library.installToServer(lib.id, serverId, contentDir(server, kind));
 
-  const id = `sc_${nanoid(8)}`;
-  db.run(
-    `INSERT INTO server_content (id, server_id, library_id, kind, managed_by, name, filename, version, icon_url)
-     VALUES (?, ?, ?, ?, 'overlay', ?, ?, ?, ?)
-     ON CONFLICT(server_id, filename) DO UPDATE SET library_id = excluded.library_id, version = excluded.version,
-       previous_library_id = NULL, previous_version = NULL, previous_at = NULL`,
-    id,
-    serverId,
-    lib.id,
-    kind,
-    lib.name,
-    filename,
-    lib.version,
-    lib.icon_url
-  );
+  listInstalled(serverId, lib, filename, kind);
   // ignoreVersion is only ever set by the single-URL install path; bulk zip
   // imports call this without it, so their override flags stay false.
   // meta.mcVersions/meta.loaders are only set for modrinth sources (curseforge
@@ -1153,57 +1191,6 @@ async function swapOverlayBuild(serverId, row, lib) {
     row.id
   );
   return { filename };
-}
-
-/**
- * After a restore: a mod updated since that backup has its old jar back, while
- * its row still names the newer one. Point the row at the jar that is there.
- * Otherwise the next pack update would put the newer jar beside it, and a
- * loader refuses to start with the same mod twice.
- * @param {string} serverId
- * @returns {number} how many rows changed
- */
-function followRestoredFiles(serverId) {
-  const server = serversService.getServer(serverId);
-  if (!server) return 0;
-  const fileOf = (kind, name) => {
-    const abs = dataPath('servers', serverId, contentDir(server, kind), name);
-    if (fs.existsSync(abs)) return 'on';
-    return fs.existsSync(`${abs}.disabled`) ? 'off' : null;
-  };
-  const rows = db.all(
-    `SELECT sc.id, sc.kind, sc.filename, lf.platform, lf.project_id
-       FROM server_content sc JOIN library_files lf ON lf.id = sc.library_id
-      WHERE sc.server_id = ? AND sc.managed_by = 'overlay' AND lf.project_id IS NOT NULL`,
-    serverId
-  );
-  const taken = new Set(rows.map((r) => r.filename));
-  let changed = 0;
-  for (const row of rows) {
-    if (fileOf(row.kind, row.filename)) continue;
-    const there = db
-      .all(
-        'SELECT * FROM library_files WHERE platform = ? AND project_id = ? ORDER BY created_at DESC',
-        row.platform,
-        row.project_id
-      )
-      .find((lib) => !taken.has(lib.filename) && fileOf(row.kind, lib.filename));
-    if (!there) continue;
-    db.run(
-      `UPDATE server_content SET library_id = ?, filename = ?, version = ?, enabled = ?,
-         previous_library_id = NULL, previous_version = NULL, previous_at = NULL,
-         auto_state = NULL, auto_version = NULL, auto_detail = NULL
-        WHERE id = ?`,
-      there.id,
-      there.filename,
-      there.version,
-      fileOf(row.kind, there.filename) === 'on' ? 1 : 0,
-      row.id
-    );
-    taken.add(there.filename);
-    changed += 1;
-  }
-  return changed;
 }
 
 /** Tell automatic updates to leave one overlay mod alone, or to include it again. */
@@ -1540,19 +1527,7 @@ async function installLocalContent(
   );
   indexer.assertUnderQuota(server, lib.size_bytes);
   const { filename: installed } = await library.installToServer(lib.id, serverId, contentDir(server, targetKind));
-  db.run(
-    `INSERT INTO server_content (id, server_id, library_id, kind, managed_by, name, filename, version, icon_url)
-     VALUES (?, ?, ?, ?, 'overlay', ?, ?, ?, ?)
-     ON CONFLICT(server_id, filename) DO UPDATE SET library_id = excluded.library_id`,
-    `sc_${nanoid(8)}`,
-    serverId,
-    lib.id,
-    targetKind,
-    lib.name,
-    installed,
-    lib.version,
-    lib.icon_url
-  );
+  listInstalled(serverId, lib, installed, targetKind);
   if (excludeToken) excludePackMod(serverId, excludeToken, { actor });
   recordEvent({
     serverId,
@@ -1578,12 +1553,12 @@ module.exports = {
   setIgnoredUpdate,
   setUpdatePinned,
   applyOverlayUpdate,
+  waitingUpdates,
   resolveDownload,
   buildRef,
   swapOverlayBuild,
   revertOverlayUpdate,
   reapplyOverlay,
-  followRestoredFiles,
   packManifestIndex,
   contentDir,
   contentKindOf,

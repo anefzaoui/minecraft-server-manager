@@ -100,10 +100,10 @@ test('pinning a mod: operators and admins may, a viewer may not, and the Mods ta
   const row = () => db.get("SELECT update_pinned FROM server_content WHERE id = 'c_l'").update_pinned;
   assert.equal((await pin(cookies.viewer, true)).status, 403);
   assert.equal(row(), 0);
-  assert.match((await get(`/servers/${A}/mods`)).text, /data-mod-pin="true"/);
+  assert.match((await get(`/servers/${A}/mods`)).text, /data-can-pin="true"/);
   assert.equal((await pin(cookies.operator, true)).status, 200);
   assert.equal(row(), 1);
-  assert.match((await get(`/servers/${A}/mods`)).text, /data-mod-pin="false"/);
+  assert.match((await get(`/servers/${A}/mods`)).text, /data-pinned="true"/);
   assert.equal((await pin(cookies.admin, false)).status, 200);
   assert.equal(row(), 0);
   assert.equal(

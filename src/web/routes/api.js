@@ -30,6 +30,7 @@ const dockerSpec = require('../../services/dockerSpec');
 const consoleCommands = require('../../services/consoleCommands');
 const { dockerOverridesSchema, requireAdminForOverrides } = require('./dockerOverridesSchema');
 const { newServerPortsSchema, newServerPorts } = require('./newServerPorts');
+const statusRank = require('../statusRank');
 const crypto = require('node:crypto');
 const { matchesImageType, imageDimensions } = require('../../utils/sniffImage');
 const { sanitizeSvg } = require('../../utils/svgSanitize');
@@ -402,6 +403,7 @@ router.get('/servers/live', (req, res) => {
     const e = all[row.id] || {};
     out[row.id] = {
       status: row.status,
+      rank: statusRank(row.status),
       cpuPct: e.stats ? e.stats.cpuPct : null,
       memUsedMb: e.stats ? Math.round(e.stats.memUsedBytes / 1024 / 1024) : null,
       players: e.players ? { online: e.players.online, max: e.players.max, names: e.players.names } : null,
@@ -690,15 +692,30 @@ router.get('/settings', (req, res) => {
   });
 });
 
-// ---- Panel self-update check ("Update MSM"). Admin-only, on-demand: the
-// Settings page never hits GitHub at render - the button triggers this GET.
+// ---- The panel's own version: what there is, and changing to it. Admin-only, on-demand:
+// the Settings page never hits GitHub at render - the button triggers the first GET.
 router.get(
   '/settings/panel-update',
   requireRoleKeys('admin'),
   asyncHandler(async (req, res, next) => {
-    res.json({ ok: true, update: await panelUpdate.checkLatest({ refresh: req.query.refresh === '1' }) });
+    res.json({ ok: true, ...(await selfUpdate.overview({ refresh: req.query.refresh === '1' })) });
   })
 );
+router.get('/settings/panel-update/status', requireRoleKeys('admin'), (req, res) => {
+  res.json({ ok: true, ...selfUpdate.status() });
+});
+router.post(
+  '/settings/panel-update',
+  requireRoleKeys('admin'),
+  asyncHandler(async (req, res, next) => {
+    const wanted = z.object({ version: z.string().max(20), snapshot: z.string().max(200).nullish() }).parse(req.body);
+    res.json({ ok: true, taskId: await selfUpdate.start(wanted, { actor: req.user.username }) });
+  })
+);
+router.delete('/settings/panel-update/result', requireRoleKeys('admin'), (req, res) => {
+  selfUpdate.dismissResult();
+  res.json({ ok: true });
+});
 
 // ---- Defaults for new servers (admin-configured wizard/blueprint pre-fills) ----
 router.get('/settings/defaults', (req, res) => {
@@ -1024,7 +1041,7 @@ const packs = require('../../services/packs');
 const upgrade = require('../../updates/upgrade');
 const checker = require('../../updates/checker');
 const backups = require('../../services/backups');
-const panelUpdate = require('../../services/panelUpdate');
+const selfUpdate = require('../../services/selfUpdate');
 
 router.post(
   '/packs/resolve',
@@ -1735,6 +1752,7 @@ router.post(
 
 // ---- Schedules ----
 const scheduler = require('../../services/scheduler');
+const { cronText } = require('../../utils/cronText');
 
 // Validate a cron expression and preview the next 3 runs.
 router.get('/schedules/preview', (req, res) => {
@@ -1743,10 +1761,14 @@ router.get('/schedules/preview', (req, res) => {
     if (!expr) throw new Error('Empty expression');
     const { Cron } = require('croner');
     const runs = new Cron(expr, { timezone: settingsService.getTimezone() }).nextRuns(3).map((d) => d.toISOString());
-    res.json({ ok: true, cron: expr, runs });
+    res.json({ ok: true, cron: expr, text: cronText(expr), runs });
   } catch (err) {
     logger.debug('Rejected an invalid cron expression.', { cron: expr, reason: err.message });
-    res.status(400).json({ ok: false, error: `Invalid cron expression: ${err.message}` });
+    res.status(400).json({
+      ok: false,
+      error:
+        'That is not a valid cron expression. Use five fields: minute, hour, day of the month, month, and weekday.',
+    });
   }
 });
 
@@ -1777,18 +1799,18 @@ function requireScheduleAccess(req, serverId, taskType) {
   }
 }
 
+const scheduleInput = z.object({
+  serverId: z.string().trim().max(40).nullable().optional(),
+  taskType: z.enum(TASK_TYPE_KEYS),
+  cron: z.string().trim().min(5).max(60),
+  payload: z.record(z.string(), z.any()).optional(),
+  enabled: z.coerce.boolean().optional(),
+});
+
 router.post(
   '/schedules',
   asyncHandler((req, res, next) => {
-    const input = z
-      .object({
-        serverId: z.string().trim().max(40).nullable().optional(),
-        taskType: z.enum(TASK_TYPE_KEYS),
-        cron: z.string().trim().min(5).max(60),
-        payload: z.record(z.string(), z.any()).optional(),
-        enabled: z.coerce.boolean().optional(),
-      })
-      .parse(req.body);
+    const input = scheduleInput.parse(req.body);
     requireScheduleAccess(req, input.serverId || null, input.taskType);
     const scoped = scheduler.TASK_TYPES[input.taskType] && scheduler.TASK_TYPES[input.taskType].serverScoped;
     res.status(201).json({
@@ -1815,6 +1837,26 @@ router.post(
     if (job) requireScheduleAccess(req, job.server_id, job.task_type);
     scheduler.setEnabled(req.params.id, enabled, { actor: req.user.username });
     res.json({ ok: true });
+  })
+);
+
+// Changed in place: the schedule keeps its id, its last run, and its history.
+router.put(
+  '/schedules/:id',
+  asyncHandler((req, res, next) => {
+    const input = scheduleInput.parse(req.body);
+    const job = db.get('SELECT server_id, task_type FROM schedules WHERE id = ?', req.params.id);
+    if (!job) throw httpError(404, 'This schedule no longer exists. Refresh the page.');
+    // Both what it is now and what it becomes.
+    requireScheduleAccess(req, job.server_id, job.task_type);
+    requireScheduleAccess(req, input.serverId || null, input.taskType);
+    const { serverScoped } = scheduler.TASK_TYPES[input.taskType];
+    const schedule = scheduler.updateSchedule(
+      req.params.id,
+      { ...input, serverId: serverScoped ? input.serverId || null : null },
+      { actor: req.user.username }
+    );
+    res.json({ ok: true, schedule });
   })
 );
 
@@ -1846,7 +1888,7 @@ router.get(
   '/storage/largest-files',
   requireRoleKeys('admin'),
   asyncHandler(async (req, res) => {
-    const files = (await storageCleanup.largestFiles({ top: 15, maxScan: 3000 }).catch(() => [])).map((f) => ({
+    const files = (await storageCleanup.largestFiles({ top: 50, maxScan: 3000 }).catch(() => [])).map((f) => ({
       ...f,
       link: `/files?path=${encodeURIComponent(f.path.split('/').slice(0, -1).join('/'))}`,
     }));
@@ -2657,20 +2699,17 @@ router.post(
   asyncHandler((req, res, next) => {
     const server = requireServer(req.params.id);
     const actor = req.user.username;
+    // The mods the person was asked about. Without them (another client), all that wait.
+    const { files } = z
+      .object({ files: z.array(z.string().min(1).max(300)).max(5000).optional() })
+      .parse(req.body || {});
     const taskId = tasks.run(
       `Updating mods on ${server.display_name}…`,
       { serverId: server.id, actor, changesFiles: true },
       async (t) => {
-        const rows = db.all(
-          `SELECT sc.id, sc.name
-             FROM server_content sc
-             JOIN library_files lf ON lf.id = sc.library_id
-             JOIN update_checks uc ON uc.subject_type = 'content' AND uc.subject_id = sc.id
-            WHERE sc.server_id = ? AND sc.managed_by = 'overlay' AND lf.project_id IS NOT NULL
-              AND uc.latest_name IS NOT NULL AND uc.latest_name != sc.version
-              AND (sc.ignored_update_version IS NULL OR sc.ignored_update_version != uc.latest_name)`,
-          server.id
-        );
+        const rows = mods
+          .waitingUpdates(await mods.listContent(server.id))
+          .filter((mod) => !files || files.includes(mod.file));
         const updated = [];
         const failed = [];
         for (const row of rows) {
@@ -2968,12 +3007,13 @@ router.post(
 
 // ---- Events: export, excerpts, retention ----
 
-function sendEventExport(req, res, serverId) {
+function sendEventExport(req, res, serverId, filter = null) {
   const { filename, contentType, body } = eventsService.exportEvents(serverId, {
     format: req.query.format,
-    q: String(req.query.q || '').trim(),
+    q: filter ? '' : String(req.query.q || '').trim(),
     type: String(req.query.type || '').trim(),
     forUser: req.user,
+    filter,
   });
   res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
   res.type(contentType).send(body);
@@ -2987,7 +3027,10 @@ router.get(
   requireRoleKeys('admin', 'operator'),
   require('../middleware/auth').rejectCrossSiteGet,
   asyncHandler((req, res, next) => {
-    sendEventExport(req, res, String(req.query.server || '') || null);
+    // The same address as the Activity page, so a file holds what the page lists.
+    const { activityChoices, readActivityQuery } = require('../../events/activityQuery');
+    const known = { ...activityChoices(req.user), timeZone: settingsService.getTimezone() };
+    sendEventExport(req, res, String(req.query.server || '') || null, readActivityQuery(req.query, known));
   })
 );
 

@@ -1,4 +1,5 @@
 // Live console: WebSocket log stream + RCON command bar with history.
+import { fieldError } from '../lib/forms.js';
 import { toast } from '../lib/toast.js';
 import { friendlyError } from '../lib/errors.js';
 import { setBusy, withBusy } from '../lib/loading.js';
@@ -24,6 +25,9 @@ function init(serverId) {
   log.scrollTop = log.scrollHeight;
 
   // ---- "Announce as" label: attribute panel console commands in game chat ----
+  document
+    .getElementById('console-label')
+    ?.addEventListener('keydown', (e) => e.key === 'Enter' && document.getElementById('console-label-save').click());
   document.getElementById('console-label-save')?.addEventListener('click', (e) =>
     withBusy(e.currentTarget, 'Saving…', async () => {
       const label = document.getElementById('console-label').value.trim();
@@ -218,7 +222,7 @@ function init(serverId) {
       try {
         re = new RegExp(q.slice(1, -1), 'i');
       } catch {
-        return () => true;
+        return () => true; // checkPattern() has said so beside the field
       }
       return (el) => re.test(el.textContent);
     }
@@ -231,10 +235,27 @@ function init(serverId) {
     el.classList.toggle('hidden', !filters[el.dataset.level] || !matches(el) || noisy);
   }
 
+  /** A half-typed /( or /[ hides nothing, so say why. */
+  function checkPattern() {
+    const q = filterInput?.value.trim() || '';
+    let bad = false;
+    if (/^\/.+\/$/.test(q)) {
+      try {
+        new RegExp(q.slice(1, -1));
+      } catch {
+        bad = true;
+      }
+    }
+    const problem = bad ? 'This regular expression is not complete, so every line is shown.' : '';
+    filterInput?.setCustomValidity(problem); // or lib/forms.js takes the sentence away with the next key
+    if (filterInput) fieldError(filterInput, problem);
+  }
+
   function refilter() {
     const matches = makeMatcher();
     log.querySelectorAll('[data-level]').forEach((el) => applyVisibility(el, matches));
     syncNoMatch();
+    if (autoScroll) log.scrollTop = log.scrollHeight; // lines came or went: stay with the newest
   }
 
   // Filters hiding every line left a silent black box, indistinguishable from
@@ -249,9 +270,13 @@ function init(serverId) {
         note = document.createElement('div');
         note.dataset.consoleNomatch = '';
         note.className = 'py-2 text-center text-stone-500';
-        note.textContent = 'No lines match the current filters.';
         log.appendChild(note);
       }
+      // A quiet server: everything in the log is the panel's own checks.
+      const onlyNoise = hideRconNoise && !filterInput?.value.trim() && Object.values(filters).every(Boolean);
+      note.textContent = onlyNoise
+        ? "Nothing new lately. Only the panel's own connection lines, which Hide Console Noise leaves out."
+        : 'No lines match the current filters.';
     } else if (note) {
       note.remove();
     }
@@ -334,7 +359,7 @@ function init(serverId) {
         disconnectNote = document.createElement('div');
         disconnectNote.className = 'text-gold-300';
         disconnectNote.textContent = streamEnded
-          ? '[panel/WARN]: Server is stopped. Watching for it to start again…'
+          ? '[panel/WARN]: The server is not running. Watching for it to start again…'
           : '[panel/WARN]: Log stream disconnected. Reconnecting…';
         log.appendChild(disconnectNote);
         if (autoScroll) log.scrollTop = log.scrollHeight;
@@ -357,9 +382,21 @@ function init(serverId) {
   // Pause auto-scroll when the user scrolls up; resume at bottom.
   log.addEventListener('scroll', () => {
     autoScroll = log.scrollTop + log.clientHeight >= log.scrollHeight - 24;
+    if (latestBtn) latestBtn.inert = autoScroll;
+  });
+  const latestBtn = root.querySelector('[data-console-latest]');
+  latestBtn?.addEventListener('click', () => {
+    // At once: a glide over thousands of lines would never catch up with new ones.
+    autoScroll = true;
+    log.scrollTop = log.scrollHeight;
+    (input?.offsetParent ? input : log).focus({ preventScroll: true });
   });
 
-  if (filterInput) filterInput.addEventListener('input', refilter);
+  if (filterInput)
+    filterInput.addEventListener('input', () => {
+      checkPattern();
+      refilter();
+    });
   document.querySelectorAll('[data-level-filter]').forEach((cb) => {
     cb.addEventListener('change', () => {
       filters[cb.dataset.levelFilter] = cb.checked;
@@ -390,17 +427,34 @@ function init(serverId) {
   function ackPending() {
     if (pendingAcks.length) pendingAcks[0]();
   }
+  /** No answer is coming any more: say which command that is about, and give it back. */
   function ackAllPending() {
+    const lost = pendingAcks.map((entry) => entry.command);
     while (pendingAcks.length) pendingAcks[0]();
+    if (!lost.length || (streamEnded && lost.every((command) => /^(minecraft:)?stop$/i.test(command)))) return;
+    const which = lost.length === 1 ? `"${lost[0]}"` : `the last ${lost.length} commands`;
+    appendLine(`[panel/WARN]: The connection was lost before an answer came, so ${which} may not have run.`);
+    toast(
+      `The connection was lost before an answer came, so ${which} may not have run. Check before you send it again.`,
+      {
+        kind: 'warn',
+        timeout: 12000,
+      }
+    );
+    if (input && !input.value) input.value = lost.at(-1);
   }
 
   const sendBtn = document.getElementById('console-send');
 
+  /** True when it went out: what was typed stays in the field otherwise. */
   function send(command, trigger) {
     if (!ws || ws.readyState !== WebSocket.OPEN) {
-      toast('Console not connected yet.', { kind: 'error' });
-      return;
+      toast('The console is not connected yet. Please try again in a moment.', { kind: 'error' });
+      return false;
     }
+    // The UI advertises slash-less input (the decorative "/" prefix box) -
+    // honor a habitual "/list" instead of sending it verbatim.
+    command = command.replace(/^\//, '');
     if (trigger) {
       const restore = setBusy(trigger);
       const entry = () => {
@@ -409,16 +463,15 @@ function init(serverId) {
         const i = pendingAcks.indexOf(entry);
         if (i !== -1) pendingAcks.splice(i, 1);
       };
+      entry.command = command;
       const timer = setTimeout(entry, 15000);
       pendingAcks.push(entry);
     }
-    // The UI advertises slash-less input (the decorative "/" prefix box) -
-    // honor a habitual "/list" instead of sending it verbatim.
-    command = command.replace(/^\//, '');
     ws.send(JSON.stringify({ kind: 'cmd', command }));
     if (history[history.length - 1] !== command) history.push(command); // no dupes back-to-back
     historyIdx = history.length;
     closeSuggestions();
+    return true;
   }
 
   const suggestionBox = root.querySelector('[data-console-suggestions]');
@@ -587,8 +640,7 @@ function init(serverId) {
     input.addEventListener('blur', () => setTimeout(closeSuggestions, 120));
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && input.value.trim()) {
-        send(input.value.trim(), sendBtn);
-        input.value = '';
+        if (send(input.value.trim(), sendBtn)) input.value = '';
       } else if (e.key === 'ArrowUp') {
         if (!suggestionBox?.classList.contains('hidden') && suggestionItems.length) {
           setActiveSuggestion(activeSuggestion - 1);
@@ -616,10 +668,8 @@ function init(serverId) {
   }
   if (sendBtn)
     sendBtn.addEventListener('click', () => {
-      if (input.value.trim()) {
-        send(input.value.trim(), sendBtn);
-        input.value = '';
-      }
+      if (!input.value.trim()) input.focus();
+      else if (send(input.value.trim(), sendBtn)) input.value = '';
     });
   document.querySelectorAll('[data-quick-cmd]').forEach((chip) => {
     chip.addEventListener('click', () => send(chip.dataset.quickCmd, chip));

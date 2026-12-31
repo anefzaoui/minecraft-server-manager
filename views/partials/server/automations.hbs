@@ -2,7 +2,7 @@
   <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start">
     <div class="min-w-0 flex-1">
       <h3 class="flex items-center gap-2 font-semibold">{{{icon 'workflow' 'size-4 text-link'}}} Automations</h3>
-      <p class="mt-1 max-w-prose text-sm text-ink-faint">
+      <p class="mt-1 max-w-prose text-sm text-ink-soft">
         When something happens on this server, the panel does something for you.
         For things at a set time, such as a nightly backup, use <a class="text-link hover:underline" href="/schedules">Schedules</a>.
       </p>
@@ -13,9 +13,14 @@
   </div>
 
   {{#if automations.length}}
+    {{#if (eq server.status 'sleeping')}}
+      <p class="notice notice-info mb-4 max-w-prose text-sm">The server is asleep, and automations don't wake it. Backups and Discord messages still happen. A restart or a console command is skipped until somebody joins.</p>
+    {{/if}}
+    <div data-cards data-cards-noun="automation|automations">
+    {{#if (gt automations.length 7)}}{{> cards-bar many='automations'}}{{/if}}
     <ul class="space-y-3">
       {{#each automations}}
-        <li class="card p-4" data-am-row data-id="{{id}}">
+        <li class="card p-4" data-am-row data-id="{{id}}" data-card data-search="{{sentence}} {{text}} {{command}}">
           <div class="flex items-start gap-3">
             <div class="min-w-0 flex-1">
               <p class="text-xs text-ink-faint">{{when}}</p>
@@ -41,15 +46,16 @@
             {{else}}<span>It has not run yet.</span>{{/if}}
             {{#if canEdit}}
               <span class="ml-auto flex gap-1">
-                <button type="button" class="btn btn-ghost btn-sm" data-am-test>{{{icon 'play' 'size-3.5'}}} Test</button>
-                <button type="button" class="btn btn-ghost btn-sm" data-am-edit data-tip="Edit this automation." aria-label="Edit">{{{icon 'pencil' 'size-3.5'}}}</button>
-                <button type="button" class="btn btn-ghost btn-sm text-danger" data-am-delete data-tip="Delete this automation." aria-label="Delete">{{{icon 'trash-2' 'size-3.5'}}}</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-am-test aria-label="Test: {{sentence}}">{{{icon 'play' 'size-3.5'}}} Test</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-am-edit data-tip="Edit this automation." aria-label="Edit: {{sentence}}">{{{icon 'pencil' 'size-3.5'}}}</button>
+                <button type="button" class="btn btn-ghost btn-sm text-danger" data-am-delete data-tip="Delete this automation." aria-label="Delete: {{sentence}}">{{{icon 'trash-2' 'size-3.5'}}}</button>
               </span>
             {{/if}}
           </div>
         </li>
       {{/each}}
     </ul>
+    </div>
 
     {{#if automationEvents.length}}
       <div class="card mt-6 p-4">

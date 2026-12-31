@@ -1,3 +1,8 @@
+import { enhanceCards } from '../lib/cardList.js';
+import { fieldError } from '../lib/forms.js';
+import { jsonProblem } from '../lib/jsonProblem.js';
+import { withBusy } from '../lib/loading.js';
+import { foldText, searchTerms } from '../lib/tableModel.js';
 import { toast } from '../lib/toast.js';
 import { friendlyError } from '../lib/errors.js';
 import { openModal } from '../lib/modal.js';
@@ -6,9 +11,10 @@ import { confirmDialog } from '../lib/confirm.js';
 import { runTask } from '../lib/progress.js';
 
 const root = document.querySelector('[data-mod-configs]');
+enhanceCards(document.querySelector('[data-cards]'));
 root?.addEventListener('click', (event) => {
   const button = event.target.closest('[data-open-mod-config]');
-  if (button) openConfig(button.dataset.path);
+  if (button) withBusy(button, () => openConfig(button.dataset.path));
 });
 
 async function request(url, options) {
@@ -106,19 +112,25 @@ function flatten(value, path, fields, descriptions = {}) {
 function showEditor(filePath, original, descriptions) {
   const extension = `.${filePath.split('.').pop().toLowerCase()}`;
   let parsed = parseConfig(original, extension, descriptions);
+  const isJson = Boolean(parsed) && parsed.kind === 'json'; // a file that was no valid JSON to begin with may stay so
+  const problem = () => (isJson ? jsonProblem(raw.value, { comments: extension === '.jsonc' }) : '');
   const dialog = document.createElement('div');
   dialog.innerHTML = `
     <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-      <p class="min-w-0 truncate font-mono text-xs text-ink-faint">${escapeHtml(filePath)}</p>
-      <div class="flex gap-1" role="group" aria-label="Editor mode">
-        <button type="button" class="btn btn-sm" data-mode="form" ${parsed ? '' : 'disabled'}>Form</button>
-        <button type="button" class="btn btn-sm btn-ghost" data-mode="raw">Raw</button>
+      <p class="min-w-0 font-mono text-xs text-ink-faint [overflow-wrap:anywhere]">${escapeHtml(filePath)}</p>
+      <div class="seg" role="group" aria-label="Editor mode">
+        <button type="button" class="seg-btn" data-mode="form" ${parsed ? '' : 'disabled'}>Form</button>
+        <button type="button" class="seg-btn" data-mode="raw">Raw</button>
       </div>
     </div>
-    <div class="grid gap-2" data-editor-form>${parsed ? renderFields(parsed) : '<p class="help">This format could not be safely rendered as fields. Use raw view to edit the file.</p>'}</div>
-    <textarea class="input hidden min-h-80 w-full resize-y font-mono text-xs" data-editor-raw spellcheck="false"></textarea>
+    <div data-editor-form>${renderForm(parsed)}</div>
+    <div data-editor-raw-box>
+      ${parsed ? '' : `<p class="help mb-2 mt-0">${NO_FORM}</p>`}
+      <textarea class="input min-h-80 w-full resize-y font-mono text-xs" data-editor-raw spellcheck="false" aria-label="File contents"></textarea>
+    </div>
     <p class="help mt-3">Some settings only take effect after the server restarts.</p>`;
   const raw = dialog.querySelector('[data-editor-raw]');
+  const rawBox = dialog.querySelector('[data-editor-raw-box]');
   const form = dialog.querySelector('[data-editor-form]');
   let mode = parsed ? 'form' : 'raw';
   raw.value = original;
@@ -127,12 +139,18 @@ function showEditor(filePath, original, descriptions) {
   dialog.querySelectorAll('[data-mode]').forEach((button) =>
     button.addEventListener('click', () => {
       if (button.dataset.mode === mode) return;
-      if (mode === 'form') raw.value = serialize(parsed, dialog);
-      else if (parsed) {
-        parsed = parseConfig(raw.value, extension, descriptions);
-        form.innerHTML = parsed
-          ? renderFields(parsed)
-          : '<p class="help">This format could not be safely rendered as fields. Use raw view to edit the file.</p>';
+      if (mode === 'form') {
+        if (!numbersFit(form)) return;
+        raw.value = serialize(parsed, dialog);
+      } else {
+        const next = parseConfig(raw.value, extension, descriptions);
+        if (!next) {
+          sayRawIsWrong();
+          return; // the text stays in sight, with what is wrong with it
+        }
+        fieldError(raw);
+        parsed = next;
+        form.innerHTML = renderForm(parsed);
       }
       mode = button.dataset.mode;
       syncMode();
@@ -140,13 +158,24 @@ function showEditor(filePath, original, descriptions) {
   );
 
   function syncMode() {
-    raw.classList.toggle('hidden', mode !== 'raw');
+    rawBox.classList.toggle('hidden', mode !== 'raw');
     form.classList.toggle('hidden', mode !== 'form');
-    dialog.querySelectorAll('[data-mode]').forEach((button) => {
-      button.classList.toggle('btn-ghost', button.dataset.mode !== mode);
-      button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
-    });
+    dialog
+      .querySelectorAll('[data-mode]')
+      .forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.mode === mode)));
   }
+
+  function sayRawIsWrong() {
+    const none = isJson
+      ? 'A file with comments cannot be shown as a form. You can save it from here.'
+      : 'No settings were found in this text.';
+    fieldError(raw, problem() || none);
+    raw.focus();
+  }
+
+  form.addEventListener('input', (event) => {
+    if (event.target.matches('[data-settings-search]')) searchSettings(form, event.target.value);
+  });
 
   openModal({
     title: filePath.split('/').pop(),
@@ -159,6 +188,11 @@ function showEditor(filePath, original, descriptions) {
         kind: 'primary',
         busyLabel: 'Saving…',
         onClick: async () => {
+          if (mode === 'form' && !numbersFit(form)) return false;
+          if (mode === 'raw' && problem()) {
+            sayRawIsWrong();
+            return false;
+          }
           try {
             const content = mode === 'raw' ? raw.value : serialize(parsed, dialog);
             const saved = await request(`/api/servers/${root.dataset.serverId}/configs/file`, {
@@ -180,6 +214,59 @@ function showEditor(filePath, original, descriptions) {
       },
     ],
   });
+}
+
+const NO_FORM = 'The settings in this file cannot be shown as a form, so here is the file itself.';
+const SEARCH_FROM = 12;
+
+function renderForm(parsed) {
+  if (!parsed) return '';
+  const search =
+    parsed.fields.length >= SEARCH_FROM
+      ? '<input class="input mb-3" type="search" data-settings-search placeholder="Search settings…" aria-label="Search settings" autocomplete="off" spellcheck="false">'
+      : '';
+  return `${search}<div class="grid gap-2">${renderFields(parsed)}</div><p class="hidden p-6 text-center text-sm text-ink-faint" data-no-settings></p>`;
+}
+
+/** Show only the settings that fit, with their groups open; without a search every group closes again. */
+function searchSettings(form, text) {
+  const terms = searchTerms(text);
+  let shown = 0;
+  const groups = form.querySelectorAll('details');
+  for (const group of groups) {
+    let inGroup = 0;
+    for (const row of group.querySelectorAll('[data-setting]')) {
+      const fits = terms.every((term) => foldText(row.dataset.setting).includes(term));
+      row.classList.toggle('hidden', !fits);
+      if (fits) inGroup += 1;
+    }
+    group.classList.toggle('hidden', !inGroup);
+    group.open = groups.length === 1 || Boolean(terms.length && inGroup);
+    shown += inGroup;
+  }
+  const none = form.querySelector('[data-no-settings]');
+  none.classList.toggle('hidden', shown > 0);
+  none.textContent = `No setting matches "${text.trim()}".`;
+}
+
+/** Every number is one: an emptied field would be saved as 0. Says it beside the first that isn't. */
+function numbersFit(form) {
+  let first = null;
+  for (const input of form.querySelectorAll('input[type="number"]')) {
+    const bad = input.validity.badInput || input.value === '';
+    fieldError(input, bad ? 'Enter a number.' : '');
+    if (bad) first ||= input;
+  }
+  if (!first) return true;
+  // A search may hide the very setting that is wrong: Save would seem to do nothing.
+  if (first.closest('.hidden')) {
+    form.querySelector('[data-settings-search]').value = '';
+    searchSettings(form, '');
+  }
+  first.closest('details').open = true;
+  first.focus({ preventScroll: true });
+  first.scrollIntoView({ block: 'center' });
+  return false;
 }
 
 function serialize(parsed, dialog) {
@@ -218,8 +305,8 @@ function renderFields(parsed) {
     [...groups.entries()]
       .map(
         ([group, fields]) => `
-    <details class="card overflow-hidden">
-      <summary class="flex cursor-pointer items-center justify-between gap-3 px-3 py-2.5 text-sm font-semibold hover:bg-hover">
+    <details class="card overflow-hidden" ${groups.size === 1 ? 'open' : ''}>
+      <summary class="flex cursor-pointer items-center justify-between gap-3 px-3 py-2.5 text-sm font-semibold hover:bg-raised">
         <span class="min-w-0 truncate" title="${escapeHtml(group)}">${escapeHtml(group)}</span>
         <span class="badge shrink-0">${fields.length} ${fields.length === 1 ? 'setting' : 'settings'}</span>
       </summary>
@@ -234,9 +321,9 @@ function renderFields(parsed) {
             const control =
               typeof value === 'boolean'
                 ? `<input id="config-field-${index}" class="msm-check shrink-0" type="checkbox" data-field="${index}" ${value ? 'checked' : ''}>`
-                : `<input id="config-field-${index}" class="input h-8 w-36 min-w-0 px-2 py-1 text-xs sm:w-40" data-field="${index}" data-type="${typeof value}" ${typeof value === 'number' ? 'type="number" step="any"' : ''} value="${escapeHtml(value)}">`;
+                : `<input id="config-field-${index}" class="input w-36 min-w-0 px-2 py-1 text-sm sm:w-48" data-field="${index}" data-type="${typeof value}" ${typeof value === 'number' ? 'type="number" step="any"' : ''} value="${escapeHtml(value)}">`;
             const describedBy = field.description ? `aria-describedby="config-description-${index}"` : '';
-            return `<div class="flex min-w-0 items-center gap-4 border-b border-line py-2"><div class="min-w-0 flex-1"><label class="block truncate text-sm font-medium text-ink" for="config-field-${index}" title="${escapeHtml(key)}">${escapeHtml(key)}</label>${description}</div>${control.replace('data-field=', `${describedBy} data-field=`)}</div>`;
+            return `<div class="flex min-w-0 items-center gap-4 border-b border-line py-2 last:border-b-0" data-setting="${escapeHtml(`${group} ${key} ${field.description || ''}`)}"><div class="min-w-0 flex-1"><label class="block text-sm font-medium text-ink [overflow-wrap:anywhere]" for="config-field-${index}">${escapeHtml(key)}</label>${description}</div><div class="shrink-0">${control.replace('data-field=', `${describedBy} data-field=`)}</div></div>`;
           })
           .join('')}
       </div>

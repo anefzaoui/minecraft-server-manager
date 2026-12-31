@@ -624,6 +624,22 @@ async function ensureOwnership(id) {
 const HOLD_TIMEOUT_MS = 10_000;
 
 /**
+ * A modpack decides its server's Minecraft version, so holdWorldVersion() leaves it alone. But
+ * after the panel itself went back to an older version (services/selfUpdate), its record can name
+ * an older pack than the one that saved the world, and a rebuild would install that.
+ */
+function assertPackFitsWorld(server) {
+  const packs = require('./packs');
+  if (!require('./settings').get('panel_went_back') || !packs.getPack(server.id)) return;
+  const world = packs.worldMcVersion(server);
+  if (packs.compareMcVersions(server.mc_version, world) !== -1) return;
+  throw httpError(
+    409,
+    `The panel went back to an older version, so it has this server down with a modpack for Minecraft ${server.mc_version}, but its world was last saved on ${world}. Minecraft can't open a world on an older version, so nothing was changed. Change the modpack to a version for ${world} first.`
+  );
+}
+
+/**
  * Before a server starts: never open its world with an older Minecraft version.
  * LATEST can go back by itself (an early version that has moved on, a build
  * that was withdrawn), and Minecraft damages a newer world without asking. So
@@ -632,6 +648,7 @@ const HOLD_TIMEOUT_MS = 10_000;
  * can say what would be installed, the start goes on.
  */
 async function holdWorldVersion(id) {
+  assertPackFitsWorld(mustGet(id));
   let timer;
   const hold = await Promise.race([
     require('./versionChange').holdForWorld(mustGet(id)),

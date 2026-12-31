@@ -14,7 +14,9 @@ import { toast } from '../lib/toast.js';
 import { friendlyError } from '../lib/errors.js';
 import { withBusy } from '../lib/loading.js';
 import { confirmDialog } from '../lib/confirm.js';
+import { fieldError } from '../lib/forms.js';
 import { runTask } from '../lib/progress.js';
+import { request } from '../lib/request.js';
 
 const PAGE = 50; // mod rows rendered per "Show more" click
 const OTHER = '__other'; // the loader picker's "Other build…" option
@@ -256,6 +258,7 @@ function initLoaderCard(card) {
   };
   select.addEventListener('change', () => {
     sync();
+    fieldError(custom, '');
     if (select.value === OTHER) custom.focus();
   });
   custom.addEventListener('input', sync);
@@ -264,7 +267,15 @@ function initLoaderCard(card) {
   });
   apply.addEventListener('click', () =>
     withBusy(apply, () =>
-      changeLoader({ serverId, name: loaderName, source: loaderSource, version: chosen(), pinned, fixesMc })
+      changeLoader({
+        field: select.value === OTHER ? custom : select,
+        serverId,
+        name: loaderName,
+        source: loaderSource,
+        version: chosen(),
+        pinned,
+        fixesMc,
+      })
     )
   );
   fillBuilds(select, { loader, mc, pinned });
@@ -295,20 +306,10 @@ async function fillBuilds(select, { loader, mc, pinned }) {
 }
 
 /** POST the loader change; `dryRun` only checks it. Throws the server's message. */
-async function postLoaderVersion(serverId, body) {
-  const res = await fetch(`/api/servers/${serverId}/loader-version`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || data.ok === false) {
-    throw new Error(data.error || friendlyError(res, { action: 'change the loader version' }));
-  }
-  return data;
-}
+const postLoaderVersion = (serverId, body) =>
+  request('POST', `/api/servers/${serverId}/loader-version`, body, 'change the loader version');
 
-async function changeLoader({ serverId, name, source, version, pinned, fixesMc }) {
+async function changeLoader({ field, serverId, name, source, version, pinned, fixesMc }) {
   const fallback = source === 'curseforge' ? `the modpack's ${name} version` : `the default ${name} version`;
   const target = version ? `${name} ${version}` : fallback;
   // Check the build before asking to back up and rebuild for it: a build that
@@ -316,7 +317,8 @@ async function changeLoader({ serverId, name, source, version, pinned, fixesMc }
   try {
     await postLoaderVersion(serverId, { version, dryRun: true });
   } catch (err) {
-    toast(err.message, { kind: 'error', timeout: 12000 });
+    if (err.status >= 400 && err.status < 500) fieldError(field, err.message);
+    else toast(err.message, { kind: 'error', timeout: 12000 });
     return;
   }
   // A server on the newest Minecraft is fixed to the version it runs: a

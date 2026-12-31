@@ -1,12 +1,25 @@
 {{> page-header heading="SETTINGS" sub="Panel settings, connection keys, and user accounts."}}
 
+{{! The page is long: straight to a section. }}
+<nav class="mb-5 flex flex-wrap gap-1.5" aria-label="Sections of this page">
+  <a class="chip" href="#keys-card">API Keys</a>
+  <a class="chip" href="#panel-card">Panel</a>
+  <a class="chip" href="#retention-card">Backup Retention</a>
+  <a class="chip" href="#analytics-card">Analytics</a>
+  <a class="chip" href="#defaults-card">New Servers</a>
+  <a class="chip" href="#users-card">Users</a>
+  <a class="chip" href="#lockouts-card">Sign-in Security</a>
+  <a class="chip" href="#api-tokens-card">Public API</a>
+  <a class="chip" href="#discord-bot-card">Discord Bot</a>
+</nav>
+
 {{! [&>*]:min-w-0 - grid items default to min-width:auto, so without it a card
     containing a wrapping flex row (the API-key/domain inputs) is sized off that
     row's UNWRAPPED max-content width and drags the whole grid (and page) wider
     than the viewport on mobile, even though the row itself wraps correctly. }}
-<div class="grid gap-5 lg:grid-cols-2 lg:grid-rows-[auto_1fr] [&>*]:min-w-0" id="settings-page">
+<div class="grid gap-5 lg:grid-cols-2 lg:grid-rows-[auto_auto_1fr] [&>*]:min-w-0 [&>*]:scroll-mt-20" id="settings-page">
 
-  {{#> settings/card heading="API Keys" desc="Keys the panel uses to reach mod sites on your behalf. Stored encrypted."}}
+  {{#> settings/card heading="API Keys" id="keys-card" desc="Keys the panel uses to reach mod sites on your behalf. Stored encrypted."}}
     <div class="space-y-5">
       <div>
         <label class="label" for="set-cf-key">CurseForge API key</label>
@@ -28,12 +41,12 @@
   {{/settings/card}}
 
   {{! Tall: Backup Retention fits under API Keys instead of leaving that card mostly empty. }}
-  {{#> settings/card heading="Panel" tall=true}}
+  {{#> settings/card heading="Panel" id="panel-card" tall=true}}
     <div class="space-y-5">
       <div>
         <label class="label" for="set-domain">Public domain</label>
         <div class="flex flex-col sm:flex-row sm:flex-wrap gap-2">
-          <input class="input min-w-0 flex-1" id="set-domain" placeholder="mc.example.com" value="{{publicHost}}" autocomplete="off" spellcheck="false">
+          <input class="input min-w-0 flex-1" id="set-domain" inputmode="url" autocapitalize="off" placeholder="mc.example.com" value="{{publicHost}}" autocomplete="off" spellcheck="false">
           <button class="btn" id="set-domain-save">Save Domain</button>
         </div>
         <p class="help">Shown to players instead of your IP address in connect addresses (for example, <span class="font-mono">mc.example.com:25565</span>). Leave blank to use the server's IP address. Enter the domain only, with no scheme or port.</p>
@@ -77,8 +90,33 @@
           <span class="font-mono text-sm">v{{panel.version}}</span>
           <button class="btn" id="msm-update-btn">Check for Updates</button>
         </div>
-        <div id="msm-update-out"></div>
-        <p class="help">Compares the installed version with the latest release on GitHub. You download and install the update yourself. The panel never modifies its own files.</p>
+        {{#with panelUpdateResult}}
+        <div class="notice {{#if names}}notice-warn{{else if worked}}notice-ok{{else}}notice-danger{{/if}} mt-3" id="msm-update-result">
+          {{#if names}}{{{icon 'triangle-alert' 'size-4 mt-0.5 shrink-0 text-warn'}}}{{else if worked}}{{{icon 'circle-check' 'size-4 mt-0.5 shrink-0 text-ok'}}}{{else}}{{{icon 'triangle-alert' 'size-4 mt-0.5 shrink-0 text-danger'}}}{{/if}}
+          <div class="min-w-0 flex-1">
+            {{#if worked}}
+              <p>{{#if back}}The panel went back from version {{from}} to {{to}}.{{else}}The panel was updated from version {{from}} to {{to}}.{{/if}}</p>
+              {{#with names}}
+                <p class="mt-1">The panel now runs in the container {{container}}, because another container has the name {{taken}}. The update didn't make that one, so it was left alone. If the machine restarts, both may start, and the wrong one can take the panel's port.</p>
+                <p class="mt-1">If you don't need {{taken}}, delete it and give the panel its name back:</p>
+                <pre class="console mt-2 overflow-x-auto whitespace-pre-wrap break-words text-xs">{{commands}}</pre>
+              {{/with}}
+            {{else}}
+              <p class="font-semibold">{{#if back}}Going back{{else}}Updating{{/if}} to version {{to}} failed, so the panel is on {{from}} again.</p>
+              <p class="mt-1">{{reason}} Accounts, settings, and history are as they were before.</p>
+              {{#if details}}
+                <details class="mt-2">
+                  <summary class="cursor-pointer text-xs">What Version {{to}} Logged</summary>
+                  <pre class="console mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words text-xs">{{details}}</pre>
+                </details>
+              {{/if}}
+            {{/if}}
+            <button class="btn btn-ghost btn-sm mt-2" type="button" data-dismiss>Dismiss</button>
+          </div>
+        </div>
+        {{/with}}
+        <div class="mt-3 empty:hidden" id="msm-update-out"></div>
+        <p class="help mt-3">Looks up the released versions on GitHub, and lets you update or go back to one of them. Nothing is changed until you confirm it.</p>
       </div>
 
       <div class="border-t border-line pt-4">
@@ -90,49 +128,6 @@
           <p class="text-sm">Files come through the panel's own downloader.</p>
           <p class="help">Large mods and worlds arrive faster through <a class="text-link hover:underline" href="https://github.com/anefzaoui/misterdownloadmanager" target="_blank" rel="noopener">Mister Download Manager</a>, which the panel's Docker image includes. Running from the source code? Get it with <span class="font-mono">pnpm run mdm</span>, then restart the panel.</p>
         {{/if}}
-      </div>
-
-      <div class="border-t border-line pt-4">
-        <span class="label">Defaults for new servers</span>
-        <div class="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
-          <div>
-            <label class="label" for="dflt-heap">Java heap (MB)</label>
-            <input class="input" id="dflt-heap" type="number" inputmode="numeric" value="{{defaults.heapMb}}" data-default="{{defaultsBase.heapMb}}">
-          </div>
-          <div>
-            <label class="label" for="dflt-container">Container limit (MB)</label>
-            <input class="input" id="dflt-container" type="number" inputmode="numeric" value="{{defaults.containerMemoryMb}}" data-default="{{defaultsBase.containerMemoryMb}}">
-            <p class="help">Usually 50% above the heap, and at least 1 GB above it. The wizard works out its own from the heap you pick.</p>
-          </div>
-          <div>
-            <label class="label" for="dflt-cpus">CPU cores</label>
-            <input class="input" id="dflt-cpus" type="number" inputmode="decimal" step="0.5" min="0" value="{{defaults.cpus}}" data-default="{{defaultsBase.cpus}}">
-            <p class="help">0 = no limit on CPU usage.</p>
-          </div>
-          <div>
-            <label class="label" for="dflt-quota">Disk quota (GB)</label>
-            <input class="input" id="dflt-quota" type="number" inputmode="numeric" value="{{defaults.diskQuotaGb}}" data-default="{{defaultsBase.diskQuotaGb}}">
-            <p class="help">0 = storage use is not limited.</p>
-          </div>
-          <div>
-            <label class="label" for="dflt-warnpct">Quota warn (%)</label>
-            <input class="input" id="dflt-warnpct" type="number" inputmode="numeric" min="0" max="99" value="{{defaults.quotaWarnPct}}" data-default="{{defaultsBase.quotaWarnPct}}">
-          </div>
-          <div>
-            <label class="label" for="dflt-critpct">Quota critical (%)</label>
-            <input class="input" id="dflt-critpct" type="number" inputmode="numeric" min="1" max="100" value="{{defaults.quotaCriticalPct}}" data-default="{{defaultsBase.quotaCriticalPct}}">
-          </div>
-        </div>
-        <div class="mt-2 flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2">
-          <button class="btn" id="dflt-save">Save Defaults</button>
-          <button class="btn btn-ghost" id="dflt-restore">Restore Built-ins</button>
-          <span class="help mt-0" id="dflt-note"></span>
-        </div>
-        <p class="help">These pre-fill the create-wizard, apply when a server is created via the API or a blueprint, and drive the quota-bar colors on the dashboard.</p>
-        <div class="mt-3 flex flex-col gap-2 rounded-md border border-line p-3 sm:flex-row sm:items-center">
-          <p class="min-w-0 flex-1 text-xs text-ink-faint">PvP, the time zone, auto-pause, Java flags, and every other setting of the create page can have a default too.</p>
-          <a class="btn btn-sm shrink-0" href="/settings/new-servers">{{{icon 'sliders-horizontal' 'size-3.5'}}} More Defaults</a>
-        </div>
       </div>
     </div>
   {{/settings/card}}
@@ -177,14 +172,64 @@
     </div>
   {{/settings/card}}
 
-  {{#> settings/card heading="Users" wide=true}}
+  {{#> settings/card heading="Defaults for New Servers" id="defaults-card" wide=true desc="What the create page starts with, and what a server made from a blueprint or through the API gets. The two quota values also color the storage bars on the dashboard."}}
+    <div class="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
+      <div>
+        <label class="label" for="dflt-heap">Java heap (MB)</label>
+        <input class="input" id="dflt-heap" type="number" inputmode="numeric" min="512" max="262144" step="256" data-stepper value="{{defaults.heapMb}}" data-default="{{defaultsBase.heapMb}}">
+        <p class="help">Memory the game itself may use.</p>
+      </div>
+      <div>
+        <label class="label" for="dflt-container">Container limit (MB)</label>
+        <input class="input" id="dflt-container" type="number" inputmode="numeric" min="1024" max="524288" step="256" data-stepper value="{{defaults.containerMemoryMb}}" data-default="{{defaultsBase.containerMemoryMb}}">
+        <p class="help">Usually 50% above the heap, and at least 1 GB above it. The wizard works out its own from the heap you pick.</p>
+      </div>
+      <div>
+        <label class="label" for="dflt-cpus">CPU cores</label>
+        <input class="input" id="dflt-cpus" type="number" inputmode="decimal" min="0" max="128" step="0.5" data-stepper value="{{defaults.cpus}}" data-default="{{defaultsBase.cpus}}">
+        <p class="help">0 means no limit.</p>
+      </div>
+      <div>
+        <label class="label" for="dflt-quota">Disk quota (GB)</label>
+        <input class="input" id="dflt-quota" type="number" inputmode="numeric" min="0" max="16384" step="1" data-stepper value="{{defaults.diskQuotaGb}}" data-default="{{defaultsBase.diskQuotaGb}}">
+        <p class="help">0 means no limit.</p>
+      </div>
+      <div>
+        <label class="label" for="dflt-warnpct">Quota warning (%)</label>
+        <input class="input" id="dflt-warnpct" type="number" inputmode="numeric" min="0" max="99" step="1" data-stepper value="{{defaults.quotaWarnPct}}" data-default="{{defaultsBase.quotaWarnPct}}">
+        <p class="help">The storage bar turns yellow here.</p>
+      </div>
+      <div>
+        <label class="label" for="dflt-critpct">Quota critical (%)</label>
+        <input class="input" id="dflt-critpct" type="number" inputmode="numeric" min="1" max="100" step="1" data-stepper value="{{defaults.quotaCriticalPct}}" data-default="{{defaultsBase.quotaCriticalPct}}">
+        <p class="help">The storage bar turns red here.</p>
+      </div>
+    </div>
+    <div class="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+      <button class="btn" id="dflt-save">Save Defaults</button>
+      <button class="btn btn-ghost" id="dflt-restore">Restore Built-ins</button>
+      <span class="help mt-0" id="dflt-note" role="status"></span>
+    </div>
+    <div class="mt-4 flex flex-col gap-2 rounded-md border border-line p-3 sm:flex-row sm:items-center">
+      <p class="min-w-0 flex-1 text-xs text-ink-faint">PvP, the time zone, auto-pause, Java flags, and every other setting of the create page can have a default too.</p>
+      <a class="btn btn-sm shrink-0" href="/settings/new-servers">{{{icon 'sliders-horizontal' 'size-3.5'}}} More Defaults</a>
+    </div>
+  {{/settings/card}}
+
+  {{#> settings/card heading="Users" id="users-card" wide=true}}
     <div class="overflow-x-auto">
-      <table class="table-base table-stack" id="users-table">
-        <thead><tr><th>User</th><th>Role</th><th>2FA</th><th>Created</th><th class="text-right">Actions</th></tr></thead>
+      <table class="table-base table-stack" id="users-table" data-table="users" data-table-noun="user|users">
+        <thead><tr>
+          <th data-col="user" data-locked>User</th>
+          <th data-col="role" data-filter="choice" data-quick>Role</th>
+          <th data-col="2fa" data-filter="choice">2FA</th>
+          <th data-col="created" data-type="date" data-first="desc">Created</th>
+          <th data-type="none" class="text-right">Actions</th>
+        </tr></thead>
         <tbody>
           {{#each users}}
             <tr data-user-id="{{id}}" data-username="{{username}}">
-              <td data-th="User" class="font-medium">
+              <td data-th="User" class="font-medium" data-text="{{username}}">
                 <div class="flex items-center gap-2">
                   <span class="grid size-6 shrink-0 place-items-center overflow-hidden rounded-md bg-diamond-700 text-[10px] font-bold text-white">
                     {{#if (avatarSrc avatar)}}
@@ -196,7 +241,7 @@
                   {{username}}{{#if (eq id ../user.id)}} <span class="badge">you</span>{{/if}}
                 </div>
               </td>
-              <td data-th="Role">
+              <td data-th="Role" data-text="{{capitalize role}}">
                 <select class="input w-auto" data-user-role data-prev-role="{{role}}" data-label="Role for {{username}}">
                   <option value="admin" {{#if (eq role 'admin')}}selected{{/if}}>Admin</option>
                   <option value="operator" {{#if (eq role 'operator')}}selected{{/if}}>Operator</option>
@@ -256,20 +301,30 @@
     <div class="mt-4 border-t border-line pt-4">
       <p class="help mt-0 max-w-prose">Each app connects with its own <b>access key</b> (sent as an <span class="font-mono">Authorization: Bearer</span> header). Make one key per app; anyone holding a key can see the servers you allow it: name, type, whether it's running, players online, and resource use. Someone holding a key that <b>can start and stop</b> can also take those servers down, so give that to as few apps as possible. Cancel a key to cut that app off straight away.</p>
       <div class="mt-4 overflow-x-auto">
-        <table class="table-base table-stack" id="api-tokens-table">
-          <thead><tr><th>Name</th><th>Key</th><th>Can Do</th><th>Servers</th><th>Created</th><th>Last Used</th><th>Expires</th><th>Status</th><th class="text-right">Actions</th></tr></thead>
+        <table class="table-base table-stack" id="api-tokens-table" data-table="api-keys" data-table-noun="key|keys">
+          <thead><tr>
+            <th data-col="name" data-locked>Name</th>
+            <th data-col="status" data-filter="choice" data-quick>Status</th>
+            <th data-col="key" data-filter="none" data-hidden>Key</th>
+            <th data-col="can" data-filter="choice">Can Do</th>
+            <th data-col="servers" data-filter="choice">Servers</th>
+            <th data-col="created" data-type="date" data-first="desc" data-hidden>Created</th>
+            <th data-col="used" data-type="date" data-first="desc">Last Used</th>
+            <th data-col="expires" data-type="date">Expires</th>
+            <th data-type="none" class="text-right">Actions</th>
+          </tr></thead>
           <tbody>
             {{#each apiTokens}}
               <tr data-token-id="{{id}}">
-                <td data-th="Name" class="font-medium">{{label}}</td>
+                <td data-th="Name" class="font-medium [overflow-wrap:anywhere] sm:min-w-32">{{label}}</td>
+                <td data-th="Status">{{#if (eq status 'active')}}<span class="badge badge-ok">Active</span>{{else}}<span class="badge">{{capitalize status}}</span>{{/if}}</td>
                 <td data-th="Key" class="font-mono text-xs">{{tokenPrefix}}&hellip;</td>
                 <td data-th="Can Do">{{#if canPower}}<span class="badge badge-warn">Read, Start, and Stop</span>{{else}}<span class="badge">Read Only</span>{{/if}}</td>
-                <td data-th="Servers">{{#if scope.all}}Every server{{else}}{{#each serverNames}}{{#unless @first}}, {{/unless}}{{this}}{{else}}None left{{/each}}{{/if}}</td>
+                <td data-th="Servers" class="sm:min-w-44"{{#unless scope.all}} data-values="{{#each serverNames}}{{#unless @first}}|{{/unless}}{{this}}{{/each}}"{{/unless}}>{{#if scope.all}}Every Server{{else}}{{#each serverNames}}{{#unless @first}}, {{/unless}}{{this}}{{else}}None left{{/each}}{{/if}}</td>
                 <td data-th="Created" class="whitespace-nowrap text-xs text-ink-faint" data-ts="{{createdAt}}">{{createdAt}}</td>
-                <td data-th="Last Used" class="whitespace-nowrap text-xs text-ink-faint">{{#if lastUsedAt}}<span data-ts="{{lastUsedAt}}">{{lastUsedAt}}</span>{{else}}never{{/if}}</td>
-                <td data-th="Expires" class="whitespace-nowrap text-xs text-ink-faint">{{#if expiresAt}}<span data-ts="{{expiresAt}}">{{expiresAt}}</span>{{else}}never{{/if}}</td>
-                <td data-th="Status">{{#if (eq status 'active')}}<span class="badge badge-ok">Active</span>{{else}}<span class="badge">{{status}}</span>{{/if}}</td>
-                <td data-th="" class="text-right">
+                <td data-th="Last Used" class="whitespace-nowrap text-xs text-ink-faint">{{#if lastUsedAt}}<span data-ts="{{lastUsedAt}}">{{lastUsedAt}}</span>{{else}}Never{{/if}}</td>
+                <td data-th="Expires" class="whitespace-nowrap text-xs text-ink-faint">{{#if expiresAt}}<span data-ts="{{expiresAt}}">{{expiresAt}}</span>{{else}}Never{{/if}}</td>
+                <td data-th="" class="whitespace-nowrap text-right">
                   {{#if (eq status 'active')}}
                     <button class="btn btn-ghost btn-sm" data-token-edit data-token="{{jsonAttr this}}">Change</button>
                   {{/if}}
@@ -312,7 +367,7 @@
         </div>
         <div class="min-w-0">
           <label class="label" for="bot-guild">Discord server ID</label>
-          <input class="input font-mono text-xs" id="bot-guild" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="123456789012345678" value="{{discordBot.guildId}}">
+          <input class="input font-mono text-xs" id="bot-guild" inputmode="numeric" pattern="\d{17,20}" data-error="A server ID is 17 to 20 digits." autocomplete="off" spellcheck="false" placeholder="123456789012345678" value="{{discordBot.guildId}}">
           <p class="help">In Discord, turn on Developer Mode (User Settings, then Advanced), right-click your server, and choose Copy Server ID. The bot answers in this one server only.</p>
         </div>
       </div>
@@ -329,13 +384,13 @@
         <h4 class="text-sm font-semibold">Who May Use It</h4>
         {{#if discordBotAccess.length}}
           <div class="mt-3 overflow-x-auto">
-            <table class="table-base table-stack">
-              <thead><tr><th>Server</th><th>Open To</th><th class="text-right">Actions</th></tr></thead>
+            <table class="table-base table-stack" data-table="bot-access" data-table-noun="server|servers">
+              <thead><tr><th data-col="server" data-locked>Server</th><th data-col="open" data-type="number" data-first="desc" data-filter="none">Open To</th><th data-type="none" class="text-right">Actions</th></tr></thead>
               <tbody>
                 {{#each discordBotAccess}}
                   <tr>
                     <td data-th="Server" class="font-medium">{{name}}</td>
-                    <td data-th="Open To">{{#if (or roles people)}}{{#if roles}}{{roles}} {{plural roles 'role' 'roles'}}{{#if people}}, {{/if}}{{/if}}{{#if people}}{{people}} {{plural people 'person' 'people'}}{{/if}}{{else}}<span class="text-ink-faint">Nobody</span>{{/if}}</td>
+                    <td data-th="Open To" data-value="{{total}}">{{#if (or roles people)}}{{#if roles}}{{roles}} {{plural roles 'role' 'roles'}}{{#if people}}, {{/if}}{{/if}}{{#if people}}{{people}} {{plural people 'person' 'people'}}{{/if}}{{else}}<span class="text-ink-faint">Nobody</span>{{/if}}</td>
                     <td data-th="" class="text-right"><a class="btn btn-ghost btn-sm" href="/servers/{{id}}/discord#ig-bot">Choose Who</a></td>
                   </tr>
                 {{/each}}

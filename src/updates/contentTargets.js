@@ -5,7 +5,8 @@
 // badge a person sees) and for automatic updates:
 //   - made for the server's Minecraft version and loader, or server software,
 //   - published after the installed one (the newest build for a version can be
-//     older than a build somebody installed on purpose),
+//     older than a build somebody installed on purpose, or the site took the
+//     installed one down),
 //   - at least as stable: somebody on releases isn't offered a beta, somebody on
 //     betas is.
 // An automatic update asks for more, because nobody looks at it first: the registry
@@ -16,6 +17,7 @@
 const modrinth = require('../services/modrinthApi');
 const curseforge = require('../services/curseforgeApi');
 const modsService = require('../services/mods');
+const { newerThan, unlessGone } = require('../utils/published');
 
 const STABILITY = { release: 0, beta: 1, alpha: 2 };
 const stability = (type) => STABILITY[type] ?? 0;
@@ -73,24 +75,17 @@ const fromSpiget = (v) => ({
   id: String(v.versionId),
   name: v.name,
   type: 'release',
-  at: NaN,
+  at: Date.parse(v.datePublished || ''),
   requires: [],
   downloadable: true,
   exact: false,
 });
 
-/** A build the registry may have taken down. Any other trouble isn't an answer. */
-const unlessGone = (promise) =>
-  promise.catch((err) => {
-    if (err.status === 404) return null;
-    throw err;
-  });
-
 /**
  * The builds that fit this server, and the installed one (null when the registry no
  * longer has it). Null for a file from somewhere without a list of builds.
  * @param {{ kind: string, version: string | null }} row  the server_content row
- * @param {{ platform: string, project_id: string, file_id: string | null }} lib
+ * @param {{ platform: string, project_id: string, file_id: string | null, created_at: string }} lib
  * @param {{ mcVersion?: string, loader: string | null, type: string }} server
  * @returns {Promise<{ builds: Build[], installed: Build | null } | null>}
  */
@@ -137,7 +132,7 @@ async function buildsFor(row, lib, { mcVersion, loader, type }) {
     return { builds: fits.map(fromHangar), installed: installed ? fromHangar(installed) : null };
   }
   if (lib.platform === 'spiget') {
-    all = (await require('../services/spigetApi').getVersions(lib.project_id, { limit: 1 })).map(fromSpiget);
+    all = (await require('../services/spigetApi').getVersions(lib.project_id)).map(fromSpiget);
   } else if (lib.platform === 'github') {
     const releases = await require('../services/githubApi').getReleases(lib.project_id);
     all = releases.filter((r) => r.assets.length).map(fromGithub);
@@ -145,16 +140,22 @@ async function buildsFor(row, lib, { mcVersion, loader, type }) {
   return { builds: all, installed: all.find((b) => b.name === row.version) || null };
 }
 
-/** The best of these builds that is an update of the installed one, or null. */
-function newestOf(builds, installed, current) {
+/**
+ * The best of these builds that is an update of the installed one, or null.
+ * @param {Build[]} builds
+ * @param {Build | null} installed
+ * @param {string | null} current      the installed build's name
+ * @param {string} downloadedAt        when the panel got the installed file
+ */
+function newestOf(builds, installed, current, downloadedAt) {
   // A build the site no longer has was most likely a release, if there are any.
   const bar = installed ? stability(installed.type) : builds.some((b) => stability(b.type) === 0) ? 0 : 2;
-  const fits = builds.filter((b) => stability(b.type) <= bar);
-  if (installed && Number.isFinite(installed.at)) {
-    return fits.filter((b) => b.name !== current && b.at > installed.at).sort((a, b) => b.at - a.at)[0] || null;
-  }
-  // No date to go by: the registry's own order.
-  return fits.length && fits[0].name !== current ? fits[0] : null;
+  const since = newerThan(installed && installed.at, downloadedAt);
+  return (
+    builds
+      .filter((b) => stability(b.type) <= bar && b.name !== current && b.at > since)
+      .sort((a, b) => b.at - a.at)[0] || null
+  );
 }
 
 /**
@@ -163,7 +164,7 @@ function newestOf(builds, installed, current) {
  */
 async function offerFor(row, lib, server) {
   const found = await buildsFor(row, lib, server);
-  return found ? newestOf(found.builds, found.installed, row.version) : undefined;
+  return found ? newestOf(found.builds, found.installed, row.version, lib.created_at) : undefined;
 }
 
 /**
@@ -179,15 +180,16 @@ async function targetFor(row, lib, server, missingOf) {
   const found = await buildsFor(row, lib, server);
   if (!found) return { state: 'none' };
   const { builds, installed } = found;
-  const offer = newestOf(builds, installed, row.version);
+  const offer = newestOf(builds, installed, row.version, lib.created_at);
   if (!offer) return { state: 'none' };
   const target = newestOf(
     builds.filter((b) => b.exact),
     installed,
-    row.version
+    row.version,
+    lib.created_at
   );
   if (!target) return { state: 'unknown-minecraft', name: offer.name };
-  // Without the installed build there is no telling what is newer than it.
+  // Without the installed build there is no telling what the new one asks for on top.
   if (!installed || !Number.isFinite(installed.at)) return { state: 'installed-gone', name: target.name };
   if (!target.downloadable) return { state: 'by-hand', name: target.name };
 

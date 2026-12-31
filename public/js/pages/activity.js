@@ -1,18 +1,10 @@
-// Activity page: filter selects auto-apply, excerpt viewer modal.
-// Pagination and exports are plain links rendered server-side.
+// Activity page: the captured log of an event. The list is a data table the
+// server pages (lib/dataTable.js, src/events/activityQuery.js).
 
 import { toast } from '../lib/toast.js';
 import { friendlyError } from '../lib/errors.js';
 import { openModal } from '../lib/modal.js';
 import { setBusy } from '../lib/loading.js';
-
-const form = document.getElementById('activity-filters');
-if (form) {
-  // Changing a filter select applies immediately (search still uses Apply/Enter).
-  form.querySelectorAll('select').forEach((sel) => {
-    sel.addEventListener('change', () => form.submit());
-  });
-}
 
 document.addEventListener('click', async (e) => {
   const btn = e.target.closest('[data-event-excerpt]');

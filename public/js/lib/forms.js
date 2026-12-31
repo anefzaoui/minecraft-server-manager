@@ -12,6 +12,8 @@
 //   checkFields(root, { editedOnly })          check every field in root, true when all are fine
 //   showErrors(root, { name: 'Too long.' })    the same for errors a server sent, by name or id
 //   trackUnsaved(root, { onSave })             warn before leaving, with a bar to save or discard
+//   'msm:uncover' on a field                   it is wrong and out of sight: a page that hides fields
+//                                              (a search) listens for it and shows them again
 
 import { onAdded } from './added.js';
 import { validityMessage, fileAccepted, wasEdited } from './formRules.js';
@@ -19,6 +21,7 @@ import { iconSvg } from './icons.js';
 import { setBusy } from './loading.js';
 import { leaveAndRemove, nudge } from './motion.js';
 import { toast } from './toast.js';
+import { uncover } from './uncover.js';
 
 const FIELD = 'input, select, textarea';
 let ids = 0;
@@ -26,6 +29,7 @@ let ids = 0;
 // ---- Errors beside the field ----------------------------------------------
 
 const messages = new WeakMap(); // field -> its message element
+const setDuring = new WeakMap(); // field -> the event in which a page last said something about it
 
 /** The element that stands for a field on screen (the picker button of a select, the frame of a password field). */
 function faceOf(field) {
@@ -54,6 +58,7 @@ function messagePlace(field) {
 export function fieldError(field, message = '') {
   const face = faceOf(field);
   const old = messages.get(field);
+  setDuring.set(field, window.event);
   if (!message) {
     field.removeAttribute('aria-invalid');
     face.removeAttribute('aria-invalid');
@@ -110,10 +115,7 @@ function messageFor(field, { strict = false } = {}) {
 
 const focusField = (field) => {
   const face = faceOf(field);
-  // A field in a closed section can't take the focus.
-  for (let el = face.closest('details:not([open])'); el; el = el.parentElement?.closest('details:not([open])')) {
-    el.open = true;
-  }
+  uncover(face); // out of sight it can't take the focus
   face.focus();
   nudge(face);
 };
@@ -173,14 +175,18 @@ document.addEventListener(
 );
 
 const edited = new WeakSet();
+/** Check a field that has a message again, unless the page's own listener wrote it for this very event. */
+const recheck = (field, e) => {
+  if (messages.has(field) && setDuring.get(field) !== e) fieldError(field, messageFor(field));
+};
 document.addEventListener('input', (e) => {
   const field = e.target;
   if (!field.matches?.(FIELD)) return;
   edited.add(field);
-  if (messages.has(field)) fieldError(field, messageFor(field));
+  recheck(field, e);
 });
 document.addEventListener('change', (e) => {
-  if (e.target.matches?.(FIELD) && messages.has(e.target)) fieldError(e.target, messageFor(e.target));
+  if (e.target.matches?.(FIELD)) recheck(e.target, e);
 });
 // Someone leaves a field they changed: say what's wrong now, not at the end. An empty one can wait.
 document.addEventListener('focusout', (e) => {

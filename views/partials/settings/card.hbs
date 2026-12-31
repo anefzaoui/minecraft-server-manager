@@ -6,8 +6,8 @@
       {{/settings/card}}
 
     Params: heading, desc (optional sub-line), wide (span both columns at lg),
-    tall (beside the cards before and after it at lg), id (optional element id). --}}
-<section class="card p-4 sm:p-5{{#if wide}} lg:col-span-2{{/if}}{{#if tall}} lg:row-span-2{{/if}}"{{#if id}} id="{{id}}"{{/if}}>
+    tall (beside the three cards around it at lg), id (optional element id). --}}
+<section class="card p-4 sm:p-5{{#if wide}} lg:col-span-2{{/if}}{{#if tall}} lg:row-span-3{{/if}}"{{#if id}} id="{{id}}"{{/if}}>
   <div class="mb-4">
     <h3 class="text-sm font-semibold text-ink">{{heading}}</h3>
     {{#if desc}}<p class="mt-1 max-w-prose text-xs leading-relaxed text-ink-faint">{{desc}}</p>{{/if}}

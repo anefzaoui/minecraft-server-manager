@@ -51,6 +51,8 @@ async function asOnlyUpdate(serverId, fn) {
  * opts.allowVersionChange must be true to move to a newer MC version (409
  * otherwise); a version on an OLDER MC version than the world is always
  * refused, since the game can't load a world a newer version has saved.
+ * Without a versionId it goes to the newest one, but never to an older one: that is
+ * a choice somebody makes by naming it. opts.onlyNewer asks the same of a versionId.
  * opts.usePackFiles: files the person changed that should take the new version's
  * content after all (services/keptFiles.js); every other one stays as it is.
  * opts.task: optional tasks.js handle - step() calls are mirrored to it.
@@ -59,6 +61,7 @@ async function upgradePack(
   serverId,
   {
     versionId = null,
+    onlyNewer = !versionId,
     skipBackup = false,
     allowVersionChange = false,
     usePackFiles = [],
@@ -114,6 +117,14 @@ async function upgradePack(
     });
     if (pack.pinned_version_id != null && resolved.versionId === String(pack.pinned_version_id)) {
       throw httpError(400, `Already on ${pack.pinned_version_name}. Nothing to change.`);
+    }
+    if (onlyNewer && pack.pinned_version_id != null && !(await packsService.isNewerThanPinned(pack, resolved))) {
+      const err = httpError(
+        409,
+        `${resolved.versionName} is not newer than the installed ${fromName}, so nothing was changed. To go back on purpose, pick it under Change Version.`
+      );
+      err.notNewer = true;
+      throw err;
     }
 
     // Judged against the world's own version (else the server's): an older
@@ -333,10 +344,19 @@ async function runAutoUpgrades({ actor = 'scheduler' } = {}) {
     }
     try {
       const compared = await keptFiles.compare(server.id, String(check.latest_version));
-      await upgradePack(server.id, { versionId: check.latest_version, actor });
+      await upgradePack(server.id, { versionId: check.latest_version, onlyNewer: true, actor });
       results.applied += 1;
       noteKeptFiles(server.id, check.latest_name || check.latest_version, compared, actor);
     } catch (err) {
+      if (err.notNewer) {
+        // An offer from an earlier check that no longer holds.
+        results.skipped += 1;
+        logger.debug('Skipped an automatic pack upgrade; the version is not newer than the installed one.', {
+          serverId: server.id,
+          version: check.latest_name || check.latest_version,
+        });
+        continue;
+      }
       if (err.requiresVersionConfirm) {
         results.skipped += 1;
         recordEvent({

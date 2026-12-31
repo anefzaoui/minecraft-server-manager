@@ -83,12 +83,15 @@ function seed(id, { policy = 'manual', status = 'stopped', mc = '1.20.1', pinned
   );
 }
 
+// What the pack's site lists, newest first.
+const LISTED = ['700', '600', '500', '400', '300', '250', '200', '100', '90'].map((id) => ({ id }));
+
 function reset(opts = {}) {
   calls.length = 0;
   failOn = null;
   logText = 'Done (1.2s)!';
   inspectQueue = [{ exists: true, status: 'running', health: 'healthy' }];
-  resolved = { versionId: '200', versionName: 'v200', mcVersion: '1.20.1', ...opts };
+  resolved = { versionId: '200', versionName: 'v200', mcVersion: '1.20.1', allVersions: LISTED, ...opts };
 }
 
 function events(serverId, type) {

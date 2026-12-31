@@ -268,7 +268,9 @@ test('which servers a key covers is for admins only, in every list and export', 
   }
   assert.match((await app.req('GET', '/activity', { cookie, headers: html })).text, /"?Dashboard"?.{0,12} changed\./);
   for (const path of ['/activity', '/activity?type=api-token-changed', '/']) {
-    const r = await app.req('GET', path, { cookie: op, headers: html });
+    let r = await app.req('GET', path, { cookie: op, headers: html });
+    // An address from before the page's filters leads to the same filter there.
+    if (r.status === 302) r = await app.req('GET', r.headers.get('location'), { cookie: op, headers: html });
     assert.equal(r.status, 200, path);
     // That a key was cancelled may be seen; it names no server.
     const told = [...r.text.matchAll(/Public API token[^<]*/g)].map((m) => m[0].trim());

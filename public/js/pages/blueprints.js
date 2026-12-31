@@ -1,5 +1,6 @@
 // Blueprints page: create-server-from-blueprint, upload/preview/import flow,
 // download and delete.
+import { enhanceCards } from '../lib/cardList.js';
 import { toast } from '../lib/toast.js';
 import { openModal } from '../lib/modal.js';
 import { confirmDialog } from '../lib/confirm.js';
@@ -10,6 +11,7 @@ const grid = document.querySelector('[data-blueprints-page]');
 if (grid) init();
 
 function init() {
+  const cards = enhanceCards(grid);
   grid.addEventListener('click', async (e) => {
     const card = e.target.closest('[data-bp-card]');
     if (!card) return;
@@ -34,6 +36,8 @@ function init() {
         if (data.ok) {
           toast(`Blueprint "${name}" deleted.`);
           card.remove();
+          if (grid.querySelector('[data-bp-card]')) cards?.refresh();
+          else setTimeout(() => location.reload(), 600); // the page's own empty state
         } else {
           toast(data.error || 'That blueprint could not be deleted. Please try again.', { kind: 'error' });
         }
@@ -168,9 +172,9 @@ async function createFrom(body, name) {
 
 function showReport(server, report) {
   const BADGE = {
-    ok: '<span class="badge badge-ok">ok</span>',
-    'hash-mismatch': '<span class="badge badge-warn">hash mismatch</span>',
-    failed: '<span class="badge badge-danger">failed</span>',
+    ok: '<span class="badge badge-ok">Installed</span>',
+    'hash-mismatch': '<span class="badge badge-warn">Different File</span>',
+    failed: '<span class="badge badge-danger">Failed</span>',
   };
   const content = document.createElement('div');
   content.className = 'space-y-3 text-sm';

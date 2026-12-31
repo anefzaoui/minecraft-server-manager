@@ -1,5 +1,6 @@
 // Admin chat: send styled tellraw/say messages with a live in-game preview.
 // History is server-side (chat-sent events) and replayed on load.
+import { capitalize } from '../lib/format.js';
 import { toast } from '../lib/toast.js';
 import { setBusy } from '../lib/loading.js';
 import { formatTime } from '../lib/datetime.js';
@@ -148,6 +149,7 @@ function init(serverId) {
   noneBtn.className = 'swatch swatch-none';
   noneBtn.dataset.color = '';
   noneBtn.dataset.tip = 'Use the default color.';
+  noneBtn.setAttribute('aria-label', 'Default color');
   noneBtn.setAttribute('aria-pressed', 'true'); // selected from the start
   colorsBox.appendChild(noneBtn);
   for (const [name, hex] of Object.entries(COLORS)) {
@@ -156,7 +158,8 @@ function init(serverId) {
     b.className = 'swatch';
     b.style.background = hex;
     b.dataset.color = name;
-    b.dataset.tip = name.replace(/_/g, ' ');
+    b.dataset.tip = capitalize(name.replace(/_/g, ' '));
+    b.setAttribute('aria-label', b.dataset.tip);
     b.setAttribute('aria-pressed', 'false');
     colorsBox.appendChild(b);
   }
@@ -168,6 +171,7 @@ function init(serverId) {
     b.textContent = glyph;
     b.dataset.format = key;
     b.dataset.tip = label;
+    b.setAttribute('aria-label', label);
     b.setAttribute('aria-pressed', 'false');
     formatsBox.appendChild(b);
   }
@@ -234,8 +238,12 @@ function init(serverId) {
   async function send() {
     if (sendBtn.dataset.busy) return; // Enter path must respect in-flight state
     if (root.dataset.chatRunning !== '1') return;
-    const text = input.value.trim();
-    if (!text) return;
+    const typed = input.value;
+    const text = typed.trim();
+    if (!text) {
+      input.focus();
+      return;
+    }
     const restore = setBusy(sendBtn);
     try {
       const res = await fetch(`/api/servers/${serverId}/chat`, {
@@ -246,11 +254,17 @@ function init(serverId) {
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) throw new Error(data.error || 'That message could not be sent. Please try again.');
       appendMessage(data);
-      input.value = '';
+      if (input.value === typed) input.value = ''; // or the next message is being typed already
       updatePreview();
       input.focus();
     } catch (err) {
-      toast(err.message, { kind: 'error' });
+      // Without an answer nobody knows: sending it again could show it twice.
+      const lost =
+        'The panel did not answer, so this message may have been sent. Check in the game before you send it again.';
+      toast(err instanceof TypeError ? lost : err.message, {
+        kind: 'error',
+        timeout: err instanceof TypeError ? 12000 : 4500,
+      });
     } finally {
       restore();
     }

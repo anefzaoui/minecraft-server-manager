@@ -46,3 +46,7 @@ Commands that can wreck a server (`stop`, `op`, `ban`, `whitelist`, and friends)
 ## Reacting to what happens
 
 Chat commands wait for a player to type something. To act when a player joins, when everyone has left, or when the server crashes, use **Console → Automations**: [automations](schedules.md#automations-when-something-happens).
+
+## Reading a busy console
+
+The log follows the newest line until you scroll up. **Jump to Latest** brings you back to the end. The filter box looks for text, or for a regular expression between two slashes, such as `/joined|left/`.

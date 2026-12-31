@@ -105,7 +105,7 @@ test('the Configs tab shows mod groups and unassigned configs without a file exp
   assert.equal(page.status, 200);
   assert.match(page.text, /Mod Configs/);
   assert.match(page.text, /Example Mod/);
-  assert.match(page.text, /Unassigned Configs/);
+  assert.match(page.text, /Other Config Files/);
   assert.match(page.text, /data-open-mod-config/);
   assert.match(page.text, /\/js\/pages\/configs\.js/);
   assert.doesNotMatch(page.text, /assetVersion/);

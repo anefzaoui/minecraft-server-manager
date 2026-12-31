@@ -25,3 +25,7 @@ It's the fastest way to:
 - Keep a known-good template you can always fall back to.
 
 Because a blueprint records the exact [pack pin](modpacks.md), a modpack server created from a blueprint installs the same pinned version, with no surprise upgrades.
+
+## Finding a blueprint
+
+With eight or more blueprints, the page gets a search and an order: by name, newest first, or largest first. A blueprint file can also be dropped anywhere on the page to import it.

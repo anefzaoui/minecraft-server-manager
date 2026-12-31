@@ -1,61 +1,48 @@
 <div data-backups-server="{{server.id}}" class="contents">
-<div class="mb-4 flex flex-col sm:flex-row sm:items-center sm:flex-wrap gap-2">
-  <p class="text-sm text-ink-faint">
-    Keeps the newest {{retention.keepScheduled}} scheduled, {{retention.keepManual}} manual, {{retention.keepPreUpdate}} pre-update
-    and {{retention.keepPreRestore}} safety backups, and trims older ones after each new backup. Backups from before automatic mod updates are counted apart: the newest 3 stay.{{#if retention.maxAgeDays}} Backups older than {{retention.maxAgeDays}} days are removed too.{{/if}}{{#if retention.maxTotalGb}} The total is capped at {{retention.maxTotalGb}} GB, oldest first.{{/if}}
-    {{#if retentionOwnAll}}All of these limits are set for this server.{{else if retentionOverride}}Some of these limits are set for this server; the rest are panel-wide.{{else}}This server uses the panel-wide limits.{{/if}}
-  </p>
-  <div class="sm:ml-auto flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3">
-    <label class="flex items-center gap-2 text-xs text-ink-faint" data-tip="After the backup is saved, remove chunks no player has spent 30+ seconds in to shrink the world. Only runs while the server is stopped.">
-      <input type="checkbox" class="msm-check" id="bk-shrink"> Also Shrink the World Afterwards.
-    </label>
-    <button class="btn btn-primary btn-sm{{#unless perms.backups}} hidden{{/unless}}" id="bk-now">{{{icon 'save' 'size-3.5'}}} Back Up Now</button>
+<section class="card mb-4 p-4">
+  <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+    <h2 class="text-sm font-semibold">What Is Kept</h2>
+    {{#if perms.backups}}
+      <div class="flex flex-col gap-3 sm:ml-auto sm:flex-row sm:flex-wrap sm:items-center">
+        <label class="flex cursor-pointer items-center gap-2 text-xs text-ink-faint" data-tip="After the backup is saved, remove chunks no player has spent 30+ seconds in to shrink the world. Only runs while the server is stopped.">
+          <input type="checkbox" class="msm-check" id="bk-shrink"> Also Shrink the World Afterwards
+        </label>
+        <button class="btn btn-primary btn-sm" id="bk-now">{{{icon 'save' 'size-3.5'}}} Back Up Now</button>
+      </div>
+    {{/if}}
   </div>
-</div>
-{{! Admin-only, like the API behind it. Per field: a blank one follows the
-    panel-wide Backup Retention (its value is the placeholder). }}
-{{#if (eq user.role 'admin')}}
-<details class="card mb-4 p-4" id="bk-retention"{{#if retentionOverride}} open{{/if}}>
-  <summary class="cursor-pointer text-sm font-semibold">Retention for This Server</summary>
-  <div class="mt-3 space-y-3" data-retention-form>
-    <p class="help mt-0">Set only what should differ for this server. Everything else follows the <a class="text-link hover:underline" href="/settings#retention-card">panel-wide policy</a>.</p>
-    <div data-retention-fields>
-      {{> backups/retention-fields prefix="bk-ret" values=retentionOwn placeholders=retentionGlobal inherit=true}}
-    </div>
-    <div class="flex justify-end">
-      <button class="btn" data-retention-save>Save Retention</button>
-    </div>
-  </div>
-</details>
-{{/if}}
+  <ul class="mt-3 flex flex-wrap gap-1.5" aria-label="How many backups stay">
+    <li class="badge">{{retention.keepScheduled}} scheduled</li>
+    <li class="badge">{{retention.keepManual}} manual</li>
+    <li class="badge">{{retention.keepPreUpdate}} pre-update</li>
+    <li class="badge" data-tip="Taken before a mod or plugin is updated automatically. They are counted apart from the other pre-update backups.">{{retention.keepBeforeMods}} pre-update (mods)</li>
+    <li class="badge" data-tip="Taken automatically before a restore or a world reset.">{{retention.keepPreRestore}} safety</li>
+    {{#if retention.maxAgeDays}}<li class="badge">max {{retention.maxAgeDays}} {{plural retention.maxAgeDays "day" "days"}}</li>{{/if}}
+    {{#if retention.maxTotalGb}}<li class="badge">max {{retention.maxTotalGb}} GB</li>{{/if}}
+  </ul>
+  <p class="help max-w-prose">The newest of each kind stay, and older ones are removed after a new backup. {{#if retentionOwnAll}}All of these limits are set for this server.{{else if retentionOverride}}Some of these limits are set for this server; the rest are panel-wide.{{else}}This server uses the panel-wide limits.{{/if}}</p>
+  {{! Admin-only, like the API behind it. Per field: a blank one follows the
+      panel-wide Backup Retention (its value is the placeholder). }}
+  {{#if (eq user.role 'admin')}}
+    <details class="mt-3 border-t border-line pt-3" id="bk-retention"{{#if retentionOverride}} open{{/if}}>
+      <summary class="cursor-pointer text-sm font-semibold">Retention for This Server</summary>
+      <div class="mt-3 space-y-3" data-retention-form>
+        <p class="help mt-0">Set only what should differ for this server. Everything else follows the <a class="text-link hover:underline" href="/settings#retention-card">panel-wide policy</a>.</p>
+        <div data-retention-fields>
+          {{> backups/retention-fields prefix="bk-ret" values=retentionOwn placeholders=retentionGlobal inherit=true}}
+        </div>
+        <div class="flex justify-end">
+          <button class="btn" data-retention-save>Save Retention</button>
+        </div>
+      </div>
+    </details>
+  {{/if}}
+</section>
 {{#if backups.length}}
-<div class="card overflow-x-auto">
-  <table class="table-base table-stack" id="bk-table">
-    <thead><tr><th>Archive</th><th>Reason</th><th class="text-right">Size</th><th class="text-right">Created</th><th class="text-right">Actions</th></tr></thead>
-    <tbody>
-      {{#each backups}}
-        <tr data-backup-row data-backup-id="{{id}}" data-file="{{file}}" data-size="{{size}}" data-note="{{note}}">
-          {{! w-full + max-w-0 (sm+ only) so long archive names truncate instead of pushing
-              the Actions column into horizontal scroll. }}
-          <td data-th="Archive" class="sm:w-full sm:max-w-0"><div class="min-w-0"><span class="block min-w-0 text-right font-mono text-xs break-all sm:truncate sm:text-left" title="{{file}}">{{file}}</span>{{#if note}}<span class="block min-w-0 text-right text-xs text-ink-faint sm:truncate sm:text-left" title="{{note}}">{{note}}</span>{{/if}}</div></td>
-          <td data-th="Reason"><span class="badge {{#if (eq reason 'pre-update')}}badge-warn{{/if}}">{{reason}}</span></td>
-          <td data-th="Size" class="whitespace-nowrap text-right text-ink-faint">{{bytes size}}</td>
-          <td data-th="Created" class="whitespace-nowrap text-right text-ink-faint" data-ts="{{ts}}">{{ts}}</td>
-          <td data-th="" class="text-right"><div class="flex flex-wrap gap-1 sm:inline-flex sm:flex-nowrap">
-            {{! Restore stops the server and replaces its data - it must not scan
-                identically to the harmless Download beside it. }}
-            <button class="btn btn-ghost btn-sm text-warn" data-backup-restore data-tip="Stops the server and restores this archive. Start it again when the restore finishes.">{{{icon 'undo-2' 'size-3.5'}}} Restore</button>
-            <a class="btn btn-ghost btn-sm" href="/api/backups/{{id}}/download" data-tip="Download archive" aria-label="Download {{file}}">{{{icon 'download' 'size-3.5'}}}</a>
-            <button class="btn btn-ghost btn-sm" data-backup-rename data-tip="Change the name or the note." aria-label="Rename {{file}}">{{{icon 'square-pen' 'size-3.5'}}}</button>
-            <button class="btn btn-ghost btn-sm text-danger" data-backup-delete data-tip="Delete ({{bytes size}} freed)." aria-label="Delete {{file}}">{{{icon 'trash-2' 'size-3.5'}}}</button>
-          </div></td>
-        </tr>
-      {{/each}}
-    </tbody>
-  </table>
-</div>
+  {{> backups/list name="server-backups" list=backups}}
 {{else}}
   {{> empty-state iconName='archive' title='No Backups Yet' message='Use Back Up Now for the first one. Scheduled and pre-update backups also collect here automatically.'}}
 {{/if}}
 </div>
+<script type="module" src="/js/pages/backups.js"></script>
 <script type="module" src="/js/pages/server-backups.js"></script>

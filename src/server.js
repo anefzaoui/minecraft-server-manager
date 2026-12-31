@@ -59,14 +59,18 @@ try {
   const { ensureDataRoot } = require('./storage/dataRoot');
   const { migrate } = require('./db/migrate');
 
-  // Boot order matters: data root first (the DB lives inside it), then schema.
+  // Boot order matters: data root first (the DB lives inside it), then schema. An update of
+  // the panel that was cut off comes in between: it may put the older database back.
   const recoveries = ensureDataRoot();
+  require('./services/selfUpdate').settleBeforeBoot();
   migrate();
   try {
     require('./storage/restoreSwap').recordRecoveries(recoveries);
   } catch (err) {
     logger.error('Recording recovered restores in the history failed.', { err: serializeError(err) });
   }
+  // In the background: reading the files of a big modpack takes a while.
+  require('./services/restoredContent').matchAfterRestart();
 
   // Fast, read-only sanity check on the one file that holds all panel state.
   // A corrupt DB won't fix itself; say so loudly so the operator reaches for a
@@ -224,6 +228,7 @@ function startBackgroundServices(httpServer) {
     .catch((err) => logger.error('Undoing an interrupted copy of a container failed.', { err: serializeError(err) }));
   require('./integrations/discord').startEventBridge();
   startDiscordBot();
+  require('./services/selfUpdate').watch();
   require('./services/inventory').startSnapshotWatcher();
   require('./services/wizard').startOutreachWatcher();
 

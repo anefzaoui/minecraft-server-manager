@@ -1,7 +1,8 @@
 // Confirmation dialogs built on the modal core.
 //
 // confirmDialog({ title, message, detail, extra, confirmLabel, danger, requireText })
-//   -> Promise<boolean>
+//   -> Promise<boolean>, once the dialog is closed and the focus is back on the
+//      button that opened it, so what happens next (busy, a row that goes) can keep it
 // extra: elements to show under the text (a notice, a checkbox the caller reads).
 // requireText: the user must type this exact string to enable the confirm
 // button (used for destructive actions like server deletion).
@@ -21,13 +22,7 @@ export function confirmDialog({
   requireText = null,
 } = {}) {
   return new Promise((resolve) => {
-    let settled = false;
-    const settle = (v) => {
-      if (!settled) {
-        settled = true;
-        resolve(v);
-      }
-    };
+    let confirmed = false;
 
     const content = document.createElement('div');
     content.className = 'space-y-3 text-sm';
@@ -69,9 +64,9 @@ export function confirmDialog({
       title,
       content,
       size: 'sm',
-      onClose: () => settle(false),
+      onClose: () => resolve(confirmed),
       actions: [
-        { label: cancelLabel, kind: 'ghost', onClick: () => settle(false) },
+        { label: cancelLabel, kind: 'ghost' },
         {
           label: confirmLabel,
           kind: danger ? 'danger' : 'primary',
@@ -80,7 +75,7 @@ export function confirmDialog({
               mismatch();
               return false; // keep open
             }
-            settle(true);
+            confirmed = true;
           },
         },
       ],

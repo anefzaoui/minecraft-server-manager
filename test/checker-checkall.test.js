@@ -197,6 +197,10 @@ test('a failing pack lookup is swallowed and the rest of the sweep still runs', 
   assert.equal(findings.length, 1);
 });
 
+// Published after everything here was downloaded, so newer than an installed build
+// that is not in the list.
+const LATER = '2100-01-01T00:00:00Z';
+
 test('overlay mods are checked per platform and only real name changes are findings', async () => {
   const id = server({ type: 'PAPER' });
   const mr = overlayMod(id, { platform: 'modrinth', projectId: 'P1', version: '1.0' });
@@ -204,14 +208,14 @@ test('overlay mods are checked per platform and only real name changes are findi
   const hg = overlayMod(id, { platform: 'hangar', projectId: 'ess', version: '1.0' });
   const sp = overlayMod(id, { platform: 'spiget', projectId: '9', version: '1.0' });
   const gh = overlayMod(id, { platform: 'github', projectId: 'o/r', version: 'v1' });
-  modrinth.getVersions = async () => [{ id: 'm2', version_number: '2.0' }];
-  curseforge.getFiles = async () => [{ fileId: 5, name: '1.0' }]; // same name: up to date
-  hangar.getVersions = async () => [{ name: '3.0' }];
-  spiget.getVersions = async () => [{ versionId: 's9', name: '4.0' }];
+  modrinth.getVersions = async () => [{ id: 'm2', version_number: '2.0', date_published: LATER }];
+  curseforge.getFiles = async () => [{ fileId: 5, name: '1.0', fileDate: LATER }]; // same name: up to date
+  hangar.getVersions = async () => [{ name: '3.0', datePublished: LATER }];
+  spiget.getVersions = async () => [{ versionId: 's9', name: '4.0', datePublished: LATER }];
   github.getReleases = async () => [
-    { tag: 'v3-rc', prerelease: true, assets: [1], htmlUrl: 'u3' },
-    { tag: 'v2', prerelease: false, assets: [1], htmlUrl: 'u2' },
-    { tag: 'v9', prerelease: false, assets: [], htmlUrl: 'u9' },
+    { tag: 'v3-rc', prerelease: true, assets: [1], htmlUrl: 'u3', publishedAt: LATER },
+    { tag: 'v2', prerelease: false, assets: [1], htmlUrl: 'u2', publishedAt: LATER },
+    { tag: 'v9', prerelease: false, assets: [], htmlUrl: 'u9', publishedAt: LATER },
   ];
   const findings = await checker.checkAll();
   assert.deepEqual(findings.map((f) => f.latest).sort(), ['2.0', '3.0', '4.0', 'v2']);
@@ -226,7 +230,7 @@ test('an ignored overlay build is not a finding, and one broken mod does not sto
   const id = server({ type: 'PAPER' });
   overlayMod(id, { platform: 'modrinth', projectId: 'P1', version: '1.0', ignored: '2.0' });
   overlayMod(id, { platform: 'hangar', projectId: 'boom', version: '1.0' });
-  modrinth.getVersions = async () => [{ id: 'm2', version_number: '2.0' }];
+  modrinth.getVersions = async () => [{ id: 'm2', version_number: '2.0', date_published: LATER }];
   hangar.getVersions = async () => {
     throw new Error('hangar 500');
   };
@@ -275,8 +279,8 @@ test('datapacks are matched on the newest version that carries a zip, ignoring t
   modrinth.getVersions = async (pid, opts) => {
     seenOpts = opts;
     return [
-      { id: 'jar-only', version_number: '3.0' },
-      { id: 'zip', version_number: '2.0', zip: true },
+      { id: 'jar-only', version_number: '3.0', date_published: LATER },
+      { id: 'zip', version_number: '2.0', date_published: LATER, zip: true },
     ];
   };
   modsService.pickDownloadFile = (v) => (v.zip ? { filename: 'x.zip' } : null);
@@ -328,14 +332,14 @@ test('a pinned Minecraft version older than the newest release is offered; LATES
   assert.equal(check('mc_version', pinned).latest_version, '1.21.4');
 });
 
-test('a server already on the newest release, or on an unrecognised pin, is handled', async () => {
+test('a server already on the newest release, or on an unrecognised pin, is offered nothing', async () => {
   const cur = server({ mc: '1.21.4' });
   await checker.checkAll();
   assert.equal(check('mc_version', cur).latest_version, null);
   const odd = server({ mc: '26w01a' });
   const findings = await checker.checkAll();
-  assert.ok(findings.some((f) => f.kind === 'mc_version' && f.current === '26w01a'));
-  assert.ok(check('mc_version', odd));
+  assert.ok(!findings.some((f) => f.kind === 'mc_version'), '1.21.4 may be older than it');
+  assert.equal(check('mc_version', odd).latest_version, null);
 });
 
 test('an ignored Minecraft version offer stays out of findings', async () => {

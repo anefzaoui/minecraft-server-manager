@@ -1,33 +1,37 @@
 {{> page-header heading="BLUEPRINTS" sub="Portable server recipes (.mcserver.zip). Export a server, then import it anywhere to rebuild the same setup."}}
 
-<div class="mb-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+{{! A blueprint file dropped anywhere on the page is imported like a picked one. }}
+<div class="drop-page" data-drop data-blueprints-page data-cards data-cards-noun="blueprint|blueprints">
+<div class="mb-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
   <button class="btn btn-primary" id="bp-import-btn">{{{icon 'upload' 'size-4'}}} Import Blueprint</button>
-  <input type="file" id="bp-import-file" class="hidden" accept=".zip,application/zip">
+  <span class="help mt-0 hidden sm:inline">Or drop the file on this page.</span>
+  <input type="file" id="bp-import-file" class="hidden" accept=".zip,application/zip" aria-label="Blueprint file">
 </div>
-
-<div class="contents" data-blueprints-page>
+{{#if (gt blueprints.length 7)}}
+  {{#> cards-bar many='blueprints' sorted=true}}<option value="">Default Order</option><option value="name">Name</option><option value="date:desc">Newest First</option><option value="size:desc">Largest First</option>{{/cards-bar}}
+{{/if}}
 {{#if blueprints.length}}
 <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3" id="bp-grid">
   {{#each blueprints}}
-    <div class="card p-4" data-bp-card data-bp-id="{{id}}" data-bp-name="{{name}}">
-      <div class="flex items-start gap-3">
+    <div class="card flex flex-col p-4" data-card data-search="{{name}} {{notes}} {{pack}}" data-sort-name="{{name}}" data-sort-date="{{created_at}}" data-sort-size="{{size_bytes}}" data-bp-card data-bp-id="{{id}}" data-bp-name="{{name}}">
+      <div class="mb-3 flex items-start gap-3">
         <span class="grid size-10 place-items-center rounded-md bg-inset text-xl">{{{icon 'drafting-compass' 'size-5'}}}</span>
         <div class="min-w-0 flex-1">
           <div class="flex items-center gap-2">
             <h3 class="truncate font-semibold">{{name}}</h3>
-            {{#if builtin}}<span class="badge badge-info">starter</span>{{/if}}
+            {{#if builtin}}<span class="badge badge-info">Starter</span>{{/if}}
           </div>
           {{! line-clamp keeps long notes from making grid card heights ragged. }}
           <p class="mt-0.5 line-clamp-2 text-xs text-ink-faint" title="{{notes}}">{{notes}}</p>
         </div>
       </div>
-      <dl class="mt-3 grid grid-cols-3 gap-2 border-t border-line pt-3 text-xs">
+      <dl class="mt-auto grid grid-cols-3 gap-2 border-t border-line pt-3 text-xs">
         <div><dt class="text-ink-faint">Pack</dt><dd class="mt-0.5 font-medium">{{default pack '-'}}</dd></div>
         <div><dt class="text-ink-faint">Custom Mods</dt><dd class="mt-0.5 font-medium">{{overlayCount}}</dd></div>
         <div><dt class="text-ink-faint">Size</dt><dd class="mt-0.5 font-medium">{{bytes size_bytes}}</dd></div>
       </dl>
       <div class="mt-3 flex flex-wrap gap-2">
-        <button class="btn btn-sm flex-1" data-bp-create>{{{icon 'pickaxe' 'size-3.5'}}} Create a Server</button>
+        <button class="btn btn-sm flex-1" data-bp-create aria-label="Create a server from {{name}}">{{{icon 'pickaxe' 'size-3.5'}}} Create a Server</button>
         <a class="btn btn-ghost btn-sm" href="/api/blueprints/{{id}}/download" data-tip="Download the blueprint." aria-label="Download {{name}}">{{{icon 'download' 'size-3.5'}}}</a>
         {{#unless builtin}}<button class="btn btn-ghost btn-sm text-danger" data-bp-delete data-tip="Delete this blueprint ({{bytes size_bytes}})." aria-label="Delete {{name}}">{{{icon 'trash-2' 'size-3.5'}}}</button>{{/unless}}
       </div>

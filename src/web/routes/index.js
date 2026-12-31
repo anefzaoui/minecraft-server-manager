@@ -8,6 +8,14 @@ const asyncHandler = require('../middleware/asyncHandler');
 const express = require('express');
 const serversService = require('../../services/servers');
 const { eventLabel } = require('../../events/labels');
+const {
+  readActivityQuery,
+  activityAddress,
+  activityChoices,
+  choiceName,
+  encodeChoice,
+  PANEL,
+} = require('../../events/activityQuery');
 const eventsService = require('../../events');
 const {
   serverVM,
@@ -18,11 +26,13 @@ const {
   crashVM,
   safeJsonParse,
   modRows,
+  chatCommandWords,
 } = require('../viewModels');
 const { modPolicyOf, MODS_SHOWN_SQL } = require('../../updates/policies');
 const { fetchLogs } = require('../../docker/logs');
 const db = require('../../db');
 const { requireRole } = require('../middleware/auth');
+const statusRank = require('../statusRank');
 const permissions = require('../../services/permissions');
 const healthAlerts = require('../../services/healthAlerts');
 const { serverScope } = require('../middleware/serverAccess');
@@ -122,6 +132,63 @@ const ADMIN_ONLY_TABS = new Set(['chatbot']);
 // Automation history lines that need a look, on the Automations tab.
 const AUTOMATION_TROUBLE = new Set(['automation-failed', 'automation-off', 'automation-paused']);
 
+// The table searches and sorts these in the browser; the page says so when there are more.
+const BACKUPS_LISTED = 500;
+const BACKUP_REASONS = {
+  manual: 'Manual',
+  scheduled: 'Scheduled',
+  'pre-update': 'Pre-update',
+  'pre-restore': 'Safety',
+};
+
+/**
+ * Tells servers with the same name apart in a list of backups: a deleted one by the day it
+ * was deleted, a live one by its port. Nothing for a name only one server has.
+ */
+function serverHints(rows) {
+  const servers = new Map(rows.map((b) => [b.server_id, b]));
+  const sameName = new Map();
+  for (const b of servers.values()) sameName.set(b.display_name, (sameName.get(b.display_name) || 0) + 1);
+  const when = new Intl.DateTimeFormat('en-US', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: require('../../services/settings').getTimezone(),
+  });
+  return (b) => {
+    if (sameName.get(b.display_name) < 2) return '';
+    return b.deleted_at
+      ? `deleted ${when.format(new Date(`${b.deleted_at.replace(' ', 'T')}Z`))}`
+      : `port ${b.port_game}`;
+  };
+}
+
+/** One row of views/partials/backups/list.hbs, from a backup with its server's name. */
+function backupVM(b, canManage, hint) {
+  return {
+    id: b.id,
+    serverId: b.server_id,
+    server: b.display_name,
+    deleted: Boolean(b.deleted_at),
+    hint: hint || '',
+    // What the Server filter lists: one entry per server.
+    serverLabel: hint || b.deleted_at ? `${b.display_name} (${hint || 'deleted'})` : b.display_name,
+    file: b.filename,
+    size: b.size_bytes,
+    reason: b.reason,
+    // Backups before automatic mod updates have a limit of their own.
+    reasonLabel: b.for_mods ? 'Pre-update (Mods)' : BACKUP_REASONS[b.reason] || b.reason,
+    note: b.note || '',
+    ts: b.created_at,
+    canManage: Boolean(canManage),
+  };
+}
+
+/** The servers whose worlds this person may change: what a world can be installed on or saved from. */
+const worldTargets = (user, servers = []) =>
+  servers
+    .filter((s) => permissions.can(user, s.id, 'content'))
+    .map((s) => ({ id: s.id, name: s.name, flavor: s.flavor, status: s.status }));
+
 /** Build the two-level nav (top groups + contextual sub-nav) for a given active tab. */
 // Sub-nav entries that need a per-server capability beyond `view`.
 const CAP_TABS = { files: 'files', configs: 'files' };
@@ -185,24 +252,31 @@ router.use(
   })
 );
 
-const STATUS_RANK = {
-  running: 0,
-  unhealthy: 1,
-  starting: 2,
-  stalled: 3,
-  updating: 4,
-  crashed: 5,
-  'over-quota': 6,
-  sleeping: 7,
-  stopped: 8,
-};
+// Equal ones go by name, so the same choice always gives the same order.
+const byName = (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
 const DASH_SORTS = {
-  status: (a, b) => (STATUS_RANK[a.status] ?? 9) - (STATUS_RANK[b.status] ?? 9) || a.name.localeCompare(b.name),
-  name: (a, b) => a.name.localeCompare(b.name),
-  size: (a, b) => b.disk.used - a.disk.used,
-  started: (a, b) => String(b.lastStarted).localeCompare(String(a.lastStarted)),
-  created: (a, b) => String(b.created).localeCompare(String(a.created)),
+  status: (a, b) => statusRank(a.status) - statusRank(b.status) || byName(a, b),
+  name: byName,
+  size: (a, b) => b.disk.used - a.disk.used || byName(a, b),
+  started: (a, b) => String(b.lastStarted).localeCompare(String(a.lastStarted)) || byName(a, b),
+  created: (a, b) => String(b.created).localeCompare(String(a.created)) || byName(a, b),
 };
+
+/**
+ * Every server with its place in each of the orders above. For `status` it is
+ * the rank of its status: that one changes while the page is open, and
+ * /api/servers/live sends the new rank.
+ */
+function placed(servers) {
+  const places = Object.entries(DASH_SORTS).map(([key, by]) => {
+    const order = [...servers].sort(by);
+    return [key, new Map(order.map((s, i) => [s.id, i]))];
+  });
+  return servers.map((s) => ({
+    ...s,
+    at: { ...Object.fromEntries(places.map(([key, at]) => [key, at.get(s.id)])), status: statusRank(s.status) },
+  }));
+}
 
 // Combined live totals across every running server for the dashboard's
 // "Resource overview" graphs. Fed entirely by the in-memory live cache each
@@ -352,7 +426,8 @@ async function renderServerList(req, res, next, { page }) {
       title: page === 'servers' ? 'Servers' : 'Dashboard',
       active: page,
       serversOnly: page === 'servers', // hides the stat row + activity feed
-      servers,
+      // `at`: the place each order gives a card, so the browser can sort without the page.
+      servers: placed(servers),
       sort,
       noServers: servers.length === 0,
       totals: {
@@ -577,7 +652,8 @@ router.get(
       context.modUpdatesWait = require('../../updates/runningUpdates').waitsForPerson(row.id);
       context.leftOut = require('../../services/mods').leftOutOfPack(row.id);
       // Toggles the "Update all" toolbar button (ignored updates don't count).
-      context.hasModUpdates = context.mods.some((m) => m.updateAvailable);
+      context.hasPackMods = context.mods.some((m) => m.source === 'pack');
+      context.hasModUpdates = require('../../services/mods').waitingUpdates(context.mods).length > 0;
       // Same gate as the wizard: CurseForge search/import needs the stored key.
       try {
         context.curseforgeEnabled = Boolean(require('../../services/apiKeys').getKey('curseforge'));
@@ -620,12 +696,9 @@ router.get(
       context.libraryWorlds = worldsService.libraryWorlds({ visibleServerIds: res.locals.visibleServerIds });
       // Copy-to target list, serialized in one piece by the json helper - the
       // view used to hand-assemble this JSON attribute field by field.
-      context.serverOptions = (res.locals.servers || []).map((s) => ({
-        id: s.id,
-        name: s.name,
-        flavor: s.flavor,
-        status: s.status,
-      }));
+      context.serverOptions = worldTargets(req.user, res.locals.servers);
+      // An upload lands in the library, which a read-only account can't change.
+      context.canUploadWorld = req.user.role !== 'viewer';
     } else if (tab === 'files') {
       // File browsing exposes raw server files (names/sizes/types/downloads),
       // so only accounts holding the `files` capability get a listing here -
@@ -664,8 +737,10 @@ router.get(
         try {
           context.keptFiles = require('../../services/keptFiles').list(row.id);
           const listing = await require('../../services/modConfigs').list(row.id);
-          context.configGroups = listing.groups;
+          context.configGroups = listing.groups.filter((g) => g.files.length);
+          context.modsWithoutConfig = listing.groups.filter((g) => !g.files.length);
           context.unassignedConfigs = listing.unassigned;
+          context.configsLong = context.configGroups.length + listing.unassigned.length > 7; // worth a search
           if (listing.truncated) context.configsTruncated = { limit: listing.limit, total: listing.total };
         } catch (err) {
           pageDegraded('server-mod-configs-tab', err);
@@ -883,8 +958,7 @@ router.get(
       context.chatPrefix = chatCommands.getPrefix(row.id);
       context.chatCommands = chatCommands.listCommands(row.id).map((c) => ({
         ...c,
-        actionSummary: chatCommands.actionSummary(c),
-        cooldownLabel: c.cooldown_sec > 0 ? `${c.cooldown_sec}s` : 'none',
+        ...chatCommandWords(c),
         lastUsed: c.last_used_at || null,
       }));
       context.chatCommandEvents = eventsService
@@ -934,15 +1008,13 @@ router.get(
       };
     } else if (tab === 'backups') {
       context.backups = db
-        .all('SELECT * FROM backups WHERE server_id = ? ORDER BY created_at DESC LIMIT 50', row.id)
-        .map((b) => ({
-          id: b.id,
-          file: b.filename,
-          size: b.size_bytes,
-          reason: b.reason,
-          note: b.note,
-          ts: b.created_at,
-        }));
+        .all('SELECT * FROM backups WHERE server_id = ? ORDER BY created_at DESC LIMIT ?', row.id, BACKUPS_LISTED)
+        .map((b) => backupVM({ ...b, display_name: row.display_name }, perms.backups));
+      const sums = db.get(
+        'SELECT COUNT(*) AS n, COALESCE(SUM(size_bytes), 0) AS s FROM backups WHERE server_id = ?',
+        row.id
+      );
+      context.totals = { count: sums.n, bytes: sums.s };
       const rc = backupRetention.effective(row.id);
       context.retention = {
         keepScheduled: rc.keepScheduled,
@@ -951,6 +1023,7 @@ router.get(
         keepPreRestore: rc.keepPreRestore,
         maxAgeDays: rc.maxAgeDays,
         maxTotalGb: rc.maxTotalGb,
+        keepBeforeMods: require('../../services/backups').KEEP_BEFORE_MODS,
       };
       // Admins edit it here per field: the keys this server sets, and the
       // panel-wide values its blank fields follow.
@@ -987,17 +1060,15 @@ router.get('/modpacks', async (req, res) => {
 });
 
 router.get('/worlds', (req, res) => {
+  const targets = worldTargets(req.user, res.locals.servers);
   res.render('worlds', {
     title: 'Worlds',
     active: 'worlds',
     worlds: require('../../services/worlds').libraryWorlds({ visibleServerIds: res.locals.visibleServerIds }),
-    // Install/extract target list - one json call, not hand-assembled JSON.
-    serverOptions: (res.locals.servers || []).map((s) => ({
-      id: s.id,
-      name: s.name,
-      flavor: s.flavor,
-      status: s.status,
-    })),
+    serverOptions: targets,
+    // By permission, not by role. Without any server yet, the buttons say to create one first.
+    canInstall: targets.length > 0 || (req.user.role !== 'viewer' && !res.locals.servers?.length),
+    canManage: req.user.role !== 'viewer',
   });
 });
 
@@ -1026,6 +1097,9 @@ router.get('/updates', (req, res) => {
       .filter((u) => !u.serverId || res.locals.visibleServerIds.has(u.serverId))
       .map((u) => ({
         ...u,
+        // As the routes ask it: ignoring and mods are content, the server's own software is a setting.
+        canIgnore: permissions.can(req.user, u.serverId, 'content'),
+        canUpgrade: permissions.can(req.user, u.serverId, u.versionId || u.contentId ? 'content' : 'settings'),
         changelog: /^https?:\/\//i.test(u.changelog || '') ? u.changelog : null,
       })),
     lastChecked: checker.lastCheckedAt() || null,
@@ -1051,33 +1125,22 @@ router.get('/updates', (req, res) => {
 });
 
 router.get('/backups', (req, res) => {
-  // Bounded list (newest 200) with a separate totals query. The pre-audit code
-  // rendered every backup row the table held and derived the totals from that
-  // in-memory array - a fleet with months of retention materialized the whole
-  // table on every page load just to show the newest entries.
+  // Bounded list with a separate totals query: a fleet with months of retention
+  // must not put its whole table on every page load.
   const visible = JSON.stringify([...res.locals.visibleServerIds]);
   const totals = db.get(
     `SELECT COUNT(*) AS n, COALESCE(SUM(size_bytes), 0) AS s FROM backups
       WHERE server_id IN (SELECT value FROM json_each(?))`,
     visible
   );
-  const backups = db
-    .all(
-      `SELECT b.*, s.display_name, s.deleted_at FROM backups b JOIN servers s ON s.id = b.server_id
-        WHERE b.server_id IN (SELECT value FROM json_each(?)) ORDER BY b.created_at DESC LIMIT 200`,
-      visible
-    )
-    .map((b) => ({
-      id: b.id,
-      serverId: b.server_id,
-      server: b.display_name,
-      deleted: Boolean(b.deleted_at),
-      file: b.filename,
-      size: b.size_bytes,
-      reason: b.reason,
-      note: b.note,
-      ts: b.created_at,
-    }));
+  const rows = db.all(
+    `SELECT b.*, s.display_name, s.deleted_at, s.port_game FROM backups b JOIN servers s ON s.id = b.server_id
+        WHERE b.server_id IN (SELECT value FROM json_each(?)) ORDER BY b.created_at DESC LIMIT ?`,
+    visible,
+    BACKUPS_LISTED
+  );
+  const hint = serverHints(rows);
+  const backups = rows.map((b) => backupVM(b, permissions.can(req.user, b.server_id, 'backups'), hint(b)));
   res.render('backups', {
     title: 'Backups',
     active: 'backups',
@@ -1093,18 +1156,38 @@ router.get('/backups', (req, res) => {
 
 router.get('/schedules', (req, res) => {
   const scheduler = require('../../services/scheduler');
+  const { cronText } = require('../../utils/cronText');
+  // Who may change what, as the schedule routes of the API decide it (api.js, requireScheduleAccess).
+  const mayChange = (type, serverId) => {
+    const meta = scheduler.TASK_TYPES[type];
+    if (!meta || meta.adminOnly) return req.user.role === 'admin';
+    if (!meta.serverScoped) return req.user.role !== 'viewer';
+    return !serverId || permissions.can(req.user, serverId, meta.capability);
+  };
+  const asleep = new Set((res.locals.servers || []).filter((s) => s.status === 'sleeping').map((s) => s.id));
   res.render('schedules', {
     title: 'Schedules',
     active: 'schedules',
-    schedules: scheduler.listSchedules().filter((j) => !j.serverId || res.locals.visibleServerIds.has(j.serverId)),
+    schedules: scheduler
+      .listSchedules()
+      .filter((j) => !j.serverId || res.locals.visibleServerIds.has(j.serverId))
+      .map((j) => ({
+        ...j,
+        repeats: cronText(j.cron),
+        canEdit: mayChange(j.taskType, j.serverId),
+        // The scheduler leaves a sleeping server alone for these two (scheduler.js, runTask).
+        waitsAsleep: j.enabled && asleep.has(j.serverId) && ['restart', 'rcon'].includes(j.taskType),
+      })),
     taskTypes: Object.entries(scheduler.TASK_TYPES)
-      .filter(([, t]) => !t.adminOnly || (req.user && req.user.role === 'admin'))
+      .filter(([type, t]) =>
+        t.serverScoped ? (res.locals.servers || []).some((s) => mayChange(type, s.id)) : mayChange(type)
+      )
       .map(([value, t]) => ({
         value,
         label: t.label,
         serverScoped: t.serverScoped,
       })),
-    serverOptions: (res.locals.servers || []).map((s) => ({ id: s.id, name: s.name })),
+    serverOptions: (res.locals.servers || []).map((s) => ({ id: s.id, name: s.name, asleep: asleep.has(s.id) })),
   });
 });
 
@@ -1179,82 +1262,73 @@ router.get(
         lastScan: indexer.lastScan() || 'not yet',
         categories,
         breakdown,
-        largestFiles: [],
         cleanup,
-        trend: snapshots.map((s) => Math.max(4, Math.round((s.total_bytes / maxSnap) * 100))),
+        trend: snapshots.map((s) => ({
+          size: s.total_bytes,
+          height: Math.max(4, Math.round((s.total_bytes / maxSnap) * 100)),
+        })),
       },
     });
   })
 );
 
-const ACTIVITY_PER_PAGE = 50;
-
 router.get('/activity', (req, res) => {
-  const q = String(req.query.q || '')
-    .trim()
-    .slice(0, 200);
-  const server = String(req.query.server || '')
-    .trim()
-    .slice(0, 40);
-  const type = String(req.query.type || '')
-    .trim()
-    .slice(0, 60);
-  const where = [];
-  const params = [];
-  if (server) {
-    where.push('server_id = ?');
-    params.push(server);
+  // Addresses from before the filters could hold several values.
+  if (req.query.server || req.query.type) {
+    const { server: id, type, ...rest } = req.query;
+    const named = id && permissions.can(req.user, String(id), 'view') && serversService.getServer(String(id));
+    const query = activityAddress(rest, {
+      ...(named ? { 'f.server': encodeChoice(choiceName(named.display_name)) } : {}),
+      ...(type ? { 'f.type': encodeChoice(eventLabel(String(type))) } : {}),
+    });
+    return res.redirect(`/activity${query ? `?${query}` : ''}`);
   }
-  if (type) {
-    where.push('type = ?');
-    params.push(type);
-  }
-  if (q) {
-    // Escape LIKE's own wildcards so "50%" or "my_world" match literally
-    // instead of matching nearly every row.
-    const like = `%${eventsService.escapeLike(q)}%`;
-    where.push("(summary LIKE ? ESCAPE '\\' OR actor LIKE ? ESCAPE '\\' OR type LIKE ? ESCAPE '\\')");
-    params.push(like, like, like);
-  }
+  const choices = activityChoices(req.user);
+  const at = readActivityQuery(req.query, { ...choices, timeZone: require('../../services/settings').getTimezone() });
+  const where = [...at.where];
+  const params = [...at.params];
   eventsService.addUserScope(where, params, req.user);
   const whereSql = where.length ? 'WHERE ' + where.join(' AND ') : '';
 
   const total = db.get(`SELECT COUNT(*) AS n FROM events ${whereSql}`, ...params)?.n || 0;
-  const pages = Math.max(1, Math.ceil(total / ACTIVITY_PER_PAGE));
-  const page = Math.min(pages, Math.max(1, parseInt(req.query.page, 10) || 1));
+  const pages = Math.max(1, Math.ceil(total / at.size));
+  const page = Math.min(pages, at.page);
+  const offset = (page - 1) * at.size;
   const events = eventsVM(
     db
       .all(
-        `SELECT * FROM events ${whereSql} ORDER BY id DESC LIMIT ? OFFSET ?`,
+        `SELECT * FROM events ${whereSql} ORDER BY ${at.orderBy} LIMIT ? OFFSET ?`,
         ...params,
-        ACTIVITY_PER_PAGE,
-        (page - 1) * ACTIVITY_PER_PAGE
+        ...at.orderParams,
+        at.size,
+        offset
       )
       .map((r) => ({ ...r, details: safeJsonParse(r.details_json) }))
   );
-
-  const filterParams = new URLSearchParams();
-  if (q) filterParams.set('q', q);
-  if (server) filterParams.set('server', server);
-  if (type) filterParams.set('type', type);
-  const filterQs = filterParams.toString(); // without page
-  const pageHref = (p) => `/activity?${filterQs ? filterQs + '&' : ''}page=${p}`;
+  const pageHref = (n) => `/activity?${activityAddress(req.query, { page: n })}`;
+  const exportQs = activityAddress(req.query, { page: '', size: '', sort: '' });
+  const typeNames = [...new Set(choices.types.map(eventLabel))].sort((a, b) => a.localeCompare(b));
+  const serverNames = [PANEL, ...new Set(choices.servers.map((s) => choiceName(s.name)))];
 
   res.render('activity', {
     title: 'Activity',
     active: 'activity',
     events,
-    types: eventsService
-      .knownTypes()
-      .filter((t) => !permissions.hiddenEventTypes(req.user).includes(t))
-      .sort((a, b) => eventLabel(a).localeCompare(eventLabel(b))),
-    filters: { q, server, type },
-    exportQs: filterQs ? `&${filterQs}` : '',
+    q: at.q,
+    filtered: at.filtered,
+    typeChoices: typeNames.join('|'),
+    serverChoices: serverNames.join('|'),
+    typeNames: typeNames.map((name) => ({ name, value: encodeChoice(name) })),
+    serverNames: serverNames.map((name) => ({ name, value: encodeChoice(name) })),
+    // The export route asks for the same roles.
+    canExport: ['admin', 'operator'].includes(req.user.role),
+    exportQs: exportQs ? `&${exportQs}` : '',
     total,
     page,
     pages,
-    from: total ? (page - 1) * ACTIVITY_PER_PAGE + 1 : 0,
-    to: Math.min(page * ACTIVITY_PER_PAGE, total),
+    size: at.size,
+    from: total ? offset + 1 : 0,
+    to: Math.min(offset + at.size, total),
     prevHref: page > 1 ? pageHref(page - 1) : null,
     nextHref: page < pages ? pageHref(page + 1) : null,
   });
@@ -1290,16 +1364,16 @@ router.get(
     const crumbs = listing.path
       ? listing.path.split('/').map((seg, i, a) => {
           const p = a.slice(0, i + 1).join('/');
-          return { name: seg, path: p, enc: encodeURIComponent(p) };
+          return { name: seg, path: p };
         })
       : [];
     res.render('files-global', {
       title: 'File Manager',
       active: 'storage',
-      files: listing.entries.map((e) => ({ ...e, enc: encodeURIComponent(e.path) })),
+      files: listing.entries,
       filePath: listing.path,
       crumbs,
-      parentEnc: crumbs.length > 1 ? crumbs[crumbs.length - 2].enc : '',
+      parentPath: crumbs.length > 1 ? crumbs[crumbs.length - 2].path : '',
     });
   })
 );
@@ -1342,6 +1416,7 @@ router.get(
         port: config.port,
         version: req.app.locals.appVersion,
       },
+      panelUpdateResult: require('../../services/selfUpdate').lastResult(),
       downloader: await require('../../services/mdm').status(),
       defaults: settings.getDefaults(),
       defaultsBase: config.defaults,

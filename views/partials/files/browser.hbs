@@ -1,0 +1,95 @@
+{{! One folder of files: the bar with the path, the list, and what to do with the ticked rows.
+    Used by a server's Files tab and the global file manager. Params: base (the address of the
+    page). Behavior: public/js/pages/files.js. }}
+<div class="card">
+  <div class="flex flex-wrap items-center gap-2 border-b border-line p-3">
+    <nav class="flex min-w-0 flex-wrap items-center gap-1 font-mono text-sm text-ink-soft" aria-label="Breadcrumb">
+      {{#if crumbs.length}}
+        <a class="hover:text-link" href="{{base}}">data</a>
+        {{#each crumbs}}
+          <span class="text-ink-faint">/</span>
+          {{#if @last}}
+            <span class="truncate text-ink" aria-current="page">{{name}}</span>
+          {{else}}
+            <a class="hover:text-link" href="{{../base}}?path={{urlq path}}">{{name}}</a>
+          {{/if}}
+        {{/each}}
+      {{else}}
+        <span class="text-ink">data</span>
+      {{/if}}
+    </nav>
+    <div class="grid w-full grid-cols-2 gap-2 sm:ml-auto sm:flex sm:w-auto">
+      <button class="btn btn-sm" id="files-upload">{{{icon 'upload' 'size-3.5'}}} Upload</button>
+      <button class="btn btn-sm" id="files-mkdir">{{{icon 'folder-plus' 'size-3.5'}}} New Folder</button>
+      <button class="btn btn-sm max-sm:col-span-2 sm:order-first" id="files-search" data-tip="Search the text of files under this folder.">{{{icon 'search' 'size-3.5'}}} Find in Files</button>
+    </div>
+  </div>
+  {{> files/select-all}}
+  <div class="overflow-x-auto">
+    <table class="table-base table-stack table-lines table-fixed sm:table-auto" id="files-table" data-table="files" data-table-noun="item|items">
+      <thead><tr>
+        <th data-col="name" data-locked data-filter="none" data-sort="asc">{{#if files.length}}<label data-th-tool class="-my-2 -ml-2 hidden cursor-pointer items-center justify-center p-2 align-middle pointer-coarse:min-w-11 sm:inline-flex"><input type="checkbox" class="msm-check" data-file-select-all aria-label="Select everything on this page" autocomplete="off"></label>{{/if}}Name</th>
+        <th data-col="size" data-type="size" data-first="desc" class="text-right">Size</th>
+        <th data-col="modified" data-type="date" data-first="desc" class="text-right">Modified</th>
+        <th data-col="actions" data-type="none" class="text-right">Actions</th>
+      </tr></thead>
+      <tbody>
+        {{#if filePath}}
+          <tr data-pin>
+            <td data-th="" colspan="4">
+              <a class="flex items-center gap-2 text-ink-faint hover:text-link pointer-coarse:min-h-8" href="{{base}}{{#if parentPath}}?path={{urlq parentPath}}{{/if}}" aria-label="Up one folder">{{{icon 'corner-left-up' 'size-4'}}} ..</a>
+            </td>
+          </tr>
+        {{/if}}
+        {{#each files}}
+          <tr class="has-checked:bg-inset" data-file-row data-path="{{path}}" data-name="{{name}}" data-dir="{{dir}}" data-size="{{size}}" data-rank="{{#if dir}}0{{else}}1{{/if}}">
+            {{! w-full + max-w-0 (sm+ only): inside an auto-layout table `truncate` never
+                engages (the column grows to the content). This cell takes the free
+                width, so long names really end in dots. }}
+            <td data-th="" data-value="{{name}}" class="sm:w-full sm:max-w-0">
+              <div class="flex w-full min-w-0 items-center gap-2">
+                <label class="-my-2 -ml-2 flex shrink-0 cursor-pointer select-none items-center justify-center p-2 pointer-coarse:min-w-11"><input type="checkbox" class="msm-check" data-file-select aria-label="Select {{name}}" autocomplete="off"></label>
+                {{#if dir}}
+                  {{{icon 'folder' 'size-4 shrink-0 text-warn'}}}
+                  <a class="min-w-0 truncate font-medium hover:text-link" href="{{../base}}?path={{urlq path}}" title="{{name}}">{{name}}</a>
+                {{else}}
+                  {{{icon 'file-text' 'size-4 shrink-0 text-ink-faint'}}}
+                  <span class="min-w-0 truncate font-medium" title="{{name}}">{{name}}</span>
+                {{/if}}
+              </div>
+            </td>
+            {{! A folder's size comes from the last scan: none yet is unknown, not empty. }}
+            {{#if (and dir (eq size 0))}}
+              <td data-th="Size" class="hidden whitespace-nowrap text-right text-ink-faint sm:table-cell">-</td>
+            {{else}}
+              <td data-th="Size" data-value="{{size}}" class="whitespace-nowrap text-right text-ink-faint">{{bytes size}}</td>
+            {{/if}}
+            <td data-th="Modified" class="whitespace-nowrap text-right text-ink-faint" data-ts="{{mtime}}">{{mtime}}</td>
+            <td data-th="" class="text-right"><div class="flex flex-wrap gap-1 sm:inline-flex sm:flex-nowrap">
+              {{#unless dir}}
+                <button class="btn btn-ghost btn-sm" data-file-edit data-tip="Edit as text (up to 8 MB)." aria-label="Edit {{name}}">{{{icon 'file-code' 'size-3.5'}}}</button>
+                <button class="btn btn-ghost btn-sm" data-file-download data-tip="Download the file." aria-label="Download {{name}}">{{{icon 'download' 'size-3.5'}}}</button>
+              {{/unless}}
+              {{! Rename, move and copy are rare: a menu keeps rows narrow near 1024px. }}
+              <button class="btn btn-ghost btn-sm" data-menu="file-menu-{{@index}}" data-tip="Rename, move, or copy this {{#if dir}}folder{{else}}file{{/if}}." aria-label="More for {{name}}">{{{icon 'ellipsis' 'size-3.5'}}}</button>
+              <template id="file-menu-{{@index}}">
+                <button data-file-rename data-path="{{path}}" data-name="{{name}}">{{{icon 'pencil' 'size-3.5'}}} Rename</button>
+                <button data-file-move data-path="{{path}}" data-name="{{name}}">{{{icon 'move' 'size-3.5'}}} Move to…</button>
+                <button data-file-copy data-path="{{path}}" data-name="{{name}}">{{{icon 'copy' 'size-3.5'}}} Copy to…</button>
+              </template>
+              <button class="btn btn-ghost btn-sm text-danger" data-file-delete data-tip="Delete this {{#if dir}}folder and everything in it{{else}}file ({{bytes size}}){{/if}}." aria-label="Delete {{name}}">{{{icon 'trash-2' 'size-3.5'}}}</button>
+            </div></td>
+          </tr>
+        {{else}}
+          <tr data-files-empty><td data-th="" colspan="4" class="text-ink-faint">
+            <div class="w-full py-8 text-center text-sm">
+              {{{icon 'folder-open' 'mx-auto size-6'}}}
+              <p class="mt-2">This folder is empty. Upload files or create a folder above.</p>
+            </div>
+          </td></tr>
+        {{/each}}
+      </tbody>
+    </table>
+  </div>
+  {{> files/selection-bar}}
+</div>

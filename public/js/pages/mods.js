@@ -5,20 +5,15 @@ import { openModal } from '../lib/modal.js';
 import { confirmDialog } from '../lib/confirm.js';
 import { setBusy, withBusy } from '../lib/loading.js';
 import { friendlyError } from '../lib/errors.js';
+import { jobQueue } from '../lib/jobQueue.js';
 import { runTask } from '../lib/progress.js';
 import { showZipImportReport } from '../lib/zipImport.js';
 import { formatDownloads } from './modpacks.js';
 import { isCollectionLink, openCollection, showCollection } from '../lib/modCollection.js';
-import { capitalize } from '../lib/format.js';
-
-// Escape a value for safe interpolation into an HTML attribute (Modrinth icon
-// URLs are third-party mod-author data — an unescaped `"` breaks out of src="").
-const escAttr = (s) =>
-  String(s ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/"/g, '&quot;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+import { capitalize, escapeHtml as escAttr } from '../lib/format.js';
+import { fieldError } from '../lib/forms.js';
+import { enhanceTable } from '../lib/dataTable.js';
+import { reveal } from '../lib/motion.js';
 
 const root = document.querySelector('[data-mods-server]');
 if (root)
@@ -40,108 +35,83 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
   // CF page section differs for plugins; also used for "open in browser" fallbacks.
   const cfSection = contentKind === 'plugin' ? 'bukkit-plugins' : 'mc-mods';
 
-  // ---- Filters ----
-  const filter = document.getElementById('mods-filter');
-  const source = document.getElementById('mods-source');
-  function refilter() {
-    const q = (filter.value || '').toLowerCase();
-    const src = source.value;
-    document.querySelectorAll('[data-mod-row]').forEach((row) => {
-      // Match name/file only — full row text includes button labels and status
-      // words, so searching "disable" or "update" matched virtually every row.
-      const hay = `${row.dataset.name || ''} ${row.dataset.file || ''}`.toLowerCase();
-      const matches = (!q || hay.includes(q)) && (!src || row.dataset.source === src);
-      row.classList.toggle('hidden', !matches);
-    });
-  }
-  filter?.addEventListener('input', refilter);
-  source?.addEventListener('change', refilter);
-
   // ---- Row actions ----
-  document.getElementById('mods-table')?.addEventListener('click', async (e) => {
-    const row = e.target.closest('[data-mod-row]');
-    if (!row) return;
-    const file = row.dataset.file;
+  const table = document.getElementById('mods-table');
+  const reloadSoon = (ms = 700) => setTimeout(() => location.reload(), ms);
+  const nameOf = (row) => row.dataset.name || row.dataset.file;
+  /** After an update or a revert: say what runs now, then show it. */
+  function sayInstalled(verb, res, file) {
+    const inst = res.installed || {};
+    toast(
+      `${verb} ${inst.name || file}${inst.version ? ` ${inst.version}` : ''}.${res.restarted ? ' Restarting the server.' : ''}`
+    );
+    reloadSoon();
+  }
 
-    if (e.target.closest('[data-mod-update]')) {
-      const btn = e.target.closest('[data-mod-update]');
+  const actions = {
+    async update(row, btn) {
+      const { file } = row.dataset;
       const res = await withBusy(btn, 'Updating…', () => post(`/api/servers/${serverId}/mods/update`, { file }));
-      if (res) {
-        const inst = res.installed || {};
-        toast(
-          `Updated to ${inst.name || file}${inst.version ? ` ${inst.version}` : ''}.` +
-            (res.restarted ? ' Restarting the server.' : '')
-        );
-        setTimeout(() => location.reload(), 700);
-      }
-    } else if (e.target.closest('[data-mod-revert]')) {
-      const btn = e.target.closest('[data-mod-revert]');
-      const to = btn.dataset.revertTo;
+      if (res) sayInstalled('Updated to', res, file);
+    },
+
+    async toggle(row, btn) {
+      const { file } = row.dataset;
+      const enabled = row.dataset.enabled !== 'true';
+      const res = await withBusy(btn, () => post(`/api/servers/${serverId}/mods/toggle`, { file, enabled }));
+      if (!res) return;
+      toast(
+        res.applied === 'instant'
+          ? `${nameOf(row)} ${enabled ? 'enabled' : 'disabled'}.`
+          : `${nameOf(row)} ${enabled ? 'stays on' : 'is off'} from the next restart.`,
+        { kind: 'success' }
+      );
+      reloadSoon();
+    },
+
+    async ignore(row, btn, ignore = true) {
+      const { file } = row.dataset;
+      const res = await withBusy(btn, () => post(`/api/servers/${serverId}/mods/ignore-update`, { file, ignore }));
+      if (!res) return;
+      toast(ignore ? `Update ignored for ${nameOf(row)}.` : `Update no longer ignored for ${nameOf(row)}.`, {
+        kind: 'success',
+      });
+      reloadSoon();
+    },
+    offer: (row, btn) => actions.ignore(row, btn, false),
+
+    async pin(row, btn, pinned = true) {
+      const { file } = row.dataset;
+      const res = await withBusy(btn, () => post(`/api/servers/${serverId}/mods/pin`, { file, pinned }));
+      if (!res) return;
+      toast(
+        pinned
+          ? `${nameOf(row)} is pinned. Automatic updates leave it alone.`
+          : `${nameOf(row)} is unpinned. Automatic updates include it again.`,
+        { kind: 'success' }
+      );
+      reloadSoon();
+    },
+    unpin: (row, btn) => actions.pin(row, btn, false),
+
+    async revert(row, btn) {
+      const { file, revert } = row.dataset;
       const ok = await confirmDialog({
         title: 'Go back to the earlier build?',
-        message: `${row.dataset.name || file} goes back to ${to}, and that build stops being offered as an update until a newer one appears. The server restarts if it is running.`,
+        message: `${nameOf(row)} goes back to ${revert}, and the newer build stops being offered as an update until another one appears. The server restarts if it is running.`,
         confirmLabel: 'Revert',
       });
       if (!ok) return;
-      const res = await withBusy(btn, 'Reverting…', () => post(`/api/servers/${serverId}/mods/revert`, { file }));
-      if (res) {
-        const inst = res.installed || {};
-        toast(
-          `Reverted to ${inst.name || file}${inst.version ? ` ${inst.version}` : ''}.` +
-            (res.restarted ? ' Restarting the server.' : '')
-        );
-        setTimeout(() => location.reload(), 700);
-      }
-    } else if (e.target.closest('[data-mod-ignore-update]')) {
-      const btn = e.target.closest('[data-mod-ignore-update]');
-      const res = await withBusy(btn, () =>
-        post(`/api/servers/${serverId}/mods/ignore-update`, { file, ignore: true })
-      );
-      if (res) {
-        toast(`Update ignored for ${row.dataset.name || file}.`, { kind: 'success' });
-        setTimeout(() => location.reload(), 600);
-      }
-    } else if (e.target.closest('[data-mod-unignore-update]')) {
-      const btn = e.target.closest('[data-mod-unignore-update]');
-      const res = await withBusy(btn, () =>
-        post(`/api/servers/${serverId}/mods/ignore-update`, { file, ignore: false })
-      );
-      if (res) {
-        toast(`Update no longer ignored for ${row.dataset.name || file}.`, { kind: 'success' });
-        setTimeout(() => location.reload(), 600);
-      }
-    } else if (e.target.closest('[data-mod-pin]')) {
-      const btn = e.target.closest('[data-mod-pin]');
-      const pinned = btn.dataset.modPin === 'true';
-      const res = await withBusy(btn, () => post(`/api/servers/${serverId}/mods/pin`, { file, pinned }));
-      if (res) {
-        const name = row.dataset.name || file;
-        toast(
-          pinned
-            ? `${name} is pinned. Automatic updates leave it alone.`
-            : `${name} is unpinned. Automatic updates include it again.`,
-          { kind: 'success' }
-        );
-        setTimeout(() => location.reload(), 600);
-      }
-    } else if (e.target.closest('[data-mod-toggle]')) {
-      const btn = e.target.closest('[data-mod-toggle]');
-      const enable = row.dataset.enabled !== 'true';
-      const res = await withBusy(btn, () => post(`/api/servers/${serverId}/mods/toggle`, { file, enabled: enable }));
-      if (res) {
-        toast(
-          res.applied === 'instant'
-            ? `${file} ${enable ? 'enabled' : 'disabled'}.`
-            : `${file} ${enable ? 'stays on' : 'is off'} from the next restart.`,
-          { kind: 'success' }
-        );
-        setTimeout(() => location.reload(), 600);
-      }
-    } else if (e.target.closest('[data-mod-delete]')) {
-      const btn = e.target.closest('[data-mod-delete]');
+      const res = await withBusy(btn, () => post(`/api/servers/${serverId}/mods/revert`, { file }));
+      if (res) sayInstalled('Reverted to', res, file);
+    },
+
+    async delete(row, btn) {
+      const { file } = row.dataset;
       const ok = await confirmDialog({
-        title: `Delete ${file}?`,
+        title: `Delete ${nameOf(row)}?`,
         message: 'Removes the file from this server. The shared library copy stays for other servers.',
+        detail: file,
         confirmLabel: 'Delete',
         danger: true,
       });
@@ -150,18 +120,44 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
       try {
         const res = await fetch(`/api/servers/${serverId}/mods/${encodeURIComponent(file)}`, { method: 'DELETE' });
         const data = await res.json().catch(() => ({}));
-        if (data.ok) {
-          toast(`${file} removed.`);
-          const tbody = row.closest('tbody');
-          row.remove();
-          // Last row gone → re-render for the proper empty state.
-          if (tbody && !tbody.querySelector('[data-mod-row]')) setTimeout(() => location.reload(), 600);
-        } else {
-          toast(data.error || 'That file could not be deleted. Please try again.', { kind: 'error' });
-        }
+        if (!data.ok) throw new Error(data.error || friendlyError(res, { action: 'delete that file' }));
+        toast(`${nameOf(row)} deleted.`);
+        const tbody = row.closest('tbody');
+        row.remove();
+        // Last row gone → re-render for the proper empty state.
+        if (tbody && !tbody.querySelector('[data-mod-row]')) reloadSoon(600);
+      } catch (err) {
+        toast(err instanceof TypeError ? friendlyError(err, { action: 'delete that file' }) : err.message, {
+          kind: 'error',
+        });
       } finally {
         restore();
       }
+    },
+  };
+
+  table?.addEventListener('click', (e) => {
+    const row = e.target.closest('[data-mod-row]');
+    const btn = e.target.closest('[data-mod-update], [data-mod-toggle]');
+    if (row && btn) actions[btn.dataset.modUpdate !== undefined ? 'update' : 'toggle'](row, btn);
+  });
+  // One menu for every row: take away what doesn't apply to this one.
+  table?.addEventListener('msm:menu', (e) => {
+    const trigger = e.target;
+    const row = trigger.closest('[data-mod-row]');
+    const { update, ignored, pinned, canPin, revert, source } = row.dataset;
+    const fits = {
+      ignore: update,
+      offer: ignored,
+      pin: canPin && !pinned,
+      unpin: pinned,
+      revert,
+      delete: source !== 'pack',
+    };
+    for (const item of e.detail.menu.querySelectorAll('[data-mod-act]')) {
+      const { modAct } = item.dataset;
+      if (!fits[modAct]) item.remove();
+      else item.addEventListener('click', () => actions[modAct](row, trigger));
     }
   });
 
@@ -178,18 +174,18 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
   document.getElementById('mods-add-url')?.addEventListener('click', () => {
     const content = document.createElement('div');
     content.innerHTML = `
-      <label class="label">Mod URL or Modrinth slug</label>
+      <label class="label" for="mod-url">Link or Modrinth slug</label>
       <input class="input font-mono" id="mod-url" placeholder="https://modrinth.com/mod/sodium" autocomplete="off">
-      <p class="help">Paste almost any link: Modrinth, CurseForge, Hangar, or SpigotMC project pages, a GitHub repo or release ("owner/repo" works too), a Modrinth slug or collection, or a direct .jar URL. The right build for this server's loader and MC version is picked automatically.</p>
-      <label class="label mt-3">Content type</label>
+      <p class="help">Paste almost any link: Modrinth, CurseForge, Hangar, or SpigotMC project pages, a GitHub repo or release ("owner/repo" works too), a Modrinth slug or collection, or a direct .jar URL. The right build for this server's loader and Minecraft version is picked automatically.</p>
+      <label class="label mt-3" for="mod-url-kind">Content type</label>
       <select class="input" id="mod-url-kind" data-label="Content type">
-        <option value="">Auto-detect</option>
+        <option value="">Detect Automatically</option>
         <option value="mod">Mod</option>
         <option value="plugin">Plugin</option>
         <option value="datapack">Datapack</option>
         <option value="resourcepack">Resource Pack</option>
       </select>
-      <p class="help">Leave on Auto-detect unless a link installs as the wrong type. Some datapacks are published under a "mod" project.</p>
+      <p class="help">Leave this alone unless a link installs as the wrong type. Some datapacks are published under a "mod" project.</p>
       ${
         mc && !mc.startsWith('LATEST')
           ? `<label class="mt-3 flex cursor-pointer items-start gap-2 text-sm">
@@ -199,9 +195,16 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
           : ''
       }
       <div class="mt-3 hidden" id="mod-url-progress"><div class="meter meter-indeterminate"><div class="bg-grass-500" style="width:25%"></div></div></div>`;
+    const field = content.querySelector('#mod-url');
+    const wrong = (message) => {
+      fieldError(field, message);
+      field.focus();
+      return false;
+    };
     const modal = openModal({
       title: 'Add Mod by URL',
       content,
+      submitOnEnter: true,
       actions: [
         { label: 'Cancel', kind: 'ghost' },
         {
@@ -209,18 +212,23 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
           kind: 'primary',
           busyLabel: 'Installing…',
           onClick: async () => {
-            const url = content.querySelector('#mod-url').value.trim();
-            if (!url) return false;
+            const url = field.value.trim();
+            if (!url) return wrong('Paste a link first.');
+            fieldError(field);
             // People paste a collection link here too: show what is in it instead.
             if (isCollectionLink(url))
-              return showCollection({ serverId, collection: url, replaces: () => modal.close() });
+              return showCollection({ serverId, collection: url, replaces: () => modal.close(), onError: wrong });
             const kind = content.querySelector('#mod-url-kind').value;
             const ignoreVersion = Boolean(content.querySelector('#mod-url-ignore-version')?.checked);
             const progress = content.querySelector('#mod-url-progress');
-            progress.classList.remove('hidden');
-            const res = await post(`/api/servers/${serverId}/mods`, { url, ...(kind ? { kind } : {}), ignoreVersion });
+            reveal(progress, true);
+            const res = await post(
+              `/api/servers/${serverId}/mods`,
+              { url, ...(kind ? { kind } : {}), ignoreVersion },
+              { onError: wrong } // beside the link, and the dialog stays open
+            );
             if (!res) {
-              progress.classList.add('hidden'); // failure keeps the modal open - no zombie meter
+              reveal(progress, false);
               return false;
             }
             const note = overrideNote(res.installed);
@@ -233,7 +241,6 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
         },
       ],
     });
-    modal.body.querySelector('#mod-url').focus();
   });
 
   document.getElementById('mods-collection')?.addEventListener('click', () => openCollection({ serverId }));
@@ -270,32 +277,65 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
   jarInput.type = 'file';
   jarInput.accept = '.jar';
   jarInput.multiple = true;
+  jarInput.className = 'hidden';
   const uploadBtn = document.getElementById('mods-upload-jar');
+  const NOT_ADDED = `msm-mods-not-added:${serverId}`;
+  if (uploadBtn?.offsetParent) {
+    // Jars dropped anywhere on the tab land in this field (lib/forms.js).
+    root.dataset.drop = '';
+    root.classList.add('drop-page');
+    root.append(jarInput);
+  }
   uploadBtn?.addEventListener('click', () => jarInput.click());
-  jarInput.addEventListener('change', async () => {
+  // A jar that is added while another uploads waits for its turn. The page loads
+  // again once, after the last one: loading it earlier would stop an upload.
+  let restore = () => {};
+  let reload;
+  const addJars = jobQueue({
+    run: async (file, { at, total }) => {
+      restore();
+      restore = setBusy(uploadBtn, total > 1 ? `Uploading ${at} of ${total}…` : 'Uploading…');
+      const fd = new FormData();
+      fd.append('file', file);
+      const action = `upload ${file.name}`;
+      const res = await fetch(`/api/servers/${serverId}/mods/upload`, { method: 'POST', body: fd }).catch((err) => {
+        throw new Error(friendlyError(err, { action }));
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || friendlyError(res, { action }));
+    },
+    onDone: ({ done, failed }) => {
+      restore();
+      restore = () => {};
+      const names = failed.map(({ item }) => item.name);
+      const notAdded =
+        failed.length === 1
+          ? `${names[0]} was not added. ${failed[0].error.message}`
+          : failed.length
+            ? `${failed.length} files were not added: ${names.slice(0, 5).join(', ')}${names.length > 5 ? `, and ${names.length - 5} more` : ''}. ${failed[0].error.message}`
+            : '';
+      if (done.length) {
+        toast(
+          `Added ${done.length === 1 ? done[0].name : `${done.length} files`}. Restart the server to load ${done.length === 1 ? 'it' : 'them'}.`
+        );
+        if (notAdded) sessionStorage.setItem(NOT_ADDED, notAdded); // said on the page that loads next
+        reload = setTimeout(() => location.reload(), 900);
+      } else {
+        toast(notAdded, { kind: 'error', timeout: 12000 });
+      }
+    },
+  });
+  const earlier = sessionStorage.getItem(NOT_ADDED);
+  if (earlier) {
+    sessionStorage.removeItem(NOT_ADDED);
+    toast(earlier, { kind: 'error', timeout: 12000 });
+  }
+  jarInput.addEventListener('change', () => {
     const files = [...jarInput.files];
     jarInput.value = '';
     if (!files.length) return;
-    const restore = setBusy(uploadBtn, 'Uploading…');
-    let done = 0;
-    for (const file of files) {
-      const fd = new FormData();
-      fd.append('file', file);
-      try {
-        const res = await fetch(`/api/servers/${serverId}/mods/upload`, { method: 'POST', body: fd });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data.ok) throw new Error(data.error || friendlyError(res, { action: `upload ${file.name}` }));
-        done += 1;
-      } catch (err) {
-        toast(err.message, { kind: 'error', timeout: 9000 });
-      }
-    }
-    restore();
-    if (!done) return;
-    toast(
-      `Added ${done === 1 ? (files.length === 1 ? files[0].name : '1 file') : `${done} files`}. Restart the server to load ${done === 1 ? 'it' : 'them'}.`
-    );
-    setTimeout(() => location.reload(), 900);
+    clearTimeout(reload);
+    addJars(files);
   });
 
   document.addEventListener('click', async (e) => {
@@ -411,7 +451,7 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
               .filter((r) => !r.isBlocked && !r.missing && r.row.querySelector('input').checked)
               .map((r) => (isPack ? r.item.fileId : r.item.entry));
             if (!selections.length && !(overridesToggle && overridesToggle.checked)) {
-              toast('Nothing selected.', { kind: 'info' });
+              toast('Tick at least one file to install.', { kind: 'info' });
               return false;
             }
             modal.close();
@@ -450,12 +490,18 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
   // hunting a mod replacement for a pack entry, never a datapack). Datapacks are
   // Modrinth-only, so choosing that tab hides the platform chips.
   const IDLE = '<p class="p-6 text-center text-sm text-ink-faint">Type to search.</p>';
+  const LOADING = `<div role="status"><span class="sr-only">Searching…</span>${`
+    <div class="mb-2 flex animate-pulse items-center gap-3 rounded-md border border-line bg-raised p-2.5" aria-hidden="true">
+      <div class="size-10 shrink-0 rounded bg-inset"></div>
+      <div class="flex-1 space-y-2"><div class="h-3 w-1/3 rounded bg-inset"></div><div class="h-2.5 w-2/3 rounded bg-inset"></div></div>
+    </div>`.repeat(4)}</div>`;
 
+  const INSTALLED = '<span class="badge badge-ok shrink-0">Installed</span>';
   function openModSearch({ prefill = '', onInstalled = null, allowDatapacks = false } = {}) {
     const content = document.createElement('div');
     content.innerHTML = `
       <div class="flex flex-wrap items-center gap-2">
-        <input class="input min-w-48 flex-1" id="mr-q" placeholder="Search ${contentKind}s…" autocomplete="off">
+        <input class="input min-w-48 flex-1" id="mr-q" placeholder="Search ${contentKind}s…" aria-label="Search ${contentKind}s" autocomplete="off">
         ${(() => {
           // Plugin servers get the two plugin-only registries too (Hangar is
           // PaperMC's own, Spiget fronts SpigotMC) - both keyless.
@@ -496,7 +542,10 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
       title: contentKind === 'plugin' ? 'Search Plugins' : 'Search Mods',
       content,
       size: 'lg',
+      // Several can be installed in one go; the list behind is redrawn once at the end.
+      onClose: () => added && location.reload(),
     });
+    let added = 0;
     const q = content.querySelector('#mr-q');
     const results = content.querySelector('#mr-results');
     let platform = 'modrinth';
@@ -551,6 +600,11 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
       clearTimeout(timer);
       timer = setTimeout(runSearch, 350);
     });
+    q.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      clearTimeout(timer);
+      runSearch();
+    });
     // Declared before the prefill search below — runSearch reads it synchronously.
     const loader =
       serverLoader || { FABRIC: 'fabric', QUILT: 'quilt', FORGE: 'forge', NEOFORGE: 'neoforge' }[serverType] || '';
@@ -564,7 +618,7 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
       const query = q.value.trim();
       if (!query) return showPopular();
       const seq = ++searchSeq;
-      results.innerHTML = '<p class="p-6 text-center text-sm text-ink-faint">Searching…</p>';
+      results.innerHTML = LOADING;
       const ignoreVersion = Boolean(anyVersion?.checked);
       const kind = searchKind === 'datapack' ? 'datapack' : contentKind;
       const params = new URLSearchParams({ q: query, kind, platform });
@@ -583,12 +637,18 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
       if (!data.ok) {
         const p = document.createElement('p');
         p.className = 'p-6 text-center text-sm text-danger';
-        p.textContent = data.error || 'Search failed'; // upstream text — never innerHTML
+        p.setAttribute('role', 'alert');
+        p.textContent = data.error || 'Search failed. Please try again in a moment.'; // upstream text — never innerHTML
         results.replaceChildren(p);
         return;
       }
       if (!data.results.length) {
-        results.innerHTML = '<p class="p-6 text-center text-sm text-ink-faint">No matches for this loader/version.</p>';
+        const p = document.createElement('p');
+        p.className = 'p-6 text-center text-sm text-ink-faint';
+        p.textContent =
+          `Nothing found for "${query}".` +
+          (anyVersion && !ignoreVersion ? ' Tick the box above to include builds for other versions and loaders.' : '');
+        results.replaceChildren(p);
         return;
       }
       results.innerHTML = '';
@@ -638,15 +698,16 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
         <div class="flex items-center gap-3">
           ${hit.iconUrl ? `<img src="${escAttr(hit.iconUrl)}" alt="" class="size-10 shrink-0 rounded bg-inset object-cover">` : '<span class="grid size-10 shrink-0 place-items-center rounded bg-inset text-ink-faint">?</span>'}
           <div class="min-w-0 flex-1">
-            <div class="truncate text-sm font-semibold"></div>
-            <div class="truncate text-xs text-ink-faint" data-role="desc"></div>
+            <div class="truncate text-sm font-semibold" data-role="name"></div>
+            <div class="line-clamp-2 text-xs text-ink-soft" data-role="desc"></div>
+            <div class="text-xs text-ink-faint">${formatDownloads(Number(hit.downloads))} downloads</div>
           </div>
-          <span class="shrink-0 text-xs text-ink-faint">${formatDownloads(Number(hit.downloads))} DLs</span>
-          ${installed ? '<span class="badge badge-ok shrink-0">Installed</span>' : '<button class="btn btn-primary btn-sm shrink-0" data-role="install">Install</button>'}
+          ${installed ? INSTALLED : '<button class="btn btn-sm shrink-0" data-role="install">Install</button>'}
         </div>
         <div class="mt-2 hidden" data-role="fallback"></div>`;
-      row.querySelector('.font-semibold').textContent = hit.name;
+      row.querySelector('[data-role="name"]').textContent = hit.name;
       row.querySelector('[data-role="desc"]').textContent = hit.description;
+      row.querySelector('[data-role="install"]')?.setAttribute('aria-label', `Install ${hit.name}`);
       row.querySelector('[data-role="install"]')?.addEventListener('click', async (ev) => {
         const btn = ev.currentTarget; // capture before await — currentTarget is null afterwards
         if (hit.platform === 'curseforge') return installCurseforge(hit, row, btn);
@@ -667,7 +728,7 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
             ignoreVersion: Boolean(anyVersion?.checked),
           })
         );
-        if (res2) done(res2);
+        if (res2) done(res2, hit, row);
       });
       return row;
     }
@@ -684,7 +745,7 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
           <button class="btn btn-sm" data-role="upload">Upload Jar</button>
           <input type="file" accept=".jar,.zip" class="hidden" data-role="file">
         </div>`;
-      wireFallbackUpload(box);
+      wireFallbackUpload(box, hit, row);
     }
 
     // CurseForge installs pre-check the chosen build: authors can forbid API
@@ -698,7 +759,7 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
       let versions;
       try {
         const data = await fetch(`/api/mods/versions?${params}`).then((r) => r.json());
-        if (!data.ok) throw new Error(data.error || 'Version lookup failed');
+        if (!data.ok) throw new Error(data.error || 'The builds of this mod could not be looked up. Please try again.');
         versions = data.versions || [];
       } catch (err) {
         restore();
@@ -707,7 +768,7 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
       }
       if (!versions.length) {
         restore();
-        toast(`No ${hit.name} build matches this server's loader/MC version.`, { kind: 'error' });
+        toast(`No ${hit.name} build fits this server's loader and Minecraft version.`, { kind: 'error' });
         return;
       }
       const build = versions[0];
@@ -720,7 +781,7 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
       const url = `https://www.curseforge.com/minecraft/${cfSection}/${hit.ref}/files/${build.versionId}`;
       const res2 = await post(`/api/servers/${serverId}/mods`, { url });
       restore();
-      if (res2) done(res2);
+      if (res2) done(res2, hit, row);
     }
 
     function showManualFallback(hit, row, build) {
@@ -734,11 +795,11 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
           <input type="file" accept=".jar,.zip" class="hidden" data-role="file">
         </div>`;
       box.querySelector('[data-role="build"]').textContent = build.name || build.versionNumber || 'the file';
-      wireFallbackUpload(box);
+      wireFallbackUpload(box, hit, row);
     }
 
     /** Shared upload wiring for the manual-download fallback boxes. */
-    function wireFallbackUpload(box) {
+    function wireFallbackUpload(box, hit, row) {
       const fileInput = box.querySelector('[data-role="file"]');
       box.querySelector('[data-role="upload"]').addEventListener('click', () => fileInput.click());
       fileInput.addEventListener('change', async () => {
@@ -751,7 +812,8 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
           const data = await res.json().catch(() => ({}));
           if (!res.ok || !data.ok) throw new Error(data.error || 'Upload failed.');
           toast(`Uploaded ${fileInput.files[0].name}.`);
-          done(data);
+          box.classList.add('hidden');
+          done(data, hit, row);
         } catch (err) {
           toast(err.message, { kind: 'error' });
         } finally {
@@ -760,7 +822,8 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
       });
     }
 
-    function done(res) {
+    /** One is in: its row says so and the dialog stays for the next one. The resolver wanted just this one. */
+    function done(res, hit, row) {
       if (res.installed && res.installed.name) {
         const note = overrideNote(res.installed);
         toast(
@@ -768,19 +831,38 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
           note ? { kind: 'warn', timeout: 9000 } : undefined
         );
       }
-      modal.close();
-      if (onInstalled) onInstalled(res);
-      else setTimeout(() => location.reload(), 700);
+      if (onInstalled) {
+        modal.close();
+        onInstalled(res);
+        return;
+      }
+      added += 1;
+      installedKeys.add(`${hit.platform}:${hit.projectId}`);
+      const btn = row.querySelector('[data-role="install"]');
+      if (!btn) return;
+      const hadFocus = btn === document.activeElement || document.activeElement === document.body;
+      btn.insertAdjacentHTML('afterend', INSTALLED);
+      btn.remove();
+      if (hadFocus) (results.querySelector('[data-role="install"]') || q).focus({ preventScroll: true });
     }
   }
   document.getElementById('mods-search')?.addEventListener('click', () => openModSearch({ allowDatapacks: true }));
 
   // ---- Update all: apply every non-ignored overlay update, then one restart ----
   document.getElementById('mods-update-all')?.addEventListener('click', async () => {
-    const pending = document.querySelectorAll('#mods-table [data-mod-update]').length;
+    const waiting = [...table.querySelectorAll('[data-mod-row]')].filter(
+      (row) => row.dataset.update && row.dataset.source === 'overlay'
+    );
+    const listed = new Set(enhanceTable(table)?.matching() || waiting);
+    const unseen = waiting.filter((row) => !listed.has(row)).length;
+    const names = waiting.slice(0, 5).map(nameOf).join(', ');
+    const n = waiting.length;
     const ok = await confirmDialog({
-      title: 'Update all mods?',
-      message: `Applies ${pending} available update${pending === 1 ? '' : 's'}, then restarts the server once if it is running. Ignored updates are skipped.`,
+      title: n === 1 ? 'Install the update?' : `Install all ${n} updates?`,
+      message:
+        'The server restarts once afterwards if it is running. Ignored updates are skipped.' +
+        (unseen ? ` The search or filters hide ${unseen} of these mods right now, and they are updated too.` : ''),
+      detail: n > 5 ? `${names}, and ${n - 5} more.` : names,
       confirmLabel: 'Update All',
     });
     if (!ok) return;
@@ -789,7 +871,9 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
       result = await runTask({
         title: 'Updating mods…',
         start: async () => {
-          const res = await post(`/api/servers/${serverId}/mods/update-all`, {});
+          const res = await post(`/api/servers/${serverId}/mods/update-all`, {
+            files: waiting.map((row) => row.dataset.file),
+          });
           if (!res) throw Object.assign(new Error('Update failed to start'), { dismissed: true });
           return res.taskId;
         },
@@ -940,7 +1024,8 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
 
   refreshPending(true);
 
-  async function post(url, body) {
+  /** Send something. Null when it was refused, after saying why in a toast or through `onError`. */
+  async function post(url, body, { onError = (message) => toast(message, { kind: 'error', timeout: 9000 }) } = {}) {
     try {
       const res = await fetch(url, {
         method: 'POST',
@@ -949,15 +1034,12 @@ function init(serverId, serverType, mcVersion, serverLoader, cfEnabled) {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) {
-        toast(data.error || 'That request could not be completed. Please try again in a moment.', {
-          kind: 'error',
-          timeout: 9000,
-        });
+        onError(data.error || 'That request could not be completed. Please try again in a moment.');
         return null;
       }
       return data;
     } catch {
-      toast('The panel could not be reached. Check your connection and try again.', { kind: 'error' });
+      onError('The panel could not be reached. Check your connection and try again.');
       return null;
     }
   }

@@ -89,6 +89,7 @@ before(async () => {
     projectName: 'Pack',
     versionId: String(versionId),
     versionName: `v${versionId}`,
+    allVersions: ['m2', 'm1'].map((id) => ({ id })), // newest first
     mcVersion: '1.21.1',
     loaders: ['fabric'],
   });

@@ -101,7 +101,7 @@ async function checkAll({ actor = 'scheduler' } = {}) {
 
     // Overlay mod updates
     const rows = db.all(
-      `SELECT sc.*, lf.platform, lf.project_id, lf.file_id, lf.version AS lib_version
+      `SELECT sc.*, lf.platform, lf.project_id, lf.file_id, lf.version AS lib_version, lf.created_at AS lib_created_at
        FROM server_content sc JOIN library_files lf ON lf.id = sc.library_id
        WHERE sc.server_id = ? AND sc.managed_by = 'overlay' AND lf.project_id IS NOT NULL`,
       server.id
@@ -114,7 +114,7 @@ async function checkAll({ actor = 'scheduler' } = {}) {
         // The same choice as an automatic update makes (contentTargets.js).
         const latest = await offerFor(
           { kind: row.kind, version: row.lib_version },
-          { platform: row.platform, project_id: row.project_id, file_id: row.file_id },
+          { platform: row.platform, project_id: row.project_id, file_id: row.file_id, created_at: row.lib_created_at },
           { mcVersion, loader, type: server.type }
         );
         if (latest !== undefined) {
@@ -361,13 +361,9 @@ async function checkStandaloneVersion(server, findings) {
         ? await loaderVersions.newestReadyMc(server.type, manifest.versions, server.mc_version)
         : latestRelease;
     if (target && target !== server.mc_version) {
-      const ids = manifest.versions.map((v) => v.id);
-      const curIdx = ids.indexOf(server.mc_version);
-      const targetIdx = ids.indexOf(target);
-      // Manifest is newest-first - only offer a version strictly newer than the
-      // pin. An unrecognized pin (curIdx === -1) can't be verified as older, so
-      // it's treated as "offer it" rather than silently never surfacing.
-      const isNew = curIdx === -1 || (targetIdx !== -1 && targetIdx < curIdx);
+      // Only a version newer than the pin. One that can't be compared (a typo, a
+      // version Mojang doesn't list) isn't offered: it could be a step back.
+      const isNew = (compareMc(target, server.mc_version, manifest.versions) || 0) > 0;
       // Plugin-family gate (#53): a default-channel Paper server must never be
       // offered a Minecraft version the loader has not built. The probe is
       // authoritative only when it HEARD back from the registry - an outage is
@@ -597,7 +593,7 @@ function listOutdated() {
         rows.push({
           serverId: server.id,
           server: server.display_name,
-          kind: 'Docker image',
+          kind: 'Docker Image',
           subjectType: 'image',
           subject: c.latest_name,
           current: shortId(c.current_version),
@@ -620,7 +616,7 @@ function listOutdated() {
         rows.push({
           serverId: server.id,
           server: server.display_name,
-          kind: 'Minecraft version',
+          kind: 'Minecraft Version',
           subjectType: 'mc_version',
           subject: 'Minecraft version',
           current: following ? installed : c.current_version,
@@ -640,7 +636,7 @@ function listOutdated() {
           rows.push({
             serverId: server.id,
             server: server.display_name,
-            kind: 'Loader build',
+            kind: 'Loader Build',
             subjectType: 'loader_build',
             subject: `${loader} build`,
             current: c.current_version,

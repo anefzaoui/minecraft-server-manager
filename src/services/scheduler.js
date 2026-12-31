@@ -403,7 +403,7 @@ function seedGlobalDefaults() {
   }
 }
 
-function createSchedule({ serverId = null, taskType, cron, payload = {}, enabled = true }, { actor = 'system' } = {}) {
+function checkSchedule(taskType, cron) {
   if (!TASK_TYPES[taskType]) throw httpError(400, `Unknown task type ${taskType}`);
   try {
     new Cron(cron, { timezone: getTimezone() }); // validates; throws on a bad expression
@@ -415,6 +415,10 @@ function createSchedule({ serverId = null, taskType, cron, payload = {}, enabled
       `"${cron}" is not a valid schedule. Use five cron fields such as "0 4 * * *" (minute hour day month weekday).`
     );
   }
+}
+
+function createSchedule({ serverId = null, taskType, cron, payload = {}, enabled = true }, { actor = 'system' } = {}) {
+  checkSchedule(taskType, cron);
   const id = `sch_${nanoid(8)}`;
   db.run(
     'INSERT INTO schedules (id, server_id, task_type, cron, payload_json, enabled) VALUES (?, ?, ?, ?, ?, ?)',
@@ -432,6 +436,30 @@ function createSchedule({ serverId = null, taskType, cron, payload = {}, enabled
     actor,
     type: 'schedule-created',
     summary: `Schedule created: ${TASK_TYPES[taskType].label} (${cron}).`,
+  });
+  return listSchedules().find((s) => s.id === id);
+}
+
+/** Change what a schedule does and when. Its id, last run, and history stay; `enabled` too unless it is given. */
+function updateSchedule(id, { serverId = null, taskType, cron, payload = {}, enabled }, { actor = 'system' } = {}) {
+  checkSchedule(taskType, cron);
+  const { changes } = db.run(
+    `UPDATE schedules SET server_id = ?, task_type = ?, cron = ?, payload_json = ?, enabled = COALESCE(?, enabled)
+      WHERE id = ?`,
+    serverId,
+    taskType,
+    cron,
+    JSON.stringify(payload),
+    enabled === undefined ? null : Number(enabled),
+    id
+  );
+  if (!changes) throw httpError(404, 'This schedule no longer exists. Refresh the page.');
+  schedule(db.get('SELECT * FROM schedules WHERE id = ?', id));
+  recordEvent({
+    serverId,
+    actor,
+    type: 'schedule-updated',
+    summary: `Schedule changed: ${TASK_TYPES[taskType].label} (${cron}).`,
   });
   return listSchedules().find((s) => s.id === id);
 }
@@ -509,6 +537,7 @@ function listSchedules() {
 module.exports = {
   startScheduler,
   createSchedule,
+  updateSchedule,
   setEnabled,
   deleteSchedule,
   listSchedules,

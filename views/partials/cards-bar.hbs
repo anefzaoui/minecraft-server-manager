@@ -1,0 +1,12 @@
+{{! Search and order above a long list of cards; public/js/lib/cardList.js makes it work.
+    Params: many (what is searched). Block: the <option>s of the order, or nothing with sorted=false. }}
+<div class="cards-bar mb-4" data-cards-bar>
+  <div class="dt-search">
+    {{{icon 'search' 'size-4'}}}
+    <input class="input" type="text" data-cards-search placeholder="Search {{many}}…" aria-label="Search {{many}}" autocomplete="off" spellcheck="false">
+  </div>
+  <span class="dt-count" data-cards-count role="status"></span>
+  {{#if sorted}}
+    <div class="ml-auto"><select class="input w-auto" data-cards-order data-label="Order" autocomplete="off">{{> @partial-block}}</select></div>
+  {{/if}}
+</div>

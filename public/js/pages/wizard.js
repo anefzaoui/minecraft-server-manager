@@ -10,6 +10,7 @@ import { toast } from '../lib/toast.js';
 import { friendlyError } from '../lib/errors.js';
 import { openModal } from '../lib/modal.js';
 import { runTask } from '../lib/progress.js';
+import { checkFields, fieldError, showErrors } from '../lib/forms.js';
 import { setBusy, withBusy } from '../lib/loading.js';
 import { enhanceSelect } from '../lib/select.js';
 import { showPackDetails, packIconHtml, formatDownloads } from './modpacks.js';
@@ -322,6 +323,7 @@ function init() {
   });
   bedrockOn.addEventListener('change', () => {
     document.getElementById('wz-bedrock-fields').classList.toggle('hidden', !bedrockOn.checked);
+    bedrockInput.disabled = !bedrockOn.checked; // out of sight, so it isn't checked either
     if (bedrockOn.checked && !bedrockInput.value) document.getElementById('wz-bedrock-port-next').click();
   });
   if (bedrockOn.checked) bedrockOn.dispatchEvent(new Event('change')); // the panel's default is on
@@ -397,12 +399,10 @@ function init() {
   document.getElementById('wz-create').addEventListener('click', async (e) => {
     const btn = e.currentTarget;
     if (btn.dataset.busy) return;
-    const name = document.getElementById('wz-name').value.trim();
-    if (!name) {
-      toast('Give the server a name first.', { kind: 'error' });
-      document.getElementById('wz-name').focus();
-      return;
-    }
+    const nameField = document.getElementById('wz-name');
+    const name = (nameField.value = nameField.value.trim());
+    // Card by card, and only the ones on screen: a value on another tab isn't used.
+    if (![...root.children].filter((card) => card.offsetParent).every((card) => checkFields(card))) return;
     const half = advPanel && !advPanel.classList.contains('hidden') ? dockerSettings.halfFilled() : null;
     if (half) {
       toast(half, { kind: 'error', timeout: 8000 });
@@ -421,11 +421,31 @@ function init() {
     }
   });
 
+  // Mods picked one by one are gone with the page: ask before it goes.
+  let leaving = false;
+  let sentPicks = ''; // the ones a server is already being created from
+  const picks = () => JSON.stringify(browser.getState().mods);
+  window.addEventListener('beforeunload', (e) => {
+    if (!leaving && browser.count() > 0 && picks() !== sentPicks) e.preventDefault();
+  });
+  const openServer = (id) => {
+    leaving = true;
+    location.href = `/servers/${id}`;
+  };
+
+  /** What the panel answered: beside the port it is about, or as a toast. */
+  function refused(message, timeout = 12000) {
+    const port = /^Port (\d+) is already in use/.exec(message || '')?.[1];
+    const field = port && [portInput, bedrockInput].find((f) => !f.disabled && f.value === port);
+    if (field) showErrors(root, { [field.id]: message });
+    else toast(message || 'That server could not be created. Please try again.', { kind: 'error', timeout });
+  }
+
   // ---- Create: blueprint (import with full identity overrides) ----
   async function createFromBlueprint(name) {
     const blueprintId = document.getElementById('wz-blueprint')?.value;
     if (!blueprintId) {
-      toast('Choose a blueprint first.', { kind: 'error' });
+      showErrors(root, { 'wz-blueprint': 'Choose a blueprint first.' });
       return;
     }
     const modal = openModal({
@@ -456,11 +476,11 @@ function init() {
       const data = await res.json();
       modal.close();
       if (!res.ok || !data.ok) {
-        toast(data.error || friendlyError(res, { action: 'import that blueprint' }), { kind: 'error', timeout: 10000 });
+        refused(data.error || friendlyError(res, { action: 'import that blueprint' }), 10000);
         return;
       }
       toast(`${name} created from blueprint.`);
-      location.href = `/servers/${data.server.id}`;
+      openServer(data.server.id);
     } catch {
       modal.close();
       toast(friendlyError(null, { action: 'import that blueprint' }), { kind: 'error' });
@@ -474,8 +494,7 @@ function init() {
     if (zipState) return createFromZip(name, zipState);
     const selection = packPicker && packPicker.getSelection();
     if (!selection) {
-      toast('Search and select a modpack first, or upload a custom zip.', { kind: 'error' });
-      document.getElementById('wz-pack-q')?.focus();
+      showErrors(root, { 'wz-pack-q': 'Search and pick a modpack first, or upload your own file.' });
       return;
     }
     const r = resources();
@@ -506,10 +525,10 @@ function init() {
         },
       });
       toast(`${name} created. ${result.pack.name} ${result.pack.version} is pinned. Starting up now.`);
-      location.href = `/servers/${result.serverId}`;
+      openServer(result.serverId);
     } catch (err) {
       if (err.dismissed) return; // creation continues server-side - task tray takes over
-      toast(err.message || 'That server could not be created. Please try again.', { kind: 'error', timeout: 12000 });
+      refused(err.message);
     }
   }
 
@@ -567,12 +586,12 @@ function init() {
         serverId: result.serverId,
         report: result.report,
         onDone: () => {
-          location.href = `/servers/${result.serverId}`;
+          openServer(result.serverId);
         },
       });
     } catch (err) {
       if (err.dismissed) return; // creation continues server-side - task tray takes over
-      toast(err.message || 'That server could not be created. Please try again.', { kind: 'error', timeout: 12000 });
+      refused(err.message);
     }
   }
 
@@ -584,8 +603,7 @@ function init() {
     let mods;
     if (modsMode === 'auto') {
       if (!solverState.pick) {
-        toast('Solve compatibility and press "Apply" first.', { kind: 'error' });
-        document.getElementById('wz-solver-q')?.focus();
+        showErrors(root, { 'wz-solver-q': 'Add your mods, press Solve Compatibility, then apply the result.' });
         return;
       }
       loader = solverState.pick.loader;
@@ -643,10 +661,13 @@ function init() {
           `${name} created${result.total ? `. ${result.total} mod${result.total === 1 ? '' : 's'} installed` : ''}. Starting up now.`
         );
       }
-      location.href = `/servers/${result.serverId}`;
+      openServer(result.serverId);
     } catch (err) {
-      if (err.dismissed) return; // creation continues server-side - task tray takes over
-      toast(err.message || 'That server could not be created. Please try again.', { kind: 'error', timeout: 12000 });
+      if (err.dismissed) {
+        sentPicks = JSON.stringify(mods); // creation goes on without this page, and the task tray says how it went
+        return;
+      }
+      refused(err.message);
     }
   }
 
@@ -684,11 +705,11 @@ function init() {
       const data = await res.json();
       modal.close();
       if (!res.ok || !data.ok) {
-        toast(data.error || friendlyError(res, { action: 'create the server' }), { kind: 'error', timeout: 10000 });
+        refused(data.error || friendlyError(res, { action: 'create the server' }), 10000);
         return;
       }
       toast(`${name} created. Starting up now.`);
-      location.href = `/servers/${data.server.id}`;
+      openServer(data.server.id);
     } catch {
       modal.close();
       toast(friendlyError(null, { action: 'create the server' }), { kind: 'error' });
@@ -731,8 +752,8 @@ function initPortCheck({ bedrock = false } = {}) {
   });
   async function check() {
     const port = Number(input.value);
-    if (!Number.isInteger(port) || port < 1024 || port > 65535) {
-      setHelp('Enter a port between 1024 and 65535.', 'text-danger');
+    if (!Number.isInteger(port) || port < 1024 || port > Number(input.max)) {
+      if (input.value) checkFields(input.parentElement);
       return;
     }
     try {
@@ -743,7 +764,10 @@ function initPortCheck({ bedrock = false } = {}) {
       if (data.free && bedrock) {
         setHelp(`Port ${port} is free on TCP and UDP. Geyser needs both: forward both on your router.`, 'text-ok');
       } else if (data.free) setHelp(`Port ${port} is free. RCON will use ${port + 1000}.`, 'text-ok');
-      else setHelp(`Port ${port} is already in use. Pick another.`, 'text-danger');
+      else {
+        setHelp('The next free port is one press away.', 'text-ink-faint');
+        fieldError(input, `Port ${port} is already in use. Pick another.`);
+      }
     } catch {
       setHelp('Could not check the port right now.', 'text-ink-faint');
     }
@@ -1155,7 +1179,27 @@ function initModBrowser() {
     selectedEl.innerHTML = rows.join('');
     // Style each freshly-created version <select> (enhanceAll already ran on load).
     selectedEl.querySelectorAll('select[data-modkey]').forEach((el) => enhanceSelect(el));
+    filterSelected();
   }
+
+  // A collection brings a hundred mods at once: then there is a field to find one.
+  const filterEl = document.getElementById('wz-mods-filter');
+  function filterSelected() {
+    const many = selectedEl.children.length > 8;
+    filterEl.classList.toggle('hidden', !many);
+    if (!many) filterEl.value = '';
+    const words = filterEl.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    let shown = 0;
+    for (const row of selectedEl.children) {
+      const m = picked.get(row.dataset.key) || deps.get(row.dataset.key);
+      const text = `${m?.name} ${m?.description || ''}`.toLowerCase();
+      const hit = words.every((w) => text.includes(w));
+      row.classList.toggle('hidden', !hit);
+      if (hit) shown += 1;
+    }
+    document.getElementById('wz-mods-filter-empty').hidden = shown > 0 || !many;
+  }
+  filterEl.addEventListener('input', filterSelected);
 
   selectedEl.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-remove]');
