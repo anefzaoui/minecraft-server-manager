@@ -14,7 +14,7 @@
         </div>
         {{#each pickable}}
           <label class="flex cursor-pointer items-center gap-2 rounded-sm px-1 py-1.5 text-sm hover:bg-inset" data-server-opt data-deleted="{{#if deleted}}1{{else}}0{{/if}}" {{#if deleted}}hidden{{/if}}>
-            <input type="checkbox" value="{{id}}" checked>
+            <input type="checkbox" class="msm-check shrink-0" value="{{id}}" checked>
             <span class="min-w-0 flex-1 truncate">{{name}}</span>
             {{#if deleted}}<span class="badge">Deleted</span>{{/if}}
           </label>
@@ -28,22 +28,22 @@
     </label>
 
     <div class="flex flex-wrap items-center gap-1 sm:ml-auto" role="group" aria-label="Time range" id="ag-ranges">
-      <button type="button" class="chip" data-range="24h" aria-pressed="false">24h</button>
-      <button type="button" class="chip" data-range="7d" aria-pressed="false">7d</button>
-      <button type="button" class="chip" data-range="30d" aria-pressed="true">30d</button>
-      <button type="button" class="chip" data-range="90d" aria-pressed="false">90d</button>
-      <button type="button" class="chip" data-range="all" aria-pressed="false">All</button>
+      <button type="button" class="chip" data-range="24h" aria-label="Last 24 Hours" aria-pressed="false">24h</button>
+      <button type="button" class="chip" data-range="7d" aria-label="Last 7 Days" aria-pressed="false">7d</button>
+      <button type="button" class="chip" data-range="30d" aria-label="Last 30 Days" aria-pressed="true">30d</button>
+      <button type="button" class="chip" data-range="90d" aria-label="Last 90 Days" aria-pressed="false">90d</button>
+      <button type="button" class="chip" data-range="all" aria-label="All Time" aria-pressed="false">All</button>
     </div>
   </div>
 
   <nav class="mb-4 flex flex-nowrap items-center gap-0.5 overflow-x-auto border-b border-line" role="tablist" aria-label="Analytics views" id="ag-tabs">
-    <button type="button" role="tab" data-tab="overview" aria-selected="true" class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 border-grass-500 px-3 py-2.5 text-sm font-medium text-ink transition">{{{icon 'chart-line' 'size-4'}}} Overview</button>
-    <button type="button" role="tab" data-tab="servers" aria-selected="false" class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent px-3 py-2.5 text-sm font-medium text-ink-faint transition hover:text-ink">{{{icon 'server' 'size-4'}}} Servers</button>
-    <button type="button" role="tab" data-tab="players" aria-selected="false" class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent px-3 py-2.5 text-sm font-medium text-ink-faint transition hover:text-ink">{{{icon 'users' 'size-4'}}} Players</button>
+    <button type="button" role="tab" id="ag-tab-overview" aria-controls="ag-panel-overview" data-tab="overview" aria-selected="true" class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 border-grass-500 px-3 py-2.5 text-sm font-medium text-ink transition">{{{icon 'chart-line' 'size-4'}}} Overview</button>
+    <button type="button" role="tab" id="ag-tab-servers" aria-controls="ag-panel-servers" data-tab="servers" aria-selected="false" class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent px-3 py-2.5 text-sm font-medium text-ink-faint transition hover:text-ink">{{{icon 'server' 'size-4'}}} Servers</button>
+    <button type="button" role="tab" id="ag-tab-players" aria-controls="ag-panel-players" data-tab="players" aria-selected="false" class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent px-3 py-2.5 text-sm font-medium text-ink-faint transition hover:text-ink">{{{icon 'users' 'size-4'}}} Players</button>
   </nav>
 
   {{! ---- Overview ---- }}
-  <section data-panel="overview" role="tabpanel" class="space-y-4">
+  <section data-panel="overview" role="tabpanel" id="ag-panel-overview" aria-labelledby="ag-tab-overview" class="space-y-4">
     <div class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5" id="ag-tiles">
       <div class="card p-3"><div class="eyebrow">Play Time</div><div class="mt-1 text-xl font-semibold tabular-nums" id="ag-t-play">…</div></div>
       <div class="card p-3"><div class="eyebrow">Unique Players</div><div class="mt-1 text-xl font-semibold tabular-nums" id="ag-t-players">…</div></div>
@@ -67,7 +67,7 @@
     <div class="card">
       <div class="border-b border-line p-3"><h3 class="font-semibold">When Players Are Online</h3></div>
       <div class="p-3" id="ag-heat"></div>
-      <p class="help border-t border-line p-3">Averaged over the selected range, in the panel's time zone.</p>
+      <p class="help max-w-none border-t border-line p-3">Averaged over the selected range, in the panel's time zone.</p>
     </div>
 
     <div class="grid items-start gap-4 lg:grid-cols-2">
@@ -83,8 +83,19 @@
   </section>
 
   {{! ---- Servers ---- }}
-  <section data-panel="servers" role="tabpanel" hidden>
+  <section data-panel="servers" role="tabpanel" id="ag-panel-servers" aria-labelledby="ag-tab-servers" hidden>
     <div id="ag-servers-list">
+      {{! Phones: the rows are cards there, without column heads to sort by. }}
+      <label class="flex items-center gap-2 text-sm mb-3 sm:hidden">
+        <span class="shrink-0">Sort By</span>
+        <select class="input" id="ag-ssort">
+          <option value="playtime">Play Time</option>
+          <option value="players">Players</option>
+          <option value="peak">Peak Online</option>
+          <option value="lastActive">Last Active</option>
+          <option value="name">Server</option>
+        </select>
+      </label>
       <div class="card overflow-x-auto">
         <table class="table-base table-stack">
           <thead><tr>
@@ -102,10 +113,19 @@
   </section>
 
   {{! ---- Players ---- }}
-  <section data-panel="players" role="tabpanel" hidden>
+  <section data-panel="players" role="tabpanel" id="ag-panel-players" aria-labelledby="ag-tab-players" hidden>
     <div id="ag-players-list">
       <div class="mb-3 flex flex-wrap items-center gap-2">
         <input class="input w-full max-w-xs" type="search" id="ag-q" placeholder="Search players…" autocomplete="off" aria-label="Search players">
+      <label class="flex items-center gap-2 text-sm sm:hidden">
+          <span class="shrink-0">Sort By</span>
+          <select class="input" id="ag-psort">
+            <option value="playtime">Play Time</option>
+            <option value="lastSeen">Last Seen</option>
+            <option value="serverCount">Servers</option>
+            <option value="name">Player</option>
+          </select>
+        </label>
       </div>
       <div class="card overflow-x-auto">
         <table class="table-base table-stack">

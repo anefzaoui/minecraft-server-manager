@@ -21,7 +21,7 @@ const flag = z
 const baseQuery = {
   servers: z
     .string()
-    .max(2000)
+    .max(14_000) // about 1000 servers; Node takes no longer address anyway
     .optional()
     .transform((v) =>
       v
@@ -29,7 +29,6 @@ const baseQuery = {
             .split(',')
             .map((s) => s.trim())
             .filter(Boolean)
-            .slice(0, 200)
         : []
     ),
   deleted: flag,

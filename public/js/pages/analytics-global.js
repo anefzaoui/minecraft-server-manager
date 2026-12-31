@@ -8,7 +8,7 @@ import { friendlyError } from '../lib/errors.js';
 import { confirmDialog } from '../lib/confirm.js';
 import { withBusy } from '../lib/loading.js';
 import { escapeHtml as esc } from '../lib/format.js';
-import { timeAgo, formatDateTime } from '../lib/datetime.js';
+import { timeAgo, formatDate, formatDateTime } from '../lib/datetime.js';
 import { renderPlayerHead } from '../lib/playerHead.js';
 
 const RANGES = ['24h', '7d', '30d', '90d', 'all'];
@@ -16,6 +16,24 @@ const TABS = ['overview', 'servers', 'players'];
 const SERVER_SORTS = ['playtime', 'players', 'peak', 'lastActive', 'name'];
 const PLAYER_SORTS = ['playtime', 'lastSeen', 'name', 'serverCount'];
 const PAGE_SIZE = 50;
+const DAY_MS = 86_400_000;
+
+/** 'YYYY-MM-DD' as the panel writes dates. */
+const dayName = (day) => formatDate(`${day}T00:00:00Z`, { timeZone: 'UTC' });
+
+/** The same days with the ones nobody played in between, so the bars keep their distance. */
+function withEmptyDays(daily, empty) {
+  const out = [];
+  for (const d of daily) {
+    const t = Date.parse(d.day);
+    while (out.length && Date.parse(out[out.length - 1].day) + DAY_MS < t) {
+      const next = new Date(Date.parse(out[out.length - 1].day) + DAY_MS).toISOString().slice(0, 10);
+      out.push({ day: next, ...empty });
+    }
+    out.push(d);
+  }
+  return out;
+}
 
 function fmtDuration(seconds) {
   const s = Math.max(0, Math.round(seconds || 0));
@@ -26,7 +44,7 @@ function fmtDuration(seconds) {
   return `${s}s`;
 }
 
-const num = (n) => Number(n || 0).toLocaleString();
+const num = (n) => Number(n || 0).toLocaleString(panelLocale());
 
 // Times always pair a relative and an exact form: the visible one is relative
 // with the exact time on hover (relTime), or exact with the relative on hover (absTime).
@@ -57,17 +75,27 @@ function heatTip(d, h, v, mode) {
 /** Fill `container` with a 7x24 grid from a /hours payload. mode: 'server' | 'player'. */
 function renderHeatmap(container, data, { mode = 'server' } = {}) {
   if (!container) return;
-  if (!data || !data.peakCell) {
+  if (!data) {
+    container.innerHTML = failedText('Could not load the activity.');
+    return;
+  }
+  if (!data.peakCell) {
     container.innerHTML = '<p class="py-4 text-center text-sm text-ink-faint">No activity in this range.</p>';
     return;
   }
   const max = data.max || 1;
-  let html =
-    '<div class="overflow-x-auto"><div class="grid min-w-[26rem] grid-cols-[2.25rem_repeat(24,minmax(0,1fr))] gap-0.5" role="img" aria-label="Activity by weekday and hour">';
+  const p = data.peakCell;
+  // What the colors show, in words: the busiest hour of each day.
+  const spoken = data.cells
+    .map((row, d) => {
+      const top = Math.max(...row);
+      return top > 0 ? heatTip(d, row.indexOf(top), top, mode) : `${weekdayName(d)}: nobody.`;
+    })
+    .join(' ');
+  let html = `<div class="grid grid-cols-[2.25rem_repeat(24,minmax(0,1fr))] gap-px sm:gap-0.5" role="img" aria-label="${esc(`Activity by weekday and hour. The busiest hour of each day. ${spoken}`)}">`;
   html += '<span></span>';
-  for (let h = 0; h < 24; h++) {
-    html += `<span class="truncate text-center text-[10px] text-ink-faint">${h % 6 === 0 ? esc(hourName(h)) : ''}</span>`;
-  }
+  for (let h = 0; h < 24; h += 6)
+    html += `<span class="col-span-6 text-[10px] text-ink-faint">${esc(hourName(h))}</span>`;
   for (let d = 0; d < 7; d++) {
     html += `<span class="pr-1 text-right text-[10px] leading-5 text-ink-faint">${esc(weekdayName(d, 'short'))}</span>`;
     for (let h = 0; h < 24; h++) {
@@ -79,16 +107,22 @@ function renderHeatmap(container, data, { mode = 'server' } = {}) {
       html += `<div class="h-5 rounded-sm ${cls}" data-tip="${esc(heatTip(d, h, v, mode))}"></div>`;
     }
   }
-  html += '</div></div>';
-  const p = data.peakCell;
-  html += `<p class="mt-2 text-sm text-ink-soft">Busiest: ${esc(weekdayName(p.day))}s around ${esc(hourName(p.hour))}.</p>`;
+  html += '</div>';
+  html += `<p class="mt-2 text-sm text-ink-soft" data-heat-line>Busiest: ${esc(weekdayName(p.day))}s around ${esc(hourName(p.hour))}.</p>`;
   container.innerHTML = html;
+  // A finger has no hover: a tapped hour is written out below the grid.
+  container.onclick = (e) => {
+    const cell = e.target.closest('[data-tip]');
+    if (cell) container.querySelector('[data-heat-line]').textContent = cell.dataset.tip;
+  };
 }
+
+const failedText = (text) => `<p class="py-4 text-center text-sm text-ink-faint">${esc(text)}</p>`;
 
 const heatCard = (id, title) => `<div class="card">
   <div class="border-b border-line p-3"><h3 class="font-semibold">${esc(title)}</h3></div>
   <div class="p-3" id="${id}"><p class="py-4 text-center text-sm text-ink-faint">Loading…</p></div>
-  <p class="help border-t border-line p-3">Averaged over the selected range, in the panel's time zone.</p>
+  <p class="help max-w-none border-t border-line p-3">Averaged over the selected range, in the panel's time zone.</p>
 </div>`;
 
 function init(el) {
@@ -126,12 +160,20 @@ function init(el) {
   }
   let colors = themeColors();
   const charts = {}; // canvas id -> Chart
+  // More servers than colors: the next round is paler (bars) or dashed (lines).
+  const barColor = (i) => colors.palette[i % 5] + ['', '99', '55'][Math.floor(i / 5) % 3];
+  const lineDash = (i) => [[], [6, 3], [2, 3]][Math.floor(i / 5) % 3];
 
-  function drawChart(id, config) {
+  function dropChart(id) {
     charts[id]?.destroy();
     delete charts[id];
+  }
+
+  function drawChart(id, config) {
+    dropChart(id);
     const canvas = $(id);
     if (!canvas || !window.Chart) return;
+    canvas.setAttribute('aria-label', config.label);
     const stacked = !!config.stacked;
     charts[id] = new window.Chart(canvas, {
       type: config.type,
@@ -141,24 +183,22 @@ function init(el) {
         maintainAspectRatio: false,
         interaction: { mode: 'index', intersect: false },
         scales: {
-          x: { stacked, grid: { display: false }, ticks: { color: colors.tick, maxTicksLimit: 8 } },
+          x: {
+            stacked,
+            grid: { display: false },
+            ticks: {
+              color: colors.tick,
+              maxTicksLimit: canvas.clientWidth < 500 ? 4 : 8,
+              maxRotation: 0,
+              callback: config.xTick,
+            },
+          },
           y: {
             stacked,
             beginAtZero: true,
             grid: { color: colors.grid },
-            ticks: { color: colors.tick, precision: 0, callback: config.yTick },
-            ...(config.y || {}),
+            ticks: { color: colors.tick, precision: 0, callback: config.yTick, stepSize: config.yStep },
           },
-          ...(config.y1
-            ? {
-                y1: {
-                  position: 'right',
-                  beginAtZero: true,
-                  grid: { drawOnChartArea: false },
-                  ticks: { color: colors.tick, precision: 0 },
-                },
-              }
-            : {}),
         },
         plugins: {
           legend: { display: config.legend, labels: { color: colors.tick, boxWidth: 12 } },
@@ -174,7 +214,6 @@ function init(el) {
       ch.options.scales.x.ticks.color = colors.tick;
       ch.options.scales.y.ticks.color = colors.tick;
       ch.options.scales.y.grid.color = colors.grid;
-      if (ch.options.scales.y1) ch.options.scales.y1.ticks.color = colors.tick;
       if (ch.options.plugins.legend.labels) ch.options.plugins.legend.labels.color = colors.tick;
       ch.update('none');
     }
@@ -205,7 +244,7 @@ function init(el) {
     }
   }
 
-  function writeUrl(push) {
+  function urlOf(state) {
     const p = new URLSearchParams();
     if (state.servers) p.set('servers', state.servers.join(','));
     if (state.deleted) p.set('deleted', '1');
@@ -217,7 +256,12 @@ function init(el) {
     if (state.server) p.set('server', state.server);
     if (state.player) p.set('player', state.player);
     const qs = p.toString();
-    const url = location.pathname + (qs ? `?${qs}` : '');
+    return location.pathname + (qs ? `?${qs}` : '');
+  }
+  const playerUrl = (key) => urlOf({ ...state, tab: 'players', server: '', player: key });
+
+  function writeUrl(push) {
+    const url = urlOf(state);
     if (url === location.pathname + location.search) return;
     history[push ? 'pushState' : 'replaceState'](null, '', url);
   }
@@ -255,6 +299,7 @@ function init(el) {
     for (const t of el.querySelectorAll('[data-tab]')) {
       const on = t.dataset.tab === state.tab;
       t.setAttribute('aria-selected', String(on));
+      t.tabIndex = on ? 0 : -1;
       t.classList.toggle('border-grass-500', on);
       t.classList.toggle('text-ink', on);
       t.classList.toggle('border-transparent', !on);
@@ -262,14 +307,20 @@ function init(el) {
     }
     for (const p of el.querySelectorAll('[data-panel]')) p.hidden = p.dataset.panel !== state.tab;
     $('ag-q').value = state.q;
+    $('ag-ssort').value = state.ssort;
+    $('ag-psort').value = state.psort;
     for (const [table, sort] of [
       ['ag-servers-body', state.ssort],
       ['ag-players-body', state.psort],
     ]) {
       for (const b of $(table).closest('table').querySelectorAll('[data-sort]')) {
         const on = b.dataset.sort === sort;
-        b.setAttribute('aria-pressed', String(on));
+        const up = sort === 'name';
         b.classList.toggle('text-ok', on);
+        const th = b.closest('th');
+        if (on) th.setAttribute('aria-sort', up ? 'ascending' : 'descending');
+        else th.removeAttribute('aria-sort');
+        b.innerHTML = esc(th.dataset.th) + (on ? ` <span aria-hidden="true">${up ? '↑' : '↓'}</span>` : '');
       }
     }
   }
@@ -311,18 +362,27 @@ function init(el) {
   // ---- Overview ----
   async function loadOverview() {
     const t = fresh('overview');
-    if (noneSelected()) {
-      for (const id of ['play', 'players', 'peak', 'sessions', 'busiest']) $(`ag-t-${id}`).textContent = '0';
-      $('ag-heat').innerHTML = '';
-      return;
-    }
+    if (noneSelected()) return emptyOverview('Select at least one server.');
     const data = await api('/overview', { split: $('ag-split').checked ? '1' : '' });
-    if (stale('overview', t) || !data) return;
+    if (stale('overview', t)) return;
+    if (!data) return emptyOverview('Could not load the analytics.');
     renderTiles(data.summary);
     renderOnline(data.online);
     renderBars(data.servers);
     renderTop(data.topPlayers);
     renderHeatmap($('ag-heat'), data.hours, { mode: 'server' });
+  }
+
+  function emptyOverview(text) {
+    for (const id of ['play', 'players', 'peak', 'sessions', 'busiest']) $(`ag-t-${id}`).textContent = '-';
+    for (const id of ['peak-at', 'busiest-play']) $(`ag-t-${id}`).textContent = '';
+    dropChart('ag-online-chart');
+    $('ag-online-chart').parentElement.classList.add('hidden');
+    $('ag-online-empty').classList.remove('hidden');
+    $('ag-online-empty').textContent = text;
+    $('ag-heat').innerHTML = failedText(text);
+    $('ag-bars').innerHTML = failedText(text);
+    $('ag-top').innerHTML = `<li class="p-3">${failedText(text)}</li>`;
   }
 
   function renderTiles(s) {
@@ -339,21 +399,29 @@ function init(el) {
   function renderOnline(data) {
     const empty = !data.series.some((s) => s.values.some((v) => v > 0));
     $('ag-online-empty').classList.toggle('hidden', !empty);
+    $('ag-online-empty').textContent = 'No players were online in this range.';
     $('ag-online-chart').parentElement.classList.toggle('hidden', empty);
     if (empty) {
-      charts['ag-online-chart']?.destroy();
-      delete charts['ag-online-chart'];
+      dropChart('ag-online-chart');
       return;
     }
     const daily = data.bucketMs >= 86_400_000;
     const labels = data.buckets.map((b) =>
       daily ? formatDateTime(b, { timeStyle: undefined }) : formatDateTime(b, { dateStyle: 'short' })
     );
+    // The axis names the days (or the hours of one day); the tooltip has both.
+    const tick = data.bucketMs < 3_600_000 ? { timeStyle: 'short' } : { month: 'short', day: 'numeric' };
     const split = data.series.length > 1 || data.series[0]?.serverId;
+    const peak = Math.max(...data.series.flatMap((s) => Math.max(...s.values)));
+    // Not stacked: these are each server's highest numbers, and they needn't have
+    // been reached at the same moment, so their sum means nothing.
     drawChart('ag-online-chart', {
       type: 'line',
-      stacked: !!split,
       legend: !!split,
+      xTick: (i) => formatDateTime(data.buckets[i], { dateStyle: undefined, timeStyle: undefined, ...tick }),
+      label: split
+        ? `Players online over time. The most on each server: ${data.series.map((s) => `${s.name} ${num(Math.max(...s.values))}`).join(', ')}.`
+        : `Players online over time, from ${labels[0]} to ${labels[labels.length - 1]}. The most at once: ${num(peak)}.`,
       data: {
         labels,
         datasets: data.series.map((s, i) => {
@@ -362,8 +430,9 @@ function init(el) {
             label: s.name,
             data: s.values,
             borderColor: c,
-            backgroundColor: `${c}${split ? '55' : '33'}`,
-            fill: true,
+            backgroundColor: split ? c : `${c}33`,
+            borderDash: lineDash(i),
+            fill: !split,
             tension: 0.25,
             pointRadius: 0,
             borderWidth: 2,
@@ -394,11 +463,11 @@ function init(el) {
       .join('');
   }
 
-  function playerCell(p, serverId, sub = '') {
+  function playerCell(p, serverId) {
     const uuid = p.uuid || '';
     return `<span class="flex min-w-0 items-center gap-2">
       <img class="size-6 shrink-0 rounded-sm bg-inset" alt="" ${uuid ? `data-head-uuid="${esc(uuid)}" data-head-server="${esc(serverId || '')}"` : ''} src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==">
-      <span class="min-w-0"><span class="block truncate">${esc(p.name)}</span>${sub ? `<span class="block truncate text-xs font-normal text-ink-faint">${esc(sub)}</span>` : ''}</span></span>`;
+      <span class="min-w-0 truncate">${esc(p.name)}</span></span>`;
   }
 
   function paintHeads(scope) {
@@ -416,13 +485,24 @@ function init(el) {
     ol.innerHTML = rows
       .map((p, i) => {
         const live = (p.servers || []).find((s) => !s.deleted);
-        return `<li><a class="flex items-center gap-3 p-3 text-sm hover:bg-inset" href="#" data-open-player="${esc(p.key)}">
+        return `<li><a class="flex items-center gap-3 p-3 text-sm hover:bg-inset" href="${esc(playerUrl(p.key))}" data-open-player="${esc(p.key)}">
           <span class="w-5 shrink-0 text-right tabular-nums text-ink-faint">${i + 1}</span>
           ${playerCell(p, live && live.id)}
           <span class="ml-auto shrink-0 tabular-nums text-ink-faint">${esc(fmtDuration(p.playSeconds))}</span></a></li>`;
       })
       .join('');
     paintHeads(ol);
+  }
+
+  /** Seconds between two lines of a play time chart: full hours (or quarters), at most about six lines. */
+  const hourStep = (max) =>
+    [900, 1800, 3600, 7200, 10_800, 21_600, 43_200].find((s) => max / s <= 6) || Math.ceil(max / 6 / 86_400) * 86_400;
+
+  /** A play time chart in words, for whoever can't see it. rows: [day, seconds] */
+  function dailyLabel(rows) {
+    const top = rows.reduce((a, b) => (b[1] > a[1] ? b : a));
+    const total = rows.reduce((n, r) => n + r[1], 0);
+    return `Play time per day. ${fmtDuration(total)} from ${dayName(rows[0][0])} to ${dayName(rows[rows.length - 1][0])}, the most on ${dayName(top[0])} with ${fmtDuration(top[1])}.`;
   }
 
   // ---- Servers tab ----
@@ -466,12 +546,12 @@ function init(el) {
     $(detail).hidden = !on;
     if (!on) {
       const canvases = which === 'server' ? ['ag-s-daily'] : ['ag-p-daily'];
-      for (const id of canvases) {
-        charts[id]?.destroy();
-        delete charts[id];
-      }
+      for (const id of canvases) dropChart(id);
     }
   }
+
+  // The list with the pressed button is gone now; go on from the top of what opened.
+  const focusBack = (kind) => el.querySelector(`[data-back="${kind}"]`)?.focus();
 
   const backLink = (kind, label) =>
     `<button type="button" class="btn btn-ghost btn-sm" data-back="${kind}">${label}</button>`;
@@ -480,17 +560,17 @@ function init(el) {
     showDetail('server', true);
     const box = $('ag-server-detail');
     const t = fresh('server-detail');
-    box.innerHTML = `${backLink('server', 'Back to Servers')}<p class="p-6 text-center text-sm text-ink-faint">Loading…</p>`;
+    box.innerHTML = `<div>${backLink('server', 'Back to Servers')}</div><div class="space-y-4" data-body><p class="p-6 text-center text-sm text-ink-faint">Loading…</p></div>`;
+    const main = box.querySelector('[data-body]');
     const data = await api(`/servers/${encodeURIComponent(state.server)}`);
     if (stale('server-detail', t)) return;
     if (!data) {
-      box.innerHTML = `${backLink('server', 'Back to Servers')}<div class="notice notice-warn">That server's stats could not be loaded.</div>`;
+      main.innerHTML = `<div class="notice notice-warn">That server's stats could not be loaded.</div>`;
       return;
     }
     const s = data.server;
     const live = s.deleted ? '' : s.id;
-    box.innerHTML = `
-      <div>${backLink('server', 'Back to Servers')}</div>
+    main.innerHTML = `
       <div class="card flex flex-wrap items-center gap-3 p-3">
         <h3 class="min-w-0 truncate text-lg font-semibold">${esc(s.name)}</h3>
         ${s.deleted ? '<span class="badge">Deleted</span>' : ''}
@@ -510,7 +590,7 @@ function init(el) {
       </div>
       ${heatCard('ag-s-heat', 'When Players Are Online')}`;
     api('/hours', { servers: s.id, deleted: '1' }).then((h) => {
-      if (!stale('server-detail', t) && h) renderHeatmap($('ag-s-heat'), h, { mode: 'server' });
+      if (!stale('server-detail', t)) renderHeatmap($('ag-s-heat'), h, { mode: 'server' });
     });
     const ol = $('ag-s-players');
     ol.innerHTML = data.players.length
@@ -518,7 +598,7 @@ function init(el) {
           .map(
             (
               p
-            ) => `<li><a class="flex items-center gap-3 p-3 text-sm hover:bg-inset" href="#" data-open-player="${esc(p.key)}">
+            ) => `<li><a class="flex items-center gap-3 p-3 text-sm hover:bg-inset" href="${esc(playerUrl(p.key))}" data-open-player="${esc(p.key)}">
               ${playerCell(p, live)}
               <span class="ml-auto shrink-0 text-right tabular-nums text-ink-faint">${esc(fmtDuration(p.playSeconds))}<span class="block text-xs">${seenTime(p.lastSeen, p.online)}</span></span></a></li>`
           )
@@ -526,20 +606,21 @@ function init(el) {
       : '<li class="p-6 text-center text-sm text-ink-faint">No play time recorded in this range.</li>';
     paintHeads(ol);
 
-    const hasDaily = data.daily.some((d) => d.playSeconds > 0);
+    const daily = withEmptyDays(data.daily, { playSeconds: 0 });
+    const hasDaily = daily.some((d) => d.playSeconds > 0);
     $('ag-s-daily-empty').classList.toggle('hidden', hasDaily);
     $('ag-s-daily').parentElement.classList.toggle('hidden', !hasDaily);
     if (hasDaily) {
       drawChart('ag-s-daily', {
         type: 'bar',
         legend: false,
-        yTick: (v) => fmtDuration(v),
+        label: dailyLabel(daily.map((d) => [d.day, d.playSeconds])),
+        yTick: (v) => (v ? fmtDuration(v).replace(' 0m', '') : '0'),
+        yStep: hourStep(Math.max(...daily.map((d) => d.playSeconds))),
         tooltip: { label: (c) => fmtDuration(c.parsed.y) },
         data: {
-          labels: data.daily.map((d) => d.day),
-          datasets: [
-            { label: 'Play Time', data: data.daily.map((d) => d.playSeconds), backgroundColor: colors.palette[0] },
-          ],
+          labels: daily.map((d) => dayName(d.day)),
+          datasets: [{ label: 'Play Time', data: daily.map((d) => d.playSeconds), backgroundColor: colors.palette[0] }],
         },
       });
     }
@@ -637,17 +718,17 @@ function init(el) {
     showDetail('player', true);
     const box = $('ag-player-detail');
     const t = fresh('player-detail');
-    box.innerHTML = `${backLink('player', 'Back to Players')}<p class="p-6 text-center text-sm text-ink-faint">Loading…</p>`;
+    box.innerHTML = `<div>${backLink('player', 'Back to Players')}</div><div class="space-y-4" data-body><p class="p-6 text-center text-sm text-ink-faint">Loading…</p></div>`;
+    const main = box.querySelector('[data-body]');
     const data = await api(`/players/${encodeURIComponent(state.player)}`);
     if (stale('player-detail', t)) return;
     if (!data) {
-      box.innerHTML = `${backLink('player', 'Back to Players')}<div class="notice notice-warn">That player's stats could not be loaded.</div>`;
+      main.innerHTML = `<div class="notice notice-warn">That player's stats could not be loaded.</div>`;
       return;
     }
     const p = data.player;
     const live = data.servers.find((s) => !s.deleted);
-    box.innerHTML = `
-      <div>${backLink('player', 'Back to Players')}</div>
+    main.innerHTML = `
       <div class="card flex items-center gap-3 p-3 text-lg font-semibold">${playerCell(p, live && live.id)}</div>
       <div class="card overflow-x-auto">
         <table class="table-base table-stack">
@@ -680,10 +761,12 @@ function init(el) {
       </div>`;
 
     api('/hours', { player: p.key }).then((h) => {
-      if (!stale('player-detail', t) && h) renderHeatmap($('ag-p-heat'), h, { mode: 'player' });
+      if (!stale('player-detail', t)) renderHeatmap($('ag-p-heat'), h, { mode: 'player' });
     });
 
-    const hasDaily = data.daily.some((d) => Object.values(d.byServer || {}).some((v) => v > 0));
+    const daily = withEmptyDays(data.daily, { byServer: {} });
+    const secondsOf = (d) => Object.values(d.byServer).reduce((n, v) => n + v, 0);
+    const hasDaily = daily.some((d) => secondsOf(d) > 0);
     $('ag-p-daily-empty').classList.toggle('hidden', hasDaily);
     $('ag-p-daily').parentElement.classList.toggle('hidden', !hasDaily);
     if (hasDaily) {
@@ -691,14 +774,16 @@ function init(el) {
         type: 'bar',
         stacked: true,
         legend: data.servers.length > 1,
-        yTick: (v) => fmtDuration(v),
+        label: dailyLabel(daily.map((d) => [d.day, secondsOf(d)])),
+        yTick: (v) => (v ? fmtDuration(v).replace(' 0m', '') : '0'),
+        yStep: hourStep(Math.max(...daily.map(secondsOf))),
         tooltip: { label: (c) => `${c.dataset.label}: ${fmtDuration(c.parsed.y)}` },
         data: {
-          labels: data.daily.map((d) => d.day),
+          labels: daily.map((d) => dayName(d.day)),
           datasets: data.servers.map((s, i) => ({
             label: s.name,
-            data: data.daily.map((d) => (d.byServer || {})[s.id] || 0),
-            backgroundColor: colors.palette[i % colors.palette.length],
+            data: daily.map((d) => d.byServer[s.id] || 0),
+            backgroundColor: barColor(i),
           })),
         },
       });
@@ -752,23 +837,45 @@ function init(el) {
     if (os) {
       e.preventDefault();
       state.server = os.dataset.openServer;
-      return change({ push: true });
+      change({ push: true });
+      return focusBack('server');
     }
     const op = e.target.closest('[data-open-player]');
-    if (op) {
+    if (op && !(e.ctrlKey || e.metaKey || e.shiftKey)) {
       e.preventDefault();
       state.tab = 'players';
+      state.server = '';
       state.player = op.dataset.openPlayer;
-      return change({ push: true });
+      change({ push: true });
+      return focusBack('player');
     }
     const back = e.target.closest('[data-back]');
     if (back) {
       state[back.dataset.back] = '';
-      return change({ push: true });
+      change({ push: true });
+      return el.querySelector(`[data-tab="${state.tab}"]`).focus();
     }
     if (e.target.closest('#ag-more')) loadPlayers({ more: true });
   });
 
+  $('ag-tabs').addEventListener('keydown', (e) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const tab = TABS[(TABS.indexOf(state.tab) + step + TABS.length) % TABS.length];
+    const button = el.querySelector(`[data-tab="${tab}"]`);
+    button.click();
+    button.focus();
+  });
+  for (const [id, key] of [
+    ['ag-ssort', 'ssort'],
+    ['ag-psort', 'psort'],
+  ]) {
+    $(id).addEventListener('change', (e) => {
+      state[key] = e.target.value;
+      change();
+    });
+  }
   $('ag-deleted').addEventListener('change', (e) => {
     state.deleted = e.target.checked;
     applyDeletedVisibility();
@@ -791,6 +898,12 @@ function init(el) {
   document.addEventListener('click', (e) => {
     const d = $('ag-servers');
     if (d.open && !d.contains(e.target)) d.open = false;
+  });
+
+  $('ag-servers').addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !$('ag-servers').open) return;
+    $('ag-servers').open = false;
+    $('ag-servers-label').focus();
   });
 
   let qTimer;
