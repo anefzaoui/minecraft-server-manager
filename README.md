@@ -412,6 +412,9 @@ Not affiliated with any of them.
 
 - **Live map**: one click installs BlueMap for the server's loader and shows it in a tab, behind the panel's sign-in.
 - **Statistics**: playtime, deaths, kills, blocks mined, and distance, with player profiles and a scoreboard.
+- **Analytics**: playtime, players online, sessions, and the busiest hours across every server you may see, as one page
+  in the sidebar. When you delete a server you can keep its player statistics
+  ([details](docs/servers.md#analytics-across-servers)).
 - **Activity timeline**: chat, joins, leaves, deaths, and advancements, searchable per server. Chat stays on your machine.
 - **Inventories**: look into any player's inventory, armor, and ender chest, compare snapshots taken on join and death,
   search items across players, and give or clear items.

@@ -223,7 +223,7 @@
           },
           {
             "title": "Analytics and storage",
-            "body": "Playtime, deaths, and mining scoreboards, inventory forensics, per-server disk usage, and enforced quotas.",
+            "body": "Playtime, players, and the busiest hours across all your servers, scoreboards for each one, inventory forensics, disk usage, and enforced quotas.",
             "icon": "chart"
           },
           {
@@ -1504,7 +1504,7 @@
       },
       {
         "title": "One View of the Fleet",
-        "body": "The dashboard shows every server at a glance: status, memory, players online, updates waiting, and recent activity. Tags organize the servers list. One schedule can back up every server or restart all the running ones, and the Updates page collects what is out of date across the fleet. Per-server permissions let a friend run their own server in the panel without seeing yours.",
+        "body": "The dashboard shows every server at a glance: status, memory, players online, updates waiting, and recent activity. Tags organize the servers list. One schedule can back up every server or restart all the running ones, the Updates page collects what is out of date across the fleet, and the Analytics page adds up playtime, players, and the busiest hours. Per-server permissions let a friend run their own server in the panel without seeing yours.",
         "shot": "dashboard"
       }
     ],
