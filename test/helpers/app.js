@@ -16,9 +16,18 @@ let base = '';
 async function start() {
   if (server) return base;
   const app = createApp();
-  await new Promise((resolve) => {
-    server = app.listen(0, '127.0.0.1', resolve);
-  });
+  // fetch refuses some low ports ("bad port"), and a computer may be set up to hand those out.
+  for (const passedOver = []; ;) {
+    const candidate = await new Promise((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+    if (candidate.address().port > 10080) {
+      server = candidate;
+      for (const s of passedOver) s.close();
+      break;
+    }
+    passedOver.push(candidate); // held until a good one is found, or the same number comes again
+  }
   // On a busy machine this process can stall for longer than the five seconds a server
   // keeps an idle connection. The next request then went out on a connection that was just
   // being closed, and failed with ECONNRESET (#102). Here the client decides when to close.
