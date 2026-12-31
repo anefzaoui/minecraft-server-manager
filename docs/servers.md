@@ -51,7 +51,7 @@ Opening a server gives you a tabbed workspace:
 
 The start, stop, and restart controls sit in the header above every tab. What you can do on each tab depends on your [permissions on that server](users-and-roles.md#per-server-permissions): for example, the **Files** sub-tab needs the Files permission, and sending console commands needs Console.
 
-The **Configs** tab groups discovered text configuration files by their detected mod when the match is unambiguous. Structured forms currently extract per-option descriptions from Lithium's bundled documentation; other mods' settings remain editable without those descriptions. Use Raw mode when the panel cannot safely render a format as fields.
+The **Configs** tab groups discovered text configuration files by their detected mod when the match is unambiguous. Files in JSON, JSONC, JSON5, TOML, `.properties`, `.cfg`, `.conf`, and `.ini` open as a form, with the comments of the file as descriptions (Lithium's come from its bundled documentation). Saving the form replaces only the values you changed: comments, order, number formats, and everything else in the file stay as they are, and a save without a change writes nothing. A value the form can't change safely, such as a list over several lines, is shown for reading, and **Raw** changes it. A value that would break the file is refused beside its field. Other formats open in **Raw**. Files up to 2 MB can be opened and saved here. If the server or somebody else changed the file while you had it open, the panel asks before it saves over that.
 
 ![Server overview](images/server-overview.png)
 

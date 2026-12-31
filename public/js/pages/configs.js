@@ -1,4 +1,5 @@
 import { enhanceCards } from '../lib/cardList.js';
+import { changeValues, keepLineEnds, parseConfig } from '../lib/configText.js';
 import { fieldError } from '../lib/forms.js';
 import { jsonProblem } from '../lib/jsonProblem.js';
 import { withBusy } from '../lib/loading.js';
@@ -20,100 +21,31 @@ root?.addEventListener('click', (event) => {
 async function request(url, options) {
   const response = await fetch(url, options);
   const data = await response.json().catch(() => ({}));
-  if (!response.ok || data.ok === false) throw new Error(data.error || friendlyError(response));
+  if (!response.ok || data.ok === false) {
+    throw Object.assign(new Error(data.error || friendlyError(response)), { code: data.code });
+  }
   return data;
 }
 
+const fileUrl = (filePath) => `/api/servers/${root.dataset.serverId}/configs/file?path=${encodeURIComponent(filePath)}`;
+
 async function openConfig(filePath) {
   try {
-    const data = await request(
-      `/api/servers/${root.dataset.serverId}/configs/file?path=${encodeURIComponent(filePath)}`
-    );
-    showEditor(data.path, data.content, data.descriptions || {});
+    showEditor(await request(fileUrl(filePath)));
   } catch (error) {
     toast(error.message || friendlyError(error, { action: 'load this config' }), { kind: 'error' });
   }
 }
 
-function parseConfig(content, extension, descriptions = {}) {
-  if (['.json', '.jsonc'].includes(extension)) {
-    try {
-      const value = JSON.parse(content);
-      if (!value || typeof value !== 'object') return null;
-      const fields = [];
-      flatten(value, [], fields, descriptions);
-      return { kind: 'json', value, fields };
-    } catch {
-      return null;
-    }
-  }
-  if (['.toml', '.ini', '.cfg', '.conf', '.properties'].includes(extension)) {
-    const lines = content.split(/\r?\n/);
-    const fields = [];
-    let section = '';
-    let comments = [];
-    lines.forEach((line, index) => {
-      const sectionMatch = /^\s*\[([^\]]+)\]/.exec(line);
-      if (sectionMatch) {
-        section = sectionMatch[1];
-        comments = [];
-        return;
-      }
-      const comment = /^\s*[#;]\s?(.*)$/.exec(line);
-      if (comment) {
-        comments.push(comment[1].trim());
-        return;
-      }
-      if (!line.trim()) {
-        comments = [];
-        return;
-      }
-      const match = /^(\s*(?:[^#;\s][^=:#]*?)\s*[=:]\s*)(.*?)(\s*(?:#|;).*)?$/.exec(line);
-      if (match) {
-        const rawValue = match[2];
-        const value = /^(true|false)$/i.test(rawValue)
-          ? rawValue.toLowerCase() === 'true'
-          : /^[-+]?\d+(?:\.\d+)?$/.test(rawValue)
-            ? Number(rawValue)
-            : rawValue;
-        const rawKey = match[1].trim().replace(/[=:]\s*$/, '');
-        const parts = rawKey.split('.');
-        const group = section || (parts.length > 1 ? parts.slice(0, -1).join('.') : 'General');
-        const inlineDescription = (match[3] || '').replace(/^\s*[#;]\s?/, '').trim();
-        const description =
-          descriptions[rawKey] || descriptions[rawKey.toLowerCase()] || comments.join(' ') || inlineDescription;
-        fields.push({
-          index,
-          prefix: match[1],
-          value,
-          suffix: match[3] || '',
-          group,
-          key: parts.at(-1),
-          description,
-        });
-      }
-      comments = [];
-    });
-    if (fields.length) return { kind: 'lines', lines, fields };
-  }
-  return null;
-}
-
-function flatten(value, path, fields, descriptions = {}) {
-  if (Array.isArray(value)) return;
-  if (value && typeof value === 'object') {
-    for (const [key, child] of Object.entries(value)) flatten(child, [...path, key], fields, descriptions);
-  } else {
-    const dottedPath = path.join('.');
-    fields.push({ path, value, description: descriptions[dottedPath] || descriptions[path.at(-1)] || '' });
-  }
-}
-
-function showEditor(filePath, original, descriptions) {
+function showEditor({ path: filePath, content: original, version, readOnly, maxBytes, descriptions = {} }) {
   const extension = `.${filePath.split('.').pop().toLowerCase()}`;
-  let parsed = parseConfig(original, extension, descriptions);
-  const isJson = Boolean(parsed) && parsed.kind === 'json'; // a file that was no valid JSON to begin with may stay so
-  const problem = () => (isJson ? jsonProblem(raw.value, { comments: extension === '.jsonc' }) : '');
+  // The file as it would be saved now. The form and Raw both change this text, never a copy made from its values.
+  let text = original;
+  let parsed = readOnly ? null : parseConfig(text, extension, descriptions);
+  const wrongJson = (json) => jsonProblem(json.replace(/^\ufeff/, ''), { comments: extension === '.jsonc' });
+  // A file that was no valid JSON to begin with may stay so.
+  const isJson = ['.json', '.jsonc'].includes(extension) && !wrongJson(original);
+  const problem = () => (isJson ? wrongJson(raw.value) : '');
   const dialog = document.createElement('div');
   dialog.innerHTML = `
     <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -125,7 +57,7 @@ function showEditor(filePath, original, descriptions) {
     </div>
     <div data-editor-form>${renderForm(parsed)}</div>
     <div data-editor-raw-box>
-      ${parsed ? '' : `<p class="help mb-2 mt-0">${NO_FORM}</p>`}
+      ${parsed ? '' : `<p class="help mb-2 mt-0">${readOnly ? NOT_UTF8 : NO_FORM}</p>`}
       <textarea class="input min-h-80 w-full resize-y font-mono text-xs" data-editor-raw spellcheck="false" aria-label="File contents"></textarea>
     </div>
     <p class="help mt-3">Some settings only take effect after the server restarts.</p>`;
@@ -133,17 +65,19 @@ function showEditor(filePath, original, descriptions) {
   const rawBox = dialog.querySelector('[data-editor-raw-box]');
   const form = dialog.querySelector('[data-editor-form]');
   let mode = parsed ? 'form' : 'raw';
-  raw.value = original;
+  raw.value = text;
+  raw.readOnly = Boolean(readOnly);
   syncMode();
 
   dialog.querySelectorAll('[data-mode]').forEach((button) =>
     button.addEventListener('click', () => {
       if (button.dataset.mode === mode) return;
       if (mode === 'form') {
-        if (!numbersFit(form)) return;
-        raw.value = serialize(parsed, dialog);
+        if (!numbersFit(form) || !takeForm()) return;
+        raw.value = text;
       } else {
-        const next = parseConfig(raw.value, extension, descriptions);
+        takeRaw();
+        const next = parseConfig(text, extension, descriptions);
         if (!next) {
           sayRawIsWrong();
           return; // the text stays in sight, with what is wrong with it
@@ -165,11 +99,45 @@ function showEditor(filePath, original, descriptions) {
       .forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.mode === mode)));
   }
 
+  /** Put what was changed in the form into the text. False after saying beside a field why it can't be. */
+  function takeForm() {
+    const result = changeValues(parsed, changedFields(form));
+    for (const field of form.querySelectorAll('[data-field]')) fieldError(field);
+    if (result.errors) {
+      sayFieldIsWrong(form, result.errors);
+      return false;
+    }
+    text = result.text;
+    return true;
+  }
+
+  function takeRaw() {
+    text = keepLineEnds(text, raw.value);
+  }
+
+  const save = (from) =>
+    request(fileUrl(filePath), {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: filePath, content: text, version: from }),
+    });
+
+  /** The server or somebody else wrote the file meanwhile: only a yes saves over that. */
+  async function saveAnyway() {
+    const { version: now } = await request(fileUrl(filePath));
+    const ok = await confirmDialog({
+      title: 'Save over the newer file?',
+      message:
+        'This file changed since you opened it. The server or somebody else saved it. Saving now replaces those changes with what you have here.',
+      detail: filePath,
+      confirmLabel: 'Save Anyway',
+      danger: true,
+    });
+    return ok ? save(now) : null;
+  }
+
   function sayRawIsWrong() {
-    const none = isJson
-      ? 'A file with comments cannot be shown as a form. You can save it from here.'
-      : 'No settings were found in this text.';
-    fieldError(raw, problem() || none);
+    fieldError(raw, problem() || 'No settings were found in this text.');
     raw.focus();
   }
 
@@ -183,7 +151,7 @@ function showEditor(filePath, original, descriptions) {
     size: 'lg',
     actions: [
       { label: 'Close', kind: 'ghost' },
-      {
+      !readOnly && {
         label: 'Save Changes',
         kind: 'primary',
         busyLabel: 'Saving…',
@@ -194,12 +162,18 @@ function showEditor(filePath, original, descriptions) {
             return false;
           }
           try {
-            const content = mode === 'raw' ? raw.value : serialize(parsed, dialog);
-            const saved = await request(`/api/servers/${root.dataset.serverId}/configs/file`, {
-              method: 'PUT',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ path: filePath, content }),
+            if (mode === 'raw') takeRaw();
+            else if (!takeForm()) return false;
+            if (new TextEncoder().encode(text).length > maxBytes) throw new Error(TOO_LARGE);
+            const saved = await save(version).catch((error) => {
+              if (error.code !== 'FILE_CHANGED') throw error;
+              return saveAnyway();
             });
+            if (!saved) return false;
+            if (saved.unchanged) {
+              toast('Nothing was changed, so the file stays as it is.', { kind: 'info' });
+              return undefined;
+            }
             toast(
               saved.protectedFromPackOverrides
                 ? `Config saved. Restarts and pack updates from ${saved.platform} leave it as it is.`
@@ -212,10 +186,13 @@ function showEditor(filePath, original, descriptions) {
           }
         },
       },
-    ],
+    ].filter(Boolean),
   });
 }
 
+const TOO_LARGE = 'This config would be larger than 2 MB, the most the panel can open, so it was not saved.';
+const NOT_UTF8 =
+  'This file is not saved as UTF-8, and saving it here would damage its special characters. Download it from the Files tab to edit it.';
 const NO_FORM = 'The settings in this file cannot be shown as a form, so here is the file itself.';
 const SEARCH_FROM = 12;
 
@@ -249,6 +226,18 @@ function searchSettings(form, text) {
   none.textContent = `No setting matches "${text.trim()}".`;
 }
 
+/** Go to a setting that keeps the form from being saved. */
+function bringUp(form, input) {
+  // A search may hide the very setting that is wrong: Save would seem to do nothing.
+  if (input.closest('.hidden')) {
+    form.querySelector('[data-settings-search]').value = '';
+    searchSettings(form, '');
+  }
+  input.closest('details').open = true;
+  input.focus({ preventScroll: true });
+  input.scrollIntoView({ block: 'center' });
+}
+
 /** Every number is one: an emptied field would be saved as 0. Says it beside the first that isn't. */
 function numbersFit(form) {
   let first = null;
@@ -258,46 +247,50 @@ function numbersFit(form) {
     if (bad) first ||= input;
   }
   if (!first) return true;
-  // A search may hide the very setting that is wrong: Save would seem to do nothing.
-  if (first.closest('.hidden')) {
-    form.querySelector('[data-settings-search]').value = '';
-    searchSettings(form, '');
-  }
-  first.closest('details').open = true;
-  first.focus({ preventScroll: true });
-  first.scrollIntoView({ block: 'center' });
+  bringUp(form, first);
   return false;
 }
 
-function serialize(parsed, dialog) {
-  if (!parsed) return dialog.querySelector('[data-editor-raw]').value;
-  if (parsed.kind === 'json') {
-    const result = structuredClone(parsed.value);
-    parsed.fields.forEach((field, index) => {
-      const input = dialog.querySelector(`[data-field="${index}"]`);
-      let value = input.type === 'checkbox' ? input.checked : input.value;
-      if (input.dataset.type === 'number') value = Number(value);
-      if (input.dataset.type === 'boolean') value = value === 'true';
-      let target = result;
-      for (const key of field.path.slice(0, -1)) target = target[key];
-      target[field.path.at(-1)] = value;
-    });
-    return `${JSON.stringify(result, null, 2)}\n`;
+/** What a person changed: a field's place in the file -> its new value. A value nobody touched is not in it. */
+function changedFields(form) {
+  const changes = new Map();
+  for (const field of form.querySelectorAll('[data-field]')) {
+    const isBox = field.type === 'checkbox';
+    if (isBox ? field.checked !== field.defaultChecked : field.value !== field.defaultValue)
+      changes.set(Number(field.dataset.field), isBox ? field.checked : field.value);
   }
-  const lines = [...parsed.lines];
-  parsed.fields.forEach((field, index) => {
-    const input = dialog.querySelector(`[data-field="${index}"]`);
-    const value = input.type === 'checkbox' ? String(input.checked) : input.value;
-    lines[field.index] = `${field.prefix}${value}${field.suffix}`;
-  });
-  return lines.join('\n');
+  return changes;
+}
+
+/** Say beside each field why its value can't be written, and bring the first into view. */
+function sayFieldIsWrong(form, errors) {
+  for (const [index, message] of errors) fieldError(form.querySelector(`[data-field="${index}"]`), message);
+  const first = form.querySelector(`[data-field="${Math.min(...errors.keys())}"]`);
+  bringUp(form, first);
+}
+
+/** The control for one setting. */
+function control({ kind, value }, index, describedBy) {
+  const start = `id="config-field-${index}" ${describedBy}`;
+  const size = 'w-36 min-w-0 px-2 py-1 text-sm sm:w-48';
+  if (kind === 'locked') {
+    const oneLine = String(value).replace(/\s+/g, ' ');
+    return `<input ${start} class="input ${size} font-mono opacity-70" readonly value="${escapeHtml(oneLine.slice(0, 200))}">
+      <p class="mt-1 w-36 text-xs text-ink-faint sm:w-48">Change this one in Raw.</p>`;
+  }
+  if (kind === 'boolean')
+    return `<input ${start} class="msm-check shrink-0" type="checkbox" data-field="${index}" ${value ? 'checked' : ''}>`;
+  // The line break after the tag is the one the browser leaves out.
+  if (value.includes('\n'))
+    return `<textarea ${start} class="input ${size} resize-y" rows="3" spellcheck="false" data-field="${index}">\n${escapeHtml(value)}</textarea>`;
+  const type = kind === 'number' ? 'type="number" step="any"' : 'type="text" autocomplete="off" spellcheck="false"';
+  return `<input ${start} class="input ${size}${kind === 'literal' ? ' font-mono' : ''}" data-field="${index}" ${type} value="${escapeHtml(value)}">`;
 }
 
 function renderFields(parsed) {
   const groups = new Map();
   parsed.fields.forEach((field, index) => {
-    const group =
-      parsed.kind === 'json' ? (field.path.length > 1 ? field.path.slice(0, -1).join(' › ') : 'General') : field.group;
+    const { group } = field;
     if (!groups.has(group)) groups.set(group, []);
     groups.get(group).push({ field, index });
   });
@@ -313,17 +306,12 @@ function renderFields(parsed) {
       <div class="border-t border-line px-3 pb-2">
         ${fields
           .map(({ field, index }) => {
-            const key = parsed.kind === 'json' ? field.path.at(-1) : field.key;
-            const value = field.value;
+            const { key } = field;
             const description = field.description
               ? `<p id="config-description-${index}" class="mt-0.5 max-w-prose text-xs leading-relaxed text-ink-faint">${escapeHtml(field.description)}</p>`
               : '';
-            const control =
-              typeof value === 'boolean'
-                ? `<input id="config-field-${index}" class="msm-check shrink-0" type="checkbox" data-field="${index}" ${value ? 'checked' : ''}>`
-                : `<input id="config-field-${index}" class="input w-36 min-w-0 px-2 py-1 text-sm sm:w-48" data-field="${index}" data-type="${typeof value}" ${typeof value === 'number' ? 'type="number" step="any"' : ''} value="${escapeHtml(value)}">`;
             const describedBy = field.description ? `aria-describedby="config-description-${index}"` : '';
-            return `<div class="flex min-w-0 items-center gap-4 border-b border-line py-2 last:border-b-0" data-setting="${escapeHtml(`${group} ${key} ${field.description || ''}`)}"><div class="min-w-0 flex-1"><label class="block text-sm font-medium text-ink [overflow-wrap:anywhere]" for="config-field-${index}">${escapeHtml(key)}</label>${description}</div><div class="shrink-0">${control.replace('data-field=', `${describedBy} data-field=`)}</div></div>`;
+            return `<div class="flex min-w-0 items-center gap-4 border-b border-line py-2 last:border-b-0" data-setting="${escapeHtml(`${group} ${key} ${field.description || ''}`)}"><div class="min-w-0 flex-1"><label class="block text-sm font-medium text-ink [overflow-wrap:anywhere]" for="config-field-${index}">${escapeHtml(key)}</label>${description}</div><div class="shrink-0">${control(field, index, describedBy)}</div></div>`;
           })
           .join('')}
       </div>

@@ -166,6 +166,68 @@ test('config API reads and writes only discovered text configs', async () => {
   }
 });
 
+test('a save writes only what changed since the file was opened', async () => {
+  await modConfigs.list(SID);
+  const url = `/api/servers/${SID}/configs/file`;
+  const open = async () =>
+    (await app.req('GET', `${url}?path=${encodeURIComponent(configFile)}`, { cookie: adminCookie })).json;
+  const save = (content, version) =>
+    app.req('PUT', url, { cookie: adminCookie, body: { path: configFile, content, version } });
+  const written = () => db.get("SELECT COUNT(*) AS n FROM events WHERE type = 'file-written'").n;
+
+  const text = '\ufeff# top\r\nseed = 1234567890123456789\r\n\r\nlast = 1.50';
+  fs.writeFileSync(absoluteFile, text);
+  const { content, version, readOnly } = await open();
+  assert.equal(content, text);
+  assert.equal(readOnly, false);
+
+  const before = [written(), fs.statSync(absoluteFile).ino, fs.statSync(absoluteFile).mtimeMs];
+  const same = await save(content, version);
+  assert.equal(same.json.unchanged, true);
+  assert.deepEqual([written(), fs.statSync(absoluteFile).ino, fs.statSync(absoluteFile).mtimeMs], before);
+
+  const changed = content.replace('1.50', '2.50');
+  assert.equal((await save(changed, version)).status, 200);
+  assert.deepEqual(fs.readFileSync(absoluteFile), Buffer.from(changed, 'utf8'));
+
+  const stale = await save(content, version);
+  assert.equal(stale.status, 409);
+  assert.equal(stale.json.code, 'FILE_CHANGED');
+  assert.equal(fs.readFileSync(absoluteFile, 'utf8'), changed);
+  assert.equal((await save(content, (await open()).version)).status, 200, 'after reading the file again');
+});
+
+test('the size of a config counts in bytes, for opening and for saving', async () => {
+  await modConfigs.list(SID);
+  const url = `/api/servers/${SID}/configs/file`;
+  const save = (content) => app.req('PUT', url, { cookie: adminCookie, body: { path: configFile, content } });
+  const small = 'enabled = true\n';
+  fs.writeFileSync(absoluteFile, small);
+
+  const tooLarge = await save(`a = "${'é'.repeat(1_200_000)}"\n`);
+  assert.equal(tooLarge.status, 413);
+  assert.match(tooLarge.json.error, /larger than 2 MB/);
+  assert.equal(fs.readFileSync(absoluteFile, 'utf8'), small);
+
+  // The largest one that opens can also be saved, though every line break is two characters on the way.
+  const largest = '\n'.repeat(2 * 1024 * 1024);
+  assert.equal((await save(largest)).status, 200);
+  const opened = await modConfigs.read(SID, configFile);
+  assert.equal(opened.content, largest);
+  assert.equal(opened.maxBytes, largest.length);
+  fs.writeFileSync(absoluteFile, small);
+});
+
+test('a config that is not UTF-8 is shown, not saved', async () => {
+  await modConfigs.list(SID);
+  const bytes = Buffer.from('name = "\xe9"\n', 'latin1');
+  fs.writeFileSync(absoluteFile, bytes);
+  assert.equal((await modConfigs.read(SID, configFile)).readOnly, true);
+  await assert.rejects(modConfigs.write(SID, configFile, 'name = "e"\n'), /not saved as UTF-8/);
+  assert.deepEqual(fs.readFileSync(absoluteFile), bytes);
+  fs.writeFileSync(absoluteFile, 'enabled = true\n');
+});
+
 test('saving a config on a Modrinth pack excludes overrides and stale-file cleanup', async () => {
   db.run(
     'UPDATE servers SET type = ?, env_json = ? WHERE id = ?',
