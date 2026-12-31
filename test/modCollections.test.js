@@ -356,6 +356,21 @@ test('a library that is there but turned off does not count as had', async () =>
   assert.deepEqual([on.by.LIB11111.state, on.by.LIB11111.off, on.by.NEEDSLIB.state], ['installed', false, 'ready']);
 });
 
+test('a pack mod that is being left out does not count as had while its file is still there', async (t) => {
+  holds(project('NEEDSLIB', { deps: ['LIB11111'] }), project('LIB11111', { title: 'Some Lib', slug: 'somelib' }));
+  const mods = require('../src/services/mods');
+  const file = dataPath('servers', FABRIC, 'mods', 'some-lib-0.9.jar');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, 'x');
+  t.after(() => fs.rmSync(file));
+  t.mock.method(mods, 'isPackServer', () => true); // its files are recognised from disk as well
+  const listed = { file: 'some-lib-0.9.jar', name: 'Some Lib', kind: 'mod', source: 'pack', enabled: true };
+  const list = t.mock.method(mods, 'listContent', async () => [{ ...listed, leavingOut: true }]);
+  assert.equal((await preview()).by.NEEDSLIB.state, 'blocked');
+  list.mock.mockImplementation(async () => [listed]);
+  assert.equal((await preview()).by.NEEDSLIB.state, 'ready');
+});
+
 test('once Modrinth refuses or hangs, the rest reads as not checked without being asked for', async () => {
   const hang = () => Promise.reject(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
   for (const answer of [() => reply(429, {}), hang]) {

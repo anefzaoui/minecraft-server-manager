@@ -108,16 +108,22 @@ async function serverTarget(serverId) {
   if (!server) throw httpError(404, 'Server not found.');
   const resolved = await require('../integrations/invites').resolvedMcVersion(server);
   const installed = nothingInstalled();
+  // A pack mod being left out is still there until the next start, and gone after it.
+  const leaving = new Set();
   const add = (item) => {
+    const on = item.enabled !== false && !leaving.has(item.file);
     // With two copies, one of them turned on is enough.
-    const note = (map, key) => map.set(key, map.get(key) || item.enabled !== false);
+    const note = (map, key) => map.set(key, map.get(key) || on);
     if (item.platform === 'modrinth' && item.projectId) note(installed.ids, String(item.projectId));
     note(installed.files, item.file);
     // A mod from elsewhere (a CurseForge pack, an upload) has no Modrinth id to
     // compare, and a second copy of a mod can keep a server from starting.
     if (plainName(item.name)) note(installed.names, plainName(item.name));
   };
-  for (const item of await mods.listContent(serverId)) if (!item.missing) add(item);
+  for (const item of await mods.listContent(serverId)) {
+    if (item.leavingOut) leaving.add(item.file);
+    if (!item.missing) add(item);
+  }
   // Mods a pack brought are recognised by their content, not by a panel record.
   if (mods.isPackServer(server) || server.pack) {
     for (const item of await require('./compat').inventory(serverId)) add(item);
