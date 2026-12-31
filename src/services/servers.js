@@ -1566,6 +1566,8 @@ async function deleteServerImpl(
   await containers.stopContainer(id).catch(() => {});
   await containers.removeContainer(id);
   keepPorts(id);
+  // The kept sessions get their players' UUIDs now: the file with them may go below.
+  if (keepPlayerStats) await require('../analytics/identity').resolveSessionUuids(id);
   let freedBytes = 0;
   const dir = dataPath('servers', id);
   if (!keepWorld && fs.existsSync(dir)) {

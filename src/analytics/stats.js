@@ -216,6 +216,9 @@ function startStatsIngest({ intervalMs = 5 * 60 * 1000 } = {}) {
         if (!RUNNING.has(server.status)) continue;
         try {
           await ingestStats(server.id);
+          // A session the panel opened itself (sessionGaps.js) has only a name. Without its
+          // UUID the same player would be in the analytics twice.
+          await require('./identity').resolveSessionUuids(server.id);
         } catch (err) {
           logger.warn('Stat ingestion for a server failed.', {
             serverId: server.id,

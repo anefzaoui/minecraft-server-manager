@@ -2,6 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fsp = require('node:fs/promises');
+const path = require('node:path');
 require('./helpers/app'); // migrate() + throwaway DATA_DIR via env.js (no Docker)
 const db = require('../src/db');
 const servers = require('../src/services/servers');
@@ -108,6 +110,24 @@ test('deleteServer with keepPlayerStats keeps stats, marks stats_kept, and logs 
   const perms = require('../src/services/permissions');
   assert.equal(perms.visibleServerIds({ id: 'u_ks_viewer', role: 'viewer' }).has(id), true);
   assert.equal(perms.visibleServerIds({ id: 'u_ks_hidden', role: 'viewer' }).has(id), false);
+});
+
+test('kept sessions get their UUIDs before the files with them are deleted', async (t) => {
+  t.mock.method(containers, 'stopContainer', async () => {});
+  t.mock.method(containers, 'removeContainer', async () => {});
+  const id = seedServer('srv_deluuid');
+  seedStats(id);
+  const uuid = '069a79f4-44e9-4726-a5be-fca90e38aaf5';
+  const dir = require('../src/storage/pathGuard').dataPath('servers', id);
+  await fsp.mkdir(dir, { recursive: true });
+  await fsp.writeFile(path.join(dir, 'usercache.json'), JSON.stringify([{ name: 'Old', uuid }]));
+
+  await servers.deleteServer(id, { keepPlayerStats: true, keepWorld: false });
+
+  assert.equal(
+    db.get("SELECT player_uuid FROM player_sessions WHERE server_id = ? AND player = 'Old'", id).player_uuid,
+    uuid
+  );
 });
 
 test('deleteServer without keepPlayerStats purges every stat table', async (t) => {

@@ -13,7 +13,7 @@ const db = require('../src/db');
 const { dataPath } = require('../src/storage/pathGuard');
 const ingest = require('../src/analytics/ingest');
 const { playerKey, resolveSessionUuids } = require('../src/analytics/identity');
-const { thinStatSnapshots } = require('../src/analytics/stats');
+const { thinStatSnapshots, startStatsIngest } = require('../src/analytics/stats');
 const settings = require('../src/services/settings');
 
 let n = 0;
@@ -85,6 +85,18 @@ test('resolveSessionUuids fills sessions from usercache.json and reports the ear
   assert.equal(rows.filter((r) => r.player_uuid === UUID).length, 2);
   assert.equal(rows.find((r) => r.player === 'Nobody').player_uuid, null);
   assert.equal(await resolveSessionUuids(id), null); // nothing left to fill
+});
+
+test('a session the panel opened by name gets its UUID with the next stats check', async (t) => {
+  const id = seed();
+  db.run("UPDATE servers SET status = 'running' WHERE id = ?", id);
+  await fsp.mkdir(dataPath('servers', id), { recursive: true });
+  await fsp.writeFile(dataPath('servers', id, 'usercache.json'), JSON.stringify([{ name: 'Dana', uuid: UUID }]));
+  sess(id, 'Dana', '2026-02-02T00:00:00.000Z', null);
+  t.after(startStatsIngest({ intervalMs: 3_600_000 }));
+  const uuid = () => db.get('SELECT player_uuid FROM player_sessions WHERE server_id = ?', id).player_uuid;
+  for (let i = 0; i < 200 && !uuid(); i++) await new Promise((r) => setTimeout(r, 25));
+  assert.equal(uuid(), UUID);
 });
 
 test('event and session retention default to 90 and validate choices', () => {
