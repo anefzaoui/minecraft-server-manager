@@ -40,6 +40,17 @@ let port;
 /** The pretend container. */
 const box = { up: false, exitCode: 0, log: '', failStart: null, starts: 0, portWasFree: null };
 
+/** Every start the panel began in this test, by a join or by hand: each is over when its promise is. */
+let begun = [];
+/**
+ * Wait until the panel is done with the nth start. The container is up before that, and until then the
+ * panel refuses what comes next.
+ */
+async function startIsOver(n = 1) {
+  await until(() => begun.length >= n, 'the start');
+  await begun[n - 1];
+}
+
 const row = () => db.get('SELECT * FROM servers WHERE id = ?', ID);
 const events = (type) =>
   db.all('SELECT summary FROM events WHERE server_id = ? AND type = ? ORDER BY id', ID, type).map((e) => e.summary);
@@ -116,6 +127,8 @@ test.after(async () => {
 });
 
 test.beforeEach(async (t) => {
+  await Promise.allSettled(begun); // of the test before
+  begun = [];
   await wake.shutdown();
   Object.assign(box, { up: false, exitCode: 0, log: '', failStart: null, starts: 0, portWasFree: null });
   for (const table of ['servers', 'events', 'player_sessions', 'integrations']) db.run(`DELETE FROM ${table}`);
@@ -131,6 +144,12 @@ test.beforeEach(async (t) => {
     port,
     port > 60000 ? port - 1000 : port + 1000
   );
+  const start = servers.startServer;
+  t.mock.method(servers, 'startServer', (...args) => {
+    const promise = start(...args);
+    begun.push(promise);
+    return promise;
+  });
   t.mock.method(persistence, 'inContainer', () => false);
   t.mock.method(ports, 'probe', async () => true);
   t.mock.method(images, 'ensureImage', async () => {});
@@ -171,18 +190,18 @@ test('an empty server falls asleep, shows it in the server list, and a join star
   assert.equal(box.starts, 0, 'looking at the server list never wakes it');
 
   assert.match(await mc.login(port, 'Steve'), /is starting now\. Try again in a minute/);
-  await until(() => box.up && row().status === 'starting', 'the start');
+  await startIsOver();
+  assert.deepEqual([box.up, row().status], [true, 'starting']);
   assert.equal(box.portWasFree, true, 'the listener let go of the port first');
   assert.equal(row().sleeping_since, null);
   assert.equal(await taken(port), false, 'and did not come back');
-  await until(() => events('woken').length === 1, 'the history');
   assert.deepEqual(events('woken'), ['Somebody joining as Steve woke the server.']);
 });
 
 test('many joins at once start it once', async () => {
   await fallAsleep();
   await Promise.all(Array.from({ length: 10 }, (_, i) => mc.login(port, `Friend_${i}`)));
-  await until(() => box.up, 'the start');
+  await startIsOver();
   await new Promise((r) => setTimeout(r, 50));
   assert.equal(box.starts, 1);
   assert.equal(events('woken').length, 1);
@@ -227,7 +246,8 @@ test('with a whitelist only its names and operators wake it, and everybody gets 
   assert.match(stranger, /when a player on its whitelist joins/);
   assert.equal(wake.mayWake(ID, 'ADMIN'), true);
   assert.equal(await mc.login(port, 'steve'), stranger, 'the answer gives nothing away');
-  await until(() => box.starts === 1, 'the start');
+  await startIsOver();
+  assert.equal(box.starts, 1);
 });
 
 test('a whitelist that cannot be read lets nobody wake it, and a banned name never does', () => {
@@ -248,7 +268,8 @@ test('three wakes that nobody played on pause it; playing, or Start in the panel
   for (let i = 0; i < wake.MAX_IDLE_WAKES; i += 1) {
     await fallAsleep();
     await mc.login(port, 'Scanner');
-    await until(() => events('woken').length === i + 1, 'the wake');
+    await startIsOver(i + 1);
+    assert.equal(events('woken').length, i + 1);
   }
   await fallAsleep();
   assert.equal(events('wake-paused').length, 1);
@@ -265,7 +286,8 @@ test('three wakes that nobody played on pause it; playing, or Start in the panel
     new Date(Date.now() + 1000).toISOString()
   );
   await mc.login(port, 'Steve');
-  await until(() => box.starts === wake.MAX_IDLE_WAKES + 1, 'the start');
+  await startIsOver(wake.MAX_IDLE_WAKES + 1);
+  assert.equal(box.starts, wake.MAX_IDLE_WAKES + 1);
 });
 
 test('while the panel works on the server, no join starts it, and it is no failure', async () => {
@@ -306,7 +328,8 @@ test('while the panel works on the server, no join starts it, and it is no failu
   assert.deepEqual(events('wake-failed'), []);
   assert.equal(row().status, 'sleeping');
   await mc.login(port, 'Steve');
-  await until(() => box.starts === 1, 'the start');
+  await startIsOver();
+  assert.equal(box.starts, 1);
 });
 
 test('work that only reads, or that hung for hours, does not keep the server asleep', async (t) => {
@@ -810,8 +833,41 @@ test('falling asleep does not turn the server off: after a panel restart it stil
   assert.equal(await panelRestarts(), false, 'it is not a crash either');
   assert.deepEqual([row().status, row().stay_off], ['sleeping', 0]);
   await mc.login(port, 'Steve');
-  await until(() => row().status === 'starting', 'the start');
+  await startIsOver();
+  assert.equal(row().status, 'starting');
   assert.equal(row().stay_off, 0);
+});
+
+test('a panel that ends while it starts a sleeping server finds it running, and a Stop stops it', async (t) => {
+  let isUp;
+  const up = new Promise((r) => (isUp = r));
+  let answer;
+  t.mock.method(containers, 'startContainer', async () => {
+    box.up = true;
+    isUp();
+    await new Promise((r) => (answer = r));
+  });
+  await fallAsleep();
+  const joining = wake.onLogin(ID, 'Steve');
+  await up;
+  // While it starts, nothing else gets in between, and a second start is the same one.
+  for (const what of ['stopServer', 'killServer', 'deleteServer', 'restartServer']) {
+    await assert.rejects(servers[what](ID, { actor: 'test' }), { code: 'BUSY' }, what);
+  }
+  await servers.refreshStatuses();
+  assert.ok(row().sleeping_since, 'the start itself writes down that it is awake');
+  const left = row();
+  answer();
+  await joining;
+  // The panel ended before Docker's answer: this is what it left in the database.
+  db.run('UPDATE servers SET status = ?, sleeping_since = ? WHERE id = ?', left.status, left.sleeping_since, ID);
+
+  await panelRestarts();
+  assert.deepEqual([row().status, row().sleeping_since], ['running', null]);
+  assert.equal(await taken(port), false, "the port is the server's");
+  await servers.stopServer(ID, { actor: 'test' });
+  assert.equal(box.up, false, 'and a Stop reaches the container');
+  assert.deepEqual([row().status, row().stay_off], ['stopped', 1]);
 });
 
 for (const off of ['killServer', 'stopServer']) {
@@ -824,7 +880,8 @@ for (const off of ['killServer', 'stopServer']) {
       await fallAsleep();
       if (when === 'waking') {
         await mc.login(port, 'Steve');
-        await until(() => events('woken').length === 1, 'the start');
+        await startIsOver();
+        assert.equal(events('woken').length, 1);
       }
       await servers[off](ID, { actor: 'test' });
       // Its end arrives late, with the lines of an auto-stop in the log.
@@ -1015,7 +1072,8 @@ test('a panel in Docker uses the helper, and follows what it reports', async (t)
   assert.equal(options.hostPort, port);
   assert.equal(await taken(port), false, 'the panel itself does not listen');
   options.onJoin('Steve');
-  await until(() => box.starts === 1, 'the start');
+  await startIsOver();
+  assert.equal(box.starts, 1);
   assert.equal(stops, 1);
 
   await fallAsleep();
