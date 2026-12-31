@@ -1,0 +1,5 @@
+{{! Schedules (by the clock) and automations (when something happens) are two parts of one page. Param: on. }}
+<nav class="mb-4 flex items-center gap-1 border-b border-line pb-2" aria-label="Schedules and automations">
+  <a href="/schedules" class="subtab {{#if (eq on 'schedules')}}active{{/if}}" {{#if (eq on 'schedules')}}aria-current="page"{{/if}}>Schedules</a>
+  <a href="/schedules/automations" class="subtab {{#if (eq on 'automations')}}active{{/if}}" {{#if (eq on 'automations')}}aria-current="page"{{/if}}>Automations</a>
+</nav>

@@ -110,6 +110,7 @@ const CAPABILITY_INFO = {
       'POST /api/servers/:id/world/rule',
       'WRITES /api/servers/:id/chat-commands/*',
       'WRITES /api/servers/:id/automations/*',
+      'WRITES /api/automations/* (on every server the automation is for; its switch and a test on that one)',
       'POST /api/schedules (rcon)',
     ],
   },

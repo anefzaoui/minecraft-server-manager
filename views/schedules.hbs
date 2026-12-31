@@ -1,8 +1,9 @@
 {{> page-header heading="SCHEDULES" sub="Automatic tasks that run on a schedule, for a single server or for the panel itself."}}
+{{> schedule-tabs on='schedules'}}
 
 <div class="mb-4 flex flex-col sm:flex-row sm:items-center gap-2">
   {{#if taskTypes.length}}<button class="btn btn-primary shrink-0" id="schedule-new">{{{icon 'plus' 'size-4'}}} New Task</button>{{/if}}
-  <p class="text-sm text-ink-faint">To react to something instead, such as a player joining, open a server and go to Console, then Automations.</p>
+  <p class="text-sm text-ink-faint">To react to something instead, such as a player joining, use <a class="text-link hover:underline" href="/schedules/automations">Automations</a>.</p>
 </div>
 
 {{#if schedules.length}}

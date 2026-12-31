@@ -1,0 +1,17 @@
+{{! Ready-made automations to start from, when there are none yet. Reads automationForm.examples. }}
+<div class="card p-4">
+  <h3 class="font-semibold">Pick One to Start With</h3>
+  <p class="mt-1 text-sm text-ink-faint">You can change everything before you save it.</p>
+  <div class="mt-4 grid gap-2 sm:grid-cols-2" data-am-examples>
+    {{#each automationForm.examples}}
+      <button type="button" class="flex items-start gap-3 rounded-md border border-line bg-inset p-3 text-left transition hover:border-line-strong disabled:cursor-default disabled:opacity-50" data-am-example="{{index}}" {{#unless allowed}}disabled{{/unless}}>
+        <span class="mt-0.5 shrink-0 text-link">{{{icon icon 'size-5'}}}</span>
+        <span class="min-w-0">
+          <span class="block text-sm font-medium">{{title}}</span>
+          <span class="mt-0.5 block text-xs text-ink-faint">{{help}}</span>
+        </span>
+      </button>
+    {{/each}}
+  </div>
+  <button type="button" class="btn mt-4" data-am-blank>{{{icon 'plus' 'size-4'}}} Start from Scratch</button>
+</div>

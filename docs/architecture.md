@@ -222,7 +222,10 @@ Cross-cutting:
 - **Automations** (`src/automations/`): `catalog.js` lists the events and actions, `index.js` stores them and checks who
   may, `engine.js` notices and acts. It adds no work to Docker: joins and leaves come from the log reader, failed
   backups from `services/backups.js`, and the rest from the history and the cached status. Every run checks the owner's
-  permissions and the limits again.
+  permissions and the limits again. What an automation is lives in `automations`, how it stands on a server in
+  `automation_servers`: the switch, whom it acts for, the limits, the last run. One with scope `all` is an
+  admin's, and gets its row for a new server from the next look (`coverNewServers()`), switched as the automation itself
+  is. Backups they start run two at a time.
 - **Disk quotas** are enforced by the panel because Docker can't cap bind-mount usage: the indexer
   caches per-directory sizes and disk-growing operations are gated on them.
 - **Secrets** (RCON passwords, API keys, TOTP secrets, the Discord webhook URL, the
