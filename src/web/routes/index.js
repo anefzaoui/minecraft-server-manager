@@ -993,6 +993,7 @@ router.get('/backups', (req, res) => {
     active: 'backups',
     backups,
     totals: { count: totals.n, bytes: totals.s },
+    panelSnapshots: req.user.role === 'admin' ? { items: require('../../storage/panelSnapshots').list() } : null,
     // Where a deleted server's backup could go.
     restoreTargets: db
       .all('SELECT id, display_name AS name FROM servers WHERE deleted_at IS NULL ORDER BY display_name COLLATE NOCASE')

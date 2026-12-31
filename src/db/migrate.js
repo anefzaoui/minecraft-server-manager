@@ -38,7 +38,8 @@ const LEGACY_MIGRATION_ALIASES = {
 };
 
 /**
- * Apply every migration that hasn't run yet; returns how many ran.
+ * Apply every migration that hasn't run yet; returns how many ran. An existing database
+ * is copied first (src/storage/panelSnapshots.js), so the upgrade can be taken back.
  * @param {{ dir?: string }} [options] dir: the migrations folder (tests pass their own)
  */
 function migrate({ dir = MIGRATIONS_DIR } = {}) {
@@ -68,6 +69,16 @@ function migrate({ dir = MIGRATIONS_DIR } = {}) {
     seenNumbers.set(prefix, file);
   }
 
+  // Lazy: the snapshot module needs this folder's index.
+  const snapshots = require('../storage/panelSnapshots');
+  const isDone = (/** @type {string} */ v) =>
+    applied.has(v) || (LEGACY_MIGRATION_ALIASES[v] || []).some((old) => applied.has(old));
+  if (applied.size && files.some((f) => !isDone(f.replace(/\.js$/, '')))) {
+    // A migration recorded under its old and its new name counts once.
+    const known = [...applied].filter((v) => !(LEGACY_MIGRATION_ALIASES[v] || []).some((old) => applied.has(old)));
+    snapshots.beforeUpgrade(known.length);
+  }
+
   let count = 0;
   for (const file of files) {
     const version = file.replace(/\.js$/, '');
@@ -88,6 +99,7 @@ function migrate({ dir = MIGRATIONS_DIR } = {}) {
     count += 1;
     logger.info('Applied a database migration.', { version });
   }
+  snapshots.upgradeFinished();
   return count;
 }
 

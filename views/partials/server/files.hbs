@@ -22,9 +22,10 @@
         <button class="btn btn-sm" id="files-mkdir">{{{icon 'folder-plus' 'size-3.5'}}} New Folder</button>
       </div>
     </div>
+    {{> files/select-all}}
     <div class="overflow-x-auto">
-      <table class="table-base table-stack" id="files-table">
-        <thead><tr><th>Name</th><th class="text-right">Size</th><th class="text-right">Modified</th><th class="text-right">Actions</th></tr></thead>
+      <table class="table-base table-stack table-fixed sm:table-auto" id="files-table">
+        <thead><tr><th><div class="flex items-center gap-2">{{#if files.length}}<label class="-my-2 -ml-2 hidden cursor-pointer items-center justify-center p-2 pointer-coarse:min-w-11 sm:flex"><input type="checkbox" class="msm-check" data-file-select-all aria-label="Select everything in this folder" autocomplete="off"></label>{{/if}}Name</div></th><th class="text-right">Size</th><th class="text-right">Modified</th><th class="text-right">Actions</th></tr></thead>
         <tbody>
           {{#if filePath}}
             <tr>
@@ -34,12 +35,13 @@
             </tr>
           {{/if}}
           {{#each files}}
-            <tr data-file-row data-path="{{path}}" data-name="{{name}}" data-dir="{{dir}}" data-size="{{size}}">
+            <tr class="has-checked:bg-inset" data-file-row data-path="{{path}}" data-name="{{name}}" data-dir="{{dir}}" data-size="{{size}}">
               {{! w-full + max-w-0 (sm+ only): inside an auto-layout table `truncate` never
                   engages (the column grows to the content) - this cell absorbs
                   the free width and long names actually ellipsize. }}
               <td data-th="" class="sm:w-full sm:max-w-0">
-                <div class="flex items-center gap-2">
+                <div class="flex min-w-0 items-center gap-2">
+                  <label class="-my-2 -ml-2 flex shrink-0 cursor-pointer select-none items-center justify-center p-2 pointer-coarse:min-w-11"><input type="checkbox" class="msm-check" data-file-select aria-label="Select {{name}}" autocomplete="off"></label>
                   {{#if dir}}
                     {{{icon 'folder' 'size-4 shrink-0 text-warn'}}}
                     <a class="min-w-0 truncate font-medium hover:text-link" href="/servers/{{../server.id}}/files?path={{urlq path}}" title="{{name}}">{{name}}</a>
@@ -76,6 +78,7 @@
         </tbody>
       </table>
     </div>
+    {{> files/selection-bar}}
   </div>
   <p class="help mt-2 max-w-prose">Text files (.properties, .yml, .json, .toml, and so on) up to 8 MB open in the editor. Everything stays inside this server's data folder, and the sizes shown are live.</p>
 </div>

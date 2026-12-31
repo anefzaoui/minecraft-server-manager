@@ -337,6 +337,10 @@ const config = {
   // thousands; the tab says when the list was cut short.
   maxConfigFiles: numFromEnv('MAX_CONFIG_FILES', 1500, { min: 1, max: 1_000_000 }),
 
+  // Upgrade the database even when no copy of it could be saved first
+  // (src/storage/panelSnapshots.js). For a disk that has no room for one.
+  skipUpgradeSnapshot: /^(1|true|yes)$/i.test((process.env.MSM_SKIP_UPGRADE_SNAPSHOT || '').trim()),
+
   // Default per-instance resources (host-aware unless overridden via env).
   defaults: resolveDefaults(),
 
