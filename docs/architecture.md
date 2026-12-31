@@ -214,7 +214,10 @@ Cross-cutting:
   and a pack update or rollback retries its locked steps the same way (`opLock.retryWhileBusy`);
   a crash restart or a waiting scheduled start gives up once someone has stopped, killed or
   started the server since (`events.lifecycleActionSince`), and the crash restart also when
-  auto-restart is off or the server is gone. Scheduled restarts, stops, and commands are not
+  auto-restart is off or the server is gone. `servers.stay_off` keeps that someone turned a server
+  off, from before the stop until the next start: at boot, only a crashed server without it is
+  started again (`servers.wantsCrashRestart`), because a Force Stop has the exit code of a crash.
+  Scheduled restarts, stops, and commands are not
   retried, and a schedule whose last run is still waiting skips its next firing.
 - **Disk quotas** are enforced by the panel because Docker can't cap bind-mount usage: the indexer
   caches per-directory sizes and disk-growing operations are gated on them.

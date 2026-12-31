@@ -251,3 +251,44 @@ test('a phantom 26.3 offer is cleared once Paper stops shipping it (badge cannot
   row = db.get("SELECT * FROM update_checks WHERE subject_type = 'mc_version' AND subject_id = ?", id);
   assert.equal(row.latest_version, null, 'the retired offer must be cleared, not cached as current');
 });
+
+// Forge, NeoForge, Fabric and Quilt servers without mods: the same rule, by the
+// lists the version picker uses.
+function seedList(key, value) {
+  db.run(
+    `INSERT INTO api_cache (key, value_json, fetched_at) VALUES (?, ?, datetime('now'))
+     ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, fetched_at = excluded.fetched_at`,
+    key,
+    JSON.stringify(value)
+  );
+}
+const offered = async (id) => mcFindings(await checker.checkAll({ actor: 'test' }), id).map((f) => f.latest);
+
+test('a loader without mods is offered the newest version it has a finished build for', async () => {
+  db.run('DELETE FROM servers');
+  seedList('loader:forge-maven', { versions: ['1.20.1-47.4.0', '26.2-70.0.3'] });
+  seedList('loader:neoforge', { versions: ['21.1.200', '26.2.0.5', '26.3.0.2-beta'] });
+  seedList('loader:fabric-game', [{ version: '26.4-rc-1' }, { version: '26.3' }, { version: '26.2' }]);
+  seedList('loader:quilt-game', [{ version: '1.20.1' }, { version: '1.20.4' }]);
+  const forge = seedServer('srv_l_forge');
+  const neo = seedServer('srv_l_neo', { type: 'NEOFORGE', mcVersion: '1.21.1' });
+  const fabric = seedServer('srv_l_fabric', { type: 'FABRIC' });
+  const quilt = seedServer('srv_l_quilt', { type: 'QUILT', mcVersion: '1.20.4' });
+  assert.deepEqual(await offered(forge), ['26.2'], 'Forge has nothing for 26.3 yet');
+  assert.deepEqual(await offered(neo), ['26.2'], 'a beta is not offered');
+  assert.deepEqual(await offered(fabric), ['26.3'], 'nor is a snapshot');
+  assert.deepEqual(await offered(quilt), [], 'nothing newer is built');
+
+  seedList('loader:forge-maven', { versions: ['1.20.1-47.4.0'] });
+  assert.deepEqual(await offered(forge), []);
+  const row = db.get("SELECT * FROM update_checks WHERE subject_type = 'mc_version' AND subject_id = ?", forge);
+  assert.equal(row.latest_version, null, 'an earlier offer goes away with it');
+});
+
+test('a loader registry that is down holds nothing back', async (t) => {
+  db.run("DELETE FROM api_cache WHERE key = 'loader:quilt-game'");
+  t.mock.method(globalThis, 'fetch', async () => {
+    throw new Error('offline');
+  });
+  assert.deepEqual(await offered('srv_l_quilt'), ['26.3']);
+});
