@@ -28,6 +28,17 @@ async function accountMenu(page, entry) {
   if (entry) await page.locator(`${entry}:visible`).first().click();
 }
 
+/** The list of the largest files is long. Half of it says the same. */
+async function fewerRows(page) {
+  await page.locator('#largest-files-body tr:nth-child(26)').waitFor({ state: 'attached' });
+  const size = page.locator('select:has(option:text-is("25 per Page"))').last();
+  await size.evaluate((select) => {
+    select.value = '25';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await page.locator('#largest-files-body tr:nth-child(26)').waitFor({ state: 'hidden' });
+}
+
 let twoFactorOn = false;
 async function openTwoFactor(page) {
   await accountMenu(page, '[data-open-2fa]');
@@ -89,7 +100,7 @@ export const PICTURES = [
   { files: ['images/panel-snapshots'], path: '/backups', element: '#panel-snapshots' },
   { files: ['images/schedules', 'screenshots/14-schedules'], path: '/schedules' },
   { files: ['images/automations-page'], path: '/schedules/automations' },
-  { files: ['images/storage', 'screenshots/15-storage'], path: '/storage', full: true },
+  { files: ['images/storage', 'screenshots/15-storage'], path: '/storage', full: true, before: fewerRows },
   { files: ['images/activity'], path: '/activity', full: true },
   { files: ['images/analytics'], path: '/analytics', full: true, wait: 1200 },
   { files: ['images/health'], path: '/health' },
@@ -265,7 +276,7 @@ export const PICTURES = [
   { screen: 'phone', files: ['images/mobile/servers-list'], path: '/servers' },
   { screen: 'phone', files: ['images/mobile/modpacks'], path: '/modpacks', wait: 1500 },
   { screen: 'phone', files: ['images/mobile/updates'], path: '/updates' },
-  { screen: 'phone', files: ['images/mobile/storage'], path: '/storage', full: true },
+  { screen: 'phone', files: ['images/mobile/storage'], path: '/storage', full: true, before: fewerRows },
   { screen: 'phone', files: ['images/mobile/schedules'], path: '/schedules', full: true },
   { screen: 'phone', files: ['images/mobile/permissions'], path: '/settings/permissions', full: true },
   { screen: 'phone', files: ['images/mobile/settings'], path: '/settings', full: true },
