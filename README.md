@@ -72,7 +72,7 @@ designed, reviewed and tested by a human. The details are in [AI-DECLARATION.md]
 
 - 🐳 **One Docker container per server**, with its own memory, CPU, and disk limits. Start, stop, restart, and rebuild from the browser, on a phone too
 - 🧙 **Guided wizard**: Simple or Advanced, every setting explained in plain English, with defaults you choose. Or [bring in a server](docs/servers.md#bringing-in-a-server-that-already-runs-in-docker) that already runs in Docker: the panel copies it and leaves the original as it is
-- 🖥️ **Live console and chat**, world controls, and **player moderation**: whitelist, ops, bans, teleports
+- 🖥️ **Live console and chat** with what players say, world controls, and **player moderation**: whitelist, ops, bans, teleports
 - 📁 **File manager**: edit in the browser, or tick several files and folders to download, move, copy, or delete them together
 - 📱 **Bedrock players can join**: one setting opens the port on TCP and UDP and tells Geyser ([how](docs/bedrock-players.md)). The port a voice chat mod needs is offered in one click
 
@@ -315,6 +315,8 @@ Not affiliated with any of them.
 
 **Servers**
 
+- **Made for many servers too**: the list shows one short row per server, with **Start**, **Stop**, and **Restart**, and
+  what needs a look comes first ([details](docs/dashboard.md)).
 - **Lifecycle**: create, start, stop, restart, rebuild, and delete, with a graceful RCON `stop` before the container
   stops, health-aware status, and crash detection with backoff. **Stop**, **Restart**, and **Rebuild Server** ask first when
   people are playing, and say how many. The game port can be changed later
@@ -327,7 +329,7 @@ Not affiliated with any of them.
   world and settings. The page says first what comes along and what stays behind. The original stops only while its files
   are copied and is never changed ([details](docs/servers.md#bringing-in-a-server-that-already-runs-in-docker)).
 - **Console, chat & RCON**: live console over WebSocket with colors, search and level filters, command history, and
-  autocomplete with syntax help. Every server gets a generated, encrypted RCON password.
+  autocomplete with syntax help. **Chat** shows what players say and what you send in one log. Every server gets a generated, encrypted RCON password.
 - **Player moderation**: whitelist, ops (levels 1 to 4), bans, and IP bans, through RCON while running and in the JSON
   files while stopped. Teleport by coordinates, to a player, or to the nearest biome.
 - **File manager**: read, edit, upload, and search a server's files. Tick several files and folders to move, copy, or
@@ -352,7 +354,7 @@ Not affiliated with any of them.
 - **Modrinth collections**: paste the link of a public collection. The panel sorts it into what fits, what those mods
   need, and what can't be installed and why, and installs the rest in one go
   ([details](docs/worlds-and-files.md#mods-from-a-modrinth-collection)).
-- **Several at once**: drop jar files anywhere on the **Mods** tab, or install one after another from the same search, and
+- **Several at once**: drop jar files anywhere on the **Mods** tab (**Plugins** on a Paper or Purpur server), or install one after another from the same search, and
   restart once.
 - **Mod configs**: change a mod's settings in a form. Saving replaces only the values you changed, and the panel asks
   before it saves over a newer file ([details](docs/worlds-and-files.md#changing-a-mods-config-file)).
@@ -391,7 +393,8 @@ Not affiliated with any of them.
   mods, and keeps track of read and unread ones. A server that can't start says why and names the mod, instead of looking
   like a normal stop. One click shares a report on mclo.gs (after a confirmation, since it's public) and shows its
   insights: known problems with suggested fixes.
-- **Updates**: one page for packs, mods, plugins, Minecraft versions, and server images. Each server has a policy for its
+- **Updates**: one page for packs, mods, plugins, Minecraft versions, and server images. Tick several mods and press
+  **Update Selected**: the servers take turns, and each running one restarts once. Each server has a policy for its
   pack and one for the mods and plugins you added. When a server's image has a Java from before a critical security fix,
   the panel says so and offers the update.
 - **Automatic mod updates**: with **Auto-Update**, new builds go in after the daily check, with a backup first and one

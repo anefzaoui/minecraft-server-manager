@@ -85,7 +85,7 @@
           },
           {
             "title": "Live console",
-            "body": "A WebSocket console with an RCON command bar, log filters, and one-click player actions.",
+            "body": "A WebSocket console with an RCON command bar, log filters, and one-click player actions. The chat shows what players say, and you can answer.",
             "icon": "terminal"
           },
           {
@@ -113,6 +113,11 @@
             "title": "Bring in a server you already have",
             "body": "Copy a server that already runs in Docker, with its world and settings. You see first what comes along and what stays behind, and the original stays as it is.",
             "icon": "docker"
+          },
+          {
+            "title": "Many servers, one short list",
+            "body": "One row per server with its status, players, version, and address, and buttons to start, stop, and restart. What needs a look comes first.",
+            "icon": "stack"
           }
         ]
       },
@@ -202,7 +207,7 @@
           },
           {
             "title": "Update tracking",
-            "body": "New server, pack, image, and mod versions are tracked, with pre-update backups and one-click rollback. Mods and plugins you added can update themselves if you let them. A server with a Java from before a critical security fix says so.",
+            "body": "New server, pack, image, and mod versions are tracked, with a way back. Tick several mods and update them together, with one restart per server. Mods and plugins you added can update themselves if you let them. A server with a Java from before a critical security fix says so.",
             "icon": "refresh"
           },
           {
@@ -693,7 +698,7 @@
       },
       {
         "title": "Four Plugin Registries in One Search",
-        "body": "The Mods tab of a plugin server searches Hangar (PaperMC's own plugin registry), SpigotMC, Modrinth, and CurseForge, filtered to the server's Minecraft version. Only CurseForge needs an API key. You can also paste a project page, a GitHub repository or release, or a direct jar link, and the panel finds the right build. Every registry download is checked against the strongest checksum the registry publishes before it reaches the server, so a corrupted or tampered file never lands.",
+        "body": "The Plugins tab of a Paper or Purpur server searches Hangar (PaperMC's own plugin registry), SpigotMC, Modrinth, and CurseForge, filtered to the server's Minecraft version. Only CurseForge needs an API key. You can also paste a project page, a GitHub repository or release, or a direct jar link, and the panel finds the right build. Every registry download is checked against the strongest checksum the registry publishes before it reaches the server, so a corrupted or tampered file never lands.",
         "pills": ["hangar", "spigotmc", "modrinth", "curseforge", "github-releases", "sha512", "sha256"],
         "points": [
           "Results already on the server show an Installed badge.",
@@ -727,7 +732,7 @@
         },
         {
           "title": "Add Your Plugins",
-          "body": "On the server's Mods tab, search Hangar, SpigotMC, Modrinth, or CurseForge, or paste a link. Installs are verified as they download."
+          "body": "On the server's Plugins tab, search Hangar, SpigotMC, Modrinth, or CurseForge, or paste a link. Installs are verified as they download."
         },
         {
           "title": "Share the Address",
