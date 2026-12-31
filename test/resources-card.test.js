@@ -46,7 +46,10 @@ test('saving stores strict mode and the initial heap', async () => {
 test('a starting heap larger than the heap is refused', async () => {
   const r = await app.req('PATCH', `/api/servers/${id}`, { cookie, body: { env: { INIT_MEMORY: '2048' } } });
   assert.equal(r.status, 400);
-  assert.match(r.json.error, /initial heap \(2048 MB\) can't be larger than the Java heap \(1024 MB\)/);
+  assert.match(
+    r.json.error,
+    /memory at the start \(2048 MB\) can't be larger than the memory for Minecraft \(1024 MB\)/
+  );
   assert.equal(JSON.parse(row().env_json).INIT_MEMORY, '512', 'the stored value is untouched');
 
   // Lowering the heap under the stored starting heap is refused the same way.

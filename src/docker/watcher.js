@@ -185,7 +185,7 @@ async function handleEvent(evt) {
       serverId,
       type: 'oom',
       summary:
-        'The server was stopped for running out of memory. Raise the container memory limit or lower the Java heap.',
+        'The server was stopped for running out of memory. Raise the container memory limit or lower the memory for Minecraft.',
     });
     return;
   }

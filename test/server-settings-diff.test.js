@@ -37,9 +37,9 @@ test('a mixed change set produces labelled rows and needsRecreate', async () => 
   assert.equal(r.status, 200);
   const labels = r.json.changes.map((c) => c.label);
   assert.ok(labels.includes('Display name'), `should list the renamed display name, got ${labels}`);
-  assert.ok(labels.includes('Java heap'), `should list the heap change, got ${labels}`);
+  assert.ok(labels.includes('Memory for Minecraft'), `should list the heap change, got ${labels}`);
   assert.equal(r.json.needsRecreate, true);
-  const heapRow = r.json.changes.find((c) => c.label === 'Java heap');
+  const heapRow = r.json.changes.find((c) => c.label === 'Memory for Minecraft');
   assert.equal(heapRow.before, 1024);
   assert.equal(heapRow.after, 2048);
   assert.equal(heapRow.requiresRebuild, true);
@@ -74,7 +74,7 @@ test('env differences expand per key, with catalog labels, additions and deletio
   const byLabel = Object.fromEntries(r.changes.map((c) => [c.label, c]));
   assert.equal(r.needsRecreate, true);
   // MOTD gets its catalog label, not the raw env key.
-  const motd = byLabel['Server list message (MOTD)'];
+  const motd = byLabel['Message in the Server List'];
   assert.equal(motd.before, 'Hi');
   assert.equal(motd.after, 'Hello there');
   assert.equal(motd.requiresRebuild, true);
@@ -83,9 +83,9 @@ test('env differences expand per key, with catalog labels, additions and deletio
   const allowFlight = byLabel[getField('env', 'ALLOW_FLIGHT').label];
   assert.equal(allowFlight.before, 'true');
   assert.equal(allowFlight.after, null);
-  // MEMORY (catalog label 'RAM (Java heap)') is brand new.
-  assert.equal(byLabel['RAM (Java heap)'].before, null);
-  assert.equal(byLabel['RAM (Java heap)'].after, '1G');
+  // MEMORY (catalog label 'Memory for Minecraft') is brand new.
+  assert.equal(byLabel['Memory for Minecraft'].before, null);
+  assert.equal(byLabel['Memory for Minecraft'].after, '1G');
   // Unchanged keys produce no row at all.
   assert.ok(!('MAX_PLAYERS' in byLabel), 'unchanged env keys should not be listed');
 });

@@ -163,7 +163,7 @@ test('values that could not work are refused with a reason, and nothing is saved
     [{ SEED: 'a\nb' }, /single line/],
     [{ VERSION: '1.99.9' }, /no Minecraft version called/],
     [{ ENABLE_AUTOPAUSE: 'true', ENABLE_AUTOSTOP: 'true' }, /can't both be on/],
-    [{ INIT_MEMORY: '4096' }, /can't be larger than the default Java heap/],
+    [{ INIT_MEMORY: '4096' }, /can't be larger than the default memory for Minecraft/],
     [{ CURSEFORGE_FILES: 'jei' }, /need an API key/],
     [{ RCON_PASSWORD: 'x' }, /no setting called/],
     [{ CF_API_KEY: 'x' }, /no setting called/],
@@ -229,7 +229,10 @@ test('the default heap and the default starting heap always fit together', async
   const memory = (body) => app.req('POST', '/api/settings/defaults', { cookie, body });
   const r = await memory({ heapMb: 2048 });
   assert.equal(r.status, 400);
-  assert.match(r.json.error, /starting heap \(4096 MB\) can't be larger than the default Java heap \(2048 MB\)/);
+  assert.match(
+    r.json.error,
+    /memory at the start \(4096 MB\) can't be larger than the default memory for Minecraft \(2048 MB\)/
+  );
   assert.equal(settings.getDefaults().heapMb, 4096);
   assert.equal((await memory({ heapMb: 6144, cpus: 2 })).status, 200);
   await save({ values: { INIT_MEMORY: '1024' } });
@@ -289,6 +292,6 @@ test('a blueprint keeps its own values', async () => {
 test('the change is in the history, by name and without the values', async () => {
   await save({ values: { MOTD: 'Our private words', ALLOW_FLIGHT: 'true' } });
   const row = db.get("SELECT summary, details_json FROM events WHERE type = 'config-changed' ORDER BY id DESC LIMIT 1");
-  assert.equal(row.summary, 'Defaults for new servers changed: Server list message (MOTD), Allow Flight.');
+  assert.equal(row.summary, 'Defaults for new servers changed: Message in the Server List, Allow Flight.');
   assert.doesNotMatch(row.details_json, /private/);
 });

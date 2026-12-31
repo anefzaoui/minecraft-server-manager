@@ -25,11 +25,11 @@
           <td data-th="When" class="whitespace-nowrap text-xs text-ink-faint" data-ts="{{ts}}">{{ts}}</td>
           {{! The type as it is stored and exported still finds the event. }}
           <td data-th="Type" data-search="{{type}}"><span class="badge">{{eventLabel type}}</span></td>
-          {{! A line of its own on phones, so long words have room to wrap. }}
-          <td data-th="" class="sm:w-full">
+          {{! A line of its own on phones, so long words have room to wrap. Search and the CSV go by what is stored. }}
+          <td data-th="" data-text="{{summary}}" data-search="{{text}}" class="sm:w-full">
             <div class="w-full min-w-0">
               <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span class="min-w-0 [overflow-wrap:anywhere]">{{summary}}</span>
+                <span class="min-w-0 [overflow-wrap:anywhere]">{{text}}</span>
                 {{#if hasLog}}
                   <button class="btn btn-ghost btn-sm sm:-my-1" data-event-log data-event-id="{{id}}">{{{icon 'file-text' 'size-3.5'}}} View Captured Log</button>
                 {{/if}}
@@ -42,7 +42,7 @@
               {{/if}}
             </div>
           </td>
-          <td data-th="Who" class="whitespace-nowrap text-xs text-ink-faint">{{actor}}</td>
+          <td data-th="Who" data-text="{{actor}}" data-values="{{whoChoice}}" class="whitespace-nowrap text-xs text-ink-faint">{{who}}</td>
         </tr>
       {{/each}}
     </tbody>

@@ -1,4 +1,4 @@
-{{! Schedules as a table. Params: name (of the table), list. Behavior: public/js/pages/schedules.js. }}
+{{! Schedules as a table. Params: name (of the table), list, hasActions (somebody who can change none gets no such column). Behavior: public/js/pages/schedules.js. }}
 <div class="card overflow-x-auto">
   <table class="table-base table-stack" data-table="{{name}}" data-table-noun="schedule|schedules">
     <thead><tr>
@@ -8,7 +8,7 @@
       <th data-col="next" data-type="date">Next Run</th>
       <th data-col="last" data-type="date" data-first="desc">Last Run</th>
       <th data-col="enabled" data-filter="choice">Enabled</th>
-      <th data-col="actions" data-type="none" class="text-right">Actions</th>
+      {{#if hasActions}}<th data-col="actions" data-type="none" class="text-right">Actions</th>{{/if}}
     </tr></thead>
     <tbody>
       {{#each list}}
@@ -32,10 +32,10 @@
             {{#if canEdit}}<label class="msm-toggle"><input type="checkbox" data-schedule-toggle autocomplete="off" aria-label="{{task}}, {{default repeats cron}}" {{#if enabled}}checked{{/if}}><span></span></label>
             {{else}}<span class="text-ink-soft">{{#if enabled}}On{{else}}Off{{/if}}</span>{{/if}}
           </td>
-          <td data-th="" class="text-right">{{#if canEdit}}<div class="flex flex-wrap gap-1 sm:inline-flex sm:flex-nowrap">
+          {{#if ../hasActions}}<td data-th="" class="text-right">{{#if canEdit}}<div class="flex flex-wrap gap-1 sm:inline-flex sm:flex-nowrap">
             <button class="btn btn-ghost btn-sm" data-schedule-edit data-tip="Edit this schedule." aria-label="Edit {{task}}, {{default repeats cron}}">{{{icon 'pencil' 'size-3.5'}}}</button>
             {{#unless comesBack}}<button class="btn btn-ghost btn-sm text-danger" data-schedule-delete data-tip="Delete this schedule." aria-label="Delete {{task}}, {{default repeats cron}}">{{{icon 'trash-2' 'size-3.5'}}}</button>{{/unless}}
-          </div>{{/if}}</td>
+          </div>{{/if}}</td>{{/if}}
         </tr>
       {{/each}}
     </tbody>

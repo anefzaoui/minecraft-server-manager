@@ -1,6 +1,6 @@
 <div class="mb-4">
-  <h2 class="text-lg font-semibold">Mod Configs</h2>
-  <p class="help mt-1 max-w-prose">Pick a file to see and change its settings. Changes go into the config file, and most mods read them at the next start.</p>
+  <h2 class="text-lg font-semibold">{{#if (eq configsOf 'plugin')}}Plugin{{else}}Mod{{/if}} Configs</h2>
+  <p class="help mt-1 max-w-prose">Pick a file to see and change its settings. Changes go into the config file, and most {{#if (eq configsOf 'plugin')}}plugins{{else}}mods{{/if}} read them at the next start.{{#if (eq configsOf 'plugin')}} Files deeper in a plugin's folder, such as what it stores about players, are on the <a class="text-link hover:underline" href="/servers/{{server.id}}/files?path=plugins">Files tab</a>.{{/if}}</p>
 </div>
 
 {{#if configsAccess}}
@@ -32,7 +32,7 @@
     {{/if}}
     <div data-cards data-cards-noun="config|configs">
     {{#if configsLong}}
-      {{#> cards-bar many='mods and files' sorted=true}}<option value="">Mod Name</option><option value="files:desc">Most Files First</option>{{/cards-bar}}
+      {{#> cards-bar many=(concat configsOf 's and files') sorted=true}}<option value="">{{#if (eq configsOf 'plugin')}}Plugin{{else}}Mod{{/if}} Name</option><option value="files:desc">Most Files First</option>{{/cards-bar}}
     {{/if}}
     {{#if configGroups.length}}
       <div class="grid items-start gap-2 sm:grid-cols-2 lg:grid-cols-3" data-cards-section>
@@ -51,17 +51,23 @@
         {{/each}}
       </div>
     {{else unless unassignedConfigs.length}}
-      {{#if modsWithoutConfig.length}}
+      {{#if (eq configsOf 'plugin')}}
+        {{#if modsWithoutConfig.length}}
+          {{> empty-state iconName='settings-2' title='No Config Files Yet' message='Most plugins write their config files at the first start. Start the server once, then come back.'}}
+        {{else}}
+          {{> empty-state iconName='puzzle' title='No Plugins Yet' message='Once the server has plugins, their config files are here.'}}
+        {{/if}}
+      {{else if modsWithoutConfig.length}}
         {{> empty-state iconName='settings-2' title='No Config Files Yet' message='Most mods write their config files at the first start. Start the server once, then come back.'}}
       {{else}}
-        {{> empty-state iconName='puzzle' title='No Mods Detected' message='Detected mods will appear here with their config files.'}}
+        {{> empty-state iconName='puzzle' title='No Mods Yet' message='Once the server has mods, their config files are here.'}}
       {{/if}}
     {{/if}}
 
     {{#if unassignedConfigs.length}}
       <section class="mt-6" data-cards-section>
         <h3 class="font-semibold">Other Config Files</h3>
-        <p class="help mb-3 mt-1">The panel could not tell which mod these belong to.</p>
+        <p class="help mb-3 mt-1">{{#if (eq configsOf 'plugin')}}These belong to the server itself, or to a plugin the panel does not know.{{else}}The panel could not tell which mod these belong to.{{/if}}</p>
         <div class="card p-1.5 sm:columns-2">
           {{#each unassignedConfigs}}
             <div data-card data-search="{{path}}" data-sort-files="0" class="break-inside-avoid"><button class="config-file" type="button" data-open-mod-config data-path="{{path}}" title="{{path}}">{{path}}</button></div>
@@ -73,9 +79,9 @@
 
     {{#if modsWithoutConfig.length}}
       <details class="mt-6 rounded-md border border-line">
-        <summary class="cursor-pointer px-3 py-2.5 text-sm font-medium hover:bg-raised">Mods Without a Config File <span class="font-normal text-ink-faint">({{modsWithoutConfig.length}})</span></summary>
+        <summary class="cursor-pointer px-3 py-2.5 text-sm font-medium hover:bg-raised">{{#if (eq configsOf 'plugin')}}Plugins{{else}}Mods{{/if}} Without a Config File <span class="font-normal text-ink-faint">({{modsWithoutConfig.length}})</span></summary>
         <div class="border-t border-line p-3">
-          <p class="help mt-0">Some mods have no settings, and some write their file only at the first start.</p>
+          <p class="help mt-0">Some {{#if (eq configsOf 'plugin')}}plugins{{else}}mods{{/if}} have no settings, and some write their file only at the first start.</p>
           <ul class="mt-2 flex flex-wrap gap-1.5">
             {{#each modsWithoutConfig}}<li class="max-w-full truncate rounded-sm border border-line bg-inset px-2 py-0.5 text-xs">{{name}}</li>{{/each}}
           </ul>
@@ -87,6 +93,6 @@
 {{else}}
   <div class="notice notice-info max-w-prose">
     {{{icon 'info' 'size-4 mt-0.5 shrink-0'}}}
-    <p>You need the Files permission to view and edit mod configs.</p>
+    <p>You need the Files permission to view and edit config files.</p>
   </div>
 {{/if}}

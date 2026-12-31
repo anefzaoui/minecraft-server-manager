@@ -1163,15 +1163,20 @@
     .table-stack td[data-th=''].text-right > .flex {
       @apply justify-end;
     }
-    /* Buttons without a frame and switches bring their own room for a finger: the card adds none. */
-    .table-stack td[data-th='']:has(.btn-ghost):not(:has(.btn:not(.btn-ghost))) {
-      @apply py-0;
-    }
-    .table-stack td[data-th=''].text-right:has(.btn-ghost):not(:has(.btn:not(.btn-ghost))) {
-      @apply -mb-2 -mr-2;
-    }
     .table-stack td:has(> .msm-toggle) {
-      @apply -my-1.5 items-center py-0;
+      @apply items-center;
+    }
+    /* For a finger, buttons without a frame and switches bring their own room: the card adds none. */
+    @media (pointer: coarse) {
+      .table-stack td[data-th='']:has(.btn-ghost):not(:has(.btn:not(.btn-ghost))) {
+        @apply py-0;
+      }
+      .table-stack td[data-th=''].text-right:has(.btn-ghost):not(:has(.btn:not(.btn-ghost))) {
+        @apply -mb-2 -mr-2;
+      }
+      .table-stack td:has(> .msm-toggle) {
+        @apply -my-1.5 py-0;
+      }
     }
     .table-stack td:empty {
       @apply hidden;

@@ -1077,7 +1077,10 @@ const recreateServer = guardOp('recreate', recreateServerImpl);
 function assertInitHeapFits(env, heapMb) {
   const initMb = require('./jvm').parseMemMb(env && env.INIT_MEMORY);
   if (initMb && initMb > heapMb) {
-    throw httpError(400, `The initial heap (${initMb} MB) can't be larger than the Java heap (${heapMb} MB).`);
+    throw httpError(
+      400,
+      `The memory at the start (${initMb} MB) can't be larger than the memory for Minecraft (${heapMb} MB).`
+    );
   }
 }
 
@@ -1228,7 +1231,7 @@ function summarizeServerChanges(id, changes) {
     notes: 'Private notes',
     mcVersion: 'Minecraft version',
     javaTag: 'Java version',
-    heapMb: 'Java heap',
+    heapMb: 'Memory for Minecraft',
     containerMemoryMb: 'Container memory limit',
     cpus: 'CPU limit',
     updatePolicy: 'Update policy',

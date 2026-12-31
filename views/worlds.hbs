@@ -1,4 +1,4 @@
-{{> page-header heading="WORLD LIBRARY" sub="Every saved world in one place. Upload archives, snapshot them from servers, install them anywhere, and copy them between servers."}}
+{{> page-header heading="WORLD LIBRARY" sub=worldsSub}}
 
 <div data-worlds-page class="contents">
   <div class="mb-4 flex flex-col sm:flex-row sm:items-center sm:flex-wrap gap-2">
@@ -10,12 +10,14 @@
   {{#if worlds.length}}
   {{> worlds/library list=worlds}}
 
-  <div class="notice mt-4 max-w-prose text-xs">
+  {{#if canInstall}}<div class="notice mt-4 max-w-prose text-xs">
     {{{icon 'lightbulb' 'size-4 mt-0.5 shrink-0'}}}
     <div>Installing a world into a server offers <b class="text-ink">replace</b> (the current world is backed up first) or <b class="text-ink">install alongside</b> (activate it later). Copying between servers works even while the source is running: the panel takes a consistent snapshot first.</div>
-  </div>
-  {{else}}
+  </div>{{/if}}
+  {{else if canManage}}
     {{> empty-state iconName='earth' title='No Worlds in the Library Yet' message='Upload a world archive or save one from a running server with the buttons above. Installs, copies, and downloads all start from here.'}}
+  {{else}}
+    {{> empty-state iconName='earth' title='No Worlds in the Library Yet' message='Nobody has saved one yet.'}}
   {{/if}}
 
   <div id="msm-server-options" hidden data-options="{{jsonAttr serverOptions}}"></div>

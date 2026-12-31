@@ -20,12 +20,6 @@ document.getElementById('ov-address')?.addEventListener('change', (e) => {
   if (host) host.textContent = e.target.value.replace(/:\d+$/, '').replace(/^\[|\]$/g, '');
 });
 
-// Bedrock asks for the address without the port, so its line follows the address picked above it.
-document.getElementById('ov-address')?.addEventListener('change', (e) => {
-  const host = document.getElementById('ov-bedrock-host');
-  if (host) host.textContent = e.target.value.replace(/:\d+$/, '').replace(/^\[|\]$/g, '');
-});
-
 const card = document.querySelector('[data-ov-live]');
 if (card && card.dataset.running === '1') init(card);
 
@@ -72,7 +66,7 @@ function init(card) {
       cpuLabel.textContent = `${msg.cpuPct}%${cpus ? ` of ${cpus} cores` : ''}`;
       paint(cpuBar, (msg.cpuPct / (cpus ? cpus * 100 : 100)) * 100);
       if (memLimit) {
-        memLabel.textContent = `${memUsedMb} / ${memLimit} MB`;
+        memLabel.textContent = `${memUsedMb} of ${memLimit} MB`;
         paint(memBar, (memUsedMb / memLimit) * 100);
       } else {
         memLabel.textContent = `${memUsedMb} MB`;

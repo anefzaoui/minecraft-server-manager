@@ -1,7 +1,7 @@
 'use strict';
 
 // Settings and Permissions are admin-only pages, so nobody else is shown a
-// link to them (it would only lead to "Your role does not allow this").
+// link to them (it would only lead to "This Page Is for Admins").
 
 const test = require('node:test');
 const assert = require('node:assert/strict');

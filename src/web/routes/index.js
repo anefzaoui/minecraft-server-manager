@@ -16,6 +16,7 @@ const {
   sidebarServerVMs,
   packServerVMs,
   eventsVM,
+  flavorLabel,
   crashVM,
   safeJsonParse,
   modRows,
@@ -25,6 +26,7 @@ const { modPolicyOf, MODS_SHOWN_SQL } = require('../../updates/policies');
 const { fetchLogs } = require('../../docker/logs');
 const db = require('../../db');
 const { requireRole } = require('../middleware/auth');
+const { contentKindOf } = require('../../services/mods');
 const { statusRank, startedOrder, powerOf } = require('../cardOrder');
 const { encodeChoice, choiceList } = require('../../utils/choiceList');
 const permissions = require('../../services/permissions');
@@ -688,6 +690,8 @@ router.get(
       // Copy-to target list, serialized in one piece by the json helper - the
       // view used to hand-assemble this JSON attribute field by field.
       context.serverOptions = worldTargets(req.user, res.locals.servers);
+      // Paper keeps the Nether and the End beside the world, in folders of their own. One folder says nothing new.
+      context.worldFolders = context.worlds.some((w) => w.dims?.length > 1);
       // An upload lands in the library, which a read-only account can't change.
       context.canUploadWorld = req.user.role !== 'viewer';
     } else if (tab === 'files') {
@@ -721,9 +725,10 @@ router.get(
         }
       }
     } else if (tab === 'configs') {
-      // Configs share the Files capability, but the UI is organized by mods
+      // Configs share the Files capability, but the UI is organized by mods or plugins
       // rather than exposing a general-purpose directory browser.
       context.configsAccess = Boolean(perms.files);
+      context.configsOf = contentKindOf(row);
       if (perms.files) {
         try {
           context.keptFiles = require('../../services/keptFiles').list(row.id);
@@ -1063,20 +1068,30 @@ router.get('/modpacks', async (req, res) => {
   res.render('modpacks', {
     title: 'Modpacks',
     active: 'modpacks',
-    packServers: permissions.filterVisible(req.user, packServerVMs(), res.locals.visibleServerIds),
+    packServers: permissions
+      .filterVisible(req.user, packServerVMs(), res.locals.visibleServerIds)
+      .map((s) => ({ ...s, canUpdate: permissions.can(req.user, s.id, 'content') })), // as the routes of the API ask
   });
 });
 
 router.get('/worlds', (req, res) => {
   const targets = worldTargets(req.user, res.locals.servers);
+  // By permission, not by role. Without any server yet, the buttons say to create one first.
+  const canInstall = targets.length > 0 || (req.user.role !== 'viewer' && !res.locals.servers?.length);
+  const canManage = req.user.role !== 'viewer';
+  const canDo = [
+    canManage && 'upload one',
+    canInstall && 'save one from a server',
+    canInstall && 'install one on a server',
+  ].filter((s) => typeof s === 'string');
   res.render('worlds', {
     title: 'Worlds',
+    worldsSub: `Every saved world in one place. You can ${new Intl.ListFormat('en').format([...canDo, 'download any of them'])}.`,
     active: 'worlds',
     worlds: require('../../services/worlds').libraryWorlds({ visibleServerIds: res.locals.visibleServerIds }),
     serverOptions: targets,
-    // By permission, not by role. Without any server yet, the buttons say to create one first.
-    canInstall: targets.length > 0 || (req.user.role !== 'viewer' && !res.locals.servers?.length),
-    canManage: req.user.role !== 'viewer',
+    canInstall,
+    canManage,
   });
 });
 
@@ -1084,7 +1099,14 @@ router.get('/blueprints', (req, res) => {
   res.render('blueprints', {
     title: 'Blueprints',
     active: 'blueprints',
-    blueprints: require('../../blueprints').listBlueprintsFor(req.user),
+    blueprints: require('../../blueprints')
+      .listBlueprintsFor(req.user)
+      .map((bp) => ({
+        ...bp,
+        pack: bp.pack && bp.pack.replace(' @ ', ' '),
+        runs: `${flavorLabel(bp.type)}, ${/^(LATEST)?$/.test(bp.mcVersion || '') ? 'newest version' : bp.mcVersion}`,
+        plugins: contentKindOf({ type: bp.type }) === 'plugin',
+      })),
   });
 });
 
@@ -1194,6 +1216,8 @@ router.get('/schedules', (req, res) => {
   res.render('schedules', {
     title: 'Schedules',
     active: 'schedules',
+    canEditSome: list.some((j) => j.canEdit && !isOwn(j)),
+    canEditOwn: list.some((j) => j.canEdit && isOwn(j)),
     schedules: list.filter((j) => !isOwn(j)),
     ownSchedules: list.filter(isOwn),
     taskTypes: Object.entries(scheduler.TASK_TYPES)
@@ -1212,10 +1236,13 @@ router.get('/schedules', (req, res) => {
 
 router.get('/schedules/automations', (req, res) => {
   const automations = require('../../automations');
+  const list = automations.listAll(req.user);
   res.render('automations', {
     title: 'Automations',
     active: 'schedules',
-    automations: automations.listAll(req.user),
+    automations: list,
+    hasActions: list.some((a) => a.canSwitch || a.canEdit),
+    noServers: !res.locals.servers?.length && req.user.role !== 'viewer',
     automationForm: automations.formData(req.user),
   });
 });

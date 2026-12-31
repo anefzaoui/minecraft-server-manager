@@ -1,4 +1,4 @@
-{{> page-header heading="MODPACKS" sub="Browse CurseForge and Modrinth packs and manage installed ones. Every install is version-pinned, so restarts never surprise you."}}
+{{> page-header heading="MODPACKS" sub="Find modpacks on CurseForge and Modrinth, and see which of your servers run one. A pack stays on its version until somebody updates it."}}
 
 <div id="modpacks-page"{{#unless (eq user.role 'viewer')}} data-can-create{{/unless}}>
   <div class="mb-4 flex flex-col sm:flex-row sm:items-center sm:flex-wrap gap-2">
@@ -23,7 +23,7 @@
     {{#if (eq user.role 'viewer')}}
       {{> empty-state iconName='package' title='No Modpacks Installed' message='No server is running a managed modpack yet.'}}
     {{else}}
-      {{> empty-state iconName='package' title='No Modpacks Installed' message='No server is running a managed modpack yet. Search above, then use the create wizard. Every install is version-pinned, so restarts never surprise you.' ctaHref='/servers/new' ctaLabel='Create a Server'}}
+      {{> empty-state iconName='package' title='No Modpacks Installed' message='No server is running a managed modpack yet. Find one above and create a server with it.' ctaHref='/servers/new' ctaLabel='Create a Server'}}
     {{/if}}
   {{/unless}}
 
@@ -51,13 +51,13 @@
         <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3 text-sm">
           {{#if updateAvailable}}
             <span class="badge badge-warn min-w-0"><span class="truncate" title="{{pack.latest}} available">{{pack.latest}} available</span></span>
-            <button class="btn btn-sm ml-auto shrink-0" data-pack-upgrade>{{{icon 'circle-arrow-up' 'size-3.5'}}} Update…</button>
+            {{#if canUpdate}}<button class="btn btn-sm ml-auto shrink-0" data-pack-upgrade>{{{icon 'circle-arrow-up' 'size-3.5'}}} Update…</button>{{/if}}
           {{else}}
             <span class="min-w-0 text-xs text-ok">{{{icon 'check' 'size-3.5'}}} Newest{{#if mcVersion}} for Minecraft {{mcVersion}}{{/if}}</span>
-            <span class="ml-auto flex shrink-0 gap-1">
+            {{#if canUpdate}}<span class="ml-auto flex shrink-0 gap-1">
               <button class="btn btn-ghost btn-sm" data-pack-check data-tip="Look for an update now." aria-label="Check {{pack.name}} for updates">{{{icon 'rotate-cw' 'size-3.5'}}}</button>
               <button class="btn btn-sm" data-pack-versions>Change Version…</button>
-            </span>
+            </span>{{/if}}
           {{/if}}
         </div>
       </div>

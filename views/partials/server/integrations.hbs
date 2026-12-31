@@ -269,7 +269,7 @@
               shrink below its intrinsic width and pushes the page wider on mobile. }}
           <input class="input min-w-0 flex-1 font-mono text-xs" id="ig-sp-slug" pattern="[a-z0-9\-]{3,40}" data-error="Use 3 to 40 lowercase letters, numbers, or hyphens." autocapitalize="off" spellcheck="false" placeholder="my-server" value="{{integrations.statusPage.slug}}">
         </div>
-        <p class="help">Anyone with the link sees the name, MOTD, version, player count, and uptime, and nothing else. There is no way into the panel from it. Off by default.</p>
+        <p class="help">Anyone with the link sees the name, the message from the server list, version, player count, and uptime, and nothing else. There is no way into the panel from it. Off by default.</p>
       </div>
       <div class="flex flex-col sm:flex-row sm:items-center sm:flex-wrap gap-2">
         <button class="btn btn-primary{{#unless perms.settings}} hidden{{/unless}}" id="ig-sp-save">Save</button>
