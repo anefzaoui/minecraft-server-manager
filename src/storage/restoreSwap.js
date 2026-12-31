@@ -15,6 +15,10 @@
 // proof lets anything delete the displaced folder. A server folder that merely
 // has files in it proves nothing: panels up to 0.15.0 could leave a half-copied
 // one, and saving a setting recreates a missing one.
+//
+// The marker goes last, once the mod list follows the restored files too
+// (services/restoredContent.js). One that is still there at a start, without a
+// displaced folder, means that this is left to do.
 
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
@@ -45,7 +49,7 @@ async function markComplete(dir, suffix) {
   await fsp.writeFile(marker, suffix);
 }
 
-/** The marker has done its job once the displaced folder is gone. */
+/** The marker has done its job once the displaced folder is gone and the mod list follows the files. */
 async function clearMarker(dir) {
   await fsp.rm(path.join(dir, MARKER), { force: true });
 }
@@ -145,8 +149,7 @@ function settleDisplaced(serversDir, entry, serverId, suffix) {
   const state = stateOf(serverDir, suffix);
 
   if (state === 'restored') {
-    fs.rmSync(displaced, { recursive: true, force: true });
-    fs.rmSync(path.join(serverDir, MARKER), { force: true });
+    fs.rmSync(displaced, { recursive: true, force: true }); // the marker stays, see restoredServers()
     logger.info('Removed a leftover displaced-world directory from a completed restore.', { entry, serverId });
     return null;
   }
@@ -186,10 +189,28 @@ function settleDisplaced(serversDir, entry, serverId, suffix) {
   };
 }
 
+/** The servers whose restored files are in place, but whose restore was cut off after that. */
+function restoredServers() {
+  const serversDir = path.join(config.dataDir, 'servers');
+  const names = fs.readdirSync(serversDir);
+  // A displaced folder that could not be removed still needs the marker as its proof.
+  const undecided = new Set(names.map((name) => DISPLACED.exec(name)?.[1]));
+  return names.filter(
+    (name) => !name.startsWith('.') && !undecided.has(name) && fs.existsSync(path.join(serversDir, name, MARKER))
+  );
+}
+
 /** Put what boot recovery (here and in worldSwap.js) did into the servers' history, once the database is open. */
 function recordRecoveries(notices) {
   const { recordEvent } = require('../events');
   for (const notice of notices) recordEvent({ type: 'backup-warning', ...notice });
 }
 
-module.exports = { swapNames, markComplete, clearMarker, recoverInterruptedRestores, recordRecoveries };
+module.exports = {
+  swapNames,
+  markComplete,
+  clearMarker,
+  recoverInterruptedRestores,
+  restoredServers,
+  recordRecoveries,
+};

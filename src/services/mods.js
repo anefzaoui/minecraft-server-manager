@@ -899,14 +899,52 @@ async function resolveDownload(serverId, input, { kind, ignoreVersion = false } 
   return { downloadUrl, meta, kind: targetKind };
 }
 
-/** Another build is in this file now: what was offered was newer than the one before, maybe not than this one. */
-function forgetOffer(serverId, filename) {
-  db.run(
-    `UPDATE update_checks SET latest_version = NULL, latest_name = NULL, changelog_url = NULL
-      WHERE subject_type = 'content'
-        AND subject_id = (SELECT id FROM server_content WHERE server_id = ? AND filename = ?)`,
+/**
+ * The entry of a build that was just put into the server's folder. When it took the
+ * place of another one under the same file name, the entry says what the library knows
+ * of the new one (no version is better than the old one's), and what was meant for the
+ * old build goes: the update on offer, the build to go back to, and the note on why an
+ * update waits.
+ */
+function listInstalled(serverId, lib, filename, kind) {
+  const old = db.get(
+    'SELECT id, library_id FROM server_content WHERE server_id = ? AND filename = ?',
     serverId,
     filename
+  );
+  if (!old) {
+    db.run(
+      `INSERT INTO server_content (id, server_id, library_id, kind, managed_by, name, filename, version, icon_url)
+       VALUES (?, ?, ?, ?, 'overlay', ?, ?, ?, ?)`,
+      `sc_${nanoid(8)}`,
+      serverId,
+      lib.id,
+      kind,
+      lib.name,
+      filename,
+      lib.version,
+      lib.icon_url
+    );
+    return;
+  }
+  db.run(
+    'UPDATE server_content SET library_id = ?, name = ?, version = ?, icon_url = ? WHERE id = ?',
+    lib.id,
+    lib.name,
+    lib.version,
+    lib.icon_url,
+    old.id
+  );
+  if (old.library_id === lib.id) return;
+  db.run(
+    `UPDATE server_content SET previous_library_id = NULL, previous_version = NULL, previous_at = NULL,
+       auto_state = NULL, auto_version = NULL, auto_detail = NULL WHERE id = ?`,
+    old.id
+  );
+  db.run(
+    `UPDATE update_checks SET latest_version = NULL, latest_name = NULL, changelog_url = NULL
+      WHERE subject_type = 'content' AND subject_id = ?`,
+    old.id
   );
 }
 
@@ -929,22 +967,7 @@ async function installResolved(
   indexer.assertUnderQuota(server, lib.size_bytes);
   const { filename } = await library.installToServer(lib.id, serverId, contentDir(server, kind));
 
-  const id = `sc_${nanoid(8)}`;
-  db.run(
-    `INSERT INTO server_content (id, server_id, library_id, kind, managed_by, name, filename, version, icon_url)
-     VALUES (?, ?, ?, ?, 'overlay', ?, ?, ?, ?)
-     ON CONFLICT(server_id, filename) DO UPDATE SET library_id = excluded.library_id, version = excluded.version,
-       previous_library_id = NULL, previous_version = NULL, previous_at = NULL`,
-    id,
-    serverId,
-    lib.id,
-    kind,
-    lib.name,
-    filename,
-    lib.version,
-    lib.icon_url
-  );
-  forgetOffer(serverId, filename);
+  listInstalled(serverId, lib, filename, kind);
   // ignoreVersion is only ever set by the single-URL install path; bulk zip
   // imports call this without it, so their override flags stay false.
   // meta.mcVersions/meta.loaders are only set for modrinth sources (curseforge
@@ -1501,20 +1524,7 @@ async function installLocalContent(
   );
   indexer.assertUnderQuota(server, lib.size_bytes);
   const { filename: installed } = await library.installToServer(lib.id, serverId, contentDir(server, targetKind));
-  db.run(
-    `INSERT INTO server_content (id, server_id, library_id, kind, managed_by, name, filename, version, icon_url)
-     VALUES (?, ?, ?, ?, 'overlay', ?, ?, ?, ?)
-     ON CONFLICT(server_id, filename) DO UPDATE SET library_id = excluded.library_id`,
-    `sc_${nanoid(8)}`,
-    serverId,
-    lib.id,
-    targetKind,
-    lib.name,
-    installed,
-    lib.version,
-    lib.icon_url
-  );
-  forgetOffer(serverId, installed);
+  listInstalled(serverId, lib, installed, targetKind);
   if (excludeToken) excludePackMod(serverId, excludeToken, { actor });
   recordEvent({
     serverId,
