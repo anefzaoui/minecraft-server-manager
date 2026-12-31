@@ -33,7 +33,7 @@ Each cell is a set of permissions:
 | **View**     | See the server, its status, console output, players, history, and stats.                            |
 | **Power**    | Start, stop, restart, kill, and rebuild the server.                                                 |
 | **Console**  | Run console commands and world quick actions, send chat, and manage chat commands and automations.  |
-| **Players**  | Kick, ban, whitelist, op, and edit player notes.                                                    |
+| **Players**  | Kick, whitelist, op, manage bans of players and of IP addresses, and edit player notes.             |
 | **Content**  | Install and remove mods, plugins, packs, worlds, datapacks, and edit inventories.                   |
 | **Backups**  | Create, restore, download, and delete backups.                                                      |
 | **Files**    | Browse, edit, upload, and download server files, archived logs, and log bundles; export blueprints. |

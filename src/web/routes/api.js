@@ -3076,8 +3076,7 @@ router.get(
   '/events/:id/excerpt',
   asyncHandler(async (req, res, next) => {
     const event = eventsService.getEvent(Number(req.params.id));
-    const hidden = event && permissions.hiddenEventTypes(req.user).includes(event.type);
-    if (!event || hidden || (event.server_id && !permissions.can(req.user, event.server_id, 'view'))) {
+    if (!event || !permissions.canReadEvent(req.user, event)) {
       throw Object.assign(new Error('Event not found'), { status: 404 });
     }
     const text = await eventsService.readExcerpt(event);

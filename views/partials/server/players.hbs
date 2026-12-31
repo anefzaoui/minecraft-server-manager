@@ -58,6 +58,7 @@
     {{> empty-state iconName='users' title='No Players Seen Yet' message='Add a player by name and the panel looks them up with Mojang, or players appear here automatically the first time they join.'}}
   {{/if}}
 
+  {{#if perms.players}}
   <div class="card mt-6 p-4">
     <div class="mb-3 flex flex-wrap items-end gap-2">
       <h3 class="w-full font-semibold">Banned IPs</h3>
@@ -110,6 +111,7 @@
     </div>
     <p class="text-sm text-ink-faint {{#if bannedIps.length}}hidden{{/if}}" id="banip-empty">No banned IPs.</p>
   </div>
+  {{/if}}
 </div>
 
 <script type="application/json" id="players-data">{{jsonScript playersData}}</script>
