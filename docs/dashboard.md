@@ -53,3 +53,9 @@ Longer lists, such as a server's **Players**, **History** and **Crashes**, are t
 - **The download button** (**Export** in the history) saves the listed rows as a CSV file.
 
 On a phone each row is a card, and **Sort and Filter** holds all of this. The panel remembers the arrangement of each table in your browser, so it doesn't change what other people see.
+
+## Saving and leaving a form
+
+When something in a form isn't right, the panel says so beside that field and takes you to the first one. Nothing is saved until it fits.
+
+If you leave a settings page with changes you haven't saved, your browser asks first. A value you changed and put back doesn't count as a change. On a server's **Settings → Configuration** tab, the number of unsaved changes stands next to the buttons: **Save Changes** saves all of them, and **Discard** drops them after asking.

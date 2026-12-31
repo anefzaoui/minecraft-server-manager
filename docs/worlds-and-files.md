@@ -95,6 +95,21 @@ The panel names what it left out when the copy is done, and in the server's hist
 
 ## Finding things in a long mod list
 
-The **Mods** tab lists every mod, plugin, and datapack in one table. Search it by name or file, sort it by any column, and press a chip above it to see only the disabled ones, the pinned ones, or the ones with an update. **Enable** or **Disable** and the update arrow are on each row, and the **⋯** menu holds the rest: ignore an update, pin, revert, and delete. Jar files can be dropped anywhere on the tab, and **Search Mods** stays open after an install, so you can add several in one go.
+The **Mods** tab lists every mod, plugin, and datapack in one table. Search it by name or file, sort it by any column, and press a chip above it to see only the disabled ones, the pinned ones, or the ones with an update. **Enable** or **Disable** and the update arrow are on each row, and the **⋯** menu holds the rest: ignore an update, pin, revert, and delete.
+
+To add several in one go:
+
+- **From your computer:** drop the jar files anywhere on the tab, or pick them all with **Upload Jar**. They are added one after another, and a file that can't be added is named with the reason while the others still go in.
+- **From a search:** **Search Mods** stays open after an install, so press **Install** on the next one.
+
+Restart the server once at the end to load them all.
 
 The **Configs** tab has a search too, for mods and for files. Mods that have no config file are listed at the end. A long config file gets its own search for settings.
+
+## Changing a mod's config file
+
+Open a file on the **Configs** tab to change its settings in a form, or press **Raw** to edit the text itself. **Save Changes** replaces only the values you changed. Comments, order, and everything else in the file stay as they are, and saving without a change writes nothing.
+
+If the server or somebody else saved the file while you had it open, the panel asks **Save over the newer file?** first. **Save Anyway** replaces their changes with yours. To keep theirs, cancel, close the file, and open it again.
+
+Most mods read their config at the next start, so restart the server afterwards.

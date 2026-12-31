@@ -168,6 +168,11 @@
             "body": "Large mods, packs, and worlds come through Mister Download Manager, our open-source download manager, which is built in. It uses several connections at once, and a dropped one goes on where it stopped.",
             "icon": "box",
             "pills": ["mdm"]
+          },
+          {
+            "title": "Mod configs as a form",
+            "body": "Change a mod's settings without editing its file by hand. Only the values you changed are replaced, and the panel asks before it saves over a newer file.",
+            "icon": "code"
           }
         ]
       },
@@ -180,8 +185,8 @@
             "icon": "archive"
           },
           {
-            "title": "Cron schedules",
-            "body": "Restarts, backups, and RCON commands on a schedule, with the next run shown up front.",
+            "title": "Schedules without cron",
+            "body": "Restarts, backups, and commands every hour, day, week, or month, with the next run shown up front. A cron expression works too.",
             "icon": "clock"
           },
           {
@@ -271,7 +276,7 @@
       "modpacks": "Modpacks: search CurseForge and Modrinth, and every pack installs pinned to an exact version.",
       "worlds": "Swap worlds and manage files from the browser.",
       "backups": "Backups with retention classes and in-place restore.",
-      "schedules": "Cron schedules for restarts, backups, and commands.",
+      "schedules": "Schedules for restarts, backups, and commands, with or without cron.",
       "blueprints": "Blueprints: portable server recipes.",
       "storage": "Storage analytics and enforced quotas."
     }

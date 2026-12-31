@@ -281,7 +281,7 @@ pm2 save
     <td><img src="docs/screenshots/11-chat-commands.png" alt="Custom chat commands"><br><sub><b>Custom chat commands</b>: owner-defined <code>!triggers</code> (RTP, warp, console) with cooldowns &amp; permissions.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/14-schedules.png" alt="Schedules"><br><sub><b>Schedules</b>: per-server and global cron tasks (restart / backup / RCON) with next-run previews.</sub></td>
+    <td><img src="docs/screenshots/14-schedules.png" alt="Schedules"><br><sub><b>Schedules</b>: restarts, backups, and commands every hour, day, week, or month, or on a cron expression, with the next run shown.</sub></td>
     <td><img src="docs/screenshots/15-storage.png" alt="Storage analytics"><br><sub><b>Storage analytics</b>: per-server usage, largest files, orphan detection, and panel-enforced quotas.</sub></td>
   </tr>
   <tr>
@@ -351,6 +351,10 @@ Not affiliated with any of them.
 - **Modrinth collections**: paste the link of a public collection. The panel sorts it into what fits, what those mods
   need, and what can't be installed and why, and installs the rest in one go
   ([details](docs/worlds-and-files.md#mods-from-a-modrinth-collection)).
+- **Several at once**: drop jar files anywhere on the **Mods** tab, or install one after another from the same search, and
+  restart once.
+- **Mod configs**: change a mod's settings in a form. Saving replaces only the values you changed, and the panel asks
+  before it saves over a newer file ([details](docs/worlds-and-files.md#changing-a-mods-config-file)).
 - **Imports**: a Modrinth `.mrpack`, a CurseForge export, or a zip of jars, previewed first, with every jar identified and
   checked against the server. Each can also start a new server.
 - **Downloads**: files from 4 MB up are fetched by
@@ -399,8 +403,8 @@ Not affiliated with any of them.
 
 **Automation and integrations**
 
-- **Schedules**: cron tasks per server (restart, stop, start, backup, command) or for all servers at once, with next-run
-  previews.
+- **Schedules**: restart, stop, start, back up, or run a command every hour, day, week, or month, or on a cron expression
+  of your own. For one server or, for restarts and backups, all of them, with the next runs shown.
 - **Automations**: when a player joins or leaves, everyone has left, the server is ready, stops, or crashes, a backup
   fails, or the disk is nearly full, the panel says something in chat, runs a command, backs up, restarts, or tells
   Discord. With ready-made ones, a **Test** button, and limits
