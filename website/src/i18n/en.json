@@ -868,7 +868,7 @@
       },
       {
         "title": "Memory Sized for Modded",
-        "body": "Each server has two numbers: the Java heap and the container memory limit. Java needs memory beyond the heap, about 1.5 to 2 GB on a large modpack, and a container with no headroom is killed the moment Java reaches for it. The wizard sets the limit 50 percent above the heap, and the panel refuses a container limit that is not above the heap. A kitchen-sink pack of 150 to 300 mods wants a 6 to 8 GB heap.",
+        "body": "Each server has two numbers: the Java heap and the container memory limit. Java needs memory beyond the heap, about 1.5 to 2 GB on a large modpack, and a container with no headroom is killed the moment Java reaches for it. The wizard sets the limit 50 percent above the heap and at least 1 GB above it, and the panel refuses a container limit that is not above the heap. A kitchen-sink pack of 150 to 300 mods wants a 6 to 8 GB heap.",
         "points": [
           "A server stopped for running out of memory is recorded as exactly that in its history.",
           "Set a smaller initial heap to see memory follow real use."
@@ -890,7 +890,7 @@
         },
         {
           "title": "Give It Enough Memory",
-          "body": "Set the Java heap for the size of your mod list. The container limit follows, 50 percent above it."
+          "body": "Set the Java heap for the size of your mod list. The container limit follows, 50 percent and at least 1 GB above it."
         },
         {
           "title": "Add Mods or Import a Zip",
