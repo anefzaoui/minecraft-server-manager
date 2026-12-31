@@ -35,8 +35,13 @@ let imageIds = {};
 images.imageId = async (ref) => imageIds[ref] || null;
 mojang.getVersionManifest = async () => ({
   latest: { release: '1.21.4' },
-  versions: [{ id: '1.21.4' }, { id: '1.21.1' }, { id: '1.20.1' }],
+  versions: ['1.21.4', '1.21.1', '1.20.1'].map((id) => ({ id, type: 'release' })),
 });
+// Fabric has a build for each of them.
+db.run(
+  "INSERT INTO api_cache (key, value_json, fetched_at) VALUES ('loader:fabric-game', ?, datetime('now'))",
+  JSON.stringify(['1.21.4', '1.21.1', '1.20.1'].map((version) => ({ version })))
+);
 let builds = [];
 loaderVersions.getBuilds = async () => ({ builds });
 

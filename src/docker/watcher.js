@@ -137,7 +137,10 @@ async function handleEvent(evt) {
   const eventStatus = evt.status || evt.Action || evt.action || '';
 
   if (eventStatus === 'start') {
-    db.run("UPDATE servers SET status = 'starting', last_started_at = datetime('now') WHERE id = ?", serverId);
+    db.run(
+      "UPDATE servers SET status = 'starting', last_started_at = datetime('now'), stay_off = 0 WHERE id = ?",
+      serverId
+    );
     void require('../analytics/ingest').serverStarted(serverId);
     return;
   }
@@ -234,6 +237,7 @@ async function handleEvent(evt) {
   if (!gaveUp && (cleanExit || (killedBySignal && stopRequested))) {
     db.run("UPDATE servers SET status = 'stopped' WHERE id = ?", serverId);
     if (!stopRequested) {
+      db.run('UPDATE servers SET stay_off = 1 WHERE id = ?', serverId);
       recordEvent({ serverId, type: 'stopped', summary: `Server stopped (exit code ${exitCode}).` });
     }
     return;

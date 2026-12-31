@@ -55,6 +55,17 @@ module.exports = [
     requiresRestart: true,
   },
   {
+    key: 'withBedrock',
+    scope: 'panel',
+    wizardDefault: false,
+    label: 'Let Bedrock Players Join',
+    help: 'Opens a port for friends on phones, consoles, and Windows, and picks its number. It needs Geyser, which you add once the server exists.',
+    type: 'boolean',
+    mode: 'simple',
+    section: 'network',
+    requiresRestart: true,
+  },
+  {
     key: 'ENABLE_QUERY',
     scope: 'env',
     prop: 'enable-query',

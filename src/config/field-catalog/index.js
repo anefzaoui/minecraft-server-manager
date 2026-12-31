@@ -32,6 +32,12 @@
 //             same time (optional) - the form auto-unchecks it, so this needs
 //             a note explaining the conflict in plain English too; the badge
 //             alone is easy to miss and doesn't stop anyone from checking both.
+//   wizardDefault: what the create wizard starts with on its own cards (optional).
+//             A field that has one is on a card, so the wizard's Advanced list
+//             leaves it out.
+//   wizardOptions: the options of an enum the wizard offers (optional, default all)
+//   types:    server types the field does something for (optional, default all).
+//             The wizard applies a panel-wide default to these types only.
 // }
 
 const SECTIONS = [
@@ -74,6 +80,29 @@ function getField(scope, key) {
   return byKey.get(`${scope}:${key}`) || null;
 }
 
+// Sections the wizard has cards of its own for; of the resources, only the
+// starting heap is in its Advanced list (MAX_MEMORY would fight the heap slider).
+const WIZARD_CARD_SECTIONS = new Set(['identity', 'flavor']);
+const WIZARD_RESOURCE_KEYS = new Set(['INIT_MEMORY']);
+
+/** The fields on the wizard's own cards. */
+const wizardCardFields = () => fields.filter((f) => f.wizardDefault !== undefined);
+
+/** The wizard's Advanced list: every setting of the image that has no card of its own. */
+function wizardAdvancedSections() {
+  return SECTIONS.filter((s) => !WIZARD_CARD_SECTIONS.has(s.id))
+    .map((s) => ({
+      ...s,
+      fields: forSection(s.id).filter(
+        (f) =>
+          f.scope === 'env' &&
+          f.wizardDefault === undefined &&
+          (s.id !== 'resources' || WIZARD_RESOURCE_KEYS.has(f.key))
+      ),
+    }))
+    .filter((s) => s.fields.length);
+}
+
 // Env-scope keys the Settings tab intentionally never renders because each has
 // its own channel: PVP/DIFFICULTY (live via World Controls) and MOTD (the
 // dedicated field above). Render-exclusion only - by contract every excluded
@@ -97,6 +126,8 @@ module.exports = {
   fields,
   forSection,
   getField,
+  wizardCardFields,
+  wizardAdvancedSections,
   SETTINGS_EXCLUDED_ENV_KEYS,
   propEnvMap,
   envPropMap,

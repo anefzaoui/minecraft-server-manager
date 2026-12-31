@@ -323,7 +323,7 @@ function withoutBedrockPort(extraPorts, bedrock) {
  * @param {boolean} pickBedrock a Bedrock port is wanted and nobody named one
  * @returns {Promise<{ game: number, rcon: number, bedrock: number | null }>}
  */
-async function choosePorts(input, pickBedrock) {
+async function choosePorts(input, pickBedrock, exceptContainerId) {
   const asked = [];
   // The RCON port is derived when not given explicitly - validate the
   // DERIVED value too, or an explicit game port skips collision checks.
@@ -338,7 +338,7 @@ async function choosePorts(input, pickBedrock) {
     asked.push({ port: input.portBedrock, protocols: portService.BOTH });
   }
   if (input.portQuery) asked.push({ port: input.portQuery, protocols: ['udp'] });
-  if (asked.length) await assertPortsFree(asked);
+  if (asked.length) await assertPortsFree(asked, { exceptContainerId });
 
   // An extra port may only share the Bedrock port's number, which then covers it.
   const extras = input.extraPorts || [];
@@ -363,7 +363,7 @@ async function choosePorts(input, pickBedrock) {
     ...asked.map((a) => a.port),
     ...extras.filter((p) => !portService.leadsToGeyser(p)).map((p) => p.hostPort),
   ]);
-  const free = await suggestPorts({ withBedrock: pickBedrock, avoid, extraPorts: extras });
+  const free = await suggestPorts({ withBedrock: pickBedrock, avoid, extraPorts: extras, exceptContainerId });
   return {
     ...(input.portGame ? own : { game: free.game, rcon: free.rcon }),
     bedrock: input.portBedrock || free.bedrock,
@@ -375,8 +375,23 @@ async function choosePorts(input, pickBedrock) {
  * opts.start. onProgress(status) receives human-readable progress strings.
  * On any failure before the container exists, the half-created row + data dirs
  * are rolled back so no ghost server holds ports.
+ * For a server copied from a container the panel did not make: `filesFrom` is
+ * the folder with its files, which becomes the server's own (and goes with the
+ * rollback), `exceptContainerId` the stopped original whose ports it takes, and
+ * `onServerId` hears the new id before anything of the server exists.
  */
-async function createServerImpl(input, { actor = 'system', start = false, onProgress = () => {}, javaTagHint } = {}) {
+async function createServerImpl(
+  input,
+  {
+    actor = 'system',
+    start = false,
+    onProgress = () => {},
+    javaTagHint,
+    filesFrom,
+    onServerId = () => {},
+    exceptContainerId,
+  } = {}
+) {
   // Fail fast instead of shipping a crash-looping container: anything
   // CurseForge needs the API key present in the panel's store.
   const inputEnv = input.env || {};
@@ -403,20 +418,24 @@ async function createServerImpl(input, { actor = 'system', start = false, onProg
   }
 
   const id = `srv_${nanoid(8)}`;
+  onServerId(id);
 
   // Ports: honor explicit choices (validated), else auto-suggest. The row
   // written at the end of this locked section is what reserves them.
   let picked;
   const pickBedrock = Boolean(input.withBedrock) && !input.portBedrock;
   await withPortLock(async () => {
-    picked = await choosePorts(input, pickBedrock);
+    picked = await choosePorts(input, pickBedrock, exceptContainerId);
 
-    await dockerSpec.validateOverrides({
-      containerName: input.containerName,
-      networkName: input.networkName,
-      extraPorts: input.extraPorts,
-      extraBinds: input.extraBinds,
-    });
+    await dockerSpec.validateOverrides(
+      {
+        containerName: input.containerName,
+        networkName: input.networkName,
+        extraPorts: input.extraPorts,
+        extraBinds: input.extraBinds,
+      },
+      { exceptContainerId }
+    );
 
     const rconPassword = secrets.generatePassword();
     const defaults = settings.getDefaults();
@@ -464,7 +483,8 @@ async function createServerImpl(input, { actor = 'system', start = false, onProg
   const server = getServer(id);
 
   try {
-    fs.mkdirSync(dataPath('servers', id), { recursive: true });
+    if (filesFrom) fs.renameSync(filesFrom, dataPath('servers', id));
+    else fs.mkdirSync(dataPath('servers', id), { recursive: true });
     fs.mkdirSync(dataPath('logs', id, 'events'), { recursive: true });
     cleanroom.skipFirstStartQuestion(server);
 
@@ -752,13 +772,30 @@ async function moveOffBusyPort(server, busy, refused, actor) {
 }
 
 function markStarted(id, actor) {
-  db.run("UPDATE servers SET status = 'starting', last_started_at = datetime('now') WHERE id = ?", id);
+  db.run("UPDATE servers SET status = 'starting', last_started_at = datetime('now'), stay_off = 0 WHERE id = ?", id);
   recordEvent({ serverId: id, actor, type: 'started', summary: 'Server start requested.' });
   logger.info('Started a server.', { serverId: id, actor });
 }
 
-async function stopServerImpl(id, { actor = 'system' } = {}) {
+/**
+ * Remember that a server was turned off, until its next start. Written before the
+ * stop itself, so it holds when the panel goes down halfway through.
+ * @param {string} id @param {boolean} off
+ */
+const setStayOff = (id, off) => db.run('UPDATE servers SET stay_off = ? WHERE id = ?', off ? 1 : 0, id);
+
+/**
+ * Whether a server is down because it crashed and wants to be started again. One
+ * that somebody turned off never is, whatever its exit code looks like.
+ * @param {{ auto_restart: number|boolean, stay_off?: number }} server
+ * @param {string} status
+ */
+const wantsCrashRestart = (server, status) => Boolean(server.auto_restart && status === 'crashed' && !server.stay_off);
+
+/** @param {string} id @param {{ actor?: string, restarting?: boolean }} [opts] restarting: a start follows, so it isn't turned off */
+async function stopServerImpl(id, { actor = 'system', restarting = false } = {}) {
   mustGet(id);
+  if (!restarting) setStayOff(id, true);
   recordEvent({ serverId: id, actor, type: 'stop-requested', summary: 'Graceful stop requested.' });
   // A graceful stop triggers the game's own shutdown-time world save (rcon
   // `stop`, or docker's SIGTERM if that doesn't finish in time). Sharing the
@@ -770,6 +807,7 @@ async function stopServerImpl(id, { actor = 'system' } = {}) {
   } catch {
     // stopContainer only throws when the container is verifiably STILL running -
     // never claim a graceful stop that didn't happen.
+    setStayOff(id, false);
     recordEvent({
       serverId: id,
       actor,
@@ -833,7 +871,7 @@ async function restartServerImpl(id, { actor = 'system' } = {}) {
   await assertCanStartAgain(id);
   await holdWorldVersion(id); // refused while it still runs, rather than after the stop
   recordEvent({ serverId: id, actor, type: 'restart-requested', summary: 'Restart requested.' });
-  await stopServerImpl(id, { actor });
+  await stopServerImpl(id, { actor, restarting: true });
   await startServerImpl(id, { actor });
   recordEvent({ serverId: id, actor, type: 'restarted', summary: 'Server restarted.' });
 }
@@ -844,8 +882,14 @@ const restartServer = guardOp('restart', restartServerImpl);
 
 async function killServerImpl(id, { actor = 'system' } = {}) {
   mustGet(id);
+  setStayOff(id, true);
   recordEvent({ serverId: id, actor, type: 'kill-requested', summary: 'Force kill requested.' });
-  await containers.killContainer(id);
+  try {
+    await containers.killContainer(id);
+  } catch (err) {
+    setStayOff(id, false); // it may well be running still, and a crash after this is a real one
+    throw err;
+  }
   db.run("UPDATE servers SET status = 'stopped' WHERE id = ?", id);
   recordEvent({ serverId: id, actor, type: 'killed', summary: 'Server force-stopped. The world may not have saved.' });
 }
@@ -1857,10 +1901,11 @@ async function refreshStatusesInner({ boot }) {
       // never contradicts what the panel is about to do.
       const bootWillStart =
         server.auto_start ||
-        (server.auto_restart && status === 'crashed' && !require('../docker/watcher').inCrashLoopBackoff(server.id));
+        (wantsCrashRestart(server, status) && !require('../docker/watcher').inCrashLoopBackoff(server.id));
       if (
         boot &&
         !bootWillStart &&
+        !server.stay_off &&
         ['running', 'starting', 'unhealthy', 'stalled'].includes(server.status) &&
         ['stopped', 'crashed'].includes(status)
       ) {
@@ -1876,7 +1921,11 @@ async function refreshStatusesInner({ boot }) {
       const over = ['stopped', 'crashed'];
       if (over.includes(server.status) && over.includes(status) && endWasJudged(server.id, info)) {
         status = server.status;
+      } else if (server.stay_off && status === 'crashed') {
+        status = 'stopped'; // the exit code of a stop that nobody saw the end of
       }
+      // It runs although it was turned off: the stop never arrived, or it was started from outside.
+      if (boot && server.stay_off && info.exists && !over.includes(info.status)) setStayOff(server.id, false);
 
       if (status !== server.status) db.run('UPDATE servers SET status = ? WHERE id = ?', status, server.id);
     } catch (err) {
@@ -2076,6 +2125,8 @@ module.exports = {
   stopServer,
   restartServer,
   killServer,
+  setStayOff,
+  wantsCrashRestart,
   recreateServer,
   assertCanRebuild,
   assertCanStartAgain,

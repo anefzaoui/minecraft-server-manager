@@ -10,7 +10,7 @@ Click **Create a Server** (top bar) or the **Create a Server** card to open the 
 
 ![Create a server](images/create-wizard.png)
 
-The wizard pre-fills the Java heap and disk quota from **Defaults for new servers** on the Settings page, which an admin can change at any time. A new server takes its CPU limit from there too.
+The wizard pre-fills the Java heap and disk quota from **Defaults for new servers** on the Settings page, which an admin can change at any time. A new server takes its CPU limit from there too. Every other setting of the wizard can [have a default as well](#defaults-for-every-setting).
 
 ![Defaults for new servers](images/settings-defaults.png)
 
@@ -67,7 +67,7 @@ The **World Controls** rail rides along on every tab: the in-game clock, weather
 
 **Settings → Configuration** is the full configuration surface: name, description, MOTD, icon, color and tags, resources, the game port, update policy, start on panel boot and auto-restart on crash, every environment variable the server image supports, the advanced Docker settings, and blueprint export, clone, rebuild, and delete. Changes that only take effect once the server is rebuilt are saved right away and wait: an **Apply Changes** button appears in the server's header, and they are also applied the next time the server starts.
 
-**Auto-restart on crash** starts a crashed server again, waiting longer between each try (5, 10, then 20 seconds) and stopping after 3 tries within 10 minutes. It skips crashes the panel recognizes as a setup problem (the EULA, the wrong Java, a world from a newer version, a port in use, out of memory, a missing CurseForge key, a mod that keeps the server from starting), because those need a fix first. If another action is busy with the server (a backup, a restore, a port change), it waits for up to 30 minutes, and it gives up as soon as someone stops or starts the server themselves.
+**Auto-restart on crash** starts a crashed server again, waiting longer between each try (5, 10, then 20 seconds) and stopping after 3 tries within 10 minutes. It skips crashes the panel recognizes as a setup problem (the EULA, the wrong Java, a world from a newer version, a port in use, out of memory, a missing CurseForge key, a mod that keeps the server from starting), because those need a fix first. If another action is busy with the server (a backup, a restore, a port change), it waits for up to 30 minutes, and it gives up as soon as someone stops or starts the server themselves. A server that crashed while the panel wasn't running is started again when the panel is back. One that you stopped yourself, Force Stop included, stays off, unless **Start on Panel Boot** is on.
 
 Direct setting changes always stick across restarts. A PvP or difficulty change made with the **World Controls** rail, a whitelist toggle on the **Players** tab, or a `server.properties` edit in the **Files** editor removes the matching environment variable (if one was set) and marks the server to be rebuilt, so the on-disk value wins instead of being re-asserted by the container image on the next start.
 
@@ -184,3 +184,65 @@ A **server image** update on the Updates page doesn't change the version a serve
 - **Java 25 or newer** is used automatically, and an older one is refused.
 - **Its builds** are on the **Versions** tab, where you can switch to another one. No other Minecraft version is ever offered.
 - **Your friends** need Cleanroom for 1.12.2 in their launcher. A client modpack file can't name it, so use the invite text, which lists the mods.
+
+## Defaults for every setting
+
+An admin can decide what the create wizard starts with: PvP, flight, Aikar's flags, command blocks, the auto-pause times, the time zone, and every other setting it shows. Open **Settings → Defaults for new servers → More Defaults**.
+
+- **Search** finds a setting by its name, its variable, or its description. **Only Changed** shows what differs from the built-in defaults.
+- **Use Built-in** takes one setting back to its built-in default, and **Restore All Built-ins** does that for all of them.
+- Nothing applies until you click **Save Defaults**.
+
+The defaults only fill in the wizard:
+
+- Servers you already have never change.
+- Whoever creates a server can still change every value. Settings that are only under **Advanced Options** apply with that switch off too, and the wizard names them above the **Create & Start** button.
+- A server made from a blueprint keeps the blueprint's own values.
+- A server made through the API gets what the request names. Only the memory, CPU, and disk defaults on the Settings page also fill in what a request leaves out.
+
+Some settings only fit some server types, for example Hangar plugins or the options for CurseForge packs. They say so, and the wizard leaves such a default out for the other types. A default Minecraft version has to exist, and the default server type needs a build for it.
+
+The default starting heap can't be larger than the default Java heap. If somebody picks less memory for one server, the wizard leaves the default starting heap out.
+
+Everybody who can create a server sees these values, so the panel refuses anything that looks like a password or a key. That includes webhook addresses and signed download links.
+
+## Bringing in a server that already runs in Docker
+
+Do you already have a Minecraft server that runs the `itzg/minecraft-server` image, started by hand or with Docker Compose? An admin can copy it into the panel: **Create a Server → Bring it in**. The page lists the containers on this machine that run that image and that the panel did not make.
+
+Pick one to see, before anything happens, what comes along (type, version, memory, CPU limit, ports, settings), what is different in the copy, and what stays behind.
+
+**It's a copy, never a move.** The original container and its files stay exactly as they are. Files are copied from a named volume and from a folder on the machine alike, also when the panel itself runs in a container.
+
+- **The original stops while its files are copied,** because files that change while they are read make a broken world. The panel asks first. Afterwards the original stays stopped or starts again, as you chose.
+- **It gets the time it needs to stop:** at least three minutes, and longer when the container asks for more. If it is killed or crashes while it stops, its world may be incomplete, so the panel copies nothing and starts it again.
+- **Two servers can't share a port.** When the original stays stopped, the copy takes over its ports, and players keep their address. When it starts again, the copy gets other free ports. A port published for both TCP and UDP keeps one number.
+- **Space comes first.** The panel measures the files and checks the free disk space and the disk quota before it stops anything. It copies up to 50 GB.
+- **Cancel Copy** and every failure delete the half-made copy and start the original again if it was running.
+- The new server is stopped when it's ready, so you can look at its settings before the first start.
+
+What stays behind:
+
+- Links and special files.
+- Names with a colon, on every system: the panel's file protection doesn't allow them. On Windows also names with a backslash, `*`, or `"`.
+- On a disk that ignores capital letters (Windows, usually macOS), the second of two names that differ only in capitals.
+- Folders mounted outside `/data`, and variables that point into them or to Docker secrets.
+- Labels (Traefik and similar tools go by them), extra rights and devices, a start command of its own, and all but one Docker network. The network that Compose made for its project stays behind too.
+- RCON port and password: the panel uses its own.
+
+The panel lists every name it left out, with the reason, when the copy is done.
+
+A modpack that follows its newest version is locked to the version that is installed. Variables the panel has no setting for come along as extra environment variables. Passwords, keys, webhook addresses, and signed links are hidden on the page, but they are copied too. The panel doesn't encrypt them, so everybody who can open the new server's settings can read them there.
+
+Some containers can't be brought in, because stopping them does more than stop them:
+
+- **Started with `--rm`:** Docker deletes such a container when it stops. If its world is in a volume without a name, the world goes with it. The page says how to save the world first.
+- **Run by Docker Swarm or Kubernetes:** the cluster replaces the container right away.
+- **Set up with the stop signal KILL:** the world would not be saved.
+- **Still starting:** Minecraft does not listen while it loads, so it would be killed instead of stopped. Wait until players can join.
+
+The page also warns you when the world is in a volume without a name (deleting the container can delete the world), when the container has a start command of its own, when it did not stop cleanly the last time, and when a program like Watchtower could replace it during the copy.
+
+**If the original can't be started again** after a copy, a red notice tells admins on every page. The panel keeps trying, also after a restart and while Docker is away. **Bring In a Server** has two buttons for it: **Start It Now** and **Leave It Stopped**. You can copy the next server once that is settled.
+
+If the original has the restart rule `always`, Docker starts it again after a reboot: change that rule or remove the container once you're happy with the copy.

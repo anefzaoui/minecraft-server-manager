@@ -18,6 +18,7 @@ module.exports = [
   {
     key: 'SEED',
     scope: 'env',
+    wizardDefault: '',
     prop: 'level-seed',
     label: 'World seed',
     help: 'Seed used when generating a new world. Only affects worlds that have not been created yet. It does nothing to an existing world.',

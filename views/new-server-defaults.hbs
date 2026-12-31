@@ -1,0 +1,69 @@
+{{> page-header heading="NEW SERVER DEFAULTS" sub="What the create page starts with, for everybody who makes a server here. Servers you already have never change."}}
+
+<div class="space-y-4" id="wizard-defaults">
+  <div class="notice notice-info text-xs">
+    {{{icon 'info' 'size-3.5 mt-0.5 shrink-0'}}}
+    <div>Anyone can still change these while creating a server. A blueprint keeps its own values, and so does a server made through the API. Memory, CPU cores, and the disk quota have their defaults on the <a class="text-link hover:underline" href="/settings">Settings page</a>.</div>
+  </div>
+
+  <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+    <input class="input min-w-0 flex-1" id="wd-search" type="search" placeholder="Search settings… e.g. time zone, pause, flight" aria-label="Search settings" autocomplete="off">
+    <label class="chip cursor-pointer gap-1.5 self-start sm:self-auto"><input type="checkbox" class="msm-check" id="wd-only-changed" autocomplete="off"> <span>Only Changed (<span id="wd-count">{{changed}}</span>)</span></label>
+  </div>
+
+  <p class="card p-6 text-center text-sm text-ink-faint" id="wd-empty" role="status" hidden></p>
+
+  {{#each sections}}
+    <details class="card group" data-wd-section>
+      <summary class="flex cursor-pointer items-center gap-2.5 p-4 font-semibold marker:content-none">
+        {{{icon icon 'size-4 text-ink-faint'}}} {{label}}
+        <span class="badge ml-1">{{fields.length}}</span>
+        <span class="badge badge-info" data-wd-section-count hidden></span>
+        <span class="ml-auto text-ink-faint transition group-open:rotate-180">{{{icon 'chevron-down' 'size-4'}}}</span>
+      </summary>
+      <div class="divide-y divide-line/60 border-t border-line px-4 pb-4">
+        {{#if (eq id 'packs')}}
+          <p class="help mt-0 py-3">These downloads run on every new server they fit. When something has no build for the Minecraft version you pick, that server can't start until you take it out of its settings.</p>
+        {{/if}}
+        {{#each fields}}
+          <div data-wd-row data-builtin="{{builtIn}}" data-search="{{label}} {{key}} {{help}}">
+            {{> catalog-field}}
+            <div class="-mt-1 flex flex-wrap items-center gap-2 pb-3" data-wd-changed hidden>
+              <span class="badge badge-info">Changed</span>
+              <span class="min-w-0 break-words text-xs text-ink-faint">Built-in: {{builtInLabel}}</span>
+              <button class="btn btn-ghost btn-sm" type="button" data-wd-reset aria-label="Use the built-in default for {{label}}">{{{icon 'undo-2' 'size-3.5'}}} Use Built-in</button>
+            </div>
+          </div>
+        {{/each}}
+      </div>
+    </details>
+  {{/each}}
+
+  <details class="card group" data-wd-section>
+    <summary class="flex cursor-pointer items-center gap-2.5 p-4 font-semibold marker:content-none">
+      {{{icon 'terminal' 'size-4 text-ink-faint'}}} Extra Environment Variables
+      <span class="badge badge-info" data-wd-section-count hidden></span>
+      <span class="ml-auto text-ink-faint transition group-open:rotate-180">{{{icon 'chevron-down' 'size-4'}}}</span>
+    </summary>
+    <div class="border-t border-line p-4">
+      <div data-wd-row data-builtin="" data-search="Extra Environment Variables">
+        <textarea class="input font-mono text-xs" id="wd-extra-env" rows="4" autocomplete="off" aria-label="Extra environment variables" placeholder="KEY=value&#10;ANOTHER_KEY=value">{{extraEnv}}</textarea>
+        <p class="help">For variables that have no setting of their own above. One KEY=value per line. Don't put passwords or keys here: everybody who can create a server sees them.</p>
+        <div class="mt-2 flex flex-wrap items-center gap-2" data-wd-changed hidden>
+          <span class="badge badge-info">Changed</span>
+          <span class="text-xs text-ink-faint">Built-in: empty</span>
+          <button class="btn btn-ghost btn-sm" type="button" data-wd-reset aria-label="Use the built-in default for extra environment variables">{{{icon 'undo-2' 'size-3.5'}}} Use Built-in</button>
+        </div>
+      </div>
+    </div>
+  </details>
+</div>
+
+{{! Stays in reach while scrolling: this page is long. }}
+<div class="sticky bottom-0 z-10 -mx-1 mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-surface px-1 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+  <span class="mr-auto text-xs text-ink-faint" id="wd-status" role="status"></span>
+  <button class="btn btn-ghost" type="button" id="wd-reset-all">Restore All Built-ins</button>
+  <button class="btn btn-primary" type="button" id="wd-save" disabled>Save Defaults</button>
+</div>
+
+<script type="module" src="/js/pages/new-server-defaults.js"></script>

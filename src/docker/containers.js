@@ -556,7 +556,7 @@ function hostPortsOf(binding) {
 
 /**
  * Host ports published by any container on the daemon, managed or not, except
- * `exceptServerId`'s own. When the panel itself runs in a container, an OS bind
+ * `exceptServerId`'s own and `exceptContainerId`. When the panel itself runs in a container, an OS bind
  * probe only sees the panel's own network namespace, so this is its one view of
  * ports held by sibling containers. Running containers report live bindings in
  * the list itself; a stopped one reports none, so each is inspected for the
@@ -565,10 +565,10 @@ function hostPortsOf(binding) {
  * restored DB). Throws only when the list itself fails or misses the deadline;
  * inspections are best-effort within what is left of it, so a slow one costs
  * its own ports, never the running containers' ones already collected.
- * @param {{ exceptServerId?: string, deadlineMs?: number }} [opts]
+ * @param {{ exceptServerId?: string, exceptContainerId?: string, deadlineMs?: number }} [opts]
  * @returns {Promise<Set<number>>}
  */
-async function publishedHostPorts({ exceptServerId, deadlineMs = 2500 } = {}) {
+async function publishedHostPorts({ exceptServerId, exceptContainerId, deadlineMs = 2500 } = {}) {
   const docker = connect.getDocker();
   const deadline = Date.now() + deadlineMs;
   // At the deadline, cancel whatever is still in flight rather than leave
@@ -577,7 +577,12 @@ async function publishedHostPorts({ exceptServerId, deadlineMs = 2500 } = {}) {
   const timer = setTimeout(() => abort.abort(), deadlineMs);
   timer.unref();
   try {
-    return await collectPublishedPorts(docker, { exceptServerId, deadline, abortSignal: abort.signal });
+    return await collectPublishedPorts(docker, {
+      exceptServerId,
+      exceptContainerId,
+      deadline,
+      abortSignal: abort.signal,
+    });
   } finally {
     clearTimeout(timer);
     // Whatever is still in flight when we return - including when the wait gave
@@ -596,7 +601,7 @@ async function tcpPortPublished(port, deadlineMs = 2500) {
   return list.some((c) => (c.Ports || []).some((p) => p.PublicPort === port && p.Type === 'tcp'));
 }
 
-async function collectPublishedPorts(docker, { exceptServerId, deadline, abortSignal }) {
+async function collectPublishedPorts(docker, { exceptServerId, exceptContainerId, deadline, abortSignal }) {
   const list = await within(docker.listContainers({ all: true, abortSignal }), deadline - Date.now(), null);
   if (!list) throw new Error('Docker did not list its containers in time.');
   const used = new Set();
@@ -604,6 +609,7 @@ async function collectPublishedPorts(docker, { exceptServerId, deadline, abortSi
   for (const c of list) {
     const owner = c.Labels && c.Labels[LABEL];
     if (exceptServerId && owner === exceptServerId) continue;
+    if (exceptContainerId && c.Id === exceptContainerId) continue;
     for (const p of c.Ports || []) if (p.PublicPort) used.add(p.PublicPort);
     if (c.State !== 'running') stopped.push(c.Id);
   }

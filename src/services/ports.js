@@ -177,14 +177,15 @@ function clearPortCache() {
  * Host ports other containers publish. Unreachable or slow Docker = empty set:
  * the DB and OS checks still apply, exactly as before this check existed.
  * @param {string} [exceptServerId]
+ * @param {string} [exceptContainerId] a container the panel did not make, whose ports its copy takes over
  * @returns {Promise<Set<number>>}
  */
-async function dockerPortsInUse(exceptServerId) {
-  const key = exceptServerId || '';
+async function dockerPortsInUse(exceptServerId, exceptContainerId) {
+  const key = `${exceptServerId || ''}/${exceptContainerId || ''}`;
   const hit = dockerCache.get(key);
   if (hit && Date.now() - hit.at < DOCKER_CACHE_MS) return hit.ports;
   try {
-    const ports = await containers.publishedHostPorts({ exceptServerId });
+    const ports = await containers.publishedHostPorts({ exceptServerId, exceptContainerId });
     dockerThrottle.ok(logger.info, 'The Docker published-port check works again.');
     dockerCache.set(key, { at: Date.now(), ports });
     return ports;
@@ -224,11 +225,11 @@ function ownPorts(serverId, moving) {
  * One snapshot of every taken port plus a check against it. The ports a server
  * is moving count as free FOR IT without an OS probe: while it runs, Docker
  * holds them, and they are released when its container stops for the change.
- * @param {{ exceptServerId?: string, moving?: 'game' | 'bedrock' }} [opts]
+ * @param {{ exceptServerId?: string, exceptContainerId?: string, moving?: 'game' | 'bedrock' }} [opts]
  */
-async function portChecker({ exceptServerId, moving = 'game' } = {}) {
+async function portChecker({ exceptServerId, exceptContainerId, moving = 'game' } = {}) {
   const used = dbPortsInUse({ exceptServerId, moving });
-  for (const p of await dockerPortsInUse(exceptServerId)) used.add(p);
+  for (const p of await dockerPortsInUse(exceptServerId, exceptContainerId)) used.add(p);
   const own = ownPorts(exceptServerId, moving);
   /**
    * @param {number} port
@@ -251,7 +252,7 @@ async function portChecker({ exceptServerId, moving = 'game' } = {}) {
 
 /**
  * @param {number} port
- * @param {{ exceptServerId?: string, protocols?: Protocol[] }} [opts]
+ * @param {{ exceptServerId?: string, exceptContainerId?: string, protocols?: Protocol[] }} [opts]
  */
 async function isPortFree(port, { protocols, ...opts } = {}) {
   if (!Number.isInteger(port) || port < 1024 || port > 65535) return false; // no DB/Docker work for junk
@@ -262,12 +263,13 @@ async function isPortFree(port, { protocols, ...opts } = {}) {
  * Throw a friendly 400 naming the first taken port in `list`. Used by create
  * for an explicitly chosen set of ports.
  * @param {{ port: number, protocols: Protocol[] }[]} list
+ * @param {{ exceptContainerId?: string }} [opts]
  */
-async function assertPortsFree(list) {
+async function assertPortsFree(list, opts = {}) {
   if (new Set(list.map((p) => p.port)).size !== list.length) {
     throw httpError(400, "The game, RCON, and Bedrock ports of a server can't be the same. Pick another port.");
   }
-  const isFree = await portChecker();
+  const isFree = await portChecker(opts);
   for (const { port, protocols } of list) {
     if (!(await isFree(port, protocols))) {
       throw httpError(400, `Port ${port} is already in use or not allowed. Pick another, or use the next free port.`);
@@ -414,10 +416,16 @@ async function suggestBedrockPort(serverId, { isAdmin = false } = {}) {
  * `exceptServerId`, the answer may be that server's current pair. Ports in
  * `avoid` are never suggested: Docker just refused them, whatever the checks say.
  * `extraPorts` are the server's own, which its Bedrock port must not meet inside.
- * @param {{ withBedrock?: boolean, exceptServerId?: string, avoid?: Set<number>, extraPorts?: { containerPort: number }[] }} [opts]
+ * @param {{ withBedrock?: boolean, exceptServerId?: string, exceptContainerId?: string, avoid?: Set<number>, extraPorts?: { containerPort: number }[] }} [opts]
  */
-async function suggestPorts({ withBedrock = false, exceptServerId, avoid = new Set(), extraPorts = [] } = {}) {
-  const check = await portChecker({ exceptServerId });
+async function suggestPorts({
+  withBedrock = false,
+  exceptServerId,
+  exceptContainerId,
+  avoid = new Set(),
+  extraPorts = [],
+} = {}) {
+  const check = await portChecker({ exceptServerId, exceptContainerId });
   /** @param {number} port @param {Protocol[]} [protocols] */
   const isFree = async (port, protocols) => !avoid.has(port) && check(port, protocols);
   // RCON = game + offset, so the largest LEGAL game port is 65535 - offset.

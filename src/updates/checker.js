@@ -363,6 +363,9 @@ function settleFollowingVersion(serverId) {
     db.run("DELETE FROM update_checks WHERE subject_type = 'mc_version' AND subject_id = ?", serverId);
 }
 
+// These publish a build per Minecraft version, some time after Mojang does.
+const LOADER_TYPES = new Set(['FORGE', 'NEOFORGE', 'FABRIC', 'QUILT']);
+
 /** MC version + loader/Paper build checks for a server with no managed modpack. */
 async function checkStandaloneVersion(server, findings) {
   const loader = modsService.loaderOf(server);
@@ -384,7 +387,11 @@ async function checkStandaloneVersion(server, findings) {
     const compat = require('../services/compat');
     const modded = compat.appliesTo(server.id) && compat.modCount(server.id) > 0;
     const ceiling = modded ? compat.compatCeiling(server.id) : null;
-    const target = modded ? ceiling.ceiling : latestRelease;
+    const target = modded
+      ? ceiling.ceiling
+      : LOADER_TYPES.has(server.type)
+        ? await loaderVersions.newestReadyMc(server.type, manifest.versions, server.mc_version)
+        : latestRelease;
     if (target && target !== server.mc_version) {
       const ids = manifest.versions.map((v) => v.id);
       const curIdx = ids.indexOf(server.mc_version);

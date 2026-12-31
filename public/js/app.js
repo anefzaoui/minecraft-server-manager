@@ -91,6 +91,17 @@ for (const el of document.querySelectorAll('[data-ts], [data-ts-ago]')) {
   sync();
 })();
 
+// ---- Tab strips ----
+// On a phone a strip is wider than the screen: bring the open page's tab into view,
+// so Backups doesn't look like Overview. Sets the position instead of scrollIntoView,
+// which would move the page as well.
+for (const strip of document.querySelectorAll('[data-tab-strip]')) {
+  const open = strip.querySelector('[aria-current]');
+  if (!open || strip.scrollWidth <= strip.clientWidth) continue;
+  const [s, o] = [strip.getBoundingClientRect(), open.getBoundingClientRect()];
+  strip.scrollLeft += o.left - s.left - (s.width - o.width) / 2;
+}
+
 // ---- Mobile sidebar ----
 // A real drawer: locks body scroll, traps Tab inside the panel, moves focus in
 // on open and back to the toggle on close, and force-closes (clearing the

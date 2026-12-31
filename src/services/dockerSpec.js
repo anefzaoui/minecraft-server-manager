@@ -61,10 +61,14 @@ const NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}$/;
  * `previousExtraPorts` lets an update skip the free-port probe for ports the
  * server already legitimately holds (its own running container has them
  * bound, so isPortFree would otherwise - wrongly - report a collision).
+ * `exceptContainerId` does the same for the ports of a container that a new
+ * server is a copy of.
+ * @param {any} overrides
+ * @param {{ previousExtraPorts?: any[], bedrockPort?: number | null, exceptContainerId?: string }} [opts]
  */
 async function validateOverrides(
   { containerName, networkName, extraPorts = [], extraBinds = [] },
-  { previousExtraPorts = [], bedrockPort = null } = {}
+  { previousExtraPorts = [], bedrockPort = null, exceptContainerId } = {}
 ) {
   const errors = [];
 
@@ -126,7 +130,7 @@ async function validateOverrides(
       continue;
     }
     if (previousHostPorts.has(hostPort)) continue; // unchanged from this server's own current config
-    if (!(await isPortFree(hostPort, { protocols: [p.protocol] })))
+    if (!(await isPortFree(hostPort, { protocols: [p.protocol], exceptContainerId })))
       errors.push(`Host port ${hostPort} is already in use.`);
   }
 

@@ -95,6 +95,10 @@ request for it is reviewed, verified on a real panel and merged.
   an older version ([#132](https://github.com/anefzaoui/minecraft-server-manager/issues/132))
 - ✅ Cleanroom servers: Forge mods for 1.12.2 on current Java, from the wizard, without a question at the first start
   ([#143](https://github.com/anefzaoui/minecraft-server-manager/issues/143))
+- ✅ A default for every setting of the create wizard, such as PvP, Aikar's flags, or the time zone
+  ([#158](https://github.com/anefzaoui/minecraft-server-manager/issues/158))
+- ✅ Bring in a Minecraft server that already runs in Docker: the panel copies its world and settings, and the
+  original stays as it is ([#159](https://github.com/anefzaoui/minecraft-server-manager/issues/159))
 
 ## Released
 
@@ -143,7 +147,8 @@ Contributions waiting for review. Each is reviewed line by line and run on a rea
 
 ## Asked for
 
-- 📋 Change a server's Bedrock port from the panel ([#153](https://github.com/anefzaoui/minecraft-server-manager/issues/153))
+Nothing is waiting here right now. New ideas are welcome in
+[Issues](https://github.com/anefzaoui/minecraft-server-manager/issues).
 
 ## Looking into it
 

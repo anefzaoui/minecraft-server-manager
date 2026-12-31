@@ -539,6 +539,22 @@ async function mcBuildState(type, mc) {
   return { state: versions.has(mc) ? 'ready' : 'none' };
 }
 
+/**
+ * The newest Minecraft release a server type has a finished build for. Without an
+ * answer from its registry that is simply the newest one: an outage holds nothing back.
+ * @param {string} type
+ * @param {{ id: string, type: string }[]} versions Mojang's list, newest first
+ * @param {string} current looked at no further than this one
+ * @returns {Promise<string|null>} null when nothing newer than `current` is built
+ */
+async function newestReadyMc(type, versions, current) {
+  for (const { id, type: kind } of versions) {
+    if (id === current) return null;
+    if (kind === 'release' && ['ready', 'unknown'].includes((await mcBuildState(type, id)).state)) return id;
+  }
+  return null;
+}
+
 // How far down PaperMC's list to look for a build of the wanted channel.
 const MAX_LATEST_PROBES = 12;
 
@@ -599,6 +615,7 @@ module.exports = {
   listsVersions,
   mcVersionsOf,
   mcBuildState,
+  newestReadyMc,
   latestMcFor,
   neoforgeMc,
   getBuilds,

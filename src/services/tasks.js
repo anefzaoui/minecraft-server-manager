@@ -19,15 +19,18 @@ const TTL_MS = 10 * 60 * 1000; // finished tasks linger for late polls
  *   t.log('…')                          - append a detail line (kept last 50)
  *   t.done(result) / t.fail(error)      - finish
  * run(title, opts, fn) wraps a promise-returning fn with automatic done/fail.
+ * opts.adminOnly: only admins see it in the tray or by id (it has no server whose
+ * permissions could decide that).
  * track(title, opts, fn) does the same but returns fn's result to an awaiting caller.
  */
-function createTask(title, { serverId = null, actor = 'system' } = {}) {
+function createTask(title, { serverId = null, actor = 'system', adminOnly = false } = {}) {
   const id = `task_${nanoid(10)}`;
   const task = {
     id,
     title,
     serverId,
     actor,
+    adminOnly,
     state: 'running', // running | done | failed
     stepLabel: 'Starting…',
     current: 0,
@@ -126,6 +129,7 @@ function getTask(id) {
     id: t.id,
     title: t.title,
     serverId: t.serverId,
+    ...(t.adminOnly ? { adminOnly: true } : {}),
     state: t.state,
     step: t.stepLabel,
     current: t.current,
