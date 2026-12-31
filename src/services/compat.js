@@ -43,6 +43,7 @@ const { compatibleLoaders } = require('../utils/loaderCompat');
 const modrinth = require('./modrinthApi');
 const curseforge = require('./curseforgeApi');
 const mojang = require('./mojang');
+const { effectiveMc, FIXED_MC } = require('./installedVersion');
 
 const SUPPORT_TTL_MS = 24 * 60 * 60 * 1000;
 const BATCH_SIZE = 25; // projects between partial-result writes
@@ -595,6 +596,43 @@ function slim(item) {
   return { file: item.file, name: item.name, platform: item.platform || null, projectId: item.projectId || null };
 }
 
+// Plugins name the server software they are for, and any of these runs them.
+const PLUGIN_LOADERS = ['paper', 'spigot', 'bukkit', 'purpur', 'folia'];
+
+/**
+ * Which of a server's mods or plugins have a build for one Minecraft version:
+ * the question to ask before the version is changed, without a full scan. A
+ * plugin that lists no build often works all the same, so for those the answer
+ * is only what their pages say.
+ * @param {string} serverId
+ * @param {string} mcVersion
+ * @param {{ onPhase?: (label: string) => void, onProgress?: (done: number, total: number) => void }} [opts]
+ * @returns {Promise<{ kind: 'mod'|'plugin', total: number, missing: string[], unknown: string[] }>}
+ */
+async function checkTarget(serverId, mcVersion, { onPhase = () => {}, onProgress = () => {} } = {}) {
+  const modsService = require('./mods');
+  const server = require('./servers').getServer(serverId);
+  if (!server) throw httpError(404, 'Server not found.');
+  const kind = modsService.contentKindOf(server);
+  onPhase(kind === 'plugin' ? 'Looking at the installed plugins…' : 'Looking at the installed mods…');
+  const items = await inventory(serverId, { onProgress });
+  if (items.length) onPhase(PHASE_LABEL.checking);
+  const support = await fetchSupport(items, { onProgress });
+  const loader = modsService.loaderOf(server) || null;
+  const fits = (map) =>
+    kind === 'plugin'
+      ? PLUGIN_LOADERS.some((l) => supportsVersion(map, mcVersion, l))
+      : supportsVersion(map, mcVersion, loader);
+  const missing = [];
+  const unknown = [];
+  for (const item of items) {
+    const map = item.platform && item.projectId ? support.get(`${item.platform}:${item.projectId}`) : null;
+    if (!map) unknown.push(item.name);
+    else if (!fits(map)) missing.push(item.name);
+  }
+  return { kind, total: items.length, missing, unknown };
+}
+
 /** Mojang releases strictly newer than `mcVersion`, oldest first. */
 async function candidateVersions(mcVersion) {
   const manifest = await mojang.getVersionManifest();
@@ -694,6 +732,8 @@ function getReport(serverId) {
   if (!server) throw httpError(404, 'Server not found.');
   const row = stateRow(serverId);
   const loader = modsService.loaderOf(server) || null;
+  // A server on LATEST is judged by what it has installed.
+  const mcVersion = effectiveMc(server) || server.mc_version;
   const liveHere = running.has(serverId);
   // A row left 'running' by a restart is reported as interrupted, not running,
   // so the page shows a Resume button instead of a spinner that never ends.
@@ -709,9 +749,7 @@ function getReport(serverId) {
   }
   const stale = Boolean(
     report &&
-    (row.mc_version !== server.mc_version ||
-      (row.loader || null) !== loader ||
-      row.mods_signature !== modsSignature(serverId))
+    (row.mc_version !== mcVersion || (row.loader || null) !== loader || row.mods_signature !== modsSignature(serverId))
   );
 
   return {
@@ -726,7 +764,7 @@ function getReport(serverId) {
     updatedAt: row ? row.updated_at : null,
     completedAt: row ? row.completed_at : null,
     taskId: liveHere ? running.get(serverId).taskId : null,
-    mcVersion: server.mc_version,
+    mcVersion,
     loader,
     stale,
     report,
@@ -844,27 +882,32 @@ async function startScan(serverId, { actor = 'system' } = {}) {
     );
   }
   if (running.has(serverId)) throw httpError(409, 'A version check is already running for this server.');
-  if (!server.mc_version || ['LATEST', 'SNAPSHOT'].includes(server.mc_version)) {
-    throw httpError(400, 'This server follows the newest Minecraft version, so there is nothing ahead to check.');
+  const mcVersion = effectiveMc(server);
+  if (!mcVersion) {
+    throw httpError(
+      400,
+      'This server follows the newest Minecraft version and has not installed one yet. Start it once, then check again.'
+    );
+  }
+  if (FIXED_MC[server.type]) {
+    throw httpError(400, `This server only exists for Minecraft ${mcVersion}, so there is nothing ahead to check.`);
   }
 
   const loader = modsService.loaderOf(server) || null;
-  const candidates = await candidateVersions(server.mc_version);
+  const candidates = await candidateVersions(mcVersion);
   if (!candidates.length) {
     // Nothing ahead of this pin (or Mojang has never heard of it). Record the
     // empty result rather than leaving the page on a stale one.
     writeState(serverId, {
       loader,
-      mc_version: server.mc_version,
+      mc_version: mcVersion,
       mods_signature: modsSignature(serverId),
       status: 'done',
       phase: null,
       done: 0,
       total: 0,
       error: null,
-      payload_json: JSON.stringify(
-        buildMatrix([], new Map(), { loader, mcVersion: server.mc_version, candidates: [] })
-      ),
+      payload_json: JSON.stringify(buildMatrix([], new Map(), { loader, mcVersion, candidates: [] })),
       started_at: new Date().toISOString(),
       completed_at: new Date().toISOString(),
     });
@@ -873,7 +916,7 @@ async function startScan(serverId, { actor = 'system' } = {}) {
 
   writeState(serverId, {
     loader,
-    mc_version: server.mc_version,
+    mc_version: mcVersion,
     // Recorded at the START: the report about to be built answers for the mods
     // as they are right now, and a scan does not freeze the folder.
     mods_signature: modsSignature(serverId),
@@ -914,7 +957,7 @@ async function startScan(serverId, { actor = 'system' } = {}) {
         onBatch: async (partialSupport, done, total) => {
           const partial = buildMatrix(items, partialSupport, {
             loader,
-            mcVersion: server.mc_version,
+            mcVersion,
             candidates,
             partial: true,
           });
@@ -929,7 +972,7 @@ async function startScan(serverId, { actor = 'system' } = {}) {
       });
 
       task.step(PHASE_LABEL.building);
-      const matrix = buildMatrix(items, support, { loader, mcVersion: server.mc_version, candidates });
+      const matrix = buildMatrix(items, support, { loader, mcVersion, candidates });
       writeState(serverId, {
         status: 'done',
         phase: null,
@@ -1006,6 +1049,7 @@ module.exports = {
   modsSignature,
   appliesTo,
   getReport,
+  checkTarget,
   upgradeVerdict,
   compatCeiling,
   startScan,

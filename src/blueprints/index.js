@@ -61,6 +61,7 @@ const KNOWN_TYPES = new Set([
   'QUILT',
   'FORGE',
   'NEOFORGE',
+  'CLEANROOM',
   'AUTO_CURSEFORGE',
   'MODRINTH',
   'FTBA',

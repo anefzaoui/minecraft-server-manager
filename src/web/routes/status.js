@@ -33,7 +33,7 @@ router.get(
         accent: vm.accent,
         motd: ((row.env && row.env.MOTD) || '').replace(/[§&][0-9a-fk-or]/gi, ''),
         flavor: vm.flavor,
-        mcVersion: vm.mcVersion,
+        mcVersion: vm.mcForPlayers,
         status: vm.status,
         online: vm.players.online,
         max: vm.players.max,

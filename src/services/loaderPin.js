@@ -3,7 +3,7 @@
 // The mod loader version of an existing server: what the Versions tab shows
 // and changes. A plain loader server pins it with the loader's own itzg
 // variable (FORGE_VERSION, NEOFORGE_VERSION, FABRIC_LOADER_VERSION,
-// QUILT_LOADER_VERSION). A CurseForge pack installs the version its manifest
+// QUILT_LOADER_VERSION, CLEANROOM_LOADER_VERSION). A CurseForge pack installs the version its manifest
 // declares; CF_MOD_LOADER_VERSION overrides that, for the pack that lists the
 // wrong one - but only for Forge and Fabric packs: the image's CurseForge
 // installer hands NeoForge the pack's own loader id and ignores the override.
@@ -24,8 +24,8 @@ const servers = require('./servers');
 const backups = require('./backups');
 const logger = require('../logger')(path.basename(__filename));
 
-const PLAIN_TYPES = { FORGE: 'forge', NEOFORGE: 'neoforge', FABRIC: 'fabric', QUILT: 'quilt' };
-const LOADER_NAMES = { forge: 'Forge', neoforge: 'NeoForge', fabric: 'Fabric', quilt: 'Quilt' };
+const PLAIN_TYPES = { FORGE: 'forge', NEOFORGE: 'neoforge', FABRIC: 'fabric', QUILT: 'quilt', CLEANROOM: 'cleanroom' };
+const LOADER_NAMES = { forge: 'Forge', neoforge: 'NeoForge', fabric: 'Fabric', quilt: 'Quilt', cleanroom: 'Cleanroom' };
 const PACK_OVERRIDE_KEY = 'CF_MOD_LOADER_VERSION';
 // Pack types whose loader the image takes from the pack, with no override.
 const FIXED_PACK_TYPES = new Set(['MODRINTH', 'FTBA']);
@@ -36,7 +36,7 @@ const MC_SPECIFIC = new Set(['forge', 'neoforge']);
 
 /**
  * @typedef {object} LoaderVersionInfo
- * @property {string} loader            forge | neoforge | fabric | quilt
+ * @property {string} loader            forge | neoforge | fabric | quilt | cleanroom
  * @property {string} loaderName        display name ("NeoForge")
  * @property {'server'|'curseforge'|'modpack'} source  who decides the version
  * @property {string|null} envKey       the variable that pins it; null when nothing can
@@ -72,11 +72,11 @@ function readInstalled(serverId, loader) {
     return { version: null, mcVersion: null };
   }
   // Field names per the image's installers: Forge/NeoForge share one manifest
-  // shape, Quilt has its own, Fabric nests the versions under `origin`.
+  // shape, Quilt and Cleanroom have their own, Fabric nests the versions under `origin`.
   const version =
     loader === 'fabric'
       ? manifest.origin && manifest.origin.loader
-      : loader === 'quilt'
+      : loader === 'quilt' || loader === 'cleanroom'
         ? manifest.loaderVersion
         : manifest.forgeVersion;
   return {
@@ -231,6 +231,11 @@ async function applyLoaderVersion(serverId, version, { actor, task }) {
   // backup ran wins over the one the install recorded.
   const stillFollowsLatest = !current.mc_version || /^(LATEST|SNAPSHOT)$/i.test(current.mc_version);
   const fixedMc = version && info.fixesMcVersion && stillFollowsLatest ? info.fixesMcVersion : null;
+  if (current.type === 'NEOFORGE') {
+    // A NeoForge build brings its own Minecraft version, so it can be one for an older world.
+    const next = { ...current, mc_version: fixedMc || current.mc_version, env };
+    await require('./versionChange').assertNotOlder(next, current);
+  }
   // keepPins: this build was chosen for the version it is fixed to.
   servers.updateServer(serverId, fixedMc ? { env, mcVersion: fixedMc } : { env }, { actor, keepPins: [envKey] });
 

@@ -305,3 +305,11 @@ and `public/dist/` are gitignored build artifacts; the Dockerfile build stage ru
 `pnpm run build` and copies `public/` into the runtime image. Static assets are served
 `immutable`/long-cache for fingerprinted files, short-cache for CSS/JS, and `no-cache` for HTML and
 `/api`.
+
+## Which Minecraft version a server has
+
+`mc_version` is only the setting. The image installs at every start, so a server on LATEST moves on by itself, and a server that was just changed keeps its old version until it starts. `services/installedVersion.js` answers what is really there from two files: the manifest the image writes in the server folder, and the active world's `level.dat`. The world decides what counts as older.
+
+`services/versionChange.js` holds the rules for a move: which servers have no version of their own, that a world never goes to an older version (`force` doesn't override that), what LATEST installs right now, and what the picker lists. `services/versionUpgrade.js` applies it, and the settings form asks the same rules. All of them go through `wouldInstall`, which answers for a whole server row (the setting, a leftover `VERSION`, a channel, a NeoForge build), because any of those can decide the version. `servers.js` asks `holdForWorld` before every start. A version is compared by name or id (`compareMc`), and `null` means nobody can tell: never treat it as the same. `loaderVersions.mcBuildState` tells a finished build from an early one and from none; when a registry doesn't answer, the version is treated as unknown and never refused for it.
+
+Cleanroom's first start waits for an answer in the console. `services/cleanroom.js` writes the setting that skips the question before the container is created and before each start. The Java flag that answers every Forge question isn't used, because it would also accept a world with missing blocks.

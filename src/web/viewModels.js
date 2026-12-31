@@ -5,6 +5,7 @@
 const { getVersionManifest } = require('../services/mojang');
 const db = require('../db');
 const { describeBackupAge } = require('../utils/backupAge');
+const { installedMc, effectiveMc } = require('../services/installedVersion');
 
 /**
  * UX rule (user-mandated): LATEST/SNAPSHOT are never shown bare - always
@@ -15,10 +16,15 @@ const { describeBackupAge } = require('../utils/backupAge');
  * SNAPSHOT is shown bare (Paper builds releases only - there is no honest
  * snapshot number to resolve to). Do not "simplify" this back - a plugin
  * server must never display a Mojang version its loader cannot build.
+ *
+ * All of that is a forecast, for a server that has not started yet. Once it has,
+ * the version it installed is the one to show (#132): "LATEST (26.2 installed)".
  */
 async function displayVersion(server) {
   const mcVersion = server.mc_version;
   if (mcVersion !== 'LATEST' && mcVersion !== 'SNAPSHOT') return mcVersion;
+  const installed = server.id ? installedMc(server) : null;
+  if (installed) return `${mcVersion} (${installed} installed)`;
   try {
     const manifest = await getVersionManifest();
     const pluginFamily = require('../services/mods').loaderOf(server) === 'paper';
@@ -34,6 +40,11 @@ async function displayVersion(server) {
   } catch {
     return mcVersion;
   }
+}
+
+/** The version players need: the number itself on a server that has one installed. */
+async function versionForPlayers(server) {
+  return (server.id && effectiveMc(server)) || displayVersion(server);
 }
 
 // A page never waits long for a registry: after this it shows Mojang's newest,
@@ -169,6 +180,8 @@ async function serverVM(s, { withLive = true, ctx = null } = {}) {
     flavor: flavorLabel(s.type),
     loader: require('../services/mods').loaderOf(s), // resolved loader (detects the pack's for modpacks)
     mcVersion: await displayVersion(s),
+    // The number alone, for a page that asks a mod site or a player to match it.
+    mcForPlayers: await versionForPlayers(s),
     javaTag: s.java_tag || 'auto',
     status: s.status,
     ports: {
@@ -373,6 +386,7 @@ function flavorLabel(type) {
     FORGE: 'Forge',
     NEOFORGE: 'NeoForge',
     QUILT: 'Quilt',
+    CLEANROOM: 'Cleanroom',
     AUTO_CURSEFORGE: 'CurseForge pack',
     MODRINTH: 'Modrinth pack',
     FTBA: 'FTB pack',
@@ -466,6 +480,7 @@ module.exports = {
   packServerVMs,
   flavorLabel,
   displayVersion,
+  versionForPlayers,
   newestFor,
   eventVM,
   eventsVM,

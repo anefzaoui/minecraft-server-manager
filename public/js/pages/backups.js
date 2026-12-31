@@ -11,6 +11,7 @@
 import { toast } from '../lib/toast.js';
 import { friendlyError } from '../lib/errors.js';
 import { confirmDialog } from '../lib/confirm.js';
+import { confirmRestore } from '../lib/restore.js';
 import { openModal } from '../lib/modal.js';
 import { fmtBytes } from '../lib/format.js';
 import { runTask } from '../lib/progress.js';
@@ -182,19 +183,24 @@ document.addEventListener('click', async (e) => {
       if (!target) return;
     }
     const other = target.id !== serverId;
-    const ok = await confirmDialog({
-      title: other ? `Restore onto ${target.name}?` : 'Restore this backup?',
-      message: `${target.name} is stopped first, a safety backup of the current state is taken, then the server's files are replaced with this archive.${other ? ' Its name, server type, Minecraft version and memory stay as they are, so they should match the server this backup came from.' : ''}`,
-      detail: `${file}\n${fmtBytes(size)} · ${reason || 'manual'}`,
-      confirmLabel: 'Restore Backup',
-      danger: true,
+    const body = await confirmRestore({
+      serverId: target.id,
+      serverName: target.name,
+      backupId,
+      dialog: {
+        title: other ? `Restore onto ${target.name}?` : 'Restore this backup?',
+        message: `${target.name} is stopped first, a safety backup of the current state is taken, then the server's files are replaced with this archive.${other ? ' Its name, server type and memory stay as they are, so they should match the server this backup came from.' : ''}`,
+        detail: `${file}\n${fmtBytes(size)} · ${reason || 'manual'}`,
+        confirmLabel: 'Restore Backup',
+        danger: true,
+      },
     });
-    if (!ok) return;
+    if (!body) return;
     try {
       await runTask({
         title: `Restoring ${file}…`,
         start: async () => {
-          const res = await postJSON(`/api/servers/${target.id}/backups/${backupId}/restore`, {});
+          const res = await postJSON(`/api/servers/${target.id}/backups/${backupId}/restore`, body);
           return res.taskId;
         },
       });

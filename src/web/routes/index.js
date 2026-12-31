@@ -28,6 +28,7 @@ const { PLAYER_NAME_RE, isBedrockName } = require('../../utils/playerName');
 const logger = require('../../logger')('pages');
 const { serializeError } = require('../../utils/logSanitize');
 const backupRetention = require('../../services/backupRetention');
+const installedVersion = require('../../services/installedVersion');
 
 // Page renders degrade gracefully when optional/remote data is unavailable
 // (Docker down, no network, no API key). Record it at debug so "why is this
@@ -546,6 +547,7 @@ router.get(
         host: hostOf(context.addresses[0]),
         port: row.port_bedrock,
       };
+      context.mcLine = await require('../../services/versionChange').overviewVersion(row);
       context.javaFix = perms.settings ? require('../../updates/checker').pendingJavaFix(row.id) : null;
     } else if (tab === 'chat') {
       const live = require('../../services/liveCache').get(row.id);
@@ -579,6 +581,9 @@ router.get(
       const compat = require('../../services/compat');
       const state = compat.getReport(row.id);
       context.compat = state;
+      context.fixedMc = installedVersion.FIXED_MC[row.type]
+        ? require('../../services/versionChange').lockedReason(row)
+        : null;
       context.compatVersions = state.report ? state.report.versions.map(({ ready, missing, ...v }) => v) : [];
       // Both lists are per server rather than per version, and normally short.
       // They are still capped: a pack built entirely from GitHub releases would

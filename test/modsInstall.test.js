@@ -95,6 +95,30 @@ test("installFromUrl on a plugin server skips a hybrid project's mod builds", as
   }
 });
 
+test('installFromUrl on a server that follows LATEST asks for the version it has installed', async () => {
+  const sid = app.seedServer('srv_latest');
+  db.run("UPDATE servers SET type = 'PAPER', mc_version = 'LATEST' WHERE id = ?", sid);
+  const fs = require('node:fs');
+  const { dataPath } = require('../src/storage/pathGuard');
+  fs.mkdirSync(dataPath('servers', sid), { recursive: true });
+  fs.writeFileSync(dataPath('servers', sid, '.papermc-manifest.json'), JSON.stringify({ minecraftVersion: '1.20.1' }));
+  const asked = [];
+  stubModrinth((url) => {
+    if (!url.pathname.endsWith('/version')) return PROJECT;
+    asked.push(url.searchParams.get('game_versions'));
+    return [];
+  });
+  try {
+    await assert.rejects(
+      mods.installFromUrl(sid, 'https://modrinth.com/plugin/chunky', { actor: 'tester' }),
+      /matches this server \(Minecraft 1\.20\.1\)/
+    );
+    assert.deepEqual(asked, ['["1.20.1"]']);
+  } finally {
+    unstub();
+  }
+});
+
 test('installFromUrl 404s clearly when a project has no plugin build at all', async () => {
   const sid = app.seedServer('srv_hybrid2');
   db.run("UPDATE servers SET type = 'PAPER', mc_version = '1.20.1' WHERE id = ?", sid);

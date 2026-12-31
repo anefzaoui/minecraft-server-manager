@@ -61,6 +61,7 @@ document.getElementById('updates-table')?.addEventListener('click', async (e) =>
     versionId,
     contentId,
     imageUpgrade,
+    mc,
     targetVersion,
     targetBuild,
     envKey,
@@ -71,7 +72,7 @@ document.getElementById('updates-table')?.addEventListener('click', async (e) =>
   } else if (contentId) {
     await upgradeMod(row, btn, { serverId, subject, current, latest, contentId });
   } else if (imageUpgrade) {
-    await upgradeImage(row, { serverId, serverName, current, latest });
+    await upgradeImage(row, { serverId, serverName, current, latest, mc });
   } else if (targetVersion || targetBuild) {
     await upgradeMcVersion(row, { serverId, serverName, current, latest, targetVersion, targetBuild, envKey });
   }
@@ -156,18 +157,19 @@ async function upgradeMod(row, btn, { serverId, subject, current, latest, conten
   }
 }
 
-async function upgradeImage(row, { serverId, serverName, current, latest }) {
+async function upgradeImage(row, { serverId, serverName, current, latest, mc }) {
   const done = await upgradeServerImage({
     serverId,
     serverName,
     message: `${serverName} moves from ${current} to ${latest}. The panel rebuilds the container on the newer image.`,
+    mc,
   });
   if (done) dropUpdateRow(row);
 }
 
 async function upgradeMcVersion(row, { serverId, serverName, current, latest, targetVersion, targetBuild, envKey }) {
   const message = targetVersion
-    ? `${serverName} moves from Minecraft ${current} to ${latest}. A backup is taken first, but upgrading the world is permanent.`
+    ? `${targetVersion === 'LATEST' ? `${serverName} is on LATEST and stays on it. It` : serverName} moves from Minecraft ${current} to ${latest}. A backup is taken first, but upgrading the world is permanent.`
     : `${serverName} moves from ${current} to ${latest}. A backup is taken first, then the server is rebuilt with the new build.`;
   const ok = await confirmDialog({
     title: targetVersion ? 'Update the Minecraft version?' : 'Update the loader build?',
@@ -197,7 +199,8 @@ async function runMcUpgrade(row, { serverId, serverName, targetVersion, targetBu
       `Updated: ${result.from} → ${result.to}.` +
         (result.clearedPin
           ? ` The pinned loader build ${result.clearedPin} was cleared, because it was made for the old Minecraft version.`
-          : '')
+          : '') +
+        (result.installsOnStart ? ' The server installs it when you start it.' : '')
     );
     dropUpdateRow(row);
   } catch (err) {
