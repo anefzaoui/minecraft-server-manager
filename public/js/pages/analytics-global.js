@@ -190,7 +190,7 @@ function init(el) {
               color: colors.tick,
               maxTicksLimit: canvas.clientWidth < 500 ? 4 : 8,
               maxRotation: 0,
-              callback: config.xTick,
+              ...(config.xTick ? { callback: config.xTick } : {}),
             },
           },
           y: {
