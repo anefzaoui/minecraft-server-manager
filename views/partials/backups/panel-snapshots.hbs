@@ -10,23 +10,20 @@
   </div>
   {{#if panelSnapshots.items.length}}
     <div class="overflow-x-auto border-t border-line p-3 sm:p-0">
-      <table class="table-base table-stack" id="panel-snapshots-table">
-        <thead><tr><th>File</th><th>Kind</th><th class="text-right">Size</th><th class="text-right">Created</th></tr></thead>
+      <table class="table-base table-stack" id="panel-snapshots-table" data-table="panel-snapshots" data-table-noun="snapshot|snapshots">
+        <thead><tr><th data-col="file" data-locked data-filter="none">File</th><th data-col="kind" data-filter="choice">Kind</th><th data-col="size" data-type="size" data-first="desc" class="text-right">Size</th><th data-col="created" data-type="date" data-first="desc" data-sort="desc" class="text-right">Created</th></tr></thead>
         <tbody>
           {{#each panelSnapshots.items}}
-            <tr{{#if (gt @index 4)}} hidden{{/if}}>
+            <tr>
               <td data-th="File" class="sm:w-full sm:max-w-0"><div class="min-w-0"><span class="block min-w-0 text-right font-mono text-xs break-all sm:truncate sm:text-left" title="{{file}}">{{file}}</span>{{#if (eq kind 'pre-upgrade')}}<span class="block min-w-0 text-right text-xs text-ink-faint sm:truncate sm:text-left">{{#if (eq version toVersion)}}Saved before the panel changed its database.{{else if version}}Goes back to version {{version}}, saved before {{toVersion}}.{{else}}Goes back to the version you had before {{toVersion}}.{{/if}}</span>{{/if}}</div></td>
-              <td data-th="Kind"><span class="badge whitespace-nowrap {{#if (eq kind 'pre-upgrade')}}badge-warn{{/if}}">{{#if (eq kind 'pre-upgrade')}}before upgrade{{else}}{{kind}}{{/if}}</span></td>
-              <td data-th="Size" class="whitespace-nowrap text-right text-ink-faint">{{bytes sizeBytes}}</td>
+              <td data-th="Kind"><span class="badge whitespace-nowrap {{#if (eq kind 'pre-upgrade')}}badge-warn{{/if}}">{{#if (eq kind 'pre-upgrade')}}Before Upgrade{{else}}{{capitalize kind}}{{/if}}</span></td>
+              <td data-th="Size" data-value="{{sizeBytes}}" class="whitespace-nowrap text-right text-ink-faint">{{bytes sizeBytes}}</td>
               <td data-th="Created" class="whitespace-nowrap text-right text-ink-faint" data-ts="{{createdAt}}">{{createdAt}}</td>
             </tr>
           {{/each}}
         </tbody>
       </table>
     </div>
-    {{#if (gt panelSnapshots.items.length 5)}}
-      <div class="border-t border-line p-3 text-center"><button class="btn btn-ghost btn-sm" type="button" data-panel-snapshots-all>Show All {{panelSnapshots.items.length}}</button></div>
-    {{/if}}
   {{else}}
     <p class="border-t border-line p-5 text-center text-sm text-ink-faint">No snapshots yet. The first one is saved about a minute after the panel starts.</p>
   {{/if}}

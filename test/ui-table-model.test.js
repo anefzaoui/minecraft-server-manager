@@ -110,6 +110,15 @@ test('rows sort by the real value, blanks last both ways, ties in their first or
   assert.deepEqual(by(['gone', 'asc']), ['b10', 'b2', 'é', 'A']);
 });
 
+test('folders stay before files whatever the list is sorted by', () => {
+  const row = (name, rank, i) => ({ cells: [{ key: name }], rank, i });
+  const rows = [row('z.txt', 1, 0), row('b', 0, 1), row('a.txt', 1, 2), row('c', 0, 3)];
+  const by = (...sort) => m.sortRows(rows, sort, [{ key: 'name', type: 'text' }]).map((r) => r.cells[0].key);
+  assert.deepEqual(by({ key: 'name', dir: 'asc' }), ['b', 'c', 'a.txt', 'z.txt']);
+  assert.deepEqual(by({ key: 'name', dir: 'desc' }), ['c', 'b', 'z.txt', 'a.txt']);
+  assert.deepEqual(by(), ['b', 'c', 'z.txt', 'a.txt']);
+});
+
 test('a search wants every word, ignores case and accents, and keeps quoted words together', () => {
   assert.deepEqual(m.searchTerms('  Fox  "Red Owl" É'), ['fox', 'red owl', 'e']);
   assert.deepEqual(m.searchTerms('"open quote'), ['open quote']);

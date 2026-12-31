@@ -1846,7 +1846,7 @@ router.get(
   '/storage/largest-files',
   requireRoleKeys('admin'),
   asyncHandler(async (req, res) => {
-    const files = (await storageCleanup.largestFiles({ top: 15, maxScan: 3000 }).catch(() => [])).map((f) => ({
+    const files = (await storageCleanup.largestFiles({ top: 50, maxScan: 3000 }).catch(() => [])).map((f) => ({
       ...f,
       link: `/files?path=${encodeURIComponent(f.path.split('/').slice(0, -1).join('/'))}`,
     }));

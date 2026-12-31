@@ -12,9 +12,9 @@
 //   serverId, contentId?, ignore}) - an ignored row stays visible but greyed.
 
 import { toast } from '../lib/toast.js';
-import { friendlyError } from '../lib/errors.js';
 import { confirmDialog } from '../lib/confirm.js';
 import { runTask } from '../lib/progress.js';
+import { request } from '../lib/request.js';
 import { withBusy } from '../lib/loading.js';
 import { offerRollback } from '../lib/packVersion.js';
 import { askAboutKeptFiles } from '../lib/keptFiles.js';
@@ -156,7 +156,6 @@ async function upgradeMod(row, btn, { serverId, subject, current, latest, conten
     confirmLabel: 'Update Mod',
   });
   if (!ok) return;
-  toast(`Updating ${subject}…`, { kind: 'info' });
   try {
     await withBusy(btn, 'Updating…', async () => {
       const data = await postJSON(`/api/servers/${serverId}/mods/update`, { contentId });
@@ -241,7 +240,7 @@ async function offerForce(row, ctx, compat, message) {
   // knowing yet.
   const known = compat.reason === 'blocked';
   const ok = await confirmDialog({
-    title: known ? 'Your mods are not ready for this version.' : 'This version has not been checked.',
+    title: known ? 'Update without all your mods?' : 'Update without a check?',
     message: known
       ? `${message} Updating anyway will start the server without them.`
       : `${message} Updating anyway means doing it without knowing what would break.`,
@@ -253,20 +252,5 @@ async function offerForce(row, ctx, compat, message) {
   await runMcUpgrade(row, { ...ctx, force: true });
 }
 
-async function postJSON(url, body) {
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body || {}),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || data.ok === false) {
-    const err = new Error(data.error || friendlyError(res, { action: 'start that update' }));
-    // Structured refusals (e.g. a Minecraft version the mods can't follow)
-    // carry their detail in the body - keep it for the caller to render.
-    err.data = data;
-    err.status = res.status;
-    throw err;
-  }
-  return data;
-}
+/** A refusal can carry its reasons (a version the mods can't follow): they are on err.data. */
+const postJSON = (url, body) => request('POST', url, body, 'start that update');

@@ -989,6 +989,7 @@ async function isScheduledBackupRedundant(serverId) {
 }
 
 module.exports = {
+  KEEP_BEFORE_MODS,
   isScheduledBackupRedundant,
   createBackup,
   createBackupUnguarded: createBackupImpl,

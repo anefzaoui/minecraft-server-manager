@@ -138,6 +138,8 @@ export function sortRows(rows, sort, columns) {
     .filter((s) => s.at !== -1)
     .map((s) => ({ ...s, type: columns[s.at].type }));
   return [...rows].sort((a, b) => {
+    // Folders before files, whatever they are sorted by.
+    if ((a.rank || 0) !== (b.rank || 0)) return (a.rank || 0) - (b.rank || 0);
     for (const { at, sign, type } of steps) {
       const x = a.cells[at].key;
       const y = b.cells[at].key;

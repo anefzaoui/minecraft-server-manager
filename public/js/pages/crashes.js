@@ -8,7 +8,7 @@ import { friendlyError } from '../lib/errors.js';
 import { withBusy } from '../lib/loading.js';
 import { confirmDialog } from '../lib/confirm.js';
 import { enhanceTable } from '../lib/dataTable.js';
-import { createPicks } from '../lib/picks.js';
+import { boxLabel, createPicks, elsewhereNote } from '../lib/picks.js';
 
 const root = document.querySelector('[data-crashes-server]');
 const base = root && `/api/servers/${root.dataset.crashesServer}/crashes`;
@@ -39,7 +39,10 @@ function init() {
   // "click" also covers the keyboard and the label; a tick the browser puts back has none.
   root.addEventListener('click', (e) => {
     if (e.target.matches('[data-crash-pick-all]')) {
-      for (const box of listed()) pick(box, e.target.checked);
+      for (const box of shown()) pick(box, e.target.checked);
+    } else if (e.target.closest('[data-crash-pick-rest]')) {
+      for (const box of listed()) pick(box, true);
+      root.querySelector('[data-crash-pick-all]').focus(); // the button goes
     } else if (e.target.matches('[data-crash-pick]')) {
       pick(e.target, e.target.checked);
     } else return;
@@ -171,30 +174,33 @@ const picked = createPicks();
 const boxes = () => [...root.querySelectorAll('[data-crash-pick]')];
 const list = root && root.querySelector('table[data-table]');
 const table = list && enhanceTable(list);
-/** What "Select All" and "Delete Selected" work on: the reports the search and filters leave, on every page of the table. */
-const listed = () =>
-  table
-    ? table
-        .matching()
-        .map((tr) => tr.querySelector('[data-crash-pick]'))
-        .filter(Boolean)
-    : boxes();
+const boxesIn = (rows) => rows.map((tr) => tr.querySelector('[data-crash-pick]')).filter(Boolean);
+/** What "Delete Selected" works on: the reports the search and filters leave, on every page of the table. */
+const listed = () => (table ? boxesIn(table.matching()) : boxes());
+/** What the box above the table ticks: the reports on this page of it. */
+const shown = () => (table ? boxesIn(table.shown()) : boxes());
 const rowOf = (box) => box.closest('[data-crash-row]').dataset;
 
 function pick(box, on) {
   const { crashId, crashFile } = rowOf(box);
   picked.set(crashId, crashFile, on);
 }
-const pickedNow = () => picked.among(listed().map((box) => rowOf(box).crashId));
+const idsOf = (list) => list.map((box) => rowOf(box).crashId);
+const pickedNow = () => picked.among(idsOf(listed()), idsOf(shown()));
 
 const reports = (n) => `${n} crash ${n === 1 ? 'report' : 'reports'}`;
 
 function syncPicked() {
-  const { chosen, all, some } = pickedNow();
+  const { chosen, all, some, elsewhere, offer } = pickedNow();
   const button = root.querySelector('[data-crash-delete-picked]');
   if (!button) return;
   button.classList.toggle('hidden', !chosen.length);
   button.querySelector('[data-picked-count]').textContent = chosen.length;
+  root.querySelector('[data-picked-elsewhere]').textContent = elsewhere ? `${elsewhere} selected on other pages` : '';
+  root.querySelector('[data-crash-pick-words]').textContent = boxLabel(listed().length, shown().length);
+  const rest = root.querySelector('[data-crash-pick-rest]');
+  rest.hidden = !offer;
+  rest.textContent = `Select All ${offer}`;
   for (const box of boxes()) box.checked = picked.has(rowOf(box).crashId);
   const pickAll = root.querySelector('[data-crash-pick-all]');
   pickAll.checked = all;
@@ -235,13 +241,13 @@ function deleteOne(crash, { gone }) {
 }
 
 function deletePicked() {
-  const { chosen } = pickedNow();
+  const { chosen, elsewhere } = pickedNow();
   const ids = chosen.map(([id]) => id);
   const files = chosen.map(([, file]) => file);
   const more = files.length - NAMED_FILES;
   return confirmAndDelete({
     title: `Delete ${reports(ids.length)}?`,
-    message: DELETE_HINT,
+    message: `${DELETE_HINT} ${elsewhereNote(elsewhere)}`.trim(),
     detail: files.slice(0, NAMED_FILES).join(', ') + (more > 0 ? `, and ${more} more.` : ''),
     confirmLabel: 'Delete Selected',
     run: () => api('POST', '/delete', 'delete those crash reports', { ids }),

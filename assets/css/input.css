@@ -1089,8 +1089,9 @@
   /* Add .table-stack to a .table-base and, below sm, every row collapses into a
      little card and every cell becomes a "Label: value" line. The label text
      comes from each <td data-th="…">; give an actions cell data-th="" to drop
-     the label and let its buttons sit on their own line. Keep the usual
-     overflow-x-auto wrapper for the sm-and-up table. */
+     the label and let its buttons sit on their own line, with text-right at the
+     right like the values. Keep the usual overflow-x-auto wrapper for the
+     sm-and-up table. */
   @media (width < 40rem) {
     /* As wide as the screen, never as its longest file name. */
     .table-stack,
@@ -1123,8 +1124,30 @@
     .table-stack td[data-th=''] {
       @apply justify-start pt-2;
     }
+    /* What can be done with the row, under its values and in line with them. */
+    .table-stack td[data-th=''].text-right,
+    .table-stack td[data-th=''].text-right > .flex {
+      @apply justify-end;
+    }
     .table-stack td:empty {
       @apply hidden;
+    }
+    /* .table-lines beside it: two lines instead of a card with a label for each
+       value. For long lists whose values speak for themselves (files). */
+    .table-lines tbody tr {
+      @apply flex flex-wrap items-center gap-x-3 py-1.5;
+    }
+    .table-lines td {
+      @apply py-0 text-xs;
+    }
+    .table-lines td::before {
+      content: none;
+    }
+    .table-lines td:first-child {
+      @apply w-full pt-1 text-sm;
+    }
+    .table-lines td[data-th=''].text-right {
+      @apply ml-auto pt-0;
     }
   }
 
@@ -1156,7 +1179,11 @@
     table[data-table]:not([data-dt-state='ready'], [data-dt-state='plain']) > tbody > tr:nth-child(n + 51) {
       display: var(--dt-later, table-row);
     }
-    :has(> table[data-table]:not([data-dt-state='ready'], [data-dt-state='plain']) > tbody > tr:nth-child(6)) {
+    :has(
+      > table[data-table]:not([data-table-bar='none'], [data-dt-state='ready'], [data-dt-state='plain'])
+        > tbody
+        > tr:nth-child(8)
+    ) {
       padding-top: var(--dt-room);
     }
     :has(> table[data-table] th[data-quick]) {
@@ -1203,6 +1230,9 @@
   }
   .dt-foot {
     @apply flex flex-wrap items-center justify-between gap-2 p-3 text-xs text-ink-faint;
+  }
+  .dt-foot .dt-size {
+    @apply w-auto;
   }
   @media (width < 40rem) {
     /* Sorting is in the sheet there; a header nobody sees must not take the focus. */

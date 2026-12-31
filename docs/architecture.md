@@ -378,11 +378,20 @@ without JavaScript it stays the full table.
 - Each `<td>` whose text isn't its value: `data-value` to sort by (bytes, a number), `data-text` for
   its words, `data-values="A|B"` when it holds several. Dates read `data-ts` by themselves. The words
   on a button are never data.
+- `data-rank` on a `<tr>` keeps groups together whatever the sort (folders before files), `data-pin`
+  marks a row that isn't data and stays on top (".."), and a tick box in a sortable `<th>` carries
+  `data-th-tool`. `.table-lines` beside `.table-stack` makes two lines of a row on a phone.
+- The search bar appears from 8 rows on; `data-table-bar="none"` keeps it off a short, fixed list.
 - Page buttons go into the table's bar from a `<div class="hidden" data-table-tools="backups">`, and
   any button with `data-table-csv="backups"` saves the listed rows.
 - Rows may be added, changed and removed at any time. A script asks `enhanceTable(el)` for the
   controller: "Select All" and what is done to the picked rows must use `matching()` (with
-  `createPicks()` from `picks.js`), so nothing happens to a row a filter hides.
+  `createPicks()` from `picks.js`, or `createSelection({ listed, shown })` from `selection.js`), so
+  nothing happens to a row a filter hides. The box at the top ticks the rows of this page
+  (`shown()`), a button of its own offers the rest ("Select All 131"), and as soon as a ticked row is
+  on another page, the page and the dialog that asks say how many (`elsewhereNote()`).
+- `confirmDialog()` answers once it is closed and the focus is back. A row that is removed then hands
+  the focus to the next row, or to the table when it was the last.
 - A list that can reach thousands of rows: the server renders the first ones and sends the rest as
   JSON, and `enhanceTable(el, { items, cells, build })` builds a row when it first comes on screen.
   Players does this: `player-row.hbs` is the one row for both, and `?all=1` is the way to the whole
@@ -399,7 +408,9 @@ first one, no second submit, a show button on passwords, growing text areas, and
 `data-stepper` gives a number field minus and plus buttons, and `input[list]` gets the panel's own
 suggestions (`combobox.js`). Scripts use `fieldError(field, text)`, `showErrors(root, errors)`,
 `checkFields(root, { editedOnly })`, and `trackUnsaved(root, { onSave })`. A toast is for what
-happened, never for what is wrong with a field.
+happened, never for what is wrong with a field. `askText({ … })` (`ask.js`) is the dialog for one
+line of text, and `request(method, url, body, action)` (`request.js`) the API call that throws a
+sentence with its `status`.
 
 **What opens over the page**: `openModal`, `confirmDialog`, `openPopover`, menus (`data-menu`),
 selects, tooltips (`data-tip`), toasts, and the lightbox (`data-lightbox="group"`, `data-caption`).

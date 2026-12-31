@@ -4,6 +4,8 @@
 // even right after a /time set intervention.
 import { toast } from '../lib/toast.js';
 import { setBusy } from '../lib/loading.js';
+import { fieldError } from '../lib/forms.js';
+import { request } from '../lib/request.js';
 
 const root = document.querySelector('[data-world-controls]');
 if (root) init(root.dataset.worldControls, root.dataset.running === '1');
@@ -173,6 +175,7 @@ function init(serverId, running) {
       if (typeof value !== 'number' || el === document.activeElement) return;
       el.value = String(value);
       el.dataset.saved = String(value);
+      fieldError(el, ''); // it was about the number that stood here
     });
   }
 
@@ -242,16 +245,25 @@ function init(serverId, running) {
 
   root.addEventListener('change', async (e) => {
     const input = e.target.closest('[data-wc-number]');
-    if (!input || input.value === input.dataset.saved) return;
+    if (!input) return;
+    if (input.value === input.dataset.saved && input.value !== '') {
+      fieldError(input, '');
+      return;
+    }
+    // An empty field is not a zero, and the game would take the zero.
+    if (input.value === '' || !input.validity.valid) {
+      fieldError(input, `Enter a whole number from ${input.min} to ${input.max}.`);
+      return;
+    }
+    fieldError(input, '');
     input.disabled = true;
     try {
-      const res = await fetch(`/api/servers/${serverId}/world/rule`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rule: input.dataset.wcNumber, value: Number(input.value) }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.ok) throw new Error(data.error || 'That rule could not be changed. Please try again.');
+      const data = await request(
+        'POST',
+        `/api/servers/${serverId}/world/rule`,
+        { rule: input.dataset.wcNumber, value: Number(input.value) },
+        'change that rule'
+      );
       input.dataset.saved = input.value;
       toast(data.label);
     } catch (err) {

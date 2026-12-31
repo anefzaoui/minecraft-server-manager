@@ -85,7 +85,9 @@
     <div class="mb-2 mt-6 flex min-h-9 flex-wrap items-center gap-x-4 gap-y-2">
       <h3 class="font-semibold">{{#if crash.focusIsNewest}}Older Reports{{else}}Other Reports{{/if}}</h3>
       {{#if perms.files}}
-        <label class="flex items-center gap-2 text-xs text-ink-faint"><input type="checkbox" class="msm-check" autocomplete="off" data-crash-pick-all> Select All</label>
+        <label class="flex items-center gap-2 text-xs text-ink-faint"><input type="checkbox" class="msm-check" autocomplete="off" data-crash-pick-all> <span data-crash-pick-words>Select All</span></label>
+        <button class="btn btn-ghost btn-sm" type="button" data-crash-pick-rest hidden></button>
+        <span class="text-xs text-ink-faint" data-picked-elsewhere aria-live="polite"></span>
         <button class="btn btn-danger btn-sm ml-auto hidden" data-crash-delete-picked>{{{icon 'trash-2' 'size-3.5'}}} Delete Selected (<span data-picked-count>0</span>)</button>
       {{/if}}
     </div>

@@ -10,6 +10,11 @@ import { copyDone } from '../lib/leftOut.js';
 import { setBusy, withBusy } from '../lib/loading.js';
 import { fmtBytes, escapeHtml } from '../lib/format.js';
 import { createSelection } from '../lib/selection.js';
+import { boxLabel, elsewhereNote } from '../lib/picks.js';
+import { enhanceTable } from '../lib/dataTable.js';
+import { fieldError } from '../lib/forms.js';
+import { askText } from '../lib/ask.js';
+import { request } from '../lib/request.js';
 
 const root = document.querySelector('[data-files-server], [data-files-global]');
 if (root) init(root);
@@ -59,29 +64,18 @@ function init(rootEl) {
 
   // ---- New folder ----
   document.getElementById('files-mkdir')?.addEventListener('click', () => {
-    const content = document.createElement('div');
-    content.innerHTML = `
-      <label class="label">Folder name</label>
-      <input class="input" data-mk-name placeholder="new-folder" autocomplete="off">`;
-    openModal({
+    askText({
       title: 'New Folder',
-      content,
-      actions: [
-        { label: 'Cancel', kind: 'ghost' },
-        {
-          label: 'Create',
-          kind: 'primary',
-          busyLabel: 'Creating…',
-          onClick: async () => {
-            const name = content.querySelector('[data-mk-name]').value.trim();
-            if (!name) return false;
-            const res = await post(`${base}/mkdir`, { path: join(currentPath, name) });
-            if (!res) return false;
-            toast(`Folder "${name}" created.`);
-            reload();
-          },
-        },
-      ],
+      label: 'Folder name',
+      placeholder: 'new-folder',
+      required: 'Give the folder a name.',
+      submit: 'Create',
+      busy: 'Creating…',
+      run: async (name) => {
+        await request('POST', `${base}/mkdir`, { path: join(currentPath, name) }, 'create that folder');
+        toast(`Folder "${name}" created.`);
+        reload();
+      },
     });
   });
 
@@ -101,7 +95,11 @@ function init(rootEl) {
 
     const run = async () => {
       const term = q.value.trim();
-      if (term.length < 2) return false;
+      fieldError(q, term.length < 2 ? 'Enter at least 2 characters.' : '');
+      if (term.length < 2) {
+        q.focus();
+        return false;
+      }
       results.hidden = false;
       results.innerHTML = '<div class="p-3 text-ink-faint">Searching…</div>';
       const params = new URLSearchParams({ q: term });
@@ -112,24 +110,24 @@ function init(rootEl) {
         const res = await fetch(`${base}/search?${params}`);
         data = await res.json().catch(() => ({}));
         if (!res.ok || data.ok === false) {
-          results.innerHTML = `<div class="p-3 text-danger">${escapeHtml(data.error || 'Search failed.')}</div>`;
+          results.innerHTML = `<div class="p-3 text-danger">${escapeHtml(data.error || friendlyError(res, { action: 'search these files' }))}</div>`;
           return false;
         }
       } catch {
-        results.innerHTML = '<div class="p-3 text-danger">Search failed.</div>';
+        results.innerHTML = `<div class="p-3 text-danger">${escapeHtml(friendlyError(null, { action: 'search these files' }))}</div>`;
         return false;
       }
       if (!data.matches.length) {
-        results.innerHTML = '<div class="p-3 text-ink-faint">No matches.</div>';
+        results.innerHTML = `<div class="p-3 text-ink-faint">Nothing here contains "${escapeHtml(term)}".</div>`;
         return false;
       }
       results.innerHTML =
         data.matches
           .map(
             (m) => `
-        <button class="flex w-full items-baseline gap-2 border-b border-line px-3 py-1.5 text-left last:border-0 hover:bg-inset" data-fs-open="${escapeHtml(m.path)}" data-fs-line="${m.line}">
-          <span class="min-w-0 shrink-0 truncate font-mono text-xs text-link">${escapeHtml(m.path)}:${m.line}</span>
-          <span class="min-w-0 flex-1 truncate font-mono text-xs text-ink-faint">${escapeHtml(m.text)}</span>
+        <button type="button" class="flex w-full flex-col gap-x-2 border-b border-line px-3 py-1.5 text-left last:border-0 hover:bg-inset sm:flex-row sm:items-baseline" data-fs-open="${escapeHtml(m.path)}" data-fs-line="${m.line}">
+          <span class="min-w-0 max-w-full truncate font-mono text-xs text-link sm:max-w-1/2 sm:shrink-0">${escapeHtml(m.path)}:${m.line}</span>
+          <span class="min-w-0 max-w-full flex-1 truncate font-mono text-xs text-ink-faint">${escapeHtml(m.text)}</span>
         </button>`
           )
           .join('') +
@@ -143,16 +141,12 @@ function init(rootEl) {
       title: 'Find in Files',
       content,
       size: 'lg',
+      submitOnEnter: true,
+      guard: false,
       actions: [
         { label: 'Close', kind: 'ghost' },
         { label: 'Search', kind: 'primary', busyLabel: 'Searching…', onClick: run },
       ],
-    });
-    q.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        run();
-      }
     });
     results.addEventListener('click', (e) => {
       const hit = e.target.closest('[data-fs-open]');
@@ -180,7 +174,8 @@ function init(rootEl) {
       const ok = await confirmDialog({
         title: `Delete ${isDir ? 'folder' : 'file'} "${name}"?`,
         message: isDir ? 'Deletes the folder and everything inside it.' : 'Deletes this file permanently.',
-        detail: `${fmtBytes(size)} will be freed.`,
+        // A folder no scan has measured yet has no size to speak of.
+        detail: isDir && !Number(size) ? '' : `${fmtBytes(size)} will be freed.`,
         confirmLabel: 'Delete',
         danger: true,
       });
@@ -211,15 +206,18 @@ function init(rootEl) {
       const tr = document.createElement('tr');
       tr.dataset.filesEmpty = '';
       tr.innerHTML =
-        '<td data-th="" colspan="4" class="py-10 text-center text-sm text-ink-faint">This folder is empty. Upload files or create a folder above.</td>';
+        '<td data-th="" colspan="4" class="text-ink-faint"><p class="w-full py-8 text-center text-sm">This folder is empty. Upload files or create a folder above.</p></td>';
       tbody.appendChild(tr);
     }
   }
 
   // ---- Several items at once ----
   const table = document.getElementById('files-table');
+  const list = table && enhanceTable(table);
   const bar = document.getElementById('files-selection');
   const items = (n) => `${n} ${n === 1 ? 'item' : 'items'}`;
+  let elsewhere = 0; // how many of the selected are on other pages of the list
+  let working = false; // an action of the bar runs, with its buttons off
   const selection =
     table &&
     bar &&
@@ -228,15 +226,28 @@ function init(rootEl) {
       row: '[data-file-row]',
       box: '[data-file-select]',
       all: [...rootEl.querySelectorAll('[data-file-select-all]')],
-      onChange: (count) => {
-        // Focus must not vanish with the bar when it was on one of its buttons.
-        if (!count && bar.contains(document.activeElement)) {
+      listed: () => list.matching().filter((tr) => tr.isConnected),
+      shown: () => list.shown().filter((tr) => tr.isConnected),
+      onChange: (count, more) => {
+        ({ elsewhere } = more);
+        const everything = bar.querySelector('[data-selection="all"]');
+        // Focus must not vanish with the bar, or with a button of it that goes.
+        const at = document.activeElement;
+        if (everything.contains(at) && !more.offer) bar.querySelector('[data-selection="clear"]').focus();
+        if (!count && (bar.contains(at) || (working && at === document.body))) {
           [...rootEl.querySelectorAll('[data-file-select-all]')].find((el) => el.offsetParent && !el.disabled)?.focus();
         }
         bar.hidden = count === 0;
-        document.getElementById('files-selection-count').textContent = count ? `${items(count)} selected` : '';
+        document.getElementById('files-selection-count').textContent = count
+          ? `${items(count)} selected${elsewhere ? `, ${elsewhere} on other pages` : ''}`
+          : '';
+        const words = rootEl.querySelector('[data-file-select-words]');
+        if (words) words.textContent = boxLabel(list.matching().length, list.shown().length);
+        everything.hidden = !more.offer;
+        everything.textContent = `Select All ${more.offer}`;
       },
     });
+  if (selection) table.addEventListener('msm:table', () => selection.update());
 
   /**
    * Send one action for the selected rows. Resolves with the answer, which names the items
@@ -299,7 +310,7 @@ function init(rootEl) {
     if (files.length) parts.push(`${files.length} ${files.length === 1 ? 'file' : 'files'} (${fmtBytes(size)})`);
     const ok = await confirmDialog({
       title: `Delete ${items(rows.length)}?`,
-      message: 'Deletes them permanently.',
+      message: `Deletes them permanently. ${elsewhereNote(elsewhere)}`.trim(),
       detail: `${parts.join(' and ')}.`,
       confirmLabel: 'Delete',
       danger: true,
@@ -375,9 +386,11 @@ function init(rootEl) {
   async function barBusy(btn, label, fn) {
     const others = [...bar.querySelectorAll('button')].filter((b) => b !== btn);
     for (const b of others) b.disabled = true;
+    working = true;
     try {
       await withBusy(btn, label, fn);
     } finally {
+      working = false;
       for (const b of others) b.disabled = false;
     }
   }
@@ -388,6 +401,7 @@ function init(rootEl) {
     const rows = selection.rows();
     const action = btn.dataset.selection;
     if (action === 'clear') selection.set([]);
+    else if (action === 'all') selection.setAll();
     else if (action === 'delete') deleteSelection(btn, rows);
     else if (action === 'zip') zipSelection(btn, rows);
     else sendSelectionTo(action === 'copy' ? 'Copy' : 'Move', rows);
@@ -411,8 +425,7 @@ function init(rootEl) {
         ? ['Move', `${base}/move`, 'Moved']
         : ['Copy', `${base}/copy`, 'Copied'];
       destinationModal(verb, name, async (dest) => {
-        const res = await post(url, { path, dest });
-        if (!res) return false;
+        const res = await request('POST', url, { path, dest }, `${verb.toLowerCase()} that item`);
         copyDone(`${done} to ${res.path}.`, res.leftOut, reload);
       });
     }
@@ -510,58 +523,36 @@ function init(rootEl) {
   }
 
   function renameModal(path, name) {
-    const content = document.createElement('div');
-    content.innerHTML = `
-      <label class="label">New name</label>
-      <input class="input" data-rn-name autocomplete="off">`;
-    const input = content.querySelector('[data-rn-name]');
-    input.value = name;
-    openModal({
+    askText({
       title: `Rename ${name}`,
-      content,
-      actions: [
-        { label: 'Cancel', kind: 'ghost' },
-        {
-          label: 'Rename',
-          kind: 'primary',
-          busyLabel: 'Renaming…',
-          onClick: async () => {
-            const newName = input.value.trim();
-            if (!newName || newName === name) return false;
-            const res = await post(`${base}/rename`, { path, newName });
-            if (!res) return false;
-            toast(`Renamed to "${newName}".`);
-            reload();
-          },
-        },
-      ],
+      label: 'New name',
+      value: name,
+      file: true,
+      required: 'Enter a name first.',
+      submit: 'Rename',
+      busy: 'Renaming…',
+      run: async (newName) => {
+        await request('POST', `${base}/rename`, { path, newName }, 'rename that item');
+        toast(`Renamed to "${newName}".`);
+        reload();
+      },
     });
-    input.select();
   }
 
   /** Ask for a folder; `send(dest)` does the work, and false keeps the dialog open. */
   function destinationModal(verb, name, send, { several = false } = {}) {
-    const content = document.createElement('div');
-    content.innerHTML = `
-      <label class="label">Destination folder (relative to the root)</label>
-      <input class="input font-mono" data-dst placeholder="e.g. world/datapacks (leave empty for the root)" autocomplete="off">
-      <p class="help">${verb === 'Copy' ? 'Copies' : 'Moves'} ${several ? 'them' : `"${escapeHtml(name)}"`} into the folder. It must already exist.</p>`;
-    const input = content.querySelector('[data-dst]');
-    input.value = currentPath;
-    openModal({
+    askText({
       title: `${verb} ${name}`,
-      content,
-      actions: [
-        { label: 'Cancel', kind: 'ghost' },
-        {
-          label: verb,
-          kind: 'primary',
-          busyLabel: verb === 'Copy' ? 'Copying…' : 'Moving…',
-          onClick: () => send(input.value.trim()),
-        },
-      ],
+      label: 'Destination folder',
+      value: currentPath,
+      placeholder: 'e.g. world/datapacks',
+      help: `${verb === 'Copy' ? 'Copies' : 'Moves'} ${several ? 'them' : `"${name}"`} into this folder, which must already exist. Write the whole path from the top folder, or leave it empty for the top folder itself. ${several ? elsewhereNote(elsewhere) : ''}`.trim(),
+      mono: true,
+      unchanged: () => false,
+      submit: verb,
+      busy: verb === 'Copy' ? 'Copying…' : 'Moving…',
+      run: send,
     });
-    input.focus();
   }
 
   async function post(url, body) {

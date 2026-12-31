@@ -20,6 +20,9 @@
 //       data-text    its words for filters, search and CSV, when the cell holds more than that
 //       data-values  several values, "Whitelisted|Operator";  data-search: more words to find it by
 //       A date column reads data-ts / data-ts-ago by itself.
+// <tr>  data-rank    0, 1, …: rows with a lower one come first whatever the sort (folders before files)
+//       data-pin     a row that isn't data and always stays on top ("..")
+// A tick or button inside a sortable <th> carries data-th-tool, so it stays out of the sort button.
 //
 // Rows may come, go and change at any time; the table notices. A page's own
 // filter can hide rows with the `hidden` class. Page scripts:
@@ -39,6 +42,9 @@
 //                   shown: what the cell will say, when that isn't its value ("2d ago")
 //     build(item)   its <tr>, cells in the order of the header
 //
+// A short list whose rows never change (the kinds of storage) takes data-table-bar="none":
+// its headers sort, without a search box above them.
+//
 // A list the server pages itself adds data-table-server, data-total, data-page
 // and data-size: then every change goes to the address (see writeAddress in
 // tableModel.js) and only columns with data-server-sort / data-server-filter
@@ -54,7 +60,7 @@ import { openPopover } from './popover.js';
 import { enhanceSelect, syncSelectTrigger } from './select.js';
 import { toast } from './toast.js';
 
-const BAR_FROM_ROWS = 6; // fewer rows are read faster than searched (input.css keeps the bar's room by the same number)
+const BAR_FROM_ROWS = 8; // fewer rows are read faster than searched (input.css keeps the bar's room by the same number)
 const phone = window.matchMedia('(width < 40rem)');
 const tables = new WeakMap(); // <table> -> controller
 const byName = new Map();
@@ -120,6 +126,7 @@ class Row {
     this.tr = tr; // null until it is built
     this.item = item;
     this.i = i; // the server's order
+    this.rank = Number(tr?.dataset.rank ?? item?.rank) || 0;
     this.off = !tr;
     this.stamp = 0; // the layout its cells were last arranged for
     this.tds = tr && [...tr.cells]; // by column, in the server's order
@@ -194,12 +201,13 @@ class DataTable {
     this.ths = [...table.tHead.rows[0].cells];
     this.columns = this.ths.map((th, i) => this.readColumn(th, i));
     this.layoutKey = `msm-table:${this.name}`;
-    this.viewKey = `msm-table-view:${this.name}:${location.pathname}`;
+    this.viewKey = `msm-table-view:${this.name}:${location.pathname}${location.search}`; // a folder's search isn't the next one's
     this.stamp = 1;
     this.panel = null;
 
     this.rows = [];
     this.notes = []; // rows that aren't data, such as "Loading…" across all columns
+    this.pins = [...this.body.rows].filter((el) => el.dataset.pin !== undefined);
     for (const el of this.body.rows) this.addRow(el);
     for (const item of more?.items || []) this.place({ item });
     // The column of buttons stays in view when the table is wider than its box.
@@ -241,6 +249,7 @@ class DataTable {
   // ---- Rows ------------------------------------------------------------------
 
   addRow(el, atStart = false) {
+    if (this.pins.includes(el)) return;
     if (el.cells.length !== this.columns.length) {
       this.notes.push(el);
       return;
@@ -398,10 +407,7 @@ class DataTable {
     if (this.observer) this.onChange(this.observer.takeRecords());
     const { state, columns } = this;
     if (resort || !this.sorted) {
-      this.sorted =
-        !this.server && state.sort.length
-          ? model.sortRows(this.rows, state.sort, columns)
-          : [...this.rows].sort((a, b) => a.i - b.i);
+      this.sorted = model.sortRows(this.rows, this.server ? [] : state.sort, columns);
     }
     this.terms = model.searchTerms(state.q);
     const open = this.sorted.filter((r) => !r.tr?.classList.contains('hidden'));
@@ -451,7 +457,7 @@ class DataTable {
     }
     for (const note of this.notes) note.toggleAttribute('data-dt-off', this.rows.length > 0);
     // The rows on screen go first, in order; only the ones out of place move.
-    let at = this.body.firstElementChild;
+    let at = this.pins.length ? this.pins.at(-1).nextElementSibling : this.body.firstElementChild;
     for (const row of rows) {
       if (row.el === at) at = at.nextElementSibling;
       else this.body.insertBefore(row.el, at);
@@ -462,7 +468,9 @@ class DataTable {
     }
     this.onScreen = rows;
     this.keepFocus(active, before);
-    const none = this.rows.length > 0 && !this.found.length;
+    // A list the server pages has no rows at all when its search finds nothing.
+    const asked = this.server && Boolean(this.state.q || Object.keys(this.state.filters).length);
+    const none = !this.found.length && (this.rows.length > 0 || asked);
     this.empty.classList.toggle('hidden', !none);
     if (none) {
       const words = this.state.q.trim();
@@ -470,7 +478,7 @@ class DataTable {
         ? `No ${this.many} match "${words}"${Object.keys(this.state.filters).length ? ' with these filters' : ''}.`
         : `No ${this.many} match these filters.`;
     }
-    this.table.classList.toggle('dt-none', none);
+    this.table.classList.toggle('dt-none', none && !this.pins.length);
   }
 
   /** Remember which control of which row has the focus, for when that row goes. */
@@ -488,7 +496,7 @@ class DataTable {
     document.addEventListener('pointerdown', (e) => !this.body.contains(e.target) && (this.focused = null), true);
   }
 
-  /** A row that moves keeps the focus. One that goes hands it to the same control of the next row, or to the search. */
+  /** A row that moves keeps the focus. One that goes hands it to the same control of the next row, to the search, or to the table. */
   keepFocus(active, before) {
     const { focused } = this;
     const nowhere = document.activeElement === document.body || document.activeElement === active;
@@ -506,6 +514,9 @@ class DataTable {
       to ||= focusables(next.el)[0];
     }
     to?.focus({ preventScroll: true });
+    if (document.activeElement !== document.body) return;
+    this.table.tabIndex = -1;
+    this.table.focus({ preventScroll: true });
   }
 
   /** Put a row's cells in the order of the layout and hide the ones switched off. */
@@ -683,7 +694,8 @@ class DataTable {
   drawBar() {
     const { state } = this;
     const tuned = Boolean(state.q || Object.keys(state.filters).length || this.layout.hidden.length);
-    this.bar.classList.toggle('hidden', !(this.server || this.own || tuned || this.rows.length >= BAR_FROM_ROWS));
+    const long = this.rows.length >= BAR_FROM_ROWS && this.table.dataset.tableBar !== 'none';
+    this.bar.classList.toggle('hidden', !(this.server || this.own || tuned || long));
     this.clearSearch?.classList.toggle('hidden', !state.q);
 
     const found = this.server ? this.total : this.found.length;
@@ -842,7 +854,8 @@ class DataTable {
       if (column.type === 'none') return;
       const head = h('div', 'dt-th');
       const name = column.sortable ? button('dt-sort', '') : h('span', 'dt-sort');
-      name.append(...th.childNodes);
+      const tools = [...th.querySelectorAll(':scope > [data-th-tool]')];
+      name.append(...[...th.childNodes].filter((node) => !tools.includes(node)));
       if (column.sortable) {
         name.append(h('span', 'dt-arrow', iconSvg('chevronUp', 'size-3.5')));
         name.addEventListener('click', (e) => {
@@ -850,7 +863,7 @@ class DataTable {
         });
       }
       name.addEventListener('keydown', (e) => this.onHeadKey(e, column));
-      head.append(name);
+      head.append(...tools, name);
       if (column.filter !== 'none') {
         // For the mouse; the keyboard has the Filters button.
         const funnel = button('dt-funnel', iconSvg('filter', 'size-3.5'), {
@@ -921,7 +934,8 @@ class DataTable {
   }
 
   startDrag(e, column, th) {
-    if (e.button || e.pointerType === 'touch' || e.target.closest('.dt-funnel') || column.locked) return;
+    if (e.button || e.pointerType === 'touch' || e.target.closest('.dt-funnel, [data-th-tool]') || column.locked)
+      return;
     const startX = e.clientX;
     let ghost = null;
     let line = null;
@@ -1210,7 +1224,10 @@ class DataTable {
     const list = h('div', 'dt-choices');
     let find = null;
     const rows = new Map(); // value -> its row in the list
-    if (new Set(this.rows.flatMap((r) => model.cellValues(r.cells[column.at]))).size > 10) {
+    const choices = this.server
+      ? this.serverChoices(column).length
+      : new Set(this.rows.flatMap((r) => model.cellValues(r.cells[column.at]))).size;
+    if (choices > 10) {
       find = h('input', 'input mb-1.5');
       find.placeholder = 'Search…';
       find.setAttribute('aria-label', `Search the values of ${column.label}`);
@@ -1232,7 +1249,7 @@ class DataTable {
           column.key
         );
         const picked = this.state.filters[column.key]?.values || [];
-        const counts = this.server ? [...this.serverChoices(column)] : this.sortedCounts(column, left, picked);
+        const counts = this.server ? this.serverChoices(column) : this.sortedCounts(column, left, picked);
         const values = new Set(counts.map(([value]) => value));
         for (const [value, row] of rows) {
           if (values.has(value)) continue;
