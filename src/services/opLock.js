@@ -50,6 +50,13 @@ function guardOp(op, fn, getId = (id) => id) {
 }
 
 /**
+ * The operation under way on a server ('stop', 'restart', 'backup', …), or null.
+ * @param {string} id
+ * @returns {string | null}
+ */
+const operationOn = (id) => inFlightOps.get(id)?.op ?? null;
+
+/**
  * Run `fn` (a guarded operation); while another action holds the server (409
  * BUSY), wait `retryMs` and try again, for up to `maxWaitMs`. Multi-step flows
  * whose steps are locked one at a time (a pack update: stop, rebuild, start)
@@ -72,4 +79,4 @@ async function retryWhileBusy(fn, { retryMs = 20_000, maxWaitMs = 30 * 60_000 } 
   }
 }
 
-module.exports = { guardOp, retryWhileBusy };
+module.exports = { guardOp, operationOn, retryWhileBusy };

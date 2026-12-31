@@ -633,7 +633,10 @@ async function startOnFreePorts(id, actor) {
       if (!picked.has(id) || refused.size >= MAX_PORT_MOVES) {
         // The same words wherever the server was created or started from (#147),
         // instead of Docker's own.
-        throw httpError(409, `Port ${busy} is already in use on this machine. Pick another port for this server.`);
+        throw Object.assign(
+          httpError(409, `Port ${busy} is already in use on this machine. Pick another port for this server.`),
+          { code: 'PORT_TAKEN' }
+        );
       }
       refused.add(busy);
       await moveOffBusyPort(server, busy, refused, actor);

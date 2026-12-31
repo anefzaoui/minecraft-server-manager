@@ -63,7 +63,7 @@ How the pieces fit together:
 - **Blueprints follow the server too.** Exporting a server as a blueprint needs Files there, because the archive carries its files. A blueprint exported from a server someone cannot see is hidden from them as well.
 - **Admin-only areas stay admin-only** on every server: the chatbot, backup retention, and advanced Docker overrides.
 
-Every change is written to the activity log with who changed what; those entries are shown to admins only. Deleting a user removes their rows. Removing a server keeps them, so a server hidden from someone stays hidden in its history and kept backups.
+Every change is written to the activity log with who changed what; those entries are shown to admins only. So are the ones about what an API key may do and who may use the Discord bot. Deleting a user removes their rows. Removing a server keeps them, so a server hidden from someone stays hidden in its history and kept backups.
 
 Existing installations keep working unchanged: until an admin edits a cell, every user has exactly what their role gave them before.
 
@@ -72,7 +72,8 @@ Existing installations keep working unchanged: until an admin edits a cell, ever
 A few things are restricted to admins on purpose:
 
 - **User management, storage, global settings, API keys, and global files.**
-- **The [public API](public-api.md)**: enabling `/api/v1` and creating, scoping, or revoking its read-only Bearer tokens.
+- **The [public API](public-api.md)**: enabling `/api/v1` and creating, changing, or revoking its keys, including the ones that can start and stop servers.
+- **The [Discord bot](integrations.md#discord-bot)**: its token, and who may use it on which server.
 - **Advanced Docker overrides**: custom container name, extra port publishes, and bind mounts. A bind mount can map any host path into a container, and combined with the panel's Docker access that's effectively root on the host. These fields only appear for admins.
 
 Custom container names also can't live in the panel's own `msm-` namespace, so a hand-named container can never shadow another server's and misdirect a stop or command to the wrong instance.

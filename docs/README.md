@@ -31,8 +31,8 @@ A complete, self-hosted control panel for [itzg/docker-minecraft-server](https:/
 - **[Storage](storage.md)**: per-server disk usage and panel-enforced quotas.
 - **[Updates](updates.md)**: track new server, pack, image, and mod versions, check which Minecraft versions your mods support, and undo a mod update.
 - **[Activity log](activity.md)**: an audit trail of everything that happened.
-- **[Integrations](integrations.md)**: Discord webhook notifications and the Alerts category.
-- **[Public API](public-api.md)**: a read-only, token-authenticated HTTP API for fetching server status, players, and backups from outside the panel, including a Prometheus metrics endpoint.
+- **[Integrations](integrations.md)**: Discord webhook notifications, the Alerts category, and the Discord bot that starts and stops servers.
+- **[Public API](public-api.md)**: a token-authenticated HTTP API for fetching server status, players, and backups from outside the panel, including a Prometheus metrics endpoint. Keys only read, unless you let one start, stop, and restart servers you pick.
 
 ## Accounts & security
 

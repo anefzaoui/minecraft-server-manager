@@ -107,8 +107,8 @@ function init() {
       if (res) {
         toast(
           res.enabled
-            ? "Outside apps can now read your servers' status."
-            : "Outside apps can no longer read your servers' status."
+            ? 'Outside apps can connect with their keys again.'
+            : 'Outside apps can no longer connect. Their keys are kept.'
         );
       } else {
         el.checked = !enabled; // revert - post() already toasted why
@@ -118,65 +118,230 @@ function init() {
     }
   });
 
-  document.getElementById('api-token-add')?.addEventListener('click', () => {
+  document.getElementById('api-token-add')?.addEventListener('click', () => keyModal());
+
+  // One dialog for a new key and for changing what a key may do.
+  function keyModal(token = null) {
     let servers = [];
     try {
       servers = JSON.parse(document.getElementById('api-token-servers')?.textContent || '[]');
     } catch {
       /* no server picker */
     }
+    const power = Boolean(token?.permissions.includes('power'));
+    const all = token ? token.scope.all : true;
+    const picked = new Set(token?.scope.serverIds || []);
     const content = document.createElement('div');
-    content.className = 'space-y-3';
+    content.className = 'space-y-4';
     content.innerHTML = `
-      <div><label class="label" for="at-label">Name</label>
-        <input class="input" id="at-label" autocomplete="off" placeholder="e.g. Status page">
-        <p class="help">Just so you can recognise this key in the list later.</p></div>
-      <div><span class="label">What it can see</span>
-        <label class="flex items-center gap-2 text-sm"><input type="radio" name="at-scope" value="all" checked> Every Server</label>
-        <label class="flex items-center gap-2 text-sm"><input type="radio" name="at-scope" value="some"> Only the Ones I Pick</label>
-      </div>
-      <div><label class="label" for="at-servers">Servers</label>
-        <select class="input" id="at-servers" multiple size="6" disabled>
-          ${servers.map((s) => `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join('')}
-        </select>
-      </div>
-      <div><label class="label" for="at-expires">Stop working on (optional)</label>
+      ${
+        token
+          ? ''
+          : `<div><label class="label" for="at-label">Name</label>
+        <input class="input" id="at-label" autocomplete="off" maxlength="60" placeholder="e.g. Status page">
+        <p class="help">History shows this name when the key starts or stops a server.</p></div>`
+      }
+      <fieldset><legend class="label">What It Can Do</legend>
+        <div class="space-y-2 text-sm">
+          <label class="flex items-center gap-2"><input type="radio" name="at-power" value="read" ${power ? '' : 'checked'}> Read Only</label>
+          <label class="flex items-center gap-2"><input type="radio" name="at-power" value="power" ${power ? 'checked' : ''}> Read, Start, Stop, and Restart</label>
+        </div>
+        <p class="notice notice-warn mt-2" id="at-power-note">Anyone holding this key can take the servers below down. It never covers servers you create later.</p>
+      </fieldset>
+      <fieldset><legend class="label">Which Servers</legend>
+        <div class="space-y-2 text-sm" id="at-scope-choice">
+          <label class="flex items-center gap-2"><input type="radio" name="at-scope" value="all" ${all ? 'checked' : ''}> Every Server, Including New Ones</label>
+          <label class="flex items-center gap-2"><input type="radio" name="at-scope" value="some" ${all ? '' : 'checked'}> Only the Ones I Pick</label>
+        </div>
+        <div class="mt-2 max-h-48 space-y-2 overflow-y-auto rounded-md border border-line bg-inset p-3 text-sm" id="at-servers">
+          ${
+            servers
+              .map(
+                (s) =>
+                  `<label class="flex items-center gap-2"><input type="checkbox" class="msm-check" value="${escapeHtml(s.id)}" ${picked.has(s.id) ? 'checked' : ''}><span class="min-w-0 truncate">${escapeHtml(s.name)}</span></label>`
+              )
+              .join('') || '<p class="text-ink-faint">You have no servers yet.</p>'
+          }
+        </div>
+      </fieldset>
+      ${
+        token
+          ? ''
+          : `<div><label class="label" for="at-expires">Stop working on (optional)</label>
         <input class="input" id="at-expires" type="datetime-local">
-        <p class="help">Leave blank and the key works until you cancel it.</p></div>`;
-    const scopeRadios = content.querySelectorAll('input[name="at-scope"]');
-    const serverSel = content.querySelector('#at-servers');
-    scopeRadios.forEach((r) =>
-      r.addEventListener('change', () => {
-        serverSel.disabled = content.querySelector('input[name="at-scope"]:checked').value !== 'some';
-      })
-    );
+        <p class="help">Leave blank and the key works until you cancel it.</p></div>`
+      }`;
+    const chosen = (name) => content.querySelector(`input[name="${name}"]:checked`).value;
+    // A key that can stop servers never covers "every server": the choice goes away.
+    const sync = () => {
+      const canPower = chosen('at-power') === 'power';
+      content.querySelector('#at-power-note').classList.toggle('hidden', !canPower);
+      content.querySelector('#at-scope-choice').classList.toggle('hidden', canPower);
+      content.querySelector('#at-servers').classList.toggle('hidden', !canPower && chosen('at-scope') === 'all');
+    };
+    content.addEventListener('change', sync);
+    sync();
     openModal({
-      title: 'New Access Key',
+      title: token ? `Change "${token.label}"` : 'New Access Key',
       content,
       actions: [
         { label: 'Cancel', kind: 'ghost' },
         {
-          label: 'Create',
+          label: token ? 'Save' : 'Create',
           kind: 'primary',
-          busyLabel: 'Creating…',
+          busyLabel: token ? 'Saving…' : 'Creating…',
           onClick: async () => {
-            const scopeAll = content.querySelector('input[name="at-scope"]:checked').value === 'all';
-            const serverIds = scopeAll ? [] : [...serverSel.selectedOptions].map((o) => o.value);
+            const canPower = chosen('at-power') === 'power';
+            const scopeAll = !canPower && chosen('at-scope') === 'all';
+            const serverIds = scopeAll
+              ? []
+              : [...content.querySelectorAll('#at-servers input:checked')].map((box) => box.value);
+            const label = content.querySelector('#at-label')?.value.trim();
+            if (!token && !label) {
+              toast('Give the key a name first.', { kind: 'error' });
+              return false;
+            }
+            if (!scopeAll && !serverIds.length) {
+              toast('Pick at least one server.', { kind: 'error' });
+              return false;
+            }
+            const access = { power: canPower, scopeAll, serverIds };
+            if (token) {
+              if (!(await send('PUT', `/api/api-tokens/${token.id}/access`, access, 'change that key'))) return false;
+              toast('Key changed.');
+              setTimeout(() => location.reload(), 600);
+              return true;
+            }
             const expiresRaw = content.querySelector('#at-expires').value;
-            const body = {
-              label: content.querySelector('#at-label').value.trim(),
-              scopeAll,
-              serverIds,
+            const res = await post('/api/api-tokens', {
+              label,
+              ...access,
               expiresAt: expiresRaw ? new Date(expiresRaw).toISOString() : undefined,
-            };
-            const res = await post('/api/api-tokens', body);
+            });
             if (!res) return false;
             revealTokenModal(res.token.token);
           },
         },
       ],
     });
-  });
+  }
+
+  async function send(method, url, body, action) {
+    try {
+      const res = await fetch(url, {
+        method,
+        headers: body ? { 'Content-Type': 'application/json' } : {},
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok !== false) return data;
+      toast(data.error || friendlyError(res, { action }), { kind: 'error', timeout: 8000 });
+    } catch (err) {
+      toast(friendlyError(err, { action }), { kind: 'error' });
+    }
+    return null;
+  }
+
+  initDiscordBot();
+
+  // ---- Discord bot ----
+  function initDiscordBot() {
+    const card = document.getElementById('bot-card');
+    if (!card) return;
+    const el = (id) => document.getElementById(id);
+    let bot = JSON.parse(el('bot-data').textContent);
+    let timer = null;
+
+    // One word for every state, and the reason next to it.
+    const STATES = {
+      off: ['Off', 'badge', () => 'The bot is not connected to Discord.'],
+      connecting: ['Connecting…', 'badge badge-info', () => ''],
+      connected: ['Connected', 'badge badge-ok', () => 'The bot is online and answers its commands.'],
+      waiting: ['Not Connected', 'badge badge-warn', (b) => `${b.reason} ${nextTry(b.retryInSec)}`],
+      failed: ['Not Connected', 'badge badge-danger', (b) => b.reason],
+    };
+    const nextTry = (sec) => {
+      if (sec > 5400) return `Next try in about ${Math.round(sec / 3600)} hours.`;
+      if (sec > 90) return `Next try in about ${Math.round(sec / 60)} minutes.`;
+      return `Next try in ${sec} ${sec === 1 ? 'second' : 'seconds'}.`;
+    };
+
+    function render() {
+      const [word, badge, reason] = STATES[bot.state] || STATES.off;
+      card.dataset.botState = bot.state;
+      el('bot-badge').textContent = word;
+      el('bot-badge').className = badge;
+      el('bot-reason').textContent = reason(bot);
+      el('bot-invite').classList.toggle('hidden', !bot.inviteUrl);
+      if (bot.inviteUrl) el('bot-invite').href = bot.inviteUrl;
+      el('bot-reconnect').classList.toggle('hidden', !['waiting', 'failed'].includes(bot.state));
+      el('bot-remove').classList.toggle('hidden', !bot.hasToken);
+      clearTimeout(timer);
+      // Follow a connection that is on its way; look in now and then otherwise.
+      if (bot.enabled) timer = setTimeout(refresh, bot.state === 'connecting' ? 1500 : 10000);
+    }
+    async function refresh() {
+      if (!document.hidden) {
+        try {
+          const res = await fetch('/api/settings/discord-bot');
+          const data = await res.json();
+          if (data.ok) bot = data.bot;
+        } catch {
+          /* the panel is away for a moment; the next look tells */
+        }
+      }
+      render();
+    }
+    function show(data) {
+      if (!data) return false;
+      bot = data.bot;
+      el('bot-enabled').checked = bot.enabled;
+      el('bot-token').value = '';
+      el('bot-token').placeholder = bot.hasToken
+        ? 'Stored, leave blank to keep'
+        : 'Paste the token from the Developer Portal';
+      el('bot-guild').value = bot.guildId;
+      el('bot-dirty').classList.add('hidden');
+      render();
+      return true;
+    }
+    render();
+
+    for (const id of ['bot-enabled', 'bot-token', 'bot-guild']) {
+      el(id).addEventListener('input', () => el('bot-dirty').classList.remove('hidden'));
+    }
+    el('bot-save').addEventListener('click', (e) =>
+      withBusy(e.currentTarget, 'Saving…', async () => {
+        const body = { enabled: el('bot-enabled').checked, guildId: el('bot-guild').value.trim() };
+        const token = el('bot-token').value.trim();
+        if (token) body.token = token; // blank = keep the stored one
+        if (show(await send('POST', '/api/settings/discord-bot', body, 'save the Discord bot'))) {
+          toast(bot.enabled ? 'Discord bot saved. Connecting now.' : 'Discord bot saved. It is off.');
+        }
+      })
+    );
+    el('bot-reconnect').addEventListener('click', (e) =>
+      withBusy(e.currentTarget, 'Connecting…', async () => {
+        show(await send('POST', '/api/settings/discord-bot/reconnect', {}, 'connect the Discord bot'));
+      })
+    );
+    el('bot-remove').addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      const ok = await confirmDialog({
+        title: 'Remove the bot token?',
+        message:
+          'The bot goes offline and the panel forgets the token. Who may use it on each server is kept. If somebody else saw the token, also reset it in the Developer Portal.',
+        confirmLabel: 'Remove Token',
+        danger: true,
+      });
+      if (!ok) return;
+      await withBusy(btn, 'Removing…', async () => {
+        if (show(await send('DELETE', '/api/settings/discord-bot/token', undefined, 'remove the bot token'))) {
+          toast('Bot token removed.');
+        }
+      });
+    });
+  }
 
   function revealTokenModal(token) {
     const content = document.createElement('div');
@@ -265,6 +430,11 @@ function init() {
     const totpResetBtn = e.target.closest('[data-user-totp-reset]');
     const delBtn = e.target.closest('[data-user-delete]');
     const tokenRevokeBtn = e.target.closest('[data-token-revoke]');
+    const tokenEditBtn = e.target.closest('[data-token-edit]');
+    if (tokenEditBtn) {
+      keyModal(JSON.parse(tokenEditBtn.dataset.token));
+      return;
+    }
     if (tokenRevokeBtn) {
       const { tokenId, label } = tokenRevokeBtn.dataset;
       const ok = await confirmDialog({
@@ -420,23 +590,8 @@ function init() {
     });
   }
 
-  async function post(url, body) {
-    try {
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-      const data = await res.json();
-      if (!res.ok || data.ok === false) {
-        toast(data.error || friendlyError(res, { action: 'save that change' }), { kind: 'error', timeout: 8000 });
-        return null;
-      }
-      return data;
-    } catch {
-      toast(friendlyError(null, { action: 'save that change' }), { kind: 'error' });
-      return null;
-    }
+  function post(url, body) {
+    return send('POST', url, body, 'save that change');
   }
 
   // ---- Panel self-update check ("Update MSM") ----

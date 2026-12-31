@@ -355,6 +355,9 @@ const config = {
     // Per-token ceiling on the public /api/v1 surface (keyed on the token, IP
     // fallback when absent). 0 = off.
     publicApiPerMin: numFromEnv('RATE_LIMIT_PUBLIC_API_PER_MIN', 120, { min: 0, max: 1_000_000 }),
+    // Start, stop and restart asked for from outside the panel, per API key and
+    // per Discord member (services/outsidePower.js). 0 = off.
+    outsidePowerPerMin: numFromEnv('RATE_LIMIT_OUTSIDE_POWER_PER_MIN', 10, { min: 0, max: 1_000_000 }),
   },
 };
 
