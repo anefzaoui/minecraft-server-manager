@@ -8,6 +8,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const auth = require('../src/services/auth');
+const db = require('../src/db');
 const permissions = require('../src/services/permissions');
 const { dataPath } = require('../src/storage/pathGuard');
 
@@ -124,4 +125,47 @@ test('what a viewer was given on one server is there to use', async () => {
   assert.ok(players.includes('data-role-toggle="op"') && !players.includes('data-reading'));
   const settings = (await page('viewer', `/servers/${ID}/settings`)).html;
   assert.ok(settings.includes('id="st-save"') && !settings.includes('id="st-export-bp"'));
+});
+
+test('a table has no column for buttons somebody does not have', async () => {
+  const other = 'srv_read_two';
+  app.seedServer(other);
+  fs.mkdirSync(dataPath('servers', other, 'world'), { recursive: true });
+  fs.writeFileSync(dataPath('servers', other, 'world', 'level.dat'), 'x');
+  // Not through the API: a schedule that is switched on would keep this process running.
+  db.run(
+    "INSERT INTO schedules (id, server_id, task_type, cron, payload_json, enabled) VALUES ('sch_read', ?, 'backup', '0 4 * * *', '{}', 1)",
+    other
+  );
+  const urls = ['/schedules', `/servers/${other}/worlds`];
+  for (const url of urls) {
+    assert.match((await page('admin', url)).html, /data-col="actions"/, url);
+    assert.doesNotMatch((await page('viewer', url)).html, /data-col="actions"/, url);
+  }
+});
+
+test('Modpacks and Worlds tell a viewer only what a viewer can do', async () => {
+  db.run(
+    `INSERT INTO server_packs (server_id, platform, project_ref, project_name, pinned_version_id, pinned_version_name)
+     VALUES (?, 'modrinth', 'abc', 'Some Pack', 'v1', '1.0')`,
+    ID
+  );
+  const buttons = /data-pack-versions|data-pack-check|data-pack-upgrade/;
+  const packs = (await page('viewer', '/modpacks')).html;
+  assert.match(packs, /Some Pack/);
+  assert.doesNotMatch(packs, buttons);
+  assert.match((await page('operator', '/modpacks')).html, buttons);
+
+  assert.match((await page('operator', '/worlds')).html, /You can upload one, save one from a server, install one/);
+  const worlds = (await page('viewer', '/worlds')).html;
+  assert.match(worlds, /You can download any of them\./);
+  assert.doesNotMatch(worlds, /Upload a world|buttons above/);
+});
+
+test('a page a role cannot open says who can help, still with a 403', async () => {
+  const { status, html } = await page('viewer', '/settings/permissions');
+  assert.equal(status, 403);
+  assert.match(html, /This Page Is for Admins/);
+  assert.match(html, /Your role is Viewer\. Ask an admin/);
+  assert.match(html, /Back to the Dashboard/);
 });

@@ -38,7 +38,12 @@ function notFound(req, res) {
 function forbidden(req, res, cap) {
   const message = `You don't have the ${CAP_LABEL[cap] || cap} permission on this server.`;
   if (wantsJson(req)) return res.status(403).json({ ok: false, error: message });
-  return res.status(403).render('error', { title: 'Forbidden', code: 403, message });
+  const label = permissions.CAPABILITY_INFO[cap]?.label || cap;
+  return res.status(403).render('error', {
+    title: `You Need the ${label} Permission`,
+    code: 403,
+    message: `You don't have it on this server. An admin of this panel can give it to you on the Permissions page.`,
+  });
 }
 
 /** Effective capability list for this request's server, memoised on req. */

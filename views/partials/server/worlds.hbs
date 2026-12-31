@@ -14,10 +14,10 @@
     <table class="table-base table-stack" id="server-worlds-table" data-table="server-worlds" data-table-noun="world|worlds">
       <thead><tr>
         <th data-col="name" data-locked data-filter="none">World</th>
-        <th data-col="dimensions" data-filter="none">Dimensions</th>
+        {{#if worldFolders}}<th data-col="dimensions" data-filter="none">Folders</th>{{/if}}
         <th data-col="size" data-type="size" data-first="desc" class="text-right">Size</th>
         <th data-col="status" data-filter="choice">Status</th>
-        <th data-col="actions" data-type="none" class="text-right">Actions</th>
+        {{#if perms.content}}<th data-col="actions" data-type="none" class="text-right">Actions</th>{{/if}}
       </tr></thead>
       <tbody>
         {{#each worlds}}
@@ -28,7 +28,7 @@
                 {{#if seed}}<div class="break-all text-xs text-ink-faint">Seed {{seed}}</div>{{/if}}
               </div>
             </td>
-            <td data-th="Dimensions" class="text-xs text-ink-faint">{{#each dims}}{{this}}{{#unless @last}}, {{/unless}}{{/each}}</td>
+            {{#if ../worldFolders}}<td data-th="Folders" class="text-xs text-ink-faint">{{#each dims}}{{this}}{{#unless @last}}, {{/unless}}{{/each}}</td>{{/if}}
             <td data-th="Size" data-value="{{sizeBytes}}" class="whitespace-nowrap text-right text-ink-faint">{{bytes sizeBytes}}</td>
             {{! Status shows STATE only (both branches same height); the
                 Activate control lives with the other actions - mixed badge
@@ -40,7 +40,7 @@
                 <span class="badge">Inactive</span>
               {{/if}}
             </td>
-            <td data-th="" class="text-right">{{#if @root.perms.content}}<div class="flex flex-wrap gap-1 sm:inline-flex sm:flex-nowrap">
+            {{#if @root.perms.content}}<td data-th="" class="text-right"><div class="flex flex-wrap gap-1 sm:inline-flex sm:flex-nowrap">
               {{#unless active}}
                 <button class="btn btn-ghost btn-sm" data-world-act="activate" data-tip="Make this the active world. The server must be stopped." aria-label="Activate {{name}}">{{{icon 'play' 'size-3.5'}}} Activate</button>
               {{/unless}}
@@ -60,12 +60,14 @@
               {{else}}
                 <button class="btn btn-ghost btn-sm text-danger" data-world-act="delete" data-tip="Delete this world ({{bytes sizeBytes}} freed)." aria-label="Delete {{name}}">{{{icon 'trash-2' 'size-3.5'}}}</button>
               {{/if}}
-            </div>{{/if}}</td>
+            </div></td>{{/if}}
           </tr>
         {{/each}}
       </tbody>
     </table>
   </div>
+  {{else unless perms.content}}
+    {{> empty-state iconName='earth' title='No Worlds Yet' message='The first start of the server makes one.'}}
   {{else}}
     {{> empty-state iconName='earth' title='No Worlds Yet' message='Start the server once to generate a world, or install one from the library below.'}}
   {{/if}}
@@ -75,9 +77,9 @@
     <a href="/worlds" class="btn btn-ghost btn-sm ml-auto">Open in Worlds {{{icon 'arrow-right' 'size-3.5'}}}</a>
   </div>
   {{#if libraryWorlds.length}}
-    {{> worlds/library list=libraryWorlds here=true}}
+    {{> worlds/library list=libraryWorlds here=true noActions=(not perms.content)}}
   {{else}}
-    <div class="card p-6 text-center text-sm text-ink-faint">The world library is empty. Save this server's world to it, upload an archive, or visit the <a class="text-link hover:underline" href="/worlds">Worlds page</a>.</div>
+    <div class="card p-6 text-center text-sm text-ink-faint">The world library is empty.{{#if perms.content}} Save this server's world to it, upload an archive, or visit the <a class="text-link hover:underline" href="/worlds">Worlds page</a>.{{/if}}</div>
   {{/if}}
 
   <div id="msm-server-options" hidden data-options="{{jsonAttr serverOptions}}"></div>

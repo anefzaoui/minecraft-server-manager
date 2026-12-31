@@ -945,7 +945,7 @@ function libraryWorlds({ visibleServerIds = null } = {}) {
     } else if (row.world_source && row.world_source.startsWith('extract:')) {
       const sid = row.world_source.slice('extract:'.length);
       const visible = !visibleServerIds || visibleServerIds.has(sid);
-      source = visible ? `Extracted from ${names.get(sid) || sid}` : 'Extracted from a server';
+      source = visible ? `Saved from ${names.get(sid) || sid}` : 'Saved from a server';
       sourceKind = 'extract';
     }
     return {

@@ -9,6 +9,8 @@ const { soonText } = require('../utils/soonText');
 const { installedMc, effectiveMc } = require('../services/installedVersion');
 const { modPolicyOf } = require('../updates/policies');
 const { parseVersion } = require('../services/javaMatrix');
+const { actorLabel, eventText } = require('../events/labels');
+const { encodeChoice } = require('../utils/choiceList');
 
 /** Why a newer build of a mod was not installed by itself, in words (states: updates/contentUpgrade.js). */
 function autoNoteText({ state, version, detail }) {
@@ -537,9 +539,12 @@ function eventVMWithServer(e, server) {
     serverId: server && !server.deleted_at ? e.server_id : null,
     server: server ? server.display_name + (server.deleted_at ? ' (deleted)' : '') : 'Panel',
     type: e.type,
-    actor: e.actor,
+    actor: e.actor, // as stored: filters, search and exports go by it
+    who: actorLabel(e.actor),
+    whoChoice: encodeChoice(actorLabel(e.actor)),
     ts: e.created_at,
     summary: e.summary,
+    text: eventText(e.type, e.summary),
     hasLog: Boolean(e.log_excerpt_path),
     diff: e.details && e.details.diff ? e.details.diff : null,
   };

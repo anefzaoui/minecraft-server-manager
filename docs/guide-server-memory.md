@@ -92,7 +92,7 @@ server and is barely noticeable in play.
 
 ## In Minecraft Server Manager
 
-Each server has two separate fields, **Java heap** and **container memory limit**, precisely because
+Each server has two separate fields, **Memory for Minecraft** (the Java heap) and **container memory limit**, precisely because
 they are different questions. The create wizard sets the container limit 50 percent above the heap
 for you, and at least 1 GB above it, and the panel refuses to save a server whose container limit is not above its heap, because
 that combination ends in exit code 137 rather than an error message.

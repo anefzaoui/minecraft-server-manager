@@ -224,7 +224,10 @@
     {{> empty-state iconName='scan-search' title='Checking Versions' message='Results appear here as each mod is checked. You can leave this page, it keeps running.'}}
   {{else if compat.report}}
     {{> empty-state iconName='circle-check' title='Already On the Newest Version' message='There is no Minecraft version newer than the one this server runs, so there is nothing ahead to check.'}}
-  {{else unless fixedMc}}
+  {{else if fixedMc}}
+  {{else unless perms.content}}
+    {{> empty-state iconName='scan-search' title='No Version Check Yet' message='Nobody has checked yet which future Minecraft versions the mods of this server have builds for.'}}
+  {{else}}
     {{> empty-state iconName='scan-search' title='No Version Check Yet' message='Run a version check to find out which future Minecraft versions your mods have builds for. It reads every mod on this server, so it only ever runs when you ask it to.'}}
   {{/if}}
 </div>
