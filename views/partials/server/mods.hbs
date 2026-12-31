@@ -1,4 +1,4 @@
-<div data-mods-server="{{server.id}}" data-mods-type="{{server.type}}" data-mods-loader="{{server.loader}}" data-mods-mc="{{server.mcVersion}}" data-mods-cf="{{#if curseforgeEnabled}}true{{else}}false{{/if}}">
+<div data-mods-server="{{server.id}}" data-mods-type="{{server.type}}" data-mods-loader="{{server.loader}}" data-mods-mc="{{server.mcForPlayers}}" data-mods-cf="{{#if curseforgeEnabled}}true{{else}}false{{/if}}">
   <div class="mb-4 flex flex-col sm:flex-row sm:items-center sm:flex-wrap gap-2">
     {{#if mods.length}}
     <input class="input sm:max-w-xs" placeholder="Search installed mods…" id="mods-filter">

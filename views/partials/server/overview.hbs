@@ -2,8 +2,8 @@
   <div class="notice notice-warn mb-4 items-center">
     {{{icon 'triangle-alert' 'size-4 mt-0.5 shrink-0 text-warn'}}}
     <div class="flex min-w-0 flex-1 flex-col items-start gap-3 sm:flex-row sm:items-center">
-      <div class="min-w-0 flex-1">This server runs on a Java from before a critical security fix ({{javaFix.id}}). Updating its server image brings the fixed one. Your world and files stay as they are.</div>
-      <button class="btn btn-sm" data-java-fix="{{server.id}}" data-server-name="{{server.name}}">{{{icon 'circle-arrow-up' 'size-3.5'}}} Update Server Image…</button>
+      <div class="min-w-0 flex-1">This server runs on a Java from before a critical security fix ({{javaFix.id}}). Updating its server image brings the fixed one. That doesn't change the Minecraft version you picked, and your world and files stay as they are.</div>
+      <button class="btn btn-sm" data-java-fix="{{server.id}}" data-server-name="{{server.name}}" data-mc="{{server.mcVersion}}">{{{icon 'circle-arrow-up' 'size-3.5'}}} Update Server Image…</button>
     </div>
   </div>
 {{/if}}
@@ -47,6 +47,20 @@
       {{#if server.ports.bedrock}}<div><dt class="text-xs text-ink-faint">Bedrock Port</dt><dd class="font-medium">{{server.ports.bedrock}}{{#if perms.settings}} <a class="ml-1 text-xs font-normal text-link hover:underline" href="/servers/{{server.id}}/settings#bedrock-port">Change</a>{{/if}}</dd></div>{{/if}}
       <div><dt class="text-xs text-ink-faint">RCON Port</dt><dd class="font-medium">{{server.ports.rcon}}</dd></div>
     </dl>
+    {{! What is installed, not only what is picked: a server on LATEST moves on
+        by itself, and a new pick is installed on the next start (#132). }}
+    <div class="mt-4 rounded-md border border-line bg-raised p-3 text-sm" id="ov-mc">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-xs text-ink-faint">Minecraft</span>
+        <b class="min-w-0 break-words">{{mcLine.text}}</b>
+        {{#if (and perms.settings (not mcLine.locked))}}
+          <div class="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
+            <button class="btn btn-sm" data-mc-change="{{server.id}}" data-server-name="{{server.name}}">{{{icon 'arrow-up-down' 'size-3.5'}}} Change Version…</button>
+          </div>
+        {{/if}}
+      </div>
+      {{#if mcLine.note}}<p class="mt-1 text-xs text-ink-faint">{{mcLine.note}}</p>{{/if}}
+    </div>
     {{#if server.pack}}
       <div class="mt-4 rounded-md border border-line bg-raised p-3 text-sm">
         <div class="flex flex-wrap items-center gap-2">

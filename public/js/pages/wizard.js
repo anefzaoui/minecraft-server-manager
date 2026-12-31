@@ -725,6 +725,8 @@ function initModBrowser() {
 
   const key = (p, ref) => `${p}:${ref}`;
   const mc = () => mcSel?.value || '';
+  // Cleanroom runs Forge mods, so that is what the mod sites are asked for.
+  const modLoader = () => (loader === 'cleanroom' ? 'forge' : loader);
 
   // Seed the MC picker from the Vanilla tab's full version list (concrete
   // versions only - mods need a real MC), defaulting to the newest release.
@@ -748,12 +750,29 @@ function initModBrowser() {
     'loader',
     (v) => {
       loader = v;
+      fixMcFor(v);
       clearSelection(true);
       refreshLoaderBuilds();
       if (q.value.trim()) search();
     },
     ['border-grass-500', 'text-ok']
   );
+
+  // Cleanroom only exists for 1.12.2: that version, and no choice. The version
+  // picked before comes back with the next loader.
+  let mcBefore = null;
+  function fixMcFor(v) {
+    const fixed = v === 'cleanroom';
+    document.getElementById('wz-cleanroom-note')?.classList.toggle('hidden', !fixed);
+    if (!mcSel || fixed === mcSel.disabled) return;
+    if (fixed) {
+      mcBefore = mcSel.value;
+      if (![...mcSel.options].some((o) => o.value === '1.12.2')) mcSel.add(new Option('1.12.2', '1.12.2'));
+    }
+    mcSel.value = fixed ? '1.12.2' : mcBefore;
+    mcSel.disabled = fixed;
+    mcSel.dispatchEvent(new Event('change', { bubbles: true }));
+  }
 
   function syncPlatformChips() {
     platformsEl?.querySelectorAll('[data-platform]').forEach((b) => {
@@ -814,7 +833,7 @@ function initModBrowser() {
     resultsEl.classList.remove('hidden');
     resultsEl.innerHTML = '<div class="p-3 text-center text-sm text-ink-faint">Searching…</div>';
     try {
-      const url = `/api/mods/search?q=${encodeURIComponent(term)}&platform=${platform}&loader=${encodeURIComponent(loader)}&mc=${encodeURIComponent(mc())}`;
+      const url = `/api/mods/search?q=${encodeURIComponent(term)}&platform=${platform}&loader=${encodeURIComponent(modLoader())}&mc=${encodeURIComponent(mc())}`;
       const res = await fetch(url);
       const data = await res.json();
       if (seq !== searchSeq) return;
@@ -829,7 +848,7 @@ function initModBrowser() {
 
   function renderResults() {
     if (!lastResults.length) {
-      resultsEl.innerHTML = `<div class="p-3 text-center text-sm text-ink-faint">No ${escapeHtml(capitalize(loader))} mods found for ${escapeHtml(mc())}.</div>`;
+      resultsEl.innerHTML = `<div class="p-3 text-center text-sm text-ink-faint">No ${escapeHtml(capitalize(modLoader()))} mods found for ${escapeHtml(mc())}.</div>`;
       return;
     }
     resultsEl.innerHTML = lastResults
@@ -857,7 +876,7 @@ function initModBrowser() {
   });
 
   async function fetchVersions(p, ref) {
-    const url = `/api/mods/versions?platform=${p}&ref=${encodeURIComponent(ref)}&loader=${encodeURIComponent(loader)}&mc=${encodeURIComponent(mc())}`;
+    const url = `/api/mods/versions?platform=${p}&ref=${encodeURIComponent(ref)}&loader=${encodeURIComponent(modLoader())}&mc=${encodeURIComponent(mc())}`;
     const res = await fetch(url);
     const data = await res.json();
     if (!res.ok || !data.ok) throw new Error(data.error || friendlyError(res, { action: 'load the version list' }));
@@ -870,7 +889,7 @@ function initModBrowser() {
     try {
       const versions = await fetchVersions(hit.platform, hit.ref);
       if (!versions.length) {
-        toast(`${hit.name} has no ${capitalize(loader)} build for ${mc()}.`, { kind: 'error' });
+        toast(`${hit.name} has no ${capitalize(modLoader())} build for ${mc()}.`, { kind: 'error' });
         return;
       }
       picked.set(k, {
@@ -941,7 +960,9 @@ function initModBrowser() {
 
   document
     .getElementById('wz-mods-collection')
-    ?.addEventListener('click', () => openCollection({ target: { loader, mc: mc() }, onPick: addFromCollection }));
+    ?.addEventListener('click', () =>
+      openCollection({ target: { loader: modLoader(), mc: mc() }, onPick: addFromCollection })
+    );
 
   function removeEntry(k) {
     if (picked.has(k)) {
@@ -991,7 +1012,7 @@ function initModBrowser() {
       const res = await fetch('/api/mods/deps', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ loader, mc: mc(), selection }),
+        body: JSON.stringify({ loader: modLoader(), mc: mc(), selection }),
       });
       const data = await res.json();
       if (!isCurrent()) return; // the choice changed meanwhile; its own check answers

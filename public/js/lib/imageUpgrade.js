@@ -7,10 +7,14 @@ import { confirmDialog } from './confirm.js';
 import { runTask } from './progress.js';
 import { friendlyError } from './errors.js';
 
-export async function upgradeServerImage({ serverId, serverName, message }) {
+/** `mc` is the server's version as shown: one on LATEST also moves on whenever it is started. */
+export async function upgradeServerImage({ serverId, serverName, message, mc = '' }) {
+  const version = /^LATEST\b/.test(mc)
+    ? 'It does not change the version setting. This server is on LATEST though, so it installs a newer Minecraft version on any start, this one included, when there is one.'
+    : 'It does not change the Minecraft version.';
   const ok = await confirmDialog({
     title: 'Update the server image?',
-    message,
+    message: `${message} ${version}`,
     detail: 'Your world and files are untouched; only the container is replaced. The server is briefly offline.',
     confirmLabel: 'Update Now',
   });

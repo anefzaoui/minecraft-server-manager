@@ -33,6 +33,8 @@ function pickJavaTag(mcVersion, type = 'VANILLA', { maxJavaVersion = null } = {}
     if (cap < 17) return 'java8';
     return (GTNH_JAVA_LADDER.find((step) => cap >= step.min) || { tag: 'java17' }).tag;
   }
+  // Minecraft 1.12.2, but made for a current Java: it needs 25 or newer.
+  if (type === 'CLEANROOM') return 'java25';
   // LATEST/SNAPSHOT and Mojang's 2026+ version scheme (e.g. "26.2") need the
   // newest Java the image ships (:latest tag) - verified live: 26.x class
   // files are version 69 (Java 25), which java21 refuses to load.

@@ -9,6 +9,7 @@
 // chosen build maps to the itzg env var:
 //   fabric → FABRIC_LOADER_VERSION   quilt → QUILT_LOADER_VERSION
 //   neoforge → NEOFORGE_VERSION      forge → FORGE_VERSION
+//   cleanroom → CLEANROOM_LOADER_VERSION
 // An empty version means "don't pin" - let the image resolve the latest itself.
 
 const path = require('node:path');
@@ -42,6 +43,7 @@ const ENV_KEY = {
   quilt: 'QUILT_LOADER_VERSION',
   neoforge: 'NEOFORGE_VERSION',
   forge: 'FORGE_VERSION',
+  cleanroom: 'CLEANROOM_LOADER_VERSION',
   paper: 'PAPER_BUILD',
 };
 
@@ -146,25 +148,33 @@ async function neoforgeBuilds(mc, { fresh } = {}) {
 }
 
 /**
- * Forge's maven metadata lists every build ever published as "<mc>-<forge>",
- * some older ones with a trailing "-<mc>" too, in no reliable order.
+ * Every version in a maven-metadata.xml, as published. Forge's lists every build
+ * ever published as "<mc>-<forge>", some older ones with a trailing "-<mc>" too,
+ * in no reliable order.
  */
 function parseForgeMaven(xml) {
   return [...String(xml).matchAll(/<version>([^<]+)<\/version>/g)].map((m) => m[1].trim());
 }
 
-/** Every Forge build for one MC version, newest first. */
-async function forgeMavenBuilds(mc, { fresh } = {}) {
-  const data = await cachedJson(
+/** A cached maven-metadata.xml, as { versions }. */
+const mavenVersions = (cacheKey, url, { fresh } = {}) =>
+  cachedJson(cacheKey, url, {
+    headers: { Accept: 'application/xml' },
+    parse: async (res) => ({ versions: parseForgeMaven(await res.text()) }),
+    nonEmpty: hasVersions,
+    fresh,
+  });
+
+const forgeMaven = (opts) =>
+  mavenVersions(
     'loader:forge-maven',
     'https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml',
-    {
-      headers: { Accept: 'application/xml' },
-      parse: async (res) => ({ versions: parseForgeMaven(await res.text()) }),
-      nonEmpty: hasVersions,
-      fresh,
-    }
+    opts
   );
+
+/** Every Forge build for one MC version, newest first. */
+async function forgeMavenBuilds(mc, { fresh } = {}) {
+  const data = await forgeMaven({ fresh });
   const prefix = `${mc}-`;
   const suffix = `-${mc}`;
   return (data.versions || [])
@@ -212,6 +222,20 @@ async function forgeBuilds(mc) {
   });
 }
 
+// Cleanroom only exists for Minecraft 1.12.2, and nearly every build it publishes
+// is called an alpha ("0.7.21-alpha"), so the word says nothing about a build here.
+async function cleanroomBuilds({ fresh } = {}) {
+  const data = await mavenVersions(
+    'loader:cleanroom',
+    'https://maven.cleanroommc.com/com/cleanroommc/cleanroom/maven-metadata.xml',
+    { fresh }
+  );
+  return data.versions
+    .slice()
+    .sort(byBuildDesc)
+    .map((v) => ({ version: v, label: v }));
+}
+
 // Paper's build list is scoped to a single MC version, unlike the other
 // loaders' one-global-fetch-then-filter shape - cache key includes `mc`.
 //
@@ -226,14 +250,22 @@ const PAPER_CHANNEL_MAP = {
   default: new Set(['STABLE', 'RECOMMENDED']),
   experimental: new Set(['ALPHA', 'BETA']),
 };
-async function paperBuilds(mc, { channel = 'default' } = {}) {
+const PAPER_HEADERS = { 'User-Agent': 'MinecraftServerManager (self-hosted panel; github.com/anefzaoui)' };
+
+/** Paper's (or Folia's) builds for one MC version as published, newest first. */
+async function allPaperBuilds(mc, project = 'paper', { fresh } = {}) {
   const data = await cachedJson(
-    `loader:paper3:${mc}`,
-    `https://fill.papermc.io/v3/projects/paper/versions/${encodeURIComponent(mc)}/builds`,
-    { headers: { 'User-Agent': 'MinecraftServerManager (self-hosted panel; github.com/anefzaoui)' } }
+    `loader:${project}3:${mc}`,
+    `https://fill.papermc.io/v3/projects/${project}/versions/${encodeURIComponent(mc)}/builds`,
+    { headers: PAPER_HEADERS, fresh }
   );
+  return (Array.isArray(data) ? data : []).filter(Boolean);
+}
+const buildChannel = (b) => String(b.channel).toUpperCase();
+
+async function paperBuilds(mc, { channel = 'default' } = {}) {
   const wanted = PAPER_CHANNEL_MAP[channel] || PAPER_CHANNEL_MAP.default;
-  const builds = (Array.isArray(data) ? data : []).filter((b) => b && wanted.has(String(b.channel).toUpperCase()));
+  const builds = (await allPaperBuilds(mc)).filter((b) => wanted.has(buildChannel(b)));
   return builds.map((b) => ({
     version: String(b.id),
     label: channel === 'default' ? String(b.id) : `${b.id} (${String(b.channel).toLowerCase()})`,
@@ -247,6 +279,7 @@ async function allBuilds(loader, mc, { channel, fresh } = {}) {
   if (key === 'quilt') return quiltBuilds({ fresh });
   if (key === 'neoforge') return neoforgeBuilds(mc, { fresh });
   if (key === 'forge') return forgeBuilds(mc);
+  if (key === 'cleanroom') return cleanroomBuilds({ fresh });
   if (key === 'paper') return paperBuilds(mc, { channel });
   return [];
 }
@@ -381,7 +414,193 @@ async function newestMcSupportedByServerType(type, { channel = 'default', maxPro
   }
 }
 
+// ---- What changing an existing server's version needs to know (#132) ----
+
+// Leaf and Pufferfish have builds of their own that the panel can't list, and
+// what Paper has says nothing about them.
+const PAPER_PROJECT = { PAPER: 'paper', FOLIA: 'folia' };
+
+/** The Minecraft version a NeoForge build is for: "21.1.9" → 1.21.1, "26.4.1.7-beta" → 26.4.1. */
+function neoforgeMc(build) {
+  const [a, b, c] = String(build).split(/[.-]/);
+  if (Number(a) < 26) return b === '0' ? `1.${a}` : `1.${a}.${b}`;
+  return c === '0' ? `${a}.${b}` : `${a}.${b}.${c}`;
+}
+
+/** Purpur's versions, oldest first, and the newest one it calls finished (`metadata.current`). */
+const purpurProject = () =>
+  cachedJson('loader:purpur-versions', 'https://api.purpurmc.org/v2/purpur', { nonEmpty: hasVersions });
+
+/** The versions after the finished one are out too, as early builds. */
+function isEarlyPurpur(project, mc) {
+  const current = project.versions.indexOf(project.metadata?.current);
+  return current !== -1 && project.versions.indexOf(mc) > current;
+}
+
+/** Every Minecraft version PaperMC lists for a project, newest first, pre-releases included. */
+async function paperVersions(project, { fresh } = {}) {
+  const data = await cachedJson(
+    `loader:${project}3-versions`,
+    `https://fill.papermc.io/v3/projects/${project}/versions`,
+    {
+      headers: PAPER_HEADERS,
+      parse: async (res) => ({ versions: (await res.json()).versions.map((v) => v.version.id) }),
+      nonEmpty: hasVersions,
+      fresh,
+    }
+  );
+  return data.versions;
+}
+
+const gameVersions = (loader, url) => cachedJson(`loader:${loader}-game`, url, { nonEmpty: isNonEmptyArray });
+
+// The first NeoForge was published under Forge's name, in a list of its own. The
+// image knows where to find it.
+const FIRST_NEOFORGE = '1.20.1';
+
+const neoforgeAll = async () =>
+  (await neoforgeBuilds(null)).map((b) => b.version).filter((v) => !v.includes('+') && !/-alpha/i.test(v));
+
+/**
+ * Every Minecraft version this server type has any build for. Null when there
+ * is no list to go by: the type has none (Vanilla, the hybrids), or its registry
+ * doesn't answer.
+ * @returns {Promise<Set<string>|null>}
+ */
+async function mcVersionsOf(type) {
+  try {
+    if (PAPER_PROJECT[type]) return new Set(await paperVersions(PAPER_PROJECT[type]));
+    if (type === 'PURPUR') return new Set((await purpurProject()).versions);
+    if (type === 'FABRIC' || type === 'QUILT') {
+      const url =
+        type === 'FABRIC' ? 'https://meta.fabricmc.net/v2/versions/game' : 'https://meta.quiltmc.org/v3/versions/game';
+      return new Set((await gameVersions(type.toLowerCase(), url)).map((v) => v.version));
+    }
+    if (type === 'FORGE') return new Set((await forgeMaven()).versions.map((v) => v.split('-')[0]));
+    if (type === 'NEOFORGE') return new Set([...(await neoforgeAll()).map(neoforgeMc), FIRST_NEOFORGE]);
+  } catch (err) {
+    logger.debug('Fetching the Minecraft versions of a server type failed; none is held back.', {
+      type,
+      err: serializeError(err, { includeStack: false }),
+    });
+  }
+  return null;
+}
+
+// Types whose Minecraft versions the panel can look up. The rest (Spigot, the
+// hybrids) publish no list, so nothing is ever said about what they have.
+const LISTED_TYPES = new Set([
+  'VANILLA',
+  'PURPUR',
+  'FABRIC',
+  'QUILT',
+  'FORGE',
+  'NEOFORGE',
+  ...Object.keys(PAPER_PROJECT),
+]);
+const listsVersions = (type) => LISTED_TYPES.has(type);
+
+/**
+ * What a server type has for one Minecraft version.
+ *   ready    a normal build
+ *   early    only builds its makers call beta or alpha (`channel` says which);
+ *            `pin` names the build variable the image needs to install one
+ *   none     nothing yet
+ *   unknown  nobody to ask, or no answer: never a reason to refuse
+ * @returns {Promise<{ state: 'ready'|'early'|'none'|'unknown', channel?: 'beta'|'alpha',
+ *   pin?: { envKey: string, build: string } }>}
+ */
+async function mcBuildState(type, mc) {
+  try {
+    if (PAPER_PROJECT[type]) {
+      const builds = await allPaperBuilds(mc, PAPER_PROJECT[type]);
+      if (builds.some((b) => PAPER_CHANNEL_MAP.default.has(buildChannel(b)))) return { state: 'ready' };
+      if (!builds.length) return { state: 'none' };
+      return { state: 'early', channel: buildChannel(builds[0]) === 'ALPHA' ? 'alpha' : 'beta' };
+    }
+    if (type === 'NEOFORGE' && mc !== FIRST_NEOFORGE) {
+      const builds = (await neoforgeAll()).filter((v) => neoforgeMc(v) === mc);
+      if (builds.some((v) => !/-beta/i.test(v))) return { state: 'ready' };
+      if (!builds.length) return { state: 'none' };
+      // Left to itself the image only installs finished NeoForge builds.
+      return { state: 'early', channel: 'beta', pin: { envKey: ENV_KEY.neoforge, build: builds[0] } };
+    }
+    if (type === 'PURPUR') {
+      const project = await purpurProject();
+      if (!project.versions.includes(mc)) return { state: 'none' };
+      return isEarlyPurpur(project, mc) ? { state: 'early', channel: 'beta' } : { state: 'ready' };
+    }
+    if (type === 'VANILLA') return { state: 'ready' }; // Mojang's own list is the one asked from
+  } catch (err) {
+    return { state: err.status === 404 ? 'none' : 'unknown' };
+  }
+  const versions = await mcVersionsOf(type);
+  if (!versions) return { state: 'unknown' };
+  return { state: versions.has(mc) ? 'ready' : 'none' };
+}
+
+// How far down PaperMC's list to look for a build of the wanted channel.
+const MAX_LATEST_PROBES = 12;
+
+/**
+ * The Minecraft version the image installs for a server set to LATEST, chosen
+ * the way the image does. Null when that can't be told right now.
+ *
+ * On Paper's experimental channel this is the newest version whose latest build
+ * is still an early one. Once the newest version is finished, that is an OLDER
+ * version, so it has to be worked out rather than assumed.
+ * @param {string} type
+ * @param {Record<string, string>} [env]
+ * @param {{ fresh?: boolean }} [opts] fresh: ask Paper again instead of using an answer from
+ *   earlier today, for a decision that can't be taken back
+ * @returns {Promise<string|null>}
+ */
+async function latestMcFor(type, env = {}, { fresh = false } = {}) {
+  const channel = (type === 'FOLIA' ? env.FOLIA_CHANNEL : env.PAPER_CHANNEL) || 'default';
+  if ((type === 'PAPER' && channel !== 'default') || type === 'FOLIA') {
+    const wanted = channel === 'alpha' ? new Set(['ALPHA']) : PAPER_CHANNEL_MAP[channel] || PAPER_CHANNEL_MAP.default;
+    const project = PAPER_PROJECT[type];
+    try {
+      for (const mc of (await paperVersions(project, { fresh })).slice(0, MAX_LATEST_PROBES)) {
+        const [newest] = await allPaperBuilds(mc, project, { fresh });
+        if (newest && wanted.has(buildChannel(newest))) return mc;
+      }
+    } catch (err) {
+      logger.debug('Working out what the newest version is for a server type failed.', {
+        type,
+        channel,
+        err: serializeError(err, { includeStack: false }),
+      });
+    }
+    return null;
+  }
+  if (type === 'PAPER') return newestMcSupportedByServerType(type);
+  // The last one in Purpur's list, early builds included.
+  if (type === 'PURPUR') return (await purpurProject()).versions.at(-1);
+  // It looks for a build of "LATEST" by that name, so there is no answer.
+  if (type === 'PUFFERFISH') return null;
+  if (type === 'NEOFORGE') {
+    const beta = /^beta$/i.test(env.NEOFORGE_VERSION || '');
+    const build = (await neoforgeAll()).find((v) => /-beta/i.test(v) === beta);
+    return build ? neoforgeMc(build) : null;
+  }
+  if (type === 'FORGE') {
+    const { promos = {} } = await cachedJson(
+      'loader:forge',
+      'https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json'
+    );
+    const last = Object.keys(promos).pop();
+    return last ? last.split('-')[0] : null;
+  }
+  return (await mojang.getVersionManifest()).latest.release;
+}
+
 module.exports = {
+  listsVersions,
+  mcVersionsOf,
+  mcBuildState,
+  latestMcFor,
+  neoforgeMc,
   getBuilds,
   isKnownBuild,
   checkBuild,

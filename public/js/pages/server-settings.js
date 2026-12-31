@@ -719,6 +719,12 @@ function init(serverId) {
       intro.textContent = 'Review the changes before they are saved.';
       content.append(intro);
       content.append(list);
+      if (preview.warning) {
+        const warning = document.createElement('p');
+        warning.className = 'notice notice-warn mt-3 text-xs';
+        warning.textContent = preview.warning;
+        content.append(warning);
+      }
       if (preview.needsRecreate) {
         const notice = document.createElement('div');
         notice.className = 'notice notice-warn mt-3';

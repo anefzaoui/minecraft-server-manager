@@ -21,7 +21,7 @@ const serversService = require('../services/servers');
 const modsService = require('../services/mods');
 const modrinth = require('../services/modrinthApi');
 const { getVersionManifest } = require('../services/mojang');
-const { displayVersion, flavorLabel } = require('../web/viewModels');
+const { versionForPlayers, flavorLabel } = require('../web/viewModels');
 const players = require('../services/players');
 
 function mustGet(serverId) {
@@ -83,7 +83,7 @@ async function inviteInfo(serverId, { seenAs } = {}) {
   const addresses = connectAddresses(port, { seenAs });
   const candidates = addresses.map((entry) => entry.address);
 
-  const mcVersion = await displayVersion(server);
+  const mcVersion = await versionForPlayers(server);
   const flavor = flavorLabel(server.type);
   const whitelistEnforced = players.getWhitelistEnforced(serverId);
 
@@ -109,6 +109,11 @@ async function inviteInfo(serverId, { seenAs } = {}) {
     if (pack.added.length) {
       lines.push('Then add these mods to it:', ...pack.added.map((m) => `- ${m.name}${m.url ? `: ${m.url}` : ''}`));
     }
+  } else if (modded && server.type === 'CLEANROOM') {
+    lines.push(
+      `Mods: ${activeMods.length}. Set up Cleanroom for Minecraft ${mcVersion} in your launcher, then add these mods to it:`,
+      ...activeMods.map((m) => `- ${m.name}`)
+    );
   } else if (modded) {
     lines.push(
       `Mods: ${activeMods.length}. Grab the client modpack (.mrpack) I sent and import it into your launcher (Prism or Modrinth App).`
@@ -197,9 +202,10 @@ function splitOverlay(serverId) {
 // ---------------------------------------------------------------------------
 // .mrpack generation
 
-/** Concrete MC version for the pack manifest (LATEST/SNAPSHOT resolved now). */
+/** Concrete MC version for the pack manifest (LATEST/SNAPSHOT: the installed one, or resolved now). */
 async function resolvedMcVersion(server) {
-  if (server.mc_version !== 'LATEST' && server.mc_version !== 'SNAPSHOT') return server.mc_version;
+  const known = require('../services/installedVersion').effectiveMc(server);
+  if (known) return known;
   // A plugin-family LATEST pin is resolved to what the loader actually ships
   // (#53) so the generated .mrpack's `minecraft` field is honest about what the
   // server runs, not Mojang's newest. Registry down → the Mojang fallback.
@@ -240,6 +246,13 @@ async function generateMrpack(serverId, { host } = {}) {
     throw httpError(
       409,
       'This server runs a modpack, so friends install that modpack itself. Copy the invite text for them.'
+    );
+  }
+  if (server.type === 'CLEANROOM') {
+    // The format has a name for Forge, NeoForge, Fabric and Quilt only.
+    throw httpError(
+      409,
+      'A client modpack file cannot name Cleanroom as its loader. Copy the invite text instead: it lists what your friends need.'
     );
   }
   const { modrinth: embeddable, manual } = splitOverlay(serverId);

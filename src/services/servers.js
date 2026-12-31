@@ -29,6 +29,7 @@ const logger = require('../logger')(path.basename(__filename));
 const { serializeError } = require('../utils/logSanitize');
 const { dirSize } = require('../utils/statSizes');
 const { propEnvMap, envPropMap } = require('../config/field-catalog');
+const cleanroom = require('./cleanroom');
 
 function rowToServer(row, { parseOverrides = true } = {}) {
   if (!row) return null;
@@ -396,6 +397,11 @@ async function createServerImpl(input, { actor = 'system', start = false, onProg
   require('./packPins').assertPinnedPackEnv(input.type, inputEnv);
   assertInitHeapFits(inputEnv, input.heapMb ?? settings.getDefaults().heapMb);
 
+  if (cleanroom.isCleanroom(input)) {
+    cleanroom.assertJava(input.type, input.javaTag);
+    input = { ...input, mcVersion: cleanroom.MC_VERSION }; // the only one there is
+  }
+
   const id = `srv_${nanoid(8)}`;
 
   // Ports: honor explicit choices (validated), else auto-suggest. The row
@@ -460,6 +466,7 @@ async function createServerImpl(input, { actor = 'system', start = false, onProg
   try {
     fs.mkdirSync(dataPath('servers', id), { recursive: true });
     fs.mkdirSync(dataPath('logs', id, 'events'), { recursive: true });
+    cleanroom.skipFirstStartQuestion(server);
 
     const image = resolveImage(server, { javaTagHint });
     onProgress(`Pulling image ${image} (first time can take a few minutes)…`);
@@ -582,13 +589,61 @@ async function ensureOwnership(id) {
   await containers.chownDataDir(dir, image, ids.uid, ids.gid);
 }
 
+// The version lists are asked before a start, and a start can't wait on them for long.
+const HOLD_TIMEOUT_MS = 10_000;
+
+/**
+ * Before a server starts: never open its world with an older Minecraft version.
+ * LATEST can go back by itself (an early version that has moved on, a build
+ * that was withdrawn), and Minecraft damages a newer world without asking. So
+ * such a server is set to the version of its world, with a line in the history;
+ * one that somebody set to an older version is not started (409). When nobody
+ * can say what would be installed, the start goes on.
+ */
+async function holdWorldVersion(id) {
+  let timer;
+  const hold = await Promise.race([
+    require('./versionChange').holdForWorld(mustGet(id)),
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('The version lists took too long to answer')), HOLD_TIMEOUT_MS);
+    }),
+  ])
+    .catch((err) => {
+      logger.warn('Could not compare the Minecraft version with the world before a start.', {
+        serverId: id,
+        err: serializeError(err, { includeStack: false }),
+      });
+      return null;
+    })
+    .finally(() => clearTimeout(timer));
+  if (!hold) return;
+  if (hold.refuse) {
+    // A schedule or an automatic start has nobody to show the error to.
+    recordEvent({ serverId: id, actor: 'system', type: 'start-refused', summary: hold.refuse });
+    throw httpError(409, hold.refuse);
+  }
+  updateServer(id, hold.changes, { keepPins: versionPins.VERSION_PIN_KEYS });
+  recordEvent({
+    serverId: id,
+    actor: 'system',
+    type: 'mc-version-held',
+    summary: `This start would have installed Minecraft ${hold.installs}, which is older than the world (${hold.world}). The server is now set to ${hold.world}, so the world stays safe.`,
+    details: { installs: hold.installs, world: hold.world },
+  });
+  logger.warn('Set a server to the version of its world instead of starting it on an older one.', {
+    serverId: id,
+    installs: hold.installs,
+    world: hold.world,
+  });
+}
+
 /**
  * @param {string} id
  * @param {{ actor?: string, rebuilt?: boolean }} [opts] rebuilt: the caller just
  *   built this container (recreate of a running server), so don't build again.
  */
 async function startServerImpl(id, { actor = 'system', rebuilt = false } = {}) {
-  const server = mustGet(id);
+  let server = mustGet(id);
   await ensureOwnership(id);
   const info = await containers.inspectStatus(id);
   // Already up (a start that waited out someone else's restart, say): nothing to
@@ -601,12 +656,17 @@ async function startServerImpl(id, { actor = 'system', rebuilt = false } = {}) {
   ) {
     return;
   }
+  if (!rebuilt) {
+    await holdWorldVersion(id);
+    server = mustGet(id); // the hold may have changed its version
+  }
   if (!rebuilt && (!info.exists || server.pending_recreate)) {
     // Rebuilding a running server starts it again itself; starting it a second
     // time here would fail with "container already started".
     const { started } = await recreateServerImpl(id, { actor, quiet: true });
     if (started) return;
   }
+  cleanroom.skipFirstStartQuestion(server);
   await startOnFreePorts(id, actor);
   keepPorts(id); // from here on players may have the address
   markStarted(id, actor);
@@ -771,6 +831,7 @@ async function assertCanStartAgain(id) {
 
 async function restartServerImpl(id, { actor = 'system' } = {}) {
   await assertCanStartAgain(id);
+  await holdWorldVersion(id); // refused while it still runs, rather than after the stop
   recordEvent({ serverId: id, actor, type: 'restart-requested', summary: 'Restart requested.' });
   await stopServerImpl(id, { actor });
   await startServerImpl(id, { actor });
@@ -793,11 +854,13 @@ const killServer = guardOp('kill', killServerImpl);
 
 /** Recreate: remove + create with current env/resources. Applies pending changes. */
 async function recreateServerImpl(id, { actor = 'system', quiet = false } = {}) {
-  const server = mustGet(id);
+  let server = mustGet(id);
   await ensureOwnership(id);
   const info = await containers.inspectStatus(id);
   const wasRunning = info.exists && ['running', 'starting', 'unhealthy'].includes(info.status);
   if (wasRunning) await assertBedrockPortOpens(server, info);
+  // A stopped server is only built here. Its start asks this itself.
+  if (wasRunning) await holdWorldVersion(id);
   // A stop failure here isn't fatal to a recreate - removeContainer({force}) below
   // tears it down regardless - but log it so a chronically wedged daemon is visible.
   if (wasRunning) {
@@ -819,7 +882,9 @@ async function recreateServerImpl(id, { actor = 'system', quiet = false } = {}) 
         err: serializeError(err, { includeStack: false }),
       });
     });
+    await holdWorldVersion(id); // a server that was booting may have converted its world meanwhile
   }
+  server = mustGet(id); // the hold may have changed its version
   await containers.removeContainer(id);
   await buildContainer(server);
   clearPendingRecreate(server);
@@ -979,6 +1044,7 @@ function computeServerDiff(id, changes, { keepPins = [] } = {}) {
     // the server's existing type with the incoming env (issue #22).
     require('./packPins').assertPinnedPackEnv(before.type, changes.env);
   }
+  if (changes.javaTag !== undefined) cleanroom.assertJava(before.type, changes.javaTag);
   const { env: nextEnv, clearedPins } = versionPins.dropStalePins(changes.env || before.env, {
     from: before.mc_version,
     to: changes.mcVersion === undefined ? before.mc_version : changes.mcVersion,
@@ -1181,6 +1247,15 @@ function updateServer(id, changes, { actor = 'system', keepPins = [] } = {}) {
  * @property {() => void} settled the ports are somebody's choice now
  */
 
+function pendingChanges() {
+  const err = httpError(
+    409,
+    'This server has other changes waiting. Apply them first with Apply Changes, then change the port.'
+  );
+  err.code = 'PENDING_CHANGES';
+  return err;
+}
+
 /**
  * Move a server to another host port, now.
  * Docker fixes port bindings when a container is created, so the container is
@@ -1204,20 +1279,17 @@ async function changePort(before, change, { actor, restart }) {
   // if one of them breaks the build, putting the server back on its old port
   // would fail the same way. So those go first, through Apply Changes; this
   // rebuild then only ever changes the port of a container that already ran.
-  if (before.pending_recreate) {
-    const err = httpError(
-      409,
-      'This server has other changes waiting. Apply them first with Apply Changes, then change the port.'
-    );
-    err.code = 'PENDING_CHANGES';
-    throw err;
-  }
+  if (before.pending_recreate) throw pendingChanges();
   const info = await containers.inspectStatus(id);
   const running = info.exists && ['running', 'starting', 'unhealthy'].includes(info.status);
   if (running && !restart) {
     const err = httpError(409, 'This server is running. Changing its port restarts it.');
     err.code = 'NEEDS_CONFIRM';
     throw err;
+  }
+  if (running) {
+    await holdWorldVersion(id);
+    if (mustGet(id).pending_recreate) throw pendingChanges(); // it was set to another version just now
   }
   const release = await withPortLock(async () => {
     await change.assertFree();

@@ -1,7 +1,8 @@
 // Confirmation dialogs built on the modal core.
 //
-// confirmDialog({ title, message, detail, confirmLabel, danger, requireText })
+// confirmDialog({ title, message, detail, extra, confirmLabel, danger, requireText })
 //   -> Promise<boolean>
+// extra: elements to show under the text (a notice, a checkbox the caller reads).
 // requireText: the user must type this exact string to enable the confirm
 // button (used for destructive actions like server deletion).
 
@@ -12,6 +13,7 @@ export function confirmDialog({
   title = 'Are you sure?',
   message = '',
   detail = '',
+  extra = [],
   confirmLabel = 'Confirm',
   cancelLabel = 'Cancel',
   danger = false,
@@ -39,6 +41,8 @@ export function confirmDialog({
       d.textContent = detail;
       content.appendChild(d);
     }
+
+    content.append(...extra);
 
     let input = null;
     let mismatch = null;

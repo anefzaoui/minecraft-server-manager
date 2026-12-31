@@ -21,6 +21,14 @@ const images = require('../docker/images');
 const javaAdvisory = require('../config/javaAdvisory');
 const mojang = require('../services/mojang');
 const loaderVersions = require('../services/loaderVersions');
+const {
+  installedMc,
+  effectiveMc,
+  followsNewest,
+  compareMc,
+  atLeast,
+  FIXED_MC,
+} = require('../services/installedVersion');
 
 const CONTENT_KIND_LABEL = {
   mod: 'Custom Mod',
@@ -39,7 +47,11 @@ const LOADER_BUILD_ENV_KEY = {
   forge: 'FORGE_VERSION',
   neoforge: 'NEOFORGE_VERSION',
   paper: 'PAPER_BUILD',
+  cleanroom: 'CLEANROOM_LOADER_VERSION',
 };
+// The loader whose builds a server pins. Cleanroom runs Forge mods, so it counts
+// as Forge everywhere else, but its builds are its own.
+const buildLoaderOf = (server) => (server.type === 'CLEANROOM' ? 'cleanroom' : modsService.loaderOf(server));
 
 async function checkAll({ actor = 'scheduler' } = {}) {
   const startedAt = Date.now();
@@ -93,8 +105,8 @@ async function checkAll({ actor = 'scheduler' } = {}) {
        WHERE sc.server_id = ? AND sc.managed_by = 'overlay' AND lf.project_id IS NOT NULL`,
       server.id
     );
-    const mcVersion =
-      server.mc_version === 'LATEST' || server.mc_version === 'SNAPSHOT' ? undefined : server.mc_version;
+    // On LATEST that is the version it has installed: what is newer than that may not run on it.
+    const mcVersion = effectiveMc(server) || undefined;
     const loader = modsService.loaderOf(server);
     for (const row of rows) {
       try {
@@ -207,9 +219,9 @@ async function checkAll({ actor = 'scheduler' } = {}) {
       });
     }
 
-    // Standalone (non-pack) Minecraft version / loader build updates - only
-    // for an EXPLICIT pin (LATEST/SNAPSHOT and an empty loader-build env var
-    // already resolve to newest on every recreate; nothing to check there).
+    // Standalone (non-pack) Minecraft version / loader build updates. An empty
+    // loader-build variable already resolves to the newest build whenever the
+    // server starts, so there is nothing to check for it.
     if (!packsService.getPack(server.id)) {
       try {
         await checkStandaloneVersion(server, quiet ? [] : findings);
@@ -301,10 +313,61 @@ function setUpdateIgnored(subjectType, subjectId, { ignore = true, actor = 'syst
   return { ignored: ignore ? check.latest_version : null };
 }
 
+/**
+ * A server on LATEST moves to the newest version whenever it starts, so one that
+ * keeps running (or is stopped for long) stays behind without anybody being told
+ * (#132). It is offered what LATEST installs now, when that is newer than what it
+ * has: an early build only on a server that was set to take those.
+ */
+async function checkFollowingVersion(server, findings) {
+  const installed = installedMc(server);
+  const { hasPinnedBuild } = require('../services/versionChange');
+  let target = null;
+  if (installed && loaderVersions.listsVersions(server.type) && !hasPinnedBuild(server)) {
+    const latest = await loaderVersions.latestMcFor(server.type, server.env);
+    const manifest = await mojang.getVersionManifest();
+    if (latest && (compareMc(latest, installed, manifest.versions) || 0) > 0) target = latest;
+  }
+  // Purpur's LATEST takes early builds without being asked to. The Overview names
+  // that version, but it is not an update to recommend.
+  if (target && server.type === 'PURPUR' && (await loaderVersions.mcBuildState('PURPUR', target)).state === 'early')
+    target = null;
+  // The same rule as below: a modded server is only offered what every mod can follow.
+  if (target && !require('../services/compat').upgradeVerdict(server.id, target).allowed) target = null;
+  upsertCheck('mc_version', server.id, server.mc_version, {
+    isNew: Boolean(target),
+    latestId: target,
+    latestName: target,
+    changelogUrl: null,
+  });
+  if (target && !isUpdateIgnored('mc_version', server.id, target))
+    findings.push({
+      server: server.display_name,
+      kind: 'mc_version',
+      subject: 'Minecraft version',
+      current: installed,
+      latest: target,
+    });
+}
+
+/** Take back the offer above once the server has installed that version, by itself or not. */
+function settleFollowingVersion(serverId) {
+  const server = serversService.getServer(serverId);
+  if (!server || server.mc_version !== 'LATEST') return;
+  const row = db.get(
+    "SELECT latest_version FROM update_checks WHERE subject_type = 'mc_version' AND subject_id = ? AND latest_version IS NOT NULL",
+    serverId
+  );
+  const installed = row && installedMc(server);
+  if (installed && atLeast(installed, row.latest_version))
+    db.run("DELETE FROM update_checks WHERE subject_type = 'mc_version' AND subject_id = ?", serverId);
+}
+
 /** MC version + loader/Paper build checks for a server with no managed modpack. */
 async function checkStandaloneVersion(server, findings) {
   const loader = modsService.loaderOf(server);
-  if (server.mc_version && server.mc_version !== 'LATEST' && server.mc_version !== 'SNAPSHOT') {
+  if (server.mc_version === 'LATEST') await checkFollowingVersion(server, findings);
+  if (server.mc_version && !followsNewest(server.mc_version) && !FIXED_MC[server.type]) {
     const manifest = await mojang.getVersionManifest();
     const latestRelease = manifest.latest && manifest.latest.release;
     // What to OFFER is not simply "the newest release". On a modded server a
@@ -338,7 +401,9 @@ async function checkStandaloneVersion(server, findings) {
       if (!modded && loader === 'paper' && isNew) {
         const channel = server.env.PAPER_CHANNEL || 'default';
         const gate = await loaderVersions.mcAvailableOnServerType(server.type, target, { channel });
-        if (!gate.supported) {
+        const early =
+          server.type === 'PURPUR' && (await loaderVersions.mcBuildState('PURPUR', target)).state === 'early';
+        if (!gate.supported || early) {
           gateHeld = true;
           // Write the row exactly like the held-back branch below, so a
           // previously cached phantom 26.3 badge is cleared in the same pass.
@@ -391,16 +456,20 @@ async function checkStandaloneVersion(server, findings) {
     }
   }
 
-  const envKey = loader && LOADER_BUILD_ENV_KEY[loader];
+  const buildLoader = buildLoaderOf(server);
+  const envKey = buildLoader && LOADER_BUILD_ENV_KEY[buildLoader];
   const pinned = envKey && server.env[envKey];
   if (pinned) {
     const channel = loader === 'paper' ? server.env.PAPER_CHANNEL || 'default' : undefined;
-    const { builds } = await loaderVersions.getBuilds(loader, server.mc_version, { channel });
+    const { builds } = await loaderVersions.getBuilds(buildLoader, effectiveMc(server) || server.mc_version, {
+      channel,
+    });
     // Forge marks a recommended build, and that is what gets offered; elsewhere
     // the newest. Skip the "Latest (recommended)" no-pin sentinel either way.
     // A pre-release ("-beta.4") is only offered to a server already on one: a
     // server pinned to a release is never pushed onto a beta.
-    const onPreRelease = String(pinned).includes('-');
+    // Cleanroom calls every build an alpha, so there it means nothing.
+    const onPreRelease = String(pinned).includes('-') || buildLoader === 'cleanroom';
     const newest =
       builds.find((b) => b.recommended) ||
       builds.find((b) => b.version && (onPreRelease || !String(b.version).includes('-')));
@@ -417,7 +486,7 @@ async function checkStandaloneVersion(server, findings) {
       findings.push({
         server: server.display_name,
         kind: 'loader_build',
-        subject: `${loader} build`,
+        subject: `${buildLoader} build`,
         current: pinned,
         latest: newest.version,
       });
@@ -551,6 +620,7 @@ function listOutdated() {
           current: shortId(c.current_version),
           latest: shortId(c.latest_version),
           imageUpgrade: true,
+          mcSetting: server.mc_version,
           security: c.security ? javaAdvisory.id : null,
           changelogUrl: null,
           ignored: ignoredByVersion(c),
@@ -559,6 +629,10 @@ function listOutdated() {
     } else if (c.subject_type === 'mc_version') {
       const server = serversService.getServer(c.subject_id);
       if (server && server.update_policy === 'manual') continue;
+      const following = server && server.mc_version === 'LATEST';
+      const installed = following ? installedMc(server) : null;
+      // Started since the check, so LATEST has moved it on already.
+      if (following && (!installed || atLeast(installed, c.latest_version))) continue;
       if (server && server.mc_version === c.current_version) {
         rows.push({
           serverId: server.id,
@@ -566,9 +640,9 @@ function listOutdated() {
           kind: 'Minecraft version',
           subjectType: 'mc_version',
           subject: 'Minecraft version',
-          current: c.current_version,
+          current: following ? installed : c.current_version,
           latest: c.latest_name,
-          targetVersion: c.latest_version,
+          targetVersion: following ? 'LATEST' : c.latest_version,
           changelogUrl: c.changelog_url || null,
           ignored: ignoredByVersion(c),
         });
@@ -577,7 +651,7 @@ function listOutdated() {
       const server = serversService.getServer(c.subject_id);
       if (server && server.update_policy === 'manual') continue;
       if (server) {
-        const loader = modsService.loaderOf(server);
+        const loader = buildLoaderOf(server);
         const envKey = loader && LOADER_BUILD_ENV_KEY[loader];
         if (envKey && server.env[envKey] === c.current_version) {
           rows.push({
@@ -707,5 +781,6 @@ module.exports = {
   countOutdatedByKind,
   lastCheckedAt,
   setUpdateIgnored,
+  settleFollowingVersion,
   pendingJavaFix,
 };

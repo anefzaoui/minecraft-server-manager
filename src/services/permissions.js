@@ -177,6 +177,7 @@ const CAPABILITY_INFO = {
     reach: [
       'POST /api/servers/:id/backups',
       'POST /api/servers/:id/backups/:backupId/restore',
+      'GET /api/servers/:id/backups/:backupId/version',
       'GET /api/backups/:backupId/download',
       'PATCH /api/backups/:backupId',
       'DELETE /api/backups/:backupId',
@@ -233,6 +234,8 @@ const CAPABILITY_INFO = {
       'GET /api/servers/:id/bedrock-port/suggest',
       'POST /api/servers/:id/icon',
       'POST /api/servers/:id/image/upgrade',
+      'GET /api/servers/:id/mcversion/options',
+      'POST /api/servers/:id/mcversion/check',
       'POST /api/servers/:id/mcversion/upgrade',
       'POST /api/servers/:id/loader-version',
       'POST /api/servers/:id/map/enable',

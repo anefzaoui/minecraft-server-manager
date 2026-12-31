@@ -135,7 +135,8 @@ const serverPatchSchema = z
       .optional(),
     tags: z.array(z.string().trim().min(1).max(24)).max(16).optional(),
     notes: z.string().max(8000).optional(),
-    mcVersion: z.string().trim().max(32).optional(),
+    // Blank would mean LATEST to the image, without anybody having picked it.
+    mcVersion: z.string().trim().min(1, 'Name a Minecraft version, or LATEST.').max(32).optional(),
     javaTag: z.string().max(16).optional(),
     heapMb: z.coerce.number().int().min(512).max(262144).optional(),
     containerMemoryMb: z.coerce.number().int().min(1024).max(524288).optional(),
@@ -179,15 +180,26 @@ for (const action of Object.keys(POWER_TITLES)) {
   );
 }
 
+/**
+ * Settings that decide the Minecraft version (the version itself, a build, a
+ * channel, the world) must not leave the world with an older one than its own.
+ */
+async function assertVersionFits(server, changes) {
+  if (changes.mcVersion === undefined && !changes.env) return { warning: '' };
+  const verdict = await require('../../services/versionChange').assertSettingsFit(server, changes);
+  if (changes.mcVersion && changes.mcVersion !== server.mc_version) {
+    await versionUpgrade.assertServerTypeHasBuild({ ...server, env: changes.env || server.env }, changes.mcVersion);
+  }
+  return verdict;
+}
+
 router.patch(
   '/servers/:id',
   requireCap('settings'),
   asyncHandler(async (req, res, next) => {
     const changes = serverPatchSchema.parse(req.body);
     requireAdminForOverrides(req, changes);
-    if (changes.mcVersion) {
-      await versionUpgrade.assertServerTypeHasBuild(requireServer(req.params.id), changes.mcVersion);
-    }
+    await assertVersionFits(requireServer(req.params.id), changes);
     if (
       changes.containerName !== undefined ||
       changes.networkName !== undefined ||
@@ -221,9 +233,7 @@ router.post(
   asyncHandler(async (req, res, next) => {
     const changes = serverPatchSchema.parse(req.body);
     requireAdminForOverrides(req, changes);
-    if (changes.mcVersion) {
-      await versionUpgrade.assertServerTypeHasBuild(requireServer(req.params.id), changes.mcVersion);
-    }
+    const { warning } = await assertVersionFits(requireServer(req.params.id), changes);
     if (
       changes.containerName !== undefined ||
       changes.networkName !== undefined ||
@@ -242,7 +252,7 @@ router.post(
       );
     }
     const preview = servers.summarizeServerChanges(req.params.id, changes);
-    res.json({ ok: true, ...preview });
+    res.json({ ok: true, ...preview, warning });
   })
 );
 
@@ -1495,8 +1505,42 @@ router.post(
   })
 );
 
+// The Change Version dialog (#132): what the server can move to, and, as a task
+// because it asks about every mod, what one of those versions would mean for it.
+const versionChange = require('../../services/versionChange');
+const mcTarget = z
+  .string()
+  .trim()
+  .regex(/^[\w.-]{1,32}$/, 'That is not a valid Minecraft version.');
+
+router.get(
+  '/servers/:id/mcversion/options',
+  requireCap('settings'),
+  asyncHandler(async (req, res) => {
+    res.json({ ok: true, ...(await versionChange.listChoices(requireServer(req.params.id))) });
+  })
+);
+
+router.post(
+  '/servers/:id/mcversion/check',
+  requireCap('settings'),
+  asyncHandler(async (req, res) => {
+    const { targetVersion } = z.object({ targetVersion: mcTarget }).parse(req.body);
+    const server = requireServer(req.params.id);
+    // Refused here rather than inside the task when there is no way to do it.
+    await versionChange.assertCanMove(server, targetVersion);
+    const taskId = tasks.run(
+      `Checking a Minecraft version for ${server.display_name}…`,
+      { serverId: server.id, actor: req.user.username },
+      (t) => versionChange.describeMove(server, targetVersion, t)
+    );
+    res.status(202).json({ ok: true, taskId });
+  })
+);
+
 // Standalone (non-modpack) Minecraft version / loader-build update, from a row
-// of the Updates page (which already knows the build variable, envKey).
+// of the Updates page (which already knows the build variable, envKey) or from
+// the Change Version dialog.
 
 router.post(
   '/servers/:id/mcversion/upgrade',
@@ -1504,11 +1548,7 @@ router.post(
   asyncHandler(async (req, res, next) => {
     const input = z
       .object({
-        targetVersion: z
-          .string()
-          .trim()
-          .regex(/^[\w.-]{1,32}$/)
-          .optional(),
+        targetVersion: mcTarget.optional(),
         targetLoaderBuild: z
           .string()
           .trim()
@@ -1523,9 +1563,10 @@ router.post(
       .parse(req.body);
     const server = requireServer(req.params.id);
     const actor = req.user.username;
+    const move = await versionUpgrade.planMove(server, input);
     let plan;
     try {
-      plan = versionUpgrade.assertUpgradable(server, input);
+      plan = versionUpgrade.assertUpgradable(server, input, move);
     } catch (err) {
       // Answered here rather than rethrown: the client needs the blocking mods
       // to show, and the shared JSON error handler carries only a message.
@@ -1536,7 +1577,7 @@ router.post(
         error: err.message,
         compat: {
           reason: verdict.reason,
-          targetVersion: input.targetVersion,
+          targetVersion: move?.installs || input.targetVersion,
           missing: verdict.missing,
           missingCount: verdict.missingCount,
           unknownCount: verdict.unknownCount,
@@ -1754,6 +1795,29 @@ router.post(
   })
 );
 
+/**
+ * The backup of a restore. It can be another server's, above all one kept from
+ * a deleted server: allowed to whoever manages the backups of both.
+ */
+function requireBackupFor(req) {
+  const backup = db.get('SELECT * FROM backups WHERE id = ?', req.params.backupId);
+  if (!backup || !permissions.can(req.user, backup.server_id, 'backups')) throw httpError(404, 'Backup not found.');
+  return backup;
+}
+
+// Which Minecraft version a backup's world is from, compared with this server's:
+// the restore dialog says what that means, and offers to set the server to it.
+router.get(
+  '/servers/:id/backups/:backupId/version',
+  requireCap('backups'),
+  asyncHandler(async (req, res) => {
+    const server = requireServer(req.params.id);
+    const backup = requireBackupFor(req);
+    const found = await require('../../services/restoreVersion').compareWithServer(server, backup);
+    res.json({ ok: true, ...found, canSet: !found.locked && permissions.can(req.user, server.id, 'settings') });
+  })
+);
+
 // Long operation - returns {ok, taskId}. Stops the server, takes a safety
 // backup, wipes the dir and extracts the archive.
 router.post(
@@ -1762,19 +1826,18 @@ router.post(
   asyncHandler((req, res, next) => {
     const server = requireServer(req.params.id);
     const actor = req.user.username;
-    const backupId = req.params.backupId;
-    // Another server's backup, above all one kept from a deleted server: allowed
-    // to whoever manages the backups of both.
-    const owner = db.get('SELECT server_id FROM backups WHERE id = ?', backupId);
-    if (!owner || !permissions.can(req.user, owner.server_id, 'backups')) {
-      throw httpError(404, 'Backup not found.');
+    const { id: backupId } = requireBackupFor(req);
+    const { setVersion } = z.object({ setVersion: z.boolean().optional().default(false) }).parse(req.body || {});
+    // The version is a setting, and managing backups doesn't include those.
+    if (setVersion && !permissions.can(req.user, server.id, 'settings')) {
+      throw httpError(403, "You can restore this backup, but you can't change this server's Minecraft version.");
     }
     const taskId = tasks.run(
       `Restoring backup on ${server.display_name}…`,
       { serverId: server.id, actor },
       async (t) => {
         t.step('Stopping server & taking a safety backup…');
-        await backups.restoreBackup(server.id, backupId, { actor, fromAnyServer: true });
+        await backups.restoreBackup(server.id, backupId, { actor, fromAnyServer: true, setVersion });
         return { ok: true };
       }
     );
@@ -3222,6 +3285,8 @@ const loaderVersions = require('../../services/loaderVersions');
 const MOD_LOADERS = ['fabric', 'forge', 'neoforge', 'quilt'];
 // Plugin servers report 'paper' as their loader; the browser strips it for
 // plugin searches server-side, but the schema must let it through.
+// Cleanroom has builds of its own, and runs the mods of Forge.
+const BUILD_LOADERS = [...MOD_LOADERS, 'cleanroom'];
 const BROWSER_LOADERS = [...MOD_LOADERS, 'paper'];
 const CONTENT_KINDS = ['mod', 'plugin', 'datapack', 'resourcepack'];
 
@@ -3230,7 +3295,7 @@ router.get(
   '/loaders/versions',
   asyncHandler(async (req, res, next) => {
     const { loader, mc } = z
-      .object({ loader: z.enum(MOD_LOADERS), mc: z.string().trim().max(32).optional() })
+      .object({ loader: z.enum(BUILD_LOADERS), mc: z.string().trim().max(32).optional() })
       .parse({ loader: req.query.loader, mc: req.query.mc || undefined });
     res.json({ ok: true, ...(await loaderVersions.getBuilds(loader, mc)) });
   })
@@ -3357,7 +3422,7 @@ const fromModsSchema = z
       .optional(),
     // 'paper' is accepted for the Auto-detect (solver) path, which can pick a
     // plugin loader; the browse UI only offers the four mod loaders.
-    loader: z.enum([...MOD_LOADERS, 'paper']),
+    loader: z.enum([...BUILD_LOADERS, 'paper']),
     mcVersion: z.string().trim().min(1).max(32),
     loaderVersion: z.string().trim().max(40).optional(),
     mods: z
@@ -3418,7 +3483,15 @@ router.post(
         { actor, start: false, onProgress: (s) => t.step(s) }
       );
       // Install mods BEFORE first boot so a loader server starts with them present.
-      const failed = [];
+      const failed =
+        type === 'CLEANROOM'
+          ? await require('../../services/cleanroom').installCompanions(server.id, {
+              actor,
+              step: (s) => t.step(s),
+              chosen: input.mods.map((m) => m.ref),
+            })
+          : [];
+      const companionsFailed = failed.length;
       for (let i = 0; i < input.mods.length; i += 1) {
         const m = input.mods[i];
         // With a versionId the build is pinned; without one (the solver path)
@@ -3453,12 +3526,23 @@ router.post(
           });
         }
       }
+      if (failed.length) {
+        // The wizard's message is gone with the page change, so the history keeps it.
+        const names = failed.map((entry) => entry.split(' (')[0]);
+        eventsService.recordEvent({
+          serverId: server.id,
+          actor,
+          type: 'mod-install-failed',
+          summary: `Not installed while the server was created: ${names.join(', ')}. You can add ${names.length === 1 ? 'it' : 'them'} on the Mods tab.`,
+          details: { failed },
+        });
+      }
       t.step('Starting server…');
       await servers.startServer(server.id, { actor });
       return {
         serverId: server.id,
         name: server.display_name,
-        installed: input.mods.length - failed.length,
+        installed: input.mods.length - (failed.length - companionsFailed),
         total: input.mods.length,
         failed,
       };
