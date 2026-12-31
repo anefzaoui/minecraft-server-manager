@@ -1,22 +1,20 @@
 ---
-// A few original pixel clouds drifting across a sky area. Pure CSS animation;
-// off under prefers-reduced-motion (handled globally).
+// One or two original pixel clouds drifting across a sky area. They keep to the
+// strip above the text, so none is ever behind it, also where they rest under
+// prefers-reduced-motion. Pure CSS.
 interface Props {
-  count?: number;
-  /** Keep clouds in the top part of the area (percent of height). */
-  band?: number;
+  count?: 1 | 2;
 }
-const { count = 4, band = 60 } = Astro.props;
-const clouds = Array.from({ length: count }, (_, i) => ({
-  top: `${4 + ((i * 37) % band)}%`,
-  duration: `${70 + i * 23}s`,
-  delay: `${-i * 19}s`,
-  scale: 1 + (i % 3) * 0.35,
-}));
+const { count = 2 } = Astro.props;
+// `px` is the size of one cloud pixel (the texture is 16x6), `at` how far across the sky it starts.
+const clouds = [
+  { px: 4, top: 4, at: 0.66, seconds: 110 },
+  { px: 6, top: 8, at: 0.3, seconds: 80 },
+].slice(0, count);
 ---
 
 <div class="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
   {clouds.map((c) => (
-    <span class="cloud" style={`top:${c.top};animation-duration:${c.duration};animation-delay:${c.delay};scale:${c.scale}`}></span>
+    <span class="cloud" style={`--at:${c.at};top:${c.top}px;width:${c.px * 16}px;height:${c.px * 6}px;animation-duration:${c.seconds}s;animation-delay:${-c.at * c.seconds}s`}></span>
   ))}
 </div>

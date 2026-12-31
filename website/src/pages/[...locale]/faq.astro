@@ -25,7 +25,7 @@ const jsonLd = faqLd(copy.faq.items);
       {copy.faq.items.map((f) => (
         <div class="panel">
           <dt class="display text-[1.5rem] text-ink">{f.q}</dt>
-          <dd class="mt-2 text-sm leading-relaxed text-ink-soft">
+          <dd class="mt-2 card-text text-ink-soft">
             {f.a}
             {f.pills && (
               <ul class="mt-3 flex flex-wrap gap-2" role="list">

@@ -2,13 +2,26 @@
    Hard pixel edges, bevelled stone buttons, inventory-slot panels, tiled block
    textures (public/textures, original art), an XP-bar divider, item-tooltip
    callouts, and a readable pixel typeface for headings. No gradients, no
-   rounded corners, no drop shadows. Light "overworld day" is the default;
-   <html data-theme="dark"> switches to night (same key as the docs shell). */
+   rounded corners, no drop shadows. Two themes, "overworld day" and night
+   (<html data-theme="dark">): the visitor's choice, else the system's, the same
+   as in the docs shell. */
 @import 'tailwindcss';
 @import './fonts.css';
 @import './vitrine-theme.css';
 
 @custom-variant dark (&:where(:root[data-theme='dark'] *));
+/* Where a comparison table is a stack of cards: below sm, and below lg for one
+   with a column per panel. */
+@custom-variant stacked {
+  @media (max-width: 39.99rem) {
+    @slot;
+  }
+  @media (max-width: 63.99rem) {
+    &:where(.data-table-wide, .data-table-wide *) {
+      @slot;
+    }
+  }
+}
 
 @theme {
   --color-grass-100: #d5f5c9;
@@ -25,8 +38,9 @@
   --color-redstone-400: #f87171;
   --color-redstone-700: #b02a2e;
 
-  --font-sans: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;
-  --font-display: 'Jersey 15', 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'IBM Plex Sans', 'IBM Plex Sans Fallback', ui-sans-serif, system-ui, sans-serif;
+  --font-pixel: 'Jersey 15', 'Jersey 15 Fallback', 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-pixel);
   --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* Semantic tokens, day values. */
@@ -41,16 +55,17 @@
   --color-outline: #1f1f1f;
   --color-ink: #1b1f23;
   --color-ink-soft: #3e444b;
-  --color-ink-faint: #5d656d;
-  --color-link: var(--color-diamond-700);
+  --color-ink-faint: #525a62;
+  --color-link: #185f63;
   --color-ok: var(--color-grass-700);
   --color-warn: var(--color-gold-700);
   --color-danger: var(--color-redstone-700);
   --color-on-sky: #10233a;
-  --color-btn: #7a7a7a;
+  /* White labels need 4.5:1 on both: 5.1 and 6.4. */
+  --color-btn: #6e6e6e;
   --color-btn-hi: #b0b0b0;
   --color-btn-lo: #3f3f3f;
-  --color-btn-hover: #8b8b8b;
+  --color-btn-hover: #5f5f5f;
   --color-well: #2f3237;
   --color-well-hi: #6b6f75;
   --color-well-lo: #0e0f11;
@@ -61,7 +76,11 @@
   --color-sign-ink: #3b2a14;
 }
 
+:root {
+  color-scheme: light;
+}
 :root[data-theme='dark'] {
+  color-scheme: dark;
   --color-sky: #122662;
   --color-canvas: #1c1f24;
   --color-panel: #3a3d42;
@@ -93,6 +112,33 @@
   --color-sign-ink: #2a1c0c;
 }
 
+/* The pixel face has no letters for these languages (for Vietnamese only some), so a
+   title would mix two faces, often within one word. There the display text is the body
+   face in semibold throughout. Brand pills and the site's name stay in pixels. */
+:root {
+  --display-weight: 400;
+  --title-size: clamp(2rem, 0.5rem + 8vw, 3rem);
+}
+:root:is(
+  :lang(ru),
+  :lang(uk),
+  :lang(el),
+  :lang(ar),
+  :lang(fa),
+  :lang(he),
+  :lang(hi),
+  :lang(ja),
+  :lang(ko),
+  :lang(th),
+  :lang(vi),
+  :lang(zh)
+) {
+  --font-display: var(--font-sans);
+  --display-weight: 600;
+  /* The body face is a fifth wider, and these words are long. */
+  --title-size: clamp(1.75rem, 0.5rem + 7vw, 3rem);
+}
+
 @layer base {
   html {
     background: var(--color-canvas);
@@ -105,6 +151,7 @@
     background: var(--color-canvas);
     min-height: 100dvh;
     overflow-x: clip;
+    overflow-wrap: break-word;
   }
   :where(.grid, .flex) > * {
     min-width: 0;
@@ -114,7 +161,7 @@
     height: auto;
   }
   ::selection {
-    background: var(--color-grass-500);
+    background: var(--color-grass-600);
     color: #fff;
   }
   :focus-visible {
@@ -127,13 +174,25 @@
   h3,
   .display {
     font-family: var(--font-display);
-    font-weight: 400;
+    font-weight: var(--display-weight);
     line-height: 1.05;
     letter-spacing: 0.01em;
     text-wrap: balance;
   }
+  /* Titles follow the screen up to their full size, and a word longer than the
+     line is hyphenated (or, where the browser has no rules for the language,
+     broken): the page clips what sticks out, so it could not be scrolled to. */
   h1 {
-    font-size: 3rem;
+    font-size: var(--title-size);
+  }
+  @media (max-width: 39.99rem) {
+    h1,
+    h2,
+    h3,
+    .display {
+      hyphens: auto;
+      hyphenate-limit-chars: 12 5 5;
+    }
   }
   h2 {
     font-size: 2.125rem;
@@ -203,7 +262,8 @@
   .tex-stone {
     background-image: url('/textures/stone.png');
   }
-  .tex-deep-stone {
+  .tex-deep-stone,
+  :root[data-theme='dark'] .tex-stone {
     background-image: url('/textures/deep-stone.png');
   }
   .tex-planks {
@@ -278,7 +338,7 @@
     color: #ffffff;
     text-shadow: 1px 1px 0 var(--color-btn-lo);
     font-family: var(--font-display);
-    font-weight: 400;
+    font-weight: var(--display-weight);
     font-size: 1.25rem;
     line-height: 1;
     text-decoration: none;
@@ -296,17 +356,19 @@
     border-color: var(--color-btn-lo) var(--color-btn-hi) var(--color-btn-hi) var(--color-btn-lo);
     transform: translateY(1px);
   }
+  /* The body is grass-600 and hover goes darker, never lighter: white on
+     grass-500 is 2.8:1, on grass-600 4.7:1. The bevel keeps it bright. */
   .btn-primary {
-    background: var(--color-grass-500);
-    border-color: var(--color-grass-300) var(--color-grass-700) var(--color-grass-700) var(--color-grass-300);
-    box-shadow: 0 0 0 2px var(--color-grass-900);
-    text-shadow: 1px 1px 0 var(--color-grass-700);
+    background: var(--color-grass-600);
+    border-color: var(--color-grass-300) var(--color-grass-900) var(--color-grass-900) var(--color-grass-300);
+    box-shadow: 0 0 0 2px var(--color-outline);
+    text-shadow: 1px 1px 0 var(--color-grass-900);
   }
   .btn-primary:hover {
-    background: var(--color-grass-400);
+    background: var(--color-grass-700);
   }
   .btn-primary:active {
-    border-color: var(--color-grass-700) var(--color-grass-300) var(--color-grass-300) var(--color-grass-700);
+    border-color: var(--color-grass-900) var(--color-grass-300) var(--color-grass-300) var(--color-grass-900);
   }
   .btn-sm {
     min-height: 2.25rem;
@@ -335,8 +397,18 @@
   }
   .tip-title {
     font-family: var(--font-display);
+    font-weight: var(--display-weight);
     color: #c9b3ff;
     font-size: 1.05rem;
+  }
+
+  /* The text of a card: full size where it is read on a phone. */
+  .card-text {
+    font-size: 1rem;
+    line-height: 1.625;
+    @variant sm {
+      font-size: 0.9375rem;
+    }
   }
 
   /* Card grid without orphans: 1 column, 2 from sm, 3 from lg. At lg the grid is
@@ -344,6 +416,7 @@
      and a last row of one or two cards splits the full width. */
   .cards {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 1rem;
   }
   @media (min-width: 40rem) {
@@ -384,7 +457,7 @@
   }
   .data-table thead th {
     font-family: var(--font-display);
-    font-weight: 400;
+    font-weight: var(--display-weight);
     font-size: 1.3rem;
     background: var(--color-well);
     color: var(--color-well-ink);
@@ -400,30 +473,50 @@
   .data-table td:nth-child(2) {
     background: color-mix(in srgb, var(--color-grass-500) 12%, transparent);
   }
-  @media (max-width: 39.99rem) {
-    .data-table thead {
+  .data-table thead {
+    @variant stacked {
       display: none;
     }
-    .data-table tr {
+  }
+  .data-table tr {
+    @variant stacked {
       display: block;
       border-bottom: 2px solid var(--color-panel-lo);
       padding: 0.5rem 0;
     }
-    .data-table :is(th, td) {
+  }
+  .data-table :is(th, td) {
+    @variant stacked {
       display: block;
       width: auto;
       border: 0;
       padding: 0.25rem 0.5rem;
     }
-    /* The desktop label column is 22% wide; a stacked card's label takes the full row. */
-    .data-table tbody th {
+  }
+  /* The desktop label column is 22% wide; a stacked card's label takes the full row. */
+  .data-table tbody th {
+    @variant stacked {
       width: auto;
       padding-block: 0.5rem 0.25rem;
     }
-    .data-table td::before {
-      content: attr(data-th) ': ';
-      font-weight: 600;
-      color: var(--color-ink);
+  }
+  .data-table td {
+    @variant stacked {
+      &::before {
+        content: attr(data-th) ': ';
+        font-weight: 600;
+        color: var(--color-ink);
+      }
+    }
+  }
+  /* Between sm and lg a stacked card has room for two panels side by side. */
+  @media (min-width: 40rem) and (max-width: 63.99rem) {
+    .data-table-wide tbody tr {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+    }
+    .data-table-wide tbody th {
+      grid-column: 1 / -1;
     }
   }
 
@@ -526,6 +619,7 @@
     color: #ffffff;
     text-shadow: 1px 1px 0 var(--color-btn-lo);
     font-family: var(--font-display);
+    font-weight: var(--display-weight);
     font-size: 1.1rem;
     cursor: pointer;
   }
@@ -559,7 +653,7 @@
   .hotbar {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem;
+    gap: 0.75rem;
   }
   .tab-label {
     display: inline-flex;
@@ -567,13 +661,14 @@
     gap: 0.5rem;
     min-height: 3rem;
     padding: 0.5rem 0.875rem;
-    background: var(--color-slot);
+    background: var(--color-btn);
     border: 2px solid;
     border-color: var(--color-slot-lo) var(--color-slot-hi) var(--color-slot-hi) var(--color-slot-lo);
     box-shadow: 0 0 0 2px var(--color-outline);
     color: #ffffff;
     text-shadow: 1px 1px 0 var(--color-slot-lo);
     font-family: var(--font-display);
+    font-weight: var(--display-weight);
     font-size: 1.25rem;
     cursor: pointer;
   }
@@ -585,7 +680,7 @@
     font-size: 1.1rem;
   }
   .tab-label:hover {
-    filter: brightness(1.1);
+    background: var(--color-btn-hover);
   }
   .tab-panel {
     display: none;
@@ -606,9 +701,14 @@
   .tabs > input:nth-of-type(4):checked ~ .tab-panels > .tab-panel:nth-of-type(4) {
     display: block;
   }
-  .tabs > input:focus-visible ~ .hotbar {
-    outline: 3px solid #ffffff;
-    outline-offset: 6px;
+  /* Keyboard focus rings the choice itself, outside the white frame of the selected
+     one, in the ink colour: the panel is light by day and dark by night. */
+  .tabs > input:nth-of-type(1):focus-visible ~ .hotbar > [for$='-1'],
+  .tabs > input:nth-of-type(2):focus-visible ~ .hotbar > [for$='-2'],
+  .tabs > input:nth-of-type(3):focus-visible ~ .hotbar > [for$='-3'],
+  .tabs > input:nth-of-type(4):focus-visible ~ .hotbar > [for$='-4'] {
+    outline: 3px solid var(--color-ink);
+    outline-offset: 8px;
   }
   .step-badge {
     display: inline-flex;
@@ -616,13 +716,13 @@
     justify-content: center;
     width: 2rem;
     height: 2rem;
-    background: var(--color-grass-500);
+    background: var(--color-grass-600);
     border: 2px solid;
-    border-color: var(--color-grass-300) var(--color-grass-700) var(--color-grass-700) var(--color-grass-300);
-    box-shadow: 0 0 0 2px var(--color-grass-900);
+    border-color: var(--color-grass-300) var(--color-grass-900) var(--color-grass-900) var(--color-grass-300);
+    box-shadow: 0 0 0 2px var(--color-outline);
     color: #fff;
-    text-shadow: 1px 1px 0 var(--color-grass-700);
-    font-family: var(--font-display);
+    text-shadow: 1px 1px 0 var(--color-grass-900);
+    font-family: var(--font-pixel);
     font-size: 1.3rem;
     flex-shrink: 0;
   }
@@ -630,13 +730,14 @@
   /* Drifting pixel clouds. */
   .cloud {
     position: absolute;
-    width: 96px;
-    height: 36px;
-    background: url('/textures/cloud.png') no-repeat 0 0 / 96px 36px;
+    background: url('/textures/cloud.png') no-repeat 0 0 / 100% 100%;
     image-rendering: pixelated;
     opacity: 0.95;
     animation: drift linear infinite;
     pointer-events: none;
+    @media (prefers-reduced-motion: reduce) {
+      inset-inline-start: calc(var(--at) * 100%);
+    }
   }
   @keyframes drift {
     from {
@@ -648,6 +749,15 @@
   }
   [dir='rtl'] .cloud {
     animation-direction: reverse;
+  }
+  /* Night: a white cloud would outshine the white text next to it, so on every sky
+     (home, page headers, 404) the clouds go translucent and the title and intro get
+     a hard shadow. */
+  :root[data-theme='dark'] .cloud {
+    opacity: 0.25;
+  }
+  :root[data-theme='dark'] :is(.sky, .hero) :is(h1, .lead) {
+    text-shadow: 2px 2px 0 #050a18;
   }
 
   .prose-soft :where(p, li) {
@@ -661,7 +771,7 @@
   .prose-soft :where(code) {
     font-family: var(--font-mono);
     font-size: 0.9em;
-    background: var(--color-slot);
+    background: var(--color-btn);
     color: #fff;
     padding: 0.05em 0.35em;
   }
@@ -694,7 +804,7 @@
     border: 2px solid;
     border-color: var(--color-well-lo) var(--color-well-hi) var(--color-well-hi) var(--color-well-lo);
     color: var(--color-well-ink);
-    font-family: var(--font-display);
+    font-family: var(--font-pixel);
     font-size: 1.2rem;
     line-height: 1;
     padding: 0.375rem 0.625rem 0.375rem 0.5rem;
@@ -705,16 +815,19 @@
     padding: 0.25rem 0.5rem 0.25rem 0.375rem;
     gap: 0.375rem;
   }
-  /* Large pills are medium on phones, so a band of them wraps two or three to a
+  /* Large pills are small on phones, so a band of them wraps two or three to a
      row instead of one per line. */
+  .pill {
+    white-space: normal;
+  }
   .pill-lg {
-    font-size: 1.2rem;
-    padding: 0.375rem 0.625rem 0.375rem 0.5rem;
-    gap: 0.5rem;
+    font-size: 1.05rem;
+    padding: 0.25rem 0.5rem 0.25rem 0.375rem;
+    gap: 0.375rem;
   }
   .pill-lg :is(.pill-logo, .pill-icon) {
-    width: 28px !important;
-    height: 28px !important;
+    width: 20px !important;
+    height: 20px !important;
   }
   @media (min-width: 40rem) {
     .pill-lg {
@@ -771,13 +884,15 @@
     display: inline-flex;
     align-items: center;
     height: 4rem;
-    padding: 0 0.75rem;
+    padding: 0 0.5rem;
     color: #ffffff;
     text-shadow: 2px 2px 0 #0e0805;
     font-family: var(--font-display);
+    font-weight: var(--display-weight);
     font-size: 1.35rem;
     line-height: 1;
     text-decoration: none;
+    white-space: nowrap;
   }
   .nav-link:hover {
     color: var(--color-gold-400);
@@ -816,6 +931,8 @@
     box-shadow: inset 0 -3px 0 0 #3a2a18;
   }
   .brand-lockup {
+    font-family: var(--font-pixel);
+    font-weight: 400;
     color: #ffffff;
     text-shadow: 2px 2px 0 #0e0805;
   }

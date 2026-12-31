@@ -1,0 +1,12 @@
+---
+// The two faces every page starts with, plus the letters of a language that has
+// its own file, asked for before the stylesheet names them.
+interface Props {
+  locale: string;
+}
+const { locale } = Astro.props;
+const script = { ru: 'cyrillic', uk: 'cyrillic', el: 'greek' }[locale];
+const files = ['IBMPlexSans-latin', 'Jersey15-latin', ...(script ? [`IBMPlexSans-${script}`] : [])];
+---
+
+{files.map((f) => <link rel="preload" href={`/fonts/${f}.woff2`} as="font" type="font/woff2" crossorigin />)}

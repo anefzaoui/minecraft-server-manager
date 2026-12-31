@@ -7,8 +7,11 @@
 @import './vitrine-theme.css';
 
 :root {
-  --sl-font: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;
-  --pixel-font: 'Jersey 15', 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;
+  --sl-font: 'IBM Plex Sans', 'IBM Plex Sans Fallback', ui-sans-serif, system-ui, sans-serif;
+  --pixel-font: 'Jersey 15', 'Jersey 15 Fallback', 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;
+  --display-font: var(--pixel-font);
+  --display-weight: 400;
+  --title-size: clamp(2rem, 0.5rem + 8vw, 3rem);
   --sl-color-accent-low: #1e461b;
   --sl-color-accent: #4fae32;
   --sl-color-accent-high: #aeea99;
@@ -35,7 +38,7 @@
   --sl-color-white: #1b1f23;
   --sl-color-gray-1: #33383e;
   --sl-color-gray-2: #464d55;
-  --sl-color-gray-3: #6a747f;
+  --sl-color-gray-3: #5d666f;
   --sl-color-gray-4: #b1b8bf;
   --sl-color-gray-5: #d3d7db;
   --sl-color-gray-6: #eeece4;
@@ -64,6 +67,15 @@ header.header site-search button {
   background: #1b1f23;
   color: #cfd3d8;
 }
+/* The bar is dark in both themes, so what sits on it can't take the theme's ink:
+   the search shortcut, and on phones the name of the section being read. */
+header.header site-search kbd {
+  background: #33383e;
+  color: #f4f5f6;
+}
+mobile-starlight-toc .display-current {
+  color: #f4f5f6;
+}
 header.header :is(starlight-theme-select, starlight-lang-select) select {
   color: #ffffff;
 }
@@ -87,6 +99,18 @@ header.header :is(starlight-theme-select, starlight-lang-select) option {
   height: 1.75rem;
   image-rendering: pixelated;
 }
+/* Like the marketing pages: the short name where the full one doesn't fit. */
+.site-title-pixel .short {
+  display: none;
+}
+@media (max-width: 29.99rem) {
+  .site-title-pixel .full {
+    display: none;
+  }
+  .site-title-pixel .short {
+    display: inline;
+  }
+}
 .docs-nav {
   display: none;
   gap: 0.25rem;
@@ -98,7 +122,8 @@ header.header :is(starlight-theme-select, starlight-lang-select) option {
   }
 }
 .docs-nav a {
-  font-family: var(--pixel-font);
+  font-family: var(--display-font);
+  font-weight: var(--display-weight);
   font-size: 1.3rem;
   line-height: 1;
   color: #ffffff;
@@ -110,16 +135,38 @@ header.header :is(starlight-theme-select, starlight-lang-select) option {
   color: #f0b42f;
 }
 
+/* Languages the pixel face can't write get the body face in semibold, like the
+   marketing pages (site.css). */
+:root:is(
+  :lang(ru),
+  :lang(uk),
+  :lang(el),
+  :lang(ar),
+  :lang(fa),
+  :lang(he),
+  :lang(hi),
+  :lang(ja),
+  :lang(ko),
+  :lang(th),
+  :lang(vi),
+  :lang(zh)
+) {
+  --display-font: var(--sl-font);
+  --display-weight: 600;
+  --title-size: clamp(1.75rem, 0.5rem + 7vw, 3rem);
+}
+
 /* Pixel headings. */
 h1#_top,
 .sl-markdown-content :is(h2, h3, h4) {
-  font-family: var(--pixel-font);
-  font-weight: 400;
+  font-family: var(--display-font);
+  font-weight: var(--display-weight);
   letter-spacing: 0.01em;
   line-height: 1.05;
 }
 h1#_top {
-  font-size: 3rem;
+  font-size: var(--title-size);
+  overflow-wrap: break-word;
 }
 .sl-markdown-content h2 {
   font-size: 2.25rem;
@@ -134,18 +181,18 @@ h1#_top {
 /* Sidebar: group labels in the pixel face; the current page is the green button. */
 nav.sidebar .group-label .large,
 nav.sidebar .large {
-  font-family: var(--pixel-font);
-  font-weight: 400;
+  font-family: var(--display-font);
+  font-weight: var(--display-weight);
   font-size: 1.35rem;
 }
 nav.sidebar a[aria-current='page'] {
-  background: #4fae32;
+  background: #2f8520;
   color: #ffffff;
   border: 2px solid;
-  border-color: #7fd965 #27661d #27661d #7fd965;
-  box-shadow: 0 0 0 2px #1e461b;
+  border-color: #7fd965 #1e461b #1e461b #7fd965;
+  box-shadow: 0 0 0 2px var(--frame-outline);
   border-radius: 0;
-  text-shadow: 1px 1px 0 #27661d;
+  text-shadow: 1px 1px 0 #1e461b;
   font-weight: 600;
 }
 
@@ -175,7 +222,8 @@ nav.sidebar a[aria-current='page'] {
   box-shadow: 0 0 0 2px var(--frame-outline);
 }
 .pagination-links a .link-title {
-  font-family: var(--pixel-font);
+  font-family: var(--display-font);
+  font-weight: var(--display-weight);
   font-size: 1.4rem;
 }
 

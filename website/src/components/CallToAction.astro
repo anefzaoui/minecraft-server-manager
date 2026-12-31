@@ -1,0 +1,29 @@
+---
+// The closing call to action: a title, one line, and the way on (install first,
+// docs second). Landing pages bring their own words; the home page uses the
+// server hub's.
+import Section from './Section.astro';
+import Icon from './Icon.astro';
+import { getCopy } from '../i18n/index.js';
+import { href } from '../lib/routes.js';
+interface Props {
+  locale: string;
+  title: string;
+  body: string;
+}
+const { locale, title, body } = Astro.props;
+const ui = getCopy(locale).landing;
+---
+
+<Section class="pt-0">
+  <div class="panel flex flex-col gap-5 lg:flex-row lg:items-center">
+    <div class="flex-1">
+      <h2>{title}</h2>
+      <p class="mt-2 text-ink-soft">{body}</p>
+    </div>
+    <div class="flex flex-wrap gap-3">
+      <a class="btn btn-primary" href={href(locale, '/install/')}><Icon name="play" size={16} />{ui.install}</a>
+      <a class="btn" href={href(locale, '/docs/')}>{ui.docs}</a>
+    </div>
+  </div>
+</Section>

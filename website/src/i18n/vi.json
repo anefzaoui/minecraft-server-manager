@@ -37,7 +37,7 @@
     "subtitle": "Minecraft Server Manager biến Docker thành một ngôi nhà ấm cúng cho các máy chủ của bạn: các gói mod được ghim, sao lưu chỉ bằng một cú nhấp chuột, lịch trình, bản đồ trực tiếp, số liệu thống kê người chơi và bảng điều khiển nói tiếng Anh thông thường. Không hóa đơn, không khóa, toàn bộ bảng điều khiển của bạn trong một thư mục.",
     "primary": "Bắt đầu trong vài phút",
     "secondary": "Khám phá các tính năng",
-    "pills": ["MIT licensed", "Zero paid services", "Self-hosted"],
+    "facts": ["MIT licensed", "Zero paid services", "Self-hosted"],
     "scroll": "Xem hướng dẫn",
     "shotCaption": "Bảng điều khiển thực tế: bảng điều khiển của nó với sáu máy chủ ví dụ, trong chủ đề tối."
   },

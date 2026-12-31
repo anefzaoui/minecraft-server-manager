@@ -37,7 +37,7 @@
     "subtitle": "Minecraft Server Manager 將 Docker 變成您伺服器的溫馨家園：可釘選的模組包、一鍵備份、排程、即時地圖、玩家統計數據，以及一個易於理解的控制台。沒有帳單，沒有鎖定，整個面板都在一個資料夾中。",
     "primary": "幾分鐘內開始使用",
     "secondary": "探索功能",
-    "pills": ["MIT licensed", "Zero paid services", "Self-hosted"],
+    "facts": ["MIT licensed", "Zero paid services", "Self-hosted"],
     "scroll": "查看教學",
     "shotCaption": "真實的面板：其儀表板，顯示六個範例伺服器，採用暗色主題。"
   },

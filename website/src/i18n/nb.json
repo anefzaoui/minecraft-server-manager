@@ -37,7 +37,7 @@
     "subtitle": "Minecraft Server Manager gjør Docker til et koselig hjem for serverne dine: modpacks som forblir festet, en-klikks sikkerhetskopiering, tidsplaner, et live kart, spillerstatistikk og en konsoll som snakker et enkelt språk. Ingen regninger, ingen binding, hele panelet ditt i én mappe.",
     "primary": "Kom i gang på minutter",
     "secondary": "Utforsk funksjonene",
-    "pills": ["MIT licensed", "Zero paid services", "Self-hosted"],
+    "facts": ["MIT licensed", "Zero paid services", "Self-hosted"],
     "scroll": "Se veiledningen",
     "shotCaption": "Det ekte panelet: dashbordet med seks eksempelserevere, i mørkt tema."
   },

@@ -37,7 +37,7 @@
     "subtitle": "Minecraft Server Manager는 Docker를 서버를 위한 아늑한 공간으로 바꿔줍니다. 모드팩 고정, 원클릭 백업, 예약 작업, 실시간 지도, 플레이어 통계, 그리고 이해하기 쉬운 콘솔까지 제공합니다. 비용 부담 없이, 종속성 없이, 모든 패널을 하나의 폴더에서 관리할 수 있습니다.",
     "primary": "몇 분 안에 시작하기",
     "secondary": "기능 살펴보기",
-    "pills": ["MIT licensed", "Zero paid services", "Self-hosted"],
+    "facts": ["MIT licensed", "Zero paid services", "Self-hosted"],
     "scroll": "튜토리얼 보기",
     "shotCaption": "실제 패널: 다크 테마의 대시보드와 여섯 개의 예시 서버."
   },
