@@ -50,7 +50,7 @@ module.exports = [
     key: 'memory',
     scope: 'docker',
     label: 'Container memory limit',
-    help: 'The hard memory limit Docker enforces on the whole container. Keep it 25 to 50 percent above the Java heap: Java needs extra room beyond the heap, and if the server reaches this limit it is stopped instantly for running out of memory.',
+    help: 'The hard memory limit Docker enforces on the whole container. Keep it 25 to 50 percent above the Java heap, and at least 1 GB above it: Java needs extra room beyond the heap, and if the server reaches this limit it is stopped instantly for running out of memory.',
     type: 'size-mb',
     unit: 'MB',
     default: 6144,

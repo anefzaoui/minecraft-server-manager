@@ -102,7 +102,7 @@
           <div>
             <label class="label" for="dflt-container">Container limit (MB)</label>
             <input class="input" id="dflt-container" type="number" inputmode="numeric" value="{{defaults.containerMemoryMb}}" data-default="{{defaultsBase.containerMemoryMb}}">
-            <p class="help">Usually 50% above the heap. Ignored when the wizard sets its own.</p>
+            <p class="help">Usually 50% above the heap, and at least 1 GB above it. The wizard works out its own from the heap you pick.</p>
           </div>
           <div>
             <label class="label" for="dflt-cpus">CPU cores</label>

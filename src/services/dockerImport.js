@@ -25,6 +25,7 @@ const { serializeError } = require('../utils/logSanitize');
 const { usableForBedrock } = require('../utils/bedrockPort');
 const { extractTarStream, SKIP } = require('../utils/tarStream');
 const { MAX_EXTRACT_BYTES } = require('../utils/zip');
+const { containerLimitFor } = require('../utils/memoryRoom');
 const httpError = require('../utils/httpError');
 const { parseMemMb } = require('./jvm');
 const { unpinnedPackSelectors } = require('./packPins');
@@ -275,7 +276,7 @@ function memoryOf(info, env) {
   if (!heapMb) heapMb = limitMb ? Math.round((limitMb * (percent ? Number(percent[1]) : 75)) / 100) : null;
   const guessed = !heapMb;
   heapMb = Math.min(262144, Math.max(512, heapMb || settings.getDefaults().heapMb));
-  const containerMemoryMb = limitMb > heapMb ? limitMb : Math.max(1024, Math.ceil((heapMb * 1.5) / 512) * 512);
+  const containerMemoryMb = limitMb > heapMb ? limitMb : containerLimitFor(heapMb);
   const { NanoCpus, CpuQuota, CpuPeriod } = info.HostConfig;
   const cpus = NanoCpus ? NanoCpus / 1e9 : CpuQuota > 0 ? CpuQuota / (CpuPeriod || 100000) : 0;
   return { heapMb, containerMemoryMb, cpus: Math.min(128, Math.round(cpus * 100) / 100), limitMb, guessed };

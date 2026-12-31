@@ -79,7 +79,8 @@ test('a partial override layers over the built-ins and persists', async () => {
   assert.equal(res.json.defaults.quotaWarnPct, 60);
   // Untouched fields keep the built-in values.
   assert.equal(res.json.defaults.diskQuotaGb, config.defaults.diskQuotaGb);
-  assert.equal(res.json.defaults.containerMemoryMb, config.defaults.containerMemoryMb);
+  // The limit follows a heap that was saved without one, or it could be as small as the heap itself.
+  assert.equal(res.json.defaults.containerMemoryMb, 9216);
   assert.equal(settings.getDefaults().heapMb, 6144);
 
   const read = await app.req('GET', '/api/settings/defaults', { cookie });

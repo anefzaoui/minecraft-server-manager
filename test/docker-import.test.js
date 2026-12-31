@@ -244,6 +244,13 @@ test('says so when Docker does not answer', async () => {
   assert.doesNotMatch(r.json.error, /pipe/);
 });
 
+test('a container without a memory limit gets 1 GB beside a small heap, and its own limit stays', async () => {
+  add(1, { env: ['MEMORY=1G'] });
+  assert.equal((await get(`/${hex(1)}`)).json.container.memory.containerMemoryMb, 2048);
+  add(1, { env: ['MEMORY=1G'], host: { Memory: 1536 * 1024 ** 2 } });
+  assert.equal((await get(`/${hex(1)}`)).json.container.memory.containerMemoryMb, 1536);
+});
+
 test('the preview takes over type, version, memory, and settings, and hides secrets', async () => {
   add(1, {
     name: 'smp',

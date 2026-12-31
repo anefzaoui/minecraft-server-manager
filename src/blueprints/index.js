@@ -14,6 +14,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { ZipArchive } = require('archiver');
 const { extractZip, readZipIndex } = require('../utils/zip');
+const { blueprintLimit } = require('../utils/memoryRoom');
 const { nanoid } = require('nanoid');
 const { z } = require('zod');
 const db = require('../db');
@@ -384,7 +385,8 @@ async function importBlueprint(zipRef, overrides = {}, { actor = 'system', onPro
       javaTag: manifest.config.javaTag,
       env,
       heapMb: o.heapMb ?? manifest.resources.heapMb,
-      containerMemoryMb: o.containerMemoryMb ?? manifest.resources.containerMemoryMb,
+      // Another heap than the blueprint's gets a limit that fits it.
+      containerMemoryMb: o.containerMemoryMb ?? (o.heapMb ? undefined : blueprintLimit(manifest.resources)),
       cpus: o.cpus ?? manifest.resources.cpus,
       diskQuotaGb: o.diskQuotaGb ?? manifest.resources.diskQuotaGb,
       updatePolicy: manifest.resources.updatePolicy,

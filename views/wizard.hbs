@@ -282,7 +282,7 @@
         <input type="range" min="1024" max="16384" step="512" value="{{defaults.heapMb}}" class="msm-range flex-1" id="wz-ram" data-out="wz-ram-out" data-unit=" MB">
         <span class="w-24 text-right font-mono text-sm" id="wz-ram-out">{{defaults.heapMb}} MB</span>
       </div>
-      <p class="help">The container's memory limit is set automatically, 50% above the heap.</p>
+      <p class="help">The container's memory limit is set automatically: 50% above the heap, and at least 1 GB above it.</p>
     </div>
     <div class="mt-4">
       <label class="label">Disk quota</label>

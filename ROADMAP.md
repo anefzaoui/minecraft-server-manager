@@ -102,6 +102,7 @@ request for it is reviewed, verified on a real panel and merged.
 - ✅ Mods and plugins have an update policy of their own, with a backup and the old files back when a server doesn't come up
   ([#160](https://github.com/anefzaoui/minecraft-server-manager/issues/160))
 - ✅ Files you changed in a modpack survive its updates, and you see which of them the new version changes too
+- ✅ A new server gets at least 1 GB of memory beside its Java heap, so a small one no longer runs out of memory at its first start
 
 ## Released
 
