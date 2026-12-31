@@ -1250,6 +1250,64 @@
       display: flex;
     }
   }
+  /* A server's tab with World Controls beside it (xl), or below it. The rail folds to a
+     strip, which only a script can open again. */
+  .wc-page {
+    @apply grid items-start gap-4;
+  }
+  .wc-fold {
+    @apply hidden;
+  }
+  @media (width >= 80rem) {
+    .wc-page {
+      grid-template-columns: minmax(0, 1fr) 300px;
+      transition: grid-template-columns 0.2s ease;
+    }
+    .wc-aside {
+      @apply relative min-w-0;
+    }
+  }
+  @media (width >= 80rem) and (scripting: enabled) {
+    .wc-aside {
+      overflow-x: clip;
+      overflow-clip-margin: 4px;
+    }
+    .wc-aside > #wc-rail {
+      width: 300px; /* its chips keep their places while the column moves */
+    }
+    .wc-fold {
+      @apply absolute right-2 top-2.5 z-1 grid size-8 cursor-pointer place-items-center rounded-sm text-ink-faint transition-colors
+        hover:bg-raised hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-diamond-400;
+    }
+    .wc-fold-shut {
+      display: none;
+    }
+    .wc-fold-name {
+      @apply sr-only;
+    }
+    [data-rail='folded'] {
+      &.wc-page {
+        grid-template-columns: minmax(0, 1fr) 2.75rem;
+      }
+      & > .wc-aside {
+        @apply sticky top-20;
+      }
+      & #wc-rail,
+      & .wc-fold-open {
+        display: none;
+      }
+      & .wc-fold-shut {
+        display: block;
+      }
+      & .wc-fold {
+        @apply static flex h-auto w-full flex-col items-center gap-3 border border-line bg-surface py-3 text-ink-soft hover:text-ink;
+      }
+      & .wc-fold-name {
+        @apply not-sr-only text-xs font-medium;
+        writing-mode: vertical-rl;
+      }
+    }
+  }
   .dt-foot {
     @apply flex flex-wrap items-center justify-between gap-2 p-3 text-xs text-ink-faint;
   }

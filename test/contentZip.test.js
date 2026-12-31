@@ -271,6 +271,33 @@ test('importForServer installs a jar zip with metadata identities (registries do
   }
 });
 
+test('a damaged jar in a bulk zip is named, and the others are installed', async () => {
+  const sid = app.seedServer('srv_zipdamaged');
+  db.run("UPDATE servers SET type = 'FABRIC', mc_version = '1.20.1' WHERE id = ?", sid);
+  const { jarBuffer } = require('./helpers/zipfix');
+  const jar = (id) => jarBuffer({ 'fabric.mod.json': JSON.stringify({ id, name: id, version: '1.0' }) });
+  const zip = await tempZip('damaged.zip', {
+    'cut.jar': (await jar('cut')).subarray(0, 90),
+    'whole.jar': await jar('whole'),
+  });
+  globalThis.fetch = (input) =>
+    String(input.url || input).startsWith('http://127.0.0.1') ? realFetch(input) : Promise.reject(new Error('down'));
+  try {
+    const report = await contentZip.importForServer(sid, zip, { actor: 'tester' });
+    assert.deepEqual(
+      report.installed.map((i) => i.filename),
+      ['whole.jar']
+    );
+    assert.deepEqual(report.failed, [
+      { name: 'cut.jar', reason: 'The file is damaged or was cut off. Download it again.' },
+    ]);
+    assert.ok(!fs.existsSync(dataPath('servers', sid, 'mods', 'cut.jar')));
+    assert.equal(db.get("SELECT COUNT(*) AS n FROM library_files WHERE filename = 'cut.jar'").n, 0);
+  } finally {
+    unstub();
+  }
+});
+
 test('importForServer default (no selections) skips wrong-fit jars per the documented contract', async () => {
   const sid = app.seedServer('srv_zipdefault');
   db.run("UPDATE servers SET type = 'PAPER', mc_version = '1.20.1' WHERE id = ?", sid);

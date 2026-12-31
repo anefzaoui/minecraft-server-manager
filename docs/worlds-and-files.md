@@ -98,3 +98,9 @@ The panel names what it left out when the copy is done, and in the server's hist
 The **Mods** tab lists every mod, plugin, and datapack in one table. Search it by name or file, sort it by any column, and press a chip above it to see only the disabled ones, the pinned ones, or the ones with an update. **Enable** or **Disable** and the update arrow are on each row, and the **⋯** menu holds the rest: ignore an update, pin, revert, and delete. Jar files can be dropped anywhere on the tab, and **Search Mods** stays open after an install, so you can add several in one go.
 
 The **Configs** tab has a search too, for mods and for files. Mods that have no config file are listed at the end. A long config file gets its own search for settings.
+
+A `.jar` or `.zip` that is damaged or was cut off is refused with its name, and the others of the same upload or zip are added. The panel looks at the list of files at the end of the archive, so this is quick for large files too. Download the refused one again.
+
+## Folding World Controls
+
+On a wide screen, **World Controls** stands beside every tab of a server. The button in its corner folds it to a narrow strip, and a click on the strip opens it again. Your browser remembers the choice for all tabs. Until you choose, it is open on **Overview**, **Console**, **Chat**, **Players**, and **World**, and folded on the other tabs, where lists and forms need the width.
