@@ -74,6 +74,8 @@ request for it is reviewed, verified on a real panel and merged.
   ([#161](https://github.com/anefzaoui/minecraft-server-manager/issues/161))
 - ✅ A whole Modrinth collection installs from its link, with what each mod needs and why some are left out
   ([#131](https://github.com/anefzaoui/minecraft-server-manager/issues/131))
+- ✅ The file manager can download, move, copy and delete several files and folders at once
+- ✅ The panel saves a snapshot of its own database before every upgrade, and the docs explain how to go back
 
 ## Released
 

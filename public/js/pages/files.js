@@ -8,6 +8,7 @@ import { openModal } from '../lib/modal.js';
 import { confirmDialog } from '../lib/confirm.js';
 import { setBusy, withBusy } from '../lib/loading.js';
 import { fmtBytes, escapeHtml } from '../lib/format.js';
+import { createSelection } from '../lib/selection.js';
 
 const root = document.querySelector('[data-files-server], [data-files-global]');
 if (root) init(root);
@@ -189,17 +190,7 @@ function init(rootEl) {
         const data = await res.json().catch(() => ({}));
         if (res.ok && data.ok !== false) {
           toast(`"${name}" deleted (${fmtBytes(data.freedBytes)} freed).`);
-          const tbody = row.closest('tbody');
-          row.remove();
-          // A header-only table after the last delete looks broken - restore
-          // the empty state the server renders on first load.
-          if (tbody && !tbody.querySelector('[data-file-row]')) {
-            const tr = document.createElement('tr');
-            tr.dataset.filesEmpty = '';
-            tr.innerHTML =
-              '<td data-th="" colspan="4" class="py-10 text-center text-sm text-ink-faint">This folder is empty. Upload files or create a folder above.</td>';
-            tbody.appendChild(tr);
-          }
+          removeRow(row);
         } else {
           toast(data.error || friendlyError(res, { action: 'delete that item' }), { kind: 'error' });
         }
@@ -209,6 +200,205 @@ function init(rootEl) {
     }
   });
 
+  function removeRow(row) {
+    const tbody = row.closest('tbody');
+    row.remove();
+    selection?.update();
+    // A header-only table after the last delete looks broken - restore
+    // the empty state the server renders on first load.
+    if (tbody && !tbody.querySelector('[data-file-row]')) {
+      const tr = document.createElement('tr');
+      tr.dataset.filesEmpty = '';
+      tr.innerHTML =
+        '<td data-th="" colspan="4" class="py-10 text-center text-sm text-ink-faint">This folder is empty. Upload files or create a folder above.</td>';
+      tbody.appendChild(tr);
+    }
+  }
+
+  // ---- Several items at once ----
+  const table = document.getElementById('files-table');
+  const bar = document.getElementById('files-selection');
+  const items = (n) => `${n} ${n === 1 ? 'item' : 'items'}`;
+  const selection =
+    table &&
+    bar &&
+    createSelection({
+      table,
+      row: '[data-file-row]',
+      box: '[data-file-select]',
+      all: [...rootEl.querySelectorAll('[data-file-select-all]')],
+      onChange: (count) => {
+        // Focus must not vanish with the bar when it was on one of its buttons.
+        if (!count && bar.contains(document.activeElement)) {
+          [...rootEl.querySelectorAll('[data-file-select-all]')].find((el) => el.offsetParent && !el.disabled)?.focus();
+        }
+        bar.hidden = count === 0;
+        document.getElementById('files-selection-count').textContent = count ? `${items(count)} selected` : '';
+      },
+    });
+
+  /**
+   * Send one action for the selected rows. Resolves with the answer, which names the items
+   * that failed, or null when nothing was done at all (the reason is shown).
+   */
+  async function sendSelection(action, body) {
+    let res = null;
+    try {
+      res = await fetch(`${base}/selection/${action}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    } catch {
+      /* no answer at all; said below */
+    }
+    const data = res ? await res.json().catch(() => null) : null;
+    if (data?.results) return data;
+    // A proxy in between can give up on a long copy that the panel then still finishes.
+    const cutOff = !data && action !== 'zip';
+    toast(
+      data?.error ||
+        (cutOff
+          ? 'The panel did not answer. Part of it may be done, so reload the page to see where it stands.'
+          : friendlyError(res, { action: 'complete that file action' })),
+      { kind: 'error', timeout: 9000 }
+    );
+    return null;
+  }
+
+  /** Which items failed and why. */
+  function showFailed(title, intro, answer, { onClose, actions = [] } = {}) {
+    const content = document.createElement('div');
+    content.className = 'space-y-3 text-sm';
+    content.innerHTML = `
+      <p>${escapeHtml(intro)}</p>
+      <ul class="max-h-72 divide-y divide-line overflow-y-auto rounded-md border border-line">
+        ${answer.results
+          .filter((r) => !r.ok)
+          .map(
+            (r) => `<li class="px-3 py-2"><span class="block break-all font-mono text-xs">${escapeHtml(r.path)}</span>
+              <span class="text-xs text-danger">${escapeHtml(r.error)}</span></li>`
+          )
+          .join('')}
+      </ul>`;
+    openModal({ title, content, onClose, actions: [{ label: 'Close', kind: 'ghost' }, ...actions] });
+  }
+
+  const failedRows = (rows, answer) => {
+    const failed = new Set(answer.results.filter((r) => !r.ok).map((r) => r.path));
+    return rows.filter((r) => failed.has(r.dataset.path));
+  };
+
+  async function deleteSelection(btn, rows) {
+    const folders = rows.filter((r) => r.dataset.dir === 'true').length;
+    const files = rows.filter((r) => r.dataset.dir !== 'true');
+    const size = files.reduce((n, r) => n + Number(r.dataset.size || 0), 0);
+    const parts = [];
+    if (folders) parts.push(`${folders} ${folders === 1 ? 'folder' : 'folders'} with everything inside`);
+    if (files.length) parts.push(`${files.length} ${files.length === 1 ? 'file' : 'files'} (${fmtBytes(size)})`);
+    const ok = await confirmDialog({
+      title: `Delete ${items(rows.length)}?`,
+      message: 'Deletes them permanently.',
+      detail: `${parts.join(' and ')}.`,
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
+    await barBusy(btn, 'Deleting…', async () => {
+      const answer = await sendSelection('delete', { paths: rows.map((r) => r.dataset.path) });
+      if (!answer) return;
+      const left = failedRows(rows, answer);
+      for (const r of rows) if (!left.includes(r)) removeRow(r);
+      if (!answer.failed) return toast(`${items(answer.done)} deleted (${fmtBytes(answer.freedBytes)} freed).`);
+      selection.set(left);
+      showFailed(
+        answer.done ? 'Some Items Were Not Deleted' : 'Nothing Was Deleted',
+        `${answer.done ? `${items(answer.done)} deleted, ` : ''}${items(answer.failed)} not deleted and still selected.${left.some((r) => r.dataset.dir === 'true') ? ' A folder may have lost part of what was in it.' : ''}`,
+        answer
+      );
+    });
+  }
+
+  function sendSelectionTo(verb, rows) {
+    const [action, done] = verb === 'Copy' ? ['copy', 'copied'] : ['move', 'moved'];
+    destinationModal(
+      verb,
+      items(rows.length),
+      async (dest) => {
+        const answer = await sendSelection(action, { paths: rows.map((r) => r.dataset.path), dest });
+        if (!answer) return false;
+        if (!answer.failed) {
+          toast(`${items(answer.done)} ${done} to ${dest || 'the top folder'}.`);
+          return reload();
+        }
+        // Opened after this dialog is closed, so the focus comes back to the page.
+        setTimeout(() => {
+          selection.set(failedRows(rows, answer));
+          showFailed(
+            answer.done
+              ? `Some Items Were Not ${verb === 'Copy' ? 'Copied' : 'Moved'}`
+              : `Nothing Was ${verb === 'Copy' ? 'Copied' : 'Moved'}`,
+            `${answer.done ? `${items(answer.done)} ${done}, ` : ''}${items(answer.failed)} not ${done}.`,
+            answer,
+            { onClose: () => answer.done && location.reload() }
+          );
+        });
+      },
+      { several: true }
+    );
+  }
+
+  async function zipSelection(btn, rows) {
+    await barBusy(btn, 'Preparing…', async () => {
+      const answer = await sendSelection('zip', { paths: rows.map((r) => r.dataset.path) });
+      if (!answer) return;
+      const start = () => {
+        location.href = `${base}/selection/zip/${answer.token}`;
+      };
+      if (!answer.failed) {
+        start();
+        return toast(`Downloading ${items(answer.done)} (${fmtBytes(answer.bytes)}) as one zip.`);
+      }
+      selection.set(failedRows(rows, answer));
+      showFailed(
+        answer.done ? 'Some Items Are Not in the Zip' : 'Nothing to Download',
+        answer.done
+          ? `${items(answer.done)} can be downloaded, ${items(answer.failed)} can't.`
+          : 'None of the selected items can be downloaded.',
+        answer,
+        { actions: answer.done ? [{ label: 'Download the Rest', kind: 'primary', onClick: start }] : [] }
+      );
+    });
+  }
+
+  /** One action at a time: the whole bar waits, and the button that was pressed says what it does. */
+  async function barBusy(btn, label, fn) {
+    const others = [...bar.querySelectorAll('button')].filter((b) => b !== btn);
+    for (const b of others) b.disabled = true;
+    try {
+      await withBusy(btn, label, fn);
+    } finally {
+      for (const b of others) b.disabled = false;
+    }
+  }
+
+  bar?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-selection]');
+    if (!btn) return;
+    const rows = selection.rows();
+    const action = btn.dataset.selection;
+    if (action === 'clear') selection.set([]);
+    else if (action === 'delete') deleteSelection(btn, rows);
+    else if (action === 'zip') zipSelection(btn, rows);
+    else sendSelectionTo(action === 'copy' ? 'Copy' : 'Move', rows);
+  });
+  document.addEventListener('keydown', (e) => {
+    // Esc belongs to an open dialog, menu or field first.
+    if (e.key !== 'Escape' || e.defaultPrevented || !selection || bar.hidden) return;
+    if (document.querySelector('[role="dialog"], [role="menu"]')) return;
+    selection.set([]);
+  });
+
   // Rename/move/copy live in the row overflow menu, which dropdown.js portals
   // to <body> - so these are document-delegated and carry their own data-path.
   document.addEventListener('click', (e) => {
@@ -216,8 +406,17 @@ function init(rootEl) {
     if (!act || !act.dataset.path) return;
     const { path, name } = act.dataset;
     if (act.hasAttribute('data-file-rename')) renameModal(path, name);
-    else if (act.hasAttribute('data-file-move')) destinationModal('Move', path, name, `${base}/move`);
-    else destinationModal('Copy', path, name, `${base}/copy`);
+    else {
+      const [verb, url, done] = act.hasAttribute('data-file-move')
+        ? ['Move', `${base}/move`, 'Moved']
+        : ['Copy', `${base}/copy`, 'Copied'];
+      destinationModal(verb, name, async (dest) => {
+        const res = await post(url, { path, dest });
+        if (!res) return false;
+        toast(`${done} to ${res.path}.`);
+        reload();
+      });
+    }
   });
 
   // ---- Text editor (modal textarea) ----
@@ -339,12 +538,13 @@ function init(rootEl) {
     input.select();
   }
 
-  function destinationModal(verb, path, name, url) {
+  /** Ask for a folder; `send(dest)` does the work, and false keeps the dialog open. */
+  function destinationModal(verb, name, send, { several = false } = {}) {
     const content = document.createElement('div');
     content.innerHTML = `
       <label class="label">Destination folder (relative to the root)</label>
       <input class="input font-mono" data-dst placeholder="e.g. world/datapacks (leave empty for the root)" autocomplete="off">
-      <p class="help">${verb === 'Copy' ? 'Copies' : 'Moves'} "${escapeHtml(name)}" into the folder. It must already exist.</p>`;
+      <p class="help">${verb === 'Copy' ? 'Copies' : 'Moves'} ${several ? 'them' : `"${escapeHtml(name)}"`} into the folder. It must already exist.</p>`;
     const input = content.querySelector('[data-dst]');
     input.value = currentPath;
     openModal({
@@ -356,12 +556,7 @@ function init(rootEl) {
           label: verb,
           kind: 'primary',
           busyLabel: verb === 'Copy' ? 'Copying…' : 'Moving…',
-          onClick: async () => {
-            const res = await post(url, { path, dest: input.value.trim() });
-            if (!res) return false;
-            toast(`${verb === 'Copy' ? 'Copied' : 'Moved'} to ${res.path}.`);
-            reload();
-          },
+          onClick: () => send(input.value.trim()),
         },
       ],
     });

@@ -9,6 +9,7 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const db = require('../../db');
 const { dataPath } = require('../../storage/pathGuard');
+const { isPanelPath } = require('../../storage/panelFiles');
 const { recordEvent } = require('../../events');
 const logger = require('../../logger')(path.basename(__filename));
 const { serializeError } = require('../../utils/logSanitize');
@@ -74,7 +75,7 @@ async function runCleanup(action, { olderThanDays, dryRun = false, actor = 'syst
     const backupsRoot = dataPath('backups');
     const serverDirs = await fsp.readdir(backupsRoot, { withFileTypes: true }).catch(() => []);
     for (const dir of serverDirs) {
-      if (!dir.isDirectory()) continue;
+      if (!dir.isDirectory() || isPanelPath(`backups/${dir.name}`)) continue;
       const serverId = dir.name;
       const files = await fsp.readdir(path.join(backupsRoot, serverId), { withFileTypes: true }).catch(() => []);
       for (const f of files) {
@@ -170,6 +171,7 @@ async function largestFiles({ top = 15, maxScan = 3000 } = {}) {
     for (const e of entries) {
       if (e.isSymbolicLink()) continue;
       const childRel = rel ? `${rel}/${e.name}` : e.name;
+      if (isPanelPath(childRel)) continue; // the file manager doesn't show them either
       if (e.isDirectory()) {
         queue.push(childRel);
       } else if (e.isFile()) {

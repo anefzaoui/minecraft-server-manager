@@ -300,7 +300,7 @@ function createApp() {
   const jsonParser = express.json({ limit: '256kb' });
   app.use((req, res, next) => {
     if (
-      (req.method === 'POST' && /\/files\/write$/.test(req.path)) ||
+      (req.method === 'POST' && /\/files\/(write|selection\/\w+)$/.test(req.path)) ||
       (req.method === 'PUT' && /\/configs\/file$/.test(req.path))
     )
       return next();
